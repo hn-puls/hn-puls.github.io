@@ -1356,6 +1356,14 @@ function nowHM() {
   var d = new Date(Date.now() + 9 * 3600 * 1000);
   return String(d.getUTCHours()).replace(/^(\d)$/, '0$1') + ':' + String(d.getUTCMinutes()).replace(/^(\d)$/, '0$1');
 }
+/* 추가할 때 시간칸 기본값: 지금에서 10분 단위로 올림 */
+function nextSlot() {
+  var d = new Date(Date.now() + 9 * 3600 * 1000);
+  var t = d.getUTCMinutes() + (10 - (d.getUTCMinutes() % 10));
+  var h = d.getUTCHours() + Math.floor(t / 60), mm = t % 60;
+  if (h > 23) { h = 23; mm = 59; }
+  return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm;
+}
 
 /* ── 저장소 ── */
 function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
@@ -1813,7 +1821,7 @@ function openAdd() {
   EDIT.mode = 'add'; EDIT.key = ''; EDIT.src = null;
   EDIT.date = S.date || (M.today || todayISO());
   EDIT.veh = (S.veh !== 'all') ? S.veh : ((M.vehicles && M.vehicles.length) ? M.vehicles[0] : '3329');
-  EDIT.time = ''; EDIT.name = ''; EDIT.route = ''; EDIT.memo = '';
+  EDIT.time = nextSlot(); EDIT.name = ''; EDIT.route = ''; EDIT.memo = '';
   fillEditForm('배차 추가', korDay(EDIT.date) + ' (' + dateParts(EDIT.date).w + ')');
   openSheet('eSheet');
 }
