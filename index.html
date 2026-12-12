@@ -417,9 +417,6 @@ html[data-theme="dark"] .lock{background:radial-gradient(120% 85% at 50% -10%,#1
 .lock-in{width:100%;height:3.05rem;border-radius:.95rem;border:1px solid var(--ln2);background:var(--card2);color:var(--t1);font-size:1.05rem;letter-spacing:.14em;text-align:center;padding:0 1rem;outline:none;font-variant-numeric:tabular-nums}
 .lock-in::placeholder{letter-spacing:-.01em;color:var(--t3)}
 .lock-in:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-weak)}
-/* 닉네임 칸은 글자 입력이라 자간·정렬을 일반 입력처럼 */
-.lock-in.nick{letter-spacing:-.02em;text-align:center;font-size:.98rem;font-weight:650;margin-bottom:.5rem;height:2.85rem}
-.lock-in.nick::placeholder{font-weight:500}
 .lock-in[hidden]{display:none!important}
 .lock-btn{display:flex;align-items:center;justify-content:center;width:100%;height:3.05rem;margin-top:.55rem;border-radius:.95rem;background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;font-size:1rem;font-weight:700;letter-spacing:-.02em;box-shadow:0 8px 20px rgba(37,99,235,.26),inset 0 1px 0 rgba(255,255,255,.16);transition:transform .12s ease}
 .lock-btn:active{transform:scale(.985)}
@@ -465,12 +462,11 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <div class="lock-mark"><svg viewBox="0 0 24 24"><rect x="4.6" y="4.2" width="14.8" height="12.8" rx="3"/><path d="M4.6 9.6h14.8M8.4 20.2v-3.2M15.6 20.2v-3.2"/></svg></div>
     <div class="lock-eb">해남군시각장애인플러스지원센터</div>
     <h1 class="lock-ttl">배차 일정표</h1>
-    <p class="lock-sub" id="lk_sub">닉네임과 비밀번호를 넣으면 바로 열립니다.</p>
-    <input class="lock-in nick" id="lk_nick" type="text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="닉네임 (예: 김기사, 홍길동)">
+    <p class="lock-sub" id="lk_sub">직책 비밀번호를 넣으면 바로 열립니다.</p>
     <input class="lock-in" id="lk" type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="비밀번호">
     <button class="lock-btn" data-act="unlock">들어가기</button>
     <div class="lock-msg" id="lk_msg"></div>
-    <div class="lock-note" id="lk_note">적은 내용은 시트 <b>활동기록</b>에 이 닉네임으로 남습니다.<br>이 기기에서는 한 번만 넣으면 다음부터 자동으로 열립니다.</div>
+    <div class="lock-note" id="lk_note">넣은 번호에 따라 <b>센터장 · 국장 · 팀장 · 대리 · 김주임 · 위주임</b> 중 하나로 열립니다.<br>적은 내용은 시트 <b>활동기록</b>에 그 직책 이름으로 남습니다. 이 기기에서는 한 번만 넣으면 다음부터 자동으로 열립니다.</div>
   </div>
 </div>
 
@@ -675,15 +671,8 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   </div>
 
   <div class="setrow">
-    <div><div class="sl">내 닉네임</div><div class="sd" id="set_nick">—</div></div>
-    <div class="chips">
-      <button class="chip" data-act="nickedit">닉네임 변경</button>
-      <button class="chip danger" data-act="logout">로그아웃</button>
-    </div>
-  </div>
-  <div class="urlrow" id="nickRow" hidden>
-    <input id="set_nickin" type="text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="새 닉네임 (예: 김기사)">
-    <button class="ghost" data-act="savenick">저장</button>
+    <div><div class="sl">내 계정</div><div class="sd" id="set_nick">—</div></div>
+    <button class="chip danger" data-act="logout">로그아웃</button>
   </div>
 
   <div class="setrow">
@@ -716,7 +705,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <div class="sd" style="line-height:1.65;margin-top:.4rem">
       배차 내용은 구글 시트에서 직접 읽어 옵니다(시트에서 고치면 몇 초 안에 이 화면에도 저절로 반영).<br>
       글자 크기·화면 같은 보기 설정은 이 기기에만 저장되고 시트는 건드리지 않습니다.<br>
-      추가·수정·삭제는 구글 시트에 바로 기록되고(누가 했는지는 시트 <b>활동기록</b> 탭에 닉네임으로 남습니다), 시트에 기록하지 못하면 화면도 시트 그대로 되돌립니다.
+      추가·수정·삭제는 구글 시트에 바로 기록되고(누가 했는지는 시트 <b>활동기록</b> 탭에 로그인한 직책 이름으로 남습니다), 시트에 기록하지 못하면 화면도 시트 그대로 되돌립니다.
     </div>
   </div>
 
@@ -935,7 +924,9 @@ function parseDispatch(grid) {
   for (vi = 0; vi < vehicles.length; vi++) sortRuns(vehicles[vi].runs);
   vehicles.sort(function (a, b) { return a.no < b.no ? -1 : (a.no > b.no ? 1 : 0); });
 
-  return { month: month, day: day, weekday: weekday, vehicles: vehicles, fixed: fixed, notes: etc };
+  /* 날짜가 잡힌 출처 — 여기서는 표 안의 날짜 칸이다. 탭 이름이 날짜 모양이면 buildModel 이 그 이름을 먼저 믿는다. */
+  return { month: month, day: day, weekday: weekday, date_from: (month ? 'cell' : ''),
+    vehicles: vehicles, fixed: fixed, notes: etc };
 }
 
 function runMinutes(t) {
@@ -1374,7 +1365,6 @@ var LS_PREF = 'ds.pref.v1';
 var LS_EDITS = 'ds.edits.v1';
 var LS_SCRIPT = 'ds.script.v1';
 var LS_AUTH = 'ds.auth.v1';
-var LS_NICK_LAST = 'ds.nicklast.v1';
 var LS_MIG = 'ds.migrated.v8';   /* 한 번짜리 정리(예전 버전에서 쌓인 기기 임시 수정 비우기) 표시 — v8: 시트에 없는 날짜(예: 12-15) 유령 기록까지 비움 */
 
 /* 앱스크립트 웹앱 주소. 처음부터 이 주소로 연결되어 있고, 설정에서 바꿀 수 있다.
@@ -1390,10 +1380,19 @@ var POLL_FULL_EVERY = 12;
 var PRES_MS = 5000;              /* 맨 위 '접속 중' 알림 주기 — 시트 폴링과 같은 5초 */
 var PRES_KEEP = 60;              /* 서버가 '접속 중'으로 보는 시간(초). 앱을 닫거나 가리면 이만큼 뒤 빠진다 */
 
-/* 잠금 비밀번호의 SHA-256(hex). 비어 있으면 잠금 없이 바로 열린다.
-   '86698669' 의 SHA-256 → 아래 값. 바꿀 때는 sha256(새 비밀번호) 로 갈아끼우면 된다.
-   (예전 비밀번호는 '+86698669' 였다 — 휴대폰 숫자 키패드(inputmode=numeric)에서는 '+'를 칠 수 없어 숫자만으로 바꿨다.) */
-var PASS_HASH = '6c3248ec202767220012de58babcb60795c920f31cdf70c61545f731a99aa4ea';
+/* 잠금 비밀번호 6종 — **직책마다 하나씩**. 넣은 비밀번호의 SHA-256(hex)으로 직책을 찾는다.
+   파일에는 평문 비밀번호를 두지 않고 해시만 둔다(이 파일은 GitHub Pages 로 공개된다).
+   직책을 늘리거나 비밀번호를 바꿀 때는 sha256(새 비밀번호) 값을 키로, 직책 이름을 값으로 넣으면 된다.
+   여기 없는 비밀번호(예전 공통 비밀번호 포함)는 모두 거부된다. */
+var PASS_ROLES = {
+  'd9638582bc3d1e635ff9a09f66940795b8a579ae4a08a4507e4b6abb0ed9fe3d': '센터장',
+  '43ffea1b54852ab460c0778554b09964c8ffe0d5bb81fe41f078f3ee57bcd5b3': '국장',
+  '6f4d4c3ab2d0ca9c08bf31ae7880891773df60f6d7a230d1d39368f6687547d9': '팀장',
+  '184e0c7b3bc85a88686f625cf499935fad55ff3ad63f1b9c7a4cb36f0be689c3': '대리',
+  '6b5bec32c9f56185ced01022e09d6b165878544092df1df13a1a69d64227510a': '김주임',
+  '5da7e62d0dd2939e59067fc5a2ef3a2f22e0b25a6749570f399232718cb65712': '위주임'
+};
+var AUTH_V = 3;   /* 인증 저장 포맷 버전 — v:1(해시만)·v:2(해시+자유 닉네임) 기기는 한 번 다시 로그인한다 */
 
 var S = { tab: 'bus', date: null, veh: 'all', q: '', fs: 'md', theme: 'auto', calY: 0, calM: 0, sel: null, telCap: 40 };
 var M = { days: [], byId: {}, cals: [], contacts: [], byName: {}, holidays: {}, vehicles: [], tabs: [], newest: 0, loaded: false };
@@ -2516,81 +2515,80 @@ function renderPresence() {
   show(bar, out.length > 0);
 }
 
-/* ═══ 닉네임 로그인 (SHA-256 비밀번호 + 닉네임) ═════════════════
-   localStorage 'ds.auth.v1' 에 {v:2, hash:<비밀번호 해시>, nick:<닉네임>} 을 저장한다.
-   예전 버전은 이 키에 해시 문자열만 넣었다 → 그 기기는 **닉네임만 한 번** 받고 통과시키고,
-   이번 버전부터는 해시+닉네임을 함께 저장해 다음 방문부터 자동으로 통과한다.
-   비밀번호를 바꾸면 해시가 달라져 모든 기기가 다시한 번 잠긴다(예전 동작 그대로). */
+/* ═══ 직책 비밀번호 로그인 (SHA-256) ═════════════════════════
+   잠금 화면에는 **비밀번호 칸 하나만** 둔다. 넣은 비밀번호의 SHA-256 이 PASS_ROLES 에 있으면
+   그 직책(센터장·국장·팀장·대리·김주임·위주임)이 곧 닉네임이 된다 — 따로 이름을 적지 않는다.
+   통과하면 localStorage 'ds.auth.v1' 에 {v:3, hash:<넣은 비밀번호의 해시>, nick:<직책>} 을 저장해
+   다음 방문부터 자동으로 열린다. 예전 저장(v:1 = 해시만, v:2 = 해시 + 자유 닉네임)은 버전이 달라
+   **한 번만** 새 직책 비밀번호를 받는다(그 기기만 다시 잠김). */
 function cleanNick(v) {
   var s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ');
   s = s.replace(/^\s+|\s+$/g, '');
   return s.length > 12 ? s.slice(0, 12) : s;
 }
+function hasRoles() {
+  var k;
+  for (k in PASS_ROLES) if (PASS_ROLES.hasOwnProperty(k)) return true;
+  return false;
+}
+/* 해시 → 직책. 목록에 없는 해시면 '' (통과 못 함) */
+function roleOf(hex) {
+  var h = String(hex == null ? '' : hex).toLowerCase(), k;
+  for (k in PASS_ROLES) {
+    if (PASS_ROLES.hasOwnProperty(k) && String(k).toLowerCase() === h) return PASS_ROLES[k];
+  }
+  return '';
+}
 function authRecord() {
   var raw = lsGet(LS_AUTH);
-  if (!raw) return { hash: '', nick: '' };
+  if (!raw) return { v: 0, hash: '', nick: '' };
   raw = String(raw);
   if (raw.charAt(0) === '{') {
     try {
       var o = JSON.parse(raw);
-      return { hash: String((o && o.hash) || ''), nick: cleanNick(o && o.nick) };
+      return { v: parseInt((o && o.v), 10) || 0, hash: String((o && o.hash) || ''), nick: cleanNick(o && o.nick) };
     } catch (e) {}
   }
-  return { hash: raw, nick: '' };      /* 예전 버전: 해시만 있음 */
+  return { v: 1, hash: raw, nick: '' };      /* 아주 예전 버전: 해시 문자열만 있음 */
 }
-function nick() { return authRecord().nick || ''; }
-function hashOk() {
-  return !!PASS_HASH && String(authRecord().hash).toLowerCase() === String(PASS_HASH).toLowerCase();
-}
+/* 지금 로그인한 직책 — 저장된 닉네임이 아니라 **해시에서 다시 계산**한다(화면과 기록이 어긋나지 않게) */
+function roleNow() { return roleOf(authRecord().hash); }
+function nick() { return roleNow(); }
 function needLock() {
-  if (!PASS_HASH) return false;
-  return !hashOk() || !authRecord().nick;
+  if (!hasRoles()) return false;
+  return authRecord().v !== AUTH_V || !roleNow();
 }
-function saveAuth(nk) {
-  var n = cleanNick(nk);
-  lsSet(LS_AUTH, JSON.stringify({ v: 2, hash: String(PASS_HASH).toLowerCase(), nick: n }));
-  lsSet(LS_NICK_LAST, n);
-  return n;
+function saveAuth(hex, role) {
+  lsSet(LS_AUTH, JSON.stringify({ v: AUTH_V, hash: String(hex).toLowerCase(), nick: role }));
+  return role;
 }
 function showLock() {
-  var lk = byId('lock'), msg = byId('lk_msg'), inp = byId('lk'), ni = byId('lk_nick');
+  var lk = byId('lock'), msg = byId('lk_msg'), inp = byId('lk');
   var sub = byId('lk_sub'), note = byId('lk_note');
-  var onlyNick = hashOk() && !authRecord().nick;      /* 예전 기기: 닉네임만 한 번 받는다 */
   if (lk) { lk.className = 'lock'; lk.hidden = false; }
   if (msg) msg.textContent = '';
-  if (ni) {
-    show(ni, true);
-    try { ni.value = cleanNick(lsGet(LS_NICK_LAST) || ''); } catch (e) {}
-    try { ni.focus(); } catch (e) {}
-  }
   if (inp) {
-    show(inp, !onlyNick);
+    show(inp, true);
     try { inp.value = ''; } catch (e) {}
+    try { inp.focus(); } catch (e) {}
   }
-  if (sub) sub.textContent = onlyNick ? '닉네임만 넣으면 바로 열립니다.' : '닉네임과 비밀번호를 넣으면 바로 열립니다.';
+  if (sub) sub.textContent = '직책 비밀번호를 넣으면 바로 열립니다.';
   if (note) {
-    note.innerHTML = '적은 내용은 시트 <b>활동기록</b>에 이 닉네임으로 남습니다.<br>이 기기에서는 한 번만 넣으면 다음부터 자동으로 열립니다.';
+    note.innerHTML = '넣은 번호에 따라 <b>센터장 · 국장 · 팀장 · 대리 · 김주임 · 위주임</b> 중 하나로 열립니다.<br>' +
+      '적은 내용은 시트 <b>활동기록</b>에 그 직책 이름으로 남습니다. 이 기기에서는 한 번만 넣으면 다음부터 자동으로 열립니다.';
   }
 }
-function passLock(nk2) {
+function passLock(hex, role) {
   var lk = byId('lock');
-  var n = saveAuth(nk2);
+  saveAuth(hex, role);
   if (lk) { lk.className = 'lock'; lk.hidden = true; }
-  toast(n + ' 님, 환영합니다');
+  toast(role + ' 님, 환영합니다');
   startApp();
 }
 function tryUnlock() {
-  var ni = byId('lk_nick'), inp = byId('lk'), msg = byId('lk_msg'), lk = byId('lock');
-  var nk = cleanNick(ni && ni.value);
-  if (!nk) {
-    if (msg) msg.textContent = '닉네임을 입력해 주세요';
-    if (lk) lk.className = 'lock bad';
-    if (ni) { try { ni.focus(); } catch (e) {} }
-    return;
-  }
-  var onlyNick = hashOk() && !authRecord().nick;
+  var inp = byId('lk'), msg = byId('lk_msg'), lk = byId('lock');
   var v = inp ? String(inp.value || '') : '';
-  if (onlyNick) { passLock(nk); return; }
+  v = v.replace(/^\s+|\s+$/g, '');
   if (!v) {
     if (msg) msg.textContent = '비밀번호를 입력해 주세요';
     if (lk) lk.className = 'lock bad';
@@ -2598,35 +2596,21 @@ function tryUnlock() {
     return;
   }
   sha256Hex(v, function (hex) {
-    if (hex && String(hex).toLowerCase() === String(PASS_HASH).toLowerCase()) {
-      passLock(nk);
+    var role = roleOf(hex);
+    if (role) {
+      passLock(hex, role);
     } else {
       if (msg) msg.textContent = '비밀번호가 맞지 않습니다';
       if (lk) lk.className = 'lock bad';
-      if (inp) { try { inp.value = ''; } catch (e) {} }
+      if (inp) { try { inp.value = ''; } catch (e) {} try { inp.focus(); } catch (e) {} }
     }
   });
 }
-/* 설정 ⚙ — 닉네임 표시 · 변경 · 로그아웃 */
+/* 설정 ⚙ — 지금 로그인한 직책 표시 · 로그아웃(다른 번호로 전환). 자유 닉네임 변경은 없다 */
 function renderNick() {
   var d = byId('set_nick');
-  var n = nick();
-  if (d) d.textContent = n ? (n + ' 님으로 기록됩니다') : '로그인 안 됨';
-}
-function openNickEdit() {
-  var row = byId('nickRow'), inp = byId('set_nickin');
-  show(row, true);
-  if (inp) { inp.value = nick(); try { inp.focus(); } catch (e) {} }
-}
-function saveNick() {
-  var inp = byId('set_nickin');
-  var n = cleanNick(inp && inp.value);
-  if (!n) { toast('닉네임을 적어 주세요'); return; }
-  saveAuth(n);                        /* 해시는 그대로 두고 닉네임만 바꾼다 */
-  show(byId('nickRow'), false);
-  renderNick();
-  presenceTick();                     /* 바뀐 닉네임으로 바로 다시 알린다 */
-  toast('닉네임을 ' + n + '(으)로 바꿨어요');
+  var r = roleNow();
+  if (d) d.textContent = r ? (r + ' · 이 이름으로 활동기록에 남습니다') : '로그인 안 됨';
 }
 function logoutTap() {
   lsDel(LS_AUTH);
@@ -3520,7 +3504,6 @@ function onAction(act, el) {
     if (ss) ss.textContent = scriptStatus();
     renderEditCount();
     renderNick();
-    show(byId('nickRow'), false);
     openSheet('setSheet');
   }
   else if (act === 'addrun') openAdd();
@@ -3553,8 +3536,6 @@ function onAction(act, el) {
   else if (act === 'calsave') calSave();
   else if (act === 'calcancel') calCancelEdit();
   else if (act === 'calbus') goDate(el.getAttribute('data-d') || CAL.date);
-  else if (act === 'nickedit') openNickEdit();
-  else if (act === 'savenick') saveNick();
   else if (act === 'logout') logoutTap();
   else if (act === 'mon') {
     v = parseInt(el.getAttribute('data-d'), 10) || 1;
@@ -3589,7 +3570,7 @@ function bindEvents() {
 
   document.addEventListener('keydown', function (e) {
     if (e && e.key === 'Escape') closeSheets();
-    if (e && e.key === 'Enter' && e.target && (e.target.id === 'lk' || e.target.id === 'lk_nick')) { tryUnlock(); }
+    if (e && e.key === 'Enter' && e.target && e.target.id === 'lk') { tryUnlock(); }
   }, false);
 
   var veil = byId('veil');
