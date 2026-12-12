@@ -84,7 +84,7 @@ svg{display:block}
 .ttl .wd{font-size:.94rem;font-weight:600;color:var(--t3);margin-left:.18rem;letter-spacing:-.02em}
 .now{flex:0 0 auto;font-size:.68rem;font-weight:700;color:var(--acc);background:var(--acc-weak);padding:.16rem .42rem;border-radius:.45rem;letter-spacing:-.01em}
 .now:empty{display:none}
-.hact{flex:0 0 auto;display:flex;align-items:center;gap:.15rem}
+.hact{flex:0 0 auto;display:flex;align-items:center;gap:.2rem}
 .navpair{display:flex;align-items:center;background:var(--fill);border-radius:.72rem;overflow:hidden;margin-right:.15rem}
 .navpair button{width:1.85rem;height:1.85rem;display:flex;align-items:center;justify-content:center;color:var(--t2);transition:background .15s}
 .navpair button+button{border-left:1px solid var(--ln)}
@@ -165,7 +165,7 @@ main{max-width:40rem;margin:0 auto;padding:0 .75rem}
 .r .mid{flex:1 1 auto;min-width:0}
 .r .nm{font-size:1.02rem;font-weight:650;letter-spacing:-.025em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .r .rt{font-size:.81rem;color:var(--t2);margin-top:.13rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.01em}
-.r .ph{display:inline-flex;align-items:center;gap:.22rem;font-size:.76rem;color:var(--t3);margin-top:.2rem;font-variant-numeric:tabular-nums;letter-spacing:-.005em}
+.r .ph{display:inline-flex;align-items:center;gap:.22rem;font-size:.77rem;color:var(--t2);opacity:.9;margin-top:.2rem;font-variant-numeric:tabular-nums;letter-spacing:-.005em}
 .r .ph svg{width:.72rem;height:.72rem;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
 .r .ck{
   flex:0 0 auto;width:1.62rem;height:1.62rem;border-radius:50%;
@@ -177,6 +177,8 @@ main{max-width:40rem;margin:0 auto;padding:0 .75rem}
 .r .ck.on{background:var(--acc);border-color:var(--acc);box-shadow:0 2px 6px rgba(49,130,246,.3)}
 .r .ck .tick{width:.46rem;height:.26rem;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(.03rem,-.05rem);opacity:0;transition:opacity .15s ease}
 .r .ck.on .tick{opacity:1}
+html[data-theme="dark"] .r .ck{border-color:rgba(255,255,255,.22)}
+html[data-theme="dark"] .r .ck.on{border-color:var(--acc)}
 .r.dn{background:var(--card2);box-shadow:none}
 .r.dn .nm{color:var(--t3);text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:var(--ln2)}
 .r.dn .rt{color:var(--t3)}
