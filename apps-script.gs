@@ -1,11 +1,14 @@
 /**
- * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v3 통합본
+ * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v5 통합본
  * ────────────────────────────────────────────────────────────
  * 이 파일 하나로 앱과 시트가 양쪽으로 연동된다.
  *   · 읽기(doGet)  ?action=tabs            → {"ok":true,"tabs":["12-14","12-15",…]}
  *                  ?action=read&tab=12-15  → 그 탭 내용을 CSV 로 (gviz 의 1분 캐시를 건너뛴다)
  *   · 쓰기(doPost)  {secret, action:'dispatch', op:'add'|'edit'|'del', tab, veh, name, time,
- *                   route, matchTime, matchName}  → {"ok":true,"op":…,"row":…}
+ *                   route, matchTime, matchName, actor}
+ *                  {secret, action:'calendar', op:'add'|'edit'|'del', tab, day, month,
+ *                   text, matchText, actor}
+ *                  → {"ok":true,"op":…,"row":…,"logged":true}
  *
  * 붙이는 방법 (한 번만)
  *  1) 구글 시트(1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k) → 확장 프로그램 → Apps Script
@@ -15,22 +18,29 @@
  *     → 주소(.../exec)는 그대로 유지된다. 주소가 바뀌었다면 앱 → ⚙ 설정 → 시트 자동 연동에 붙여넣기
  *  4) 확인: 브라우저에서 <주소>?action=tabs 를 열면 탭 목록 JSON 이 보인다.
  *
+ * v5 에서 달라진 점 (닉네임 로그인 · 작성자 기록 · 달력 연동)
+ *  · 쓰기 요청에 실린 `actor`(닉네임)를 시트 `활동기록` 탭에 한 줄씩 남긴다.
+ *    탭이 없으면 헤더(시각 | 작성자 | 구분 | 날짜/탭 | 내용)와 함께 자동으로 만든다.
+ *    → 배차 셀·달력 셀의 서식은 건드리지 않고, 누가 무엇을 했는지 시트에서 그대로 확인된다.
+ *  · 달력(연차·행사) 쓰기(action:'calendar') 를 더했다. 달력 탭의 날짜 숫자 아래 칸에
+ *    한 줄씩 추가(add)·수정(edit)·삭제(del) 한다. 병합에 가려진 칸은 건너뛴다.
+ *  · 읽기(tabs·read)는 v4 와 같다.
+ *
  * v4 에서 달라진 점 (지금 배포본과 같은 동작)
  *  · 배차가 **2행으로 세로 병합**된 탭(12-15 등)에서 병합에 가려진 아래 행에 쓰지 않는다.
- *    → 새 배차는 '병합의 윗행 + 네 칸 모두 빈' 첫 줄에 들어간다(예전엔 row 5 같은 가려진 행에 써서 화면에 안 보였다).
- *  · 읽기·매칭은 getDisplayValues() — getValues() 의 시간은 1899년 Date 라 서울 LMT(+8:27) 때문에
- *    '23:55' 가 어긋나 행을 못 찾았다.
+ *    → 새 배차는 '병합의 윗행 + 네 칸 모두 빈' 첫 줄에 들어간다.
+ *  · 읽기·매칭은 getDisplayValues() — getValues() 의 시간은 1899년 Date 라
+ *    서울 LMT(+8:27) 때문에 '23:55' 가 어긋나 행을 못 찾았다.
  *  · (이름+시간)으로 행을 못 찾으면 그 차량 칸에서 그 시간의 행이 **딱 하나일 때만** 그 행으로 쓴다.
- *  · 이름 비교는 공백·보이지 않는 문자를 무시한다.
- *  · 병합된 칸을 건드리지 않는다(병합 영역의 왼쪽 위 칸에만 쓴다).
+ *  · 이름 비교는 공백·보이지 않는 문자를 무시한다. 병합된 칸은 왼쪽 위 칸에만 쓴다.
  *  · 시간은 'HH:MM' 으로 맞춰 쓴다(9:05 · 0905 · 오후 11:55 · Date 모두).
- *
- * v3 에서 더해진 것: 읽기(action=tabs / action=read)를 같은 웹 앱에 넣어 앱이 시트를 5초 안에 따라간다.
  */
 
 var SHEET_ID = '1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k';
 var SECRET = 'pickle-bus-2026';
-var VERSION = 'v4';
+var VERSION = 'v5';
+var LOG_TAB = '활동기록';
+var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
 
 /* ═══════════ 읽기 (앱이 시트를 바로 읽어 간다) ═══════════ */
 
@@ -43,7 +53,8 @@ function doGet(e) {
       if (csv === null) return out({ ok: false, error: 'tab not found: ' + p.tab });
       return ContentService.createTextOutput(csv).setMimeType(ContentService.MimeType.CSV);
     }
-    return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, actions: ['tabs', 'read'] });
+    return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION,
+      actions: ['tabs', 'read'], writes: ['dispatch', 'calendar'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -81,14 +92,15 @@ function csvCell(v) {
   return s;
 }
 
-/* ═══════════ 쓰기 (앱에서 적은 배차를 시트에) ═══════════ */
+/* ═══════════ 쓰기 (앱에서 적은 배차·달력 일정을 시트에) ═══════════ */
 
 function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.secret !== SECRET) return out({ ok: false, error: 'secret' });
-    if (body.action !== 'dispatch') return out({ ok: false, error: 'action' });
-    return out(applyDispatch(body));
+    if (body.action === 'dispatch') return out(applyDispatch(body));
+    if (body.action === 'calendar') return out(applyCalendar(body));
+    return out({ ok: false, error: 'action' });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -138,6 +150,59 @@ function findSheet(ss, tabName) {
   }
   return null;
 }
+
+/* ═══════════ 활동기록 (누가 무엇을 했는지 시트에 한 줄씩) ═══════════
+   배차·달력 칸의 서식은 그대로 두고, 별도 탭에만 덧붙인다.
+   로그를 못 남겨도 원래 쓰기는 성공으로 돌려준다(기록 때문에 저장이 실패하지 않게). */
+
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+function stampNow() {
+  try {
+    if (typeof Utilities !== 'undefined' && Utilities.formatDate) {
+      return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+    }
+  } catch (err) { /* 아래 계산으로 */ }
+  var d = new Date(Date.now() + 9 * 3600 * 1000);
+  return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) + ' ' +
+    pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds());
+}
+
+function logSheet(ss) {
+  var sh = null;
+  try { sh = ss.getSheetByName(LOG_TAB); } catch (err) { sh = null; }
+  if (!sh) {
+    sh = ss.insertSheet(LOG_TAB);
+    sh.appendRow(LOG_HEAD);
+  } else {
+    var empty = false;
+    try { empty = (sh.getLastRow() === 0); } catch (err) { empty = false; }
+    if (empty) sh.appendRow(LOG_HEAD);
+  }
+  return sh;
+}
+
+function appendLog(ss, actor, kind, where, detail) {
+  try {
+    var sh = logSheet(ss);
+    sh.appendRow([stampNow(), normText(actor) || '알 수 없음', kind, where || '', detail || '']);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+/* '3329 · 09:05 김금숙 · 구교 주공 - 우리병원' */
+function runLine(veh, time, name, route) {
+  var parts = [veh || ''];
+  parts.push((time ? time + ' ' : '') + (name || ''));
+  if (route) parts.push(route);
+  var out = [], i;
+  for (i = 0; i < parts.length; i++) if (normText(parts[i])) out.push(normText(parts[i]));
+  return out.join(' · ');
+}
+
+/* ═══════════ 배차 쓰기 ═══════════ */
 
 function isVehCell(v) {
   return /^\d{4}$/.test(normText(v).replace(/\s+/g, ''));
@@ -254,21 +319,30 @@ function applyDispatch(b) {
   var valRoute = normText(b.route);
   var found = findRow(grid, loc, matchName, matchTime);
   var row1 = found.row + 1;                            /* 1-based */
+  var actor = normText(b.actor);
+  var logged;
 
   if (b.op === 'del') {
     if (found.row < 0) return { ok: true, op: 'del', note: 'row not found (already gone)' };
+    var before = runLine(veh, normTime(grid[found.row][loc.col + 1]), normText(grid[found.row][loc.col]),
+      normText(grid[found.row][loc.col + 2]));
     var dw = writeLine(sh, row1, col, ['', '', '', '']);
     SpreadsheetApp.flush();
-    return { ok: true, op: 'del', row: row1, how: found.how, cleared: dw.wrote, skipped: dw.skipped };
+    logged = appendLog(ss, actor, '배차 삭제', normText(b.tab), before);
+    return { ok: true, op: 'del', row: row1, how: found.how, cleared: dw.wrote, skipped: dw.skipped, logged: logged };
   }
 
   if (b.op === 'edit') {
     if (found.row < 0) return { ok: false, error: 'row not found (edit)' };
     /* 시간을 안 바꿨으면 시트에 있던 표기 그대로 둔다(9:05 → 09:05 로 글씨가 바뀌지 않게) */
     var keepTime = normTime(grid[found.row][loc.col + 1]) === valTime ? normText(grid[found.row][loc.col + 1]) : '';
+    var oldName = normText(grid[found.row][loc.col]);
+    var oldTime = normTime(grid[found.row][loc.col + 1]);
     var ew = writeLine(sh, row1, col, [valName, keepTime || valTime, valRoute, '']);
     SpreadsheetApp.flush();
-    return { ok: true, op: 'edit', row: row1, how: found.how, wrote: ew.wrote, skipped: ew.skipped };
+    logged = appendLog(ss, actor, '배차 수정', normText(b.tab),
+      runLine(veh, oldTime, oldName, '') + ' → ' + runLine('', valTime, valName, valRoute));
+    return { ok: true, op: 'edit', row: row1, how: found.how, wrote: ew.wrote, skipped: ew.skipped, logged: logged };
   }
 
   /* add: 같은 (시간, 이름) 행이 이미 있으면 중복으로 넣지 않는다 */
@@ -286,5 +360,149 @@ function applyDispatch(b) {
   if (target < 0) target = Math.max(grid.length, loc.row + 1);   /* 표 아래 빈 줄이 없으면 맨 끝 */
   var aw = writeLine(sh, target + 1, col, [valName, valTime, valRoute, '']);
   SpreadsheetApp.flush();
-  return { ok: true, op: 'add', row: target + 1, wrote: aw.wrote, skipped: aw.skipped };
+  logged = appendLog(ss, actor, '배차 추가', normText(b.tab), runLine(veh, valTime, valName, valRoute));
+  return { ok: true, op: 'add', row: target + 1, wrote: aw.wrote, skipped: aw.skipped, logged: logged };
+}
+
+/* ═══════════ 달력(연차·행사) 쓰기 ═══════════
+   달력 탭 모양 (12월달력 · 27년 01월 · 11월달력 모두 같다)
+     행 5  : 비고 | 일 월 화 수 목 금 토 | 📝 공지사항 …
+     행 6  : 1 2 3 4 5            ← 날짜 숫자 (열 B~H = 일~토)
+     행 7~11: 그 날짜 칸 (5줄)     ← 일정·연차를 한 줄씩 적는 곳
+     행 12 : 6 7 8 9 10 11 12     ← 다음 주
+   → 날짜 숫자가 있는 행과 다음 날짜 행 사이가 그 날의 칸이다. */
+
+function findCalHeader(grid) {
+  var r, c, marks, v;
+  for (r = 0; r < Math.min(14, grid.length); r++) {
+    marks = 0;
+    for (c = 1; c < 8; c++) {
+      v = normText(grid[r][c]);
+      if (v === '일' || v === '월' || v === '화' || v === '수' || v === '목' || v === '금' || v === '토') marks++;
+    }
+    if (marks >= 5) return r;
+  }
+  return -1;
+}
+
+/* 날짜 숫자 행들: 숫자가 1부터 이어지는 행만 주(週)로 본다(칸 안의 '3' 같은 값을 날짜로 오해하지 않게) */
+function calWeeks(grid, hdr) {
+  var weeks = [], nxt = 1, r, c, m, nums, i, has, mx, d;
+  for (r = hdr + 1; r < grid.length; r++) {
+    nums = [];
+    for (c = 1; c < 8; c++) {
+      m = /^(\d{1,2})(?:\s+(.*))?$/.exec(normText(grid[r][c]));
+      if (!m) continue;
+      d = parseInt(m[1], 10);
+      if (d < 1 || d > 31) continue;
+      nums.push({ row: r, col: c, day: d });
+    }
+    if (!nums.length) continue;
+    has = false; mx = 0;
+    for (i = 0; i < nums.length; i++) { if (nums[i].day === nxt) has = true; if (nums[i].day > mx) mx = nums[i].day; }
+    if (has) { weeks.push({ row: r, nums: nums }); nxt = mx + 1; }
+  }
+  return weeks;
+}
+
+/* 그 날짜 칸: 날짜 숫자 바로 아래 행부터 다음 주 날짜 행 앞까지 (0-based) */
+function findCalDay(grid, hdr, day) {
+  var weeks = calWeeks(grid, hdr), i, j, w, start, end;
+  for (i = 0; i < weeks.length; i++) {
+    for (j = 0; j < weeks[i].nums.length; j++) {
+      if (weeks[i].nums[j].day !== day) continue;
+      w = weeks[i];
+      start = w.row + 1;
+      end = (i + 1 < weeks.length) ? weeks[i + 1].row - 1 : grid.length - 1;
+      return { row: w.nums[j].row, col: w.nums[j].col, start: start, end: end };
+    }
+  }
+  return null;
+}
+
+/* 이 열의 [r1..r2] 에서 병합에 가려진 칸(왼쪽 위가 아닌 칸)을 표시 */
+function coveredIn(sh, r1, r2, col1) {
+  var blocked = {}, mr = [], i, m, r, c;
+  try { mr = sh.getRange(r1, col1, Math.max(1, r2 - r1 + 1), 1).getMergedRanges() || []; } catch (err) { mr = []; }
+  for (i = 0; i < mr.length; i++) {
+    m = mr[i];
+    if (m.getNumRows() <= 1 && m.getNumColumns() <= 1) continue;
+    for (r = m.getRow(); r < m.getRow() + m.getNumRows(); r++) {
+      for (c = m.getColumn(); c < m.getColumn() + m.getNumColumns(); c++) {
+        if (r !== m.getRow() || c !== m.getColumn()) blocked[r + ',' + c] = true;
+      }
+    }
+  }
+  return blocked;
+}
+
+function applyCalendar(b) {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = findSheet(ss, b.tab);
+  if (!sh) return { ok: false, error: 'tab not found: ' + b.tab };
+  var day = parseInt(b.day, 10);
+  if (!(day >= 1 && day <= 31)) return { ok: false, error: 'day' };
+  var text = normText(b.text);
+  if (b.op !== 'del' && !text) return { ok: false, error: 'text empty' };
+
+  var grid = sh.getDataRange().getDisplayValues();
+  var hdr = findCalHeader(grid);
+  if (hdr < 0) return { ok: false, error: 'calendar header not found (일~토 없음)' };
+  var loc = findCalDay(grid, hdr, day);
+  if (!loc) return { ok: false, error: 'calendar day not found: ' + day + '일' };
+  if (loc.start > loc.end) return { ok: false, error: 'calendar day has no room: ' + day + '일' };
+
+  var col1 = loc.col + 1, r1 = loc.start + 1, r2 = loc.end + 1;
+  var covered = coveredIn(sh, r1, r2, col1);
+  var match = normText(b.matchText || '');
+  var where = normText(b.tab) + ' · ' + (b.month ? (parseInt(b.month, 10) + '/') : '') + day + '일';
+  var actor = normText(b.actor);
+  var found = -1, r, cur;
+
+  if (match) {
+    for (r = r1; r <= r2; r++) {
+      cur = normText(grid[r - 1][loc.col]);
+      if (cur && cur === match) { found = r; break; }
+    }
+    if (found < 0) {
+      for (r = r1; r <= r2; r++) {
+        cur = normText(grid[r - 1][loc.col]);
+        if (cur && normKey(cur) === normKey(match)) { found = r; break; }
+      }
+    }
+  }
+
+  if (b.op === 'del') {
+    if (found < 0) return { ok: true, op: 'del', note: 'entry not found (already gone)' };
+    var old = normText(grid[found - 1][loc.col]);
+    sh.getRange(found, col1).setValue('');
+    SpreadsheetApp.flush();
+    var dl = appendLog(ss, actor, '일정 삭제', where, '− ' + old);
+    return { ok: true, op: 'del', row: found, logged: dl };
+  }
+
+  if (b.op === 'edit') {
+    if (found < 0) return { ok: false, error: 'entry not found (edit)' };
+    var was = normText(grid[found - 1][loc.col]);
+    sh.getRange(found, col1).setValue(text);
+    SpreadsheetApp.flush();
+    var el = appendLog(ss, actor, '일정 수정', where, was + ' → ' + text);
+    return { ok: true, op: 'edit', row: found, logged: el };
+  }
+
+  /* add: 같은 내용이 그 날짜 칸에 이미 있으면 한 번 더 넣지 않는다 */
+  for (r = r1; r <= r2; r++) {
+    if (normText(grid[r - 1][loc.col]) === text) {
+      return { ok: true, op: 'add', row: r, note: 'already exists' };
+    }
+  }
+  for (r = r1; r <= r2; r++) {
+    if (covered[r + ',' + col1]) continue;             /* 병합에 가려진 칸은 건너뛴다 */
+    if (normText(grid[r - 1][loc.col])) continue;
+    sh.getRange(r, col1).setValue(text);
+    SpreadsheetApp.flush();
+    var al = appendLog(ss, actor, '일정 추가', where, '+ ' + text);
+    return { ok: true, op: 'add', row: r, logged: al };
+  }
+  return { ok: false, error: 'calendar cell full: ' + day + '일 (' + (r2 - r1 + 1) + '줄 모두 찼음)' };
 }

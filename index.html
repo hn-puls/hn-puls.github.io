@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>배차 일정표</title>
-<meta name="description" content="해남시각장애인협회 차량 3329·5988·3439 배차 일정표 — 구글 시트를 브라우저에서 바로 읽어 옵니다.">
+<title>hn-puls</title>
+<meta name="description" content="해남군시각장애인플러스지원센터 hn-puls — 차량 3329·5988·3439 배차 일정표. 구글 시트를 브라우저에서 바로 읽어 옵니다.">
 <meta name="theme-color" content="#F4F5F7">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="배차일정">
+<meta name="apple-mobile-web-app-title" content="hn-puls">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <style>
@@ -403,12 +403,24 @@ html[data-theme="dark"] .lock{background:radial-gradient(120% 85% at 50% -10%,#1
 .lock-in{width:100%;height:3.05rem;border-radius:.95rem;border:1px solid var(--ln2);background:var(--card2);color:var(--t1);font-size:1.05rem;letter-spacing:.14em;text-align:center;padding:0 1rem;outline:none;font-variant-numeric:tabular-nums}
 .lock-in::placeholder{letter-spacing:-.01em;color:var(--t3)}
 .lock-in:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-weak)}
+/* 닉네임 칸은 글자 입력이라 자간·정렬을 일반 입력처럼 */
+.lock-in.nick{letter-spacing:-.02em;text-align:center;font-size:.98rem;font-weight:650;margin-bottom:.5rem;height:2.85rem}
+.lock-in.nick::placeholder{font-weight:500}
+.lock-in[hidden]{display:none!important}
 .lock-btn{display:flex;align-items:center;justify-content:center;width:100%;height:3.05rem;margin-top:.55rem;border-radius:.95rem;background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;font-size:1rem;font-weight:700;letter-spacing:-.02em;box-shadow:0 8px 20px rgba(37,99,235,.26),inset 0 1px 0 rgba(255,255,255,.16);transition:transform .12s ease}
 .lock-btn:active{transform:scale(.985)}
 .lock-msg{margin-top:.7rem;font-size:.81rem;color:var(--warn);font-weight:650;min-height:1.05rem;letter-spacing:-.01em}
 .lock-note{margin-top:.85rem;font-size:.73rem;color:var(--t3);line-height:1.55}
 .lock.bad .lock-card{animation:shake .42s cubic-bezier(.36,.07,.19,.97)}
 @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+/* ── 달력 일정(연차·행사) 시트 ── */
+.calrow{display:flex;align-items:flex-start;gap:.45rem;padding:.6rem 0;border-bottom:1px solid var(--ln)}
+.calrow:last-child{border-bottom:0}
+.calrow .cx{flex:1 1 auto;min-width:0;font-size:.92rem;font-weight:650;color:var(--t1);letter-spacing:-.02em;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.calrow .chip{flex:0 0 auto;margin-top:-.1rem}
+.calnote{font-size:.78rem;color:var(--t3);margin:.15rem 0 .55rem;line-height:1.55;letter-spacing:-.01em}
+.calnote b{color:var(--t2);font-weight:700}
+.calnone{font-size:.88rem;color:var(--t3);padding:.7rem 0;line-height:1.55}
 /* ── 토스트 ── */
 .toast{
   position:fixed;left:50%;bottom:calc(var(--nav) + 1rem + env(safe-area-inset-bottom));
@@ -437,13 +449,14 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
 <div class="lock" id="lock" hidden>
   <div class="lock-card">
     <div class="lock-mark"><svg viewBox="0 0 24 24"><rect x="4.6" y="4.2" width="14.8" height="12.8" rx="3"/><path d="M4.6 9.6h14.8M8.4 20.2v-3.2M15.6 20.2v-3.2"/></svg></div>
-    <div class="lock-eb">해남시각장애인협회</div>
+    <div class="lock-eb">해남군시각장애인플러스지원센터</div>
     <h1 class="lock-ttl">배차 일정표</h1>
-    <p class="lock-sub">비밀번호를 입력하면 바로 열립니다.</p>
+    <p class="lock-sub" id="lk_sub">닉네임과 비밀번호를 넣으면 바로 열립니다.</p>
+    <input class="lock-in nick" id="lk_nick" type="text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="닉네임 (예: 김기사, 홍길동)">
     <input class="lock-in" id="lk" type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="비밀번호">
     <button class="lock-btn" data-act="unlock">들어가기</button>
     <div class="lock-msg" id="lk_msg"></div>
-    <div class="lock-note">이 기기에서는 한 번만 입력하면<br>다음부터는 자동으로 열립니다.</div>
+    <div class="lock-note" id="lk_note">적은 내용은 시트 <b>활동기록</b>에 이 닉네임으로 남습니다.<br>이 기기에서는 한 번만 넣으면 다음부터 자동으로 열립니다.</div>
   </div>
 </div>
 
@@ -641,6 +654,18 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   </div>
 
   <div class="setrow">
+    <div><div class="sl">내 닉네임</div><div class="sd" id="set_nick">—</div></div>
+    <div class="chips">
+      <button class="chip" data-act="nickedit">닉네임 변경</button>
+      <button class="chip danger" data-act="logout">로그아웃</button>
+    </div>
+  </div>
+  <div class="urlrow" id="nickRow" hidden>
+    <input id="set_nickin" type="text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="새 닉네임 (예: 김기사)">
+    <button class="ghost" data-act="savenick">저장</button>
+  </div>
+
+  <div class="setrow">
     <div><div class="sl">구글 시트</div><div class="sd" id="set_at">—</div></div>
     <button class="chip" data-act="refresh">새로고침</button>
   </div>
@@ -670,14 +695,36 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <div class="sd" style="line-height:1.65;margin-top:.4rem">
       배차 내용은 구글 시트에서 직접 읽어 옵니다(시트에서 고치면 몇 초 안에 이 화면에도 저절로 반영).<br>
       완료 체크와 글자 크기는 이 기기에만 저장되고 시트는 건드리지 않습니다.<br>
-      추가·수정·삭제는 구글 시트에 바로 기록되고, 시트에 기록하지 못하면 화면도 시트 그대로 되돌립니다(시트에 없는 날짜에는 적을 수 없습니다).
+      추가·수정·삭제는 구글 시트에 바로 기록되고(누가 했는지는 시트 <b>활동기록</b> 탭에 닉네임으로 남습니다), 시트에 기록하지 못하면 화면도 시트 그대로 되돌립니다.
     </div>
+  </div>
+
+  <div class="setrow" style="display:block">
+    <div class="sl">해남군시각장애인플러스지원센터</div>
+    <div class="sd" style="margin-top:.26rem">hn-puls · 차량 3329·5988·3439 배차 일정표</div>
   </div>
 
   <div class="blk"><button class="btn wide" data-act="close">닫기</button></div>
 </section>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- 달력 일정(연차·행사) -->
+<section class="sheet" id="calSheet" hidden role="dialog" aria-label="달력 일정">
+  <div class="grab"></div>
+  <div class="eyebrow" id="cal_eb"></div>
+  <h2 id="cal_ttl">—</h2>
+  <div id="cal_list"></div>
+  <div class="blk">
+    <div class="calnote" id="cal_note"></div>
+    <label class="fld"><span>내용</span><input id="cal_in" type="text" maxlength="60" autocomplete="off" placeholder="예: 박대리 연차, 체육회 송년의 밤"></label>
+    <div class="row2" style="margin-top:.7rem">
+      <button class="btn pri wide" id="cal_save" data-act="calsave">추가</button>
+      <button class="btn wide" id="cal_cancel" data-act="calcancel" hidden>취소</button>
+    </div>
+  </div>
+  <div class="blk"><button class="btn wide" data-act="close">닫기</button></div>
+</section>
 
 <script id="core">
 
@@ -1294,6 +1341,7 @@ var LS_PREF = 'ds.pref.v1';
 var LS_EDITS = 'ds.edits.v1';
 var LS_SCRIPT = 'ds.script.v1';
 var LS_AUTH = 'ds.auth.v1';
+var LS_NICK_LAST = 'ds.nicklast.v1';
 var LS_MIG = 'ds.migrated.v8';   /* 한 번짜리 정리(예전 버전에서 쌓인 기기 임시 수정 비우기) 표시 — v8: 시트에 없는 날짜(예: 12-15) 유령 기록까지 비움 */
 
 /* 앱스크립트 웹앱 주소. 처음부터 이 주소로 연결되어 있고, 설정에서 바꿀 수 있다.
@@ -1326,6 +1374,7 @@ var STARTED = false;
 var LOADING = 0;                 /* 진행 중인 전체 읽기 수 (폴링이 겹치지 않게) */
 var LOADING_SINCE = 0;           /* 그 읽기를 시작한 시각 — 응답이 안 와 멈춘 읽기를 버리는 데 쓴다 */
 var SHEET_OPEN = false;          /* 바텀시트(모달)가 열려 있는지 */
+var CAL = { date: '', mode: 'add', match: '', arm: '', busy: false };   /* 달력 일정 입력 상태 */
 var PENDING_RENDER = false;      /* 시트가 열려 있어 미룬 다시 그리기 */
 var POLL = { timer: null, busy: false, n: 0, since: 0 };
 var OPEN = { kind: '', key: '', cid: '' };
@@ -2134,7 +2183,8 @@ function syncOut(op, rec, day, snap) {
       time: (del ? src.time : val.time) || '',
       route: val.route || '',
       matchTime: (mt == null ? (src.time || '') : mt),
-      matchName: (mn == null ? (src.name || '') : mn)
+      matchName: (mn == null ? (src.name || '') : mn),
+      actor: nick()            /* 누가 했는지 — Apps Script 가 시트 활동기록에 남긴다 */
     };
   }
   /* 시트에 확실히 들어가지 못했으면 이 기기에만 남겨 두지 않는다 —
@@ -2319,7 +2369,7 @@ function pollSoon() {
   try { setTimeout(function () { pollTick(); }, 40); } catch (e) {}
 }
 function anySheetVisible() {
-  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet'], i;
+  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet'], i;
   for (i = 0; i < ids.length; i++) { var s = byId(ids[i]); if (s && !s.hidden) return true; }
   return false;
 }
@@ -2356,6 +2406,10 @@ function pollTick() {
         want = added.slice(0);
         nm = tabOfDay(S.date);
         if (nm && indexOf(gone, nm) < 0) want.push(nm);   /* 지운 탭은 다시 읽지 않는다 */
+        var ctn = calTabOfMonth(S.calY, S.calM);
+        if (ctn && (S.tab === 'cal' || (CAL.date && byId('calSheet') && !byId('calSheet').hidden))) {
+          want.push(ctn);                                 /* 달력에서 고친 내용도 5초 안에 따라간다 */
+        }
       }
       var uniq = [];
       for (i = 0; i < want.length; i++) { if (!seen[want[i]]) { seen[want[i]] = 1; uniq.push(want[i]); } }
@@ -2372,40 +2426,137 @@ function pollTick() {
     return;
   }
   var nm2 = tabOfDay(S.date);
-  if (!nm2) { POLL.busy = false; return; }
-  quietSync([nm2], function () { POLL.busy = false; });
+  var ctab2 = calTabOfMonth(S.calY, S.calM);
+  var read = [];
+  if (nm2) read.push(nm2);
+  if (ctab2 && (S.tab === 'cal' || (CAL.date && byId('calSheet') && !byId('calSheet').hidden))) read.push(ctab2);
+  if (!read.length) { POLL.busy = false; return; }
+  quietSync(read, function () { POLL.busy = false; });
 }
 function startPoll() {
   if (POLL.timer || typeof setInterval !== 'function') return;
   POLL.timer = setInterval(pollTick, POLL_MS);
 }
 
-/* ═══ 잠금 화면 (SHA-256) ══════════════════════════════════════ */
+/* ═══ 닉네임 로그인 (SHA-256 비밀번호 + 닉네임) ═════════════════
+   localStorage 'ds.auth.v1' 에 {v:2, hash:<비밀번호 해시>, nick:<닉네임>} 을 저장한다.
+   예전 버전은 이 키에 해시 문자열만 넣었다 → 그 기기는 **닉네임만 한 번** 받고 통과시키고,
+   이번 버전부터는 해시+닉네임을 함께 저장해 다음 방문부터 자동으로 통과한다.
+   비밀번호를 바꾸면 해시가 달라져 모든 기기가 다시한 번 잠긴다(예전 동작 그대로). */
+function cleanNick(v) {
+  var s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ');
+  s = s.replace(/^\s+|\s+$/g, '');
+  return s.length > 12 ? s.slice(0, 12) : s;
+}
+function authRecord() {
+  var raw = lsGet(LS_AUTH);
+  if (!raw) return { hash: '', nick: '' };
+  raw = String(raw);
+  if (raw.charAt(0) === '{') {
+    try {
+      var o = JSON.parse(raw);
+      return { hash: String((o && o.hash) || ''), nick: cleanNick(o && o.nick) };
+    } catch (e) {}
+  }
+  return { hash: raw, nick: '' };      /* 예전 버전: 해시만 있음 */
+}
+function nick() { return authRecord().nick || ''; }
+function hashOk() {
+  return !!PASS_HASH && String(authRecord().hash).toLowerCase() === String(PASS_HASH).toLowerCase();
+}
 function needLock() {
   if (!PASS_HASH) return false;
-  return String(lsGet(LS_AUTH) || '').toLowerCase() !== String(PASS_HASH).toLowerCase();
+  return !hashOk() || !authRecord().nick;
+}
+function saveAuth(nk) {
+  var n = cleanNick(nk);
+  lsSet(LS_AUTH, JSON.stringify({ v: 2, hash: String(PASS_HASH).toLowerCase(), nick: n }));
+  lsSet(LS_NICK_LAST, n);
+  return n;
 }
 function showLock() {
-  var lk = byId('lock'), msg = byId('lk_msg'), inp = byId('lk');
+  var lk = byId('lock'), msg = byId('lk_msg'), inp = byId('lk'), ni = byId('lk_nick');
+  var sub = byId('lk_sub'), note = byId('lk_note');
+  var onlyNick = hashOk() && !authRecord().nick;      /* 예전 기기: 닉네임만 한 번 받는다 */
   if (lk) { lk.className = 'lock'; lk.hidden = false; }
   if (msg) msg.textContent = '';
-  if (inp) { try { inp.focus(); } catch (e) {} }
+  if (ni) {
+    show(ni, true);
+    try { ni.value = cleanNick(lsGet(LS_NICK_LAST) || ''); } catch (e) {}
+    try { ni.focus(); } catch (e) {}
+  }
+  if (inp) {
+    show(inp, !onlyNick);
+    try { inp.value = ''; } catch (e) {}
+  }
+  if (sub) sub.textContent = onlyNick ? '닉네임만 넣으면 바로 열립니다.' : '닉네임과 비밀번호를 넣으면 바로 열립니다.';
+  if (note) {
+    note.innerHTML = '적은 내용은 시트 <b>활동기록</b>에 이 닉네임으로 남습니다.<br>이 기기에서는 한 번만 넣으면 다음부터 자동으로 열립니다.';
+  }
+}
+function passLock(nk2) {
+  var lk = byId('lock');
+  var n = saveAuth(nk2);
+  if (lk) { lk.className = 'lock'; lk.hidden = true; }
+  toast(n + ' 님, 환영합니다');
+  startApp();
 }
 function tryUnlock() {
-  var inp = byId('lk'), msg = byId('lk_msg'), lk = byId('lock');
+  var ni = byId('lk_nick'), inp = byId('lk'), msg = byId('lk_msg'), lk = byId('lock');
+  var nk = cleanNick(ni && ni.value);
+  if (!nk) {
+    if (msg) msg.textContent = '닉네임을 입력해 주세요';
+    if (lk) lk.className = 'lock bad';
+    if (ni) { try { ni.focus(); } catch (e) {} }
+    return;
+  }
+  var onlyNick = hashOk() && !authRecord().nick;
   var v = inp ? String(inp.value || '') : '';
-  if (!v) { if (msg) msg.textContent = '비밀번호를 입력해 주세요'; return; }
+  if (onlyNick) { passLock(nk); return; }
+  if (!v) {
+    if (msg) msg.textContent = '비밀번호를 입력해 주세요';
+    if (lk) lk.className = 'lock bad';
+    if (inp) { try { inp.focus(); } catch (e) {} }
+    return;
+  }
   sha256Hex(v, function (hex) {
     if (hex && String(hex).toLowerCase() === String(PASS_HASH).toLowerCase()) {
-      lsSet(LS_AUTH, String(PASS_HASH).toLowerCase());
-      if (lk) { lk.className = 'lock'; lk.hidden = true; }
-      startApp();
+      passLock(nk);
     } else {
       if (msg) msg.textContent = '비밀번호가 맞지 않습니다';
       if (lk) lk.className = 'lock bad';
       if (inp) { try { inp.value = ''; } catch (e) {} }
     }
   });
+}
+/* 설정 ⚙ — 닉네임 표시 · 변경 · 로그아웃 */
+function renderNick() {
+  var d = byId('set_nick');
+  var n = nick();
+  if (d) d.textContent = n ? (n + ' 님으로 기록됩니다') : '로그인 안 됨';
+}
+function openNickEdit() {
+  var row = byId('nickRow'), inp = byId('set_nickin');
+  show(row, true);
+  if (inp) { inp.value = nick(); try { inp.focus(); } catch (e) {} }
+}
+function saveNick() {
+  var inp = byId('set_nickin');
+  var n = cleanNick(inp && inp.value);
+  if (!n) { toast('닉네임을 적어 주세요'); return; }
+  saveAuth(n);                        /* 해시는 그대로 두고 닉네임만 바꾼다 */
+  show(byId('nickRow'), false);
+  renderNick();
+  toast('닉네임을 ' + n + '(으)로 바꿨어요');
+}
+function logoutTap() {
+  lsDel(LS_AUTH);
+  closeSheets();
+  try { if (POLL.timer && typeof clearInterval === 'function') clearInterval(POLL.timer); } catch (e) {}
+  POLL.timer = null;
+  STARTED = false;
+  showLock();
+  toast('로그아웃했습니다');
 }
 function sha256Hex(str, cb) {
   var done = false;
@@ -2502,6 +2653,7 @@ function renderAll() {
   markChips(fsb, 'fs', S.fs);
   markChips(thb, 'theme', S.theme);
   renderEditCount();
+  renderNick();
 }
 
 function markChips(box, act, val) {
@@ -2795,10 +2947,12 @@ function renderCal() {
       out.push('<div class="dx">배차표가 없는 날입니다.</div>');
     }
     if (labels2.length) {
+      out.push('<div class="sect">일정 · 연차 ' + labels2.length + '</div>');
       out.push('<ul class="notes">');
       for (i = 0; i < Math.min(labels2.length, 8); i++) out.push('<li>' + esc(labels2[i]) + '</li>');
       out.push('</ul>');
     }
+    out.push('<button class="btn wide" data-act="calopen" data-d="' + esc(sel) + '">일정 · 연차 추가 / 고치기</button>');
     out.push('</div>');
   }
   box.innerHTML = out.join('');
@@ -2839,7 +2993,7 @@ function openSheet(id) {
 }
 function closeSheets() {
   SHEET_OPEN = false;
-  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet'], i;
+  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet'], i;
   for (i = 0; i < ids.length; i++) show(byId(ids[i]), false);
   var veil = byId('veil');
   if (veil) { veil.className = 'veil'; veil.hidden = true; }
@@ -2963,6 +3117,163 @@ function openMemo() {
   byId('m_fixed').innerHTML = fh.length ? fh.join('') : '<div class="memo-line" style="color:var(--t3)">없음</div>';
   byId('m_notes').innerHTML = nh.length ? nh.join('') : '<div class="memo-line" style="color:var(--t3)">없음</div>';
   openSheet('mSheet');
+}
+
+/* ═══ 달력(연차·행사) 입력·수정·삭제 — 시트 달력 탭에 바로 쓴다 ═══════════
+   쓰는 곳: 그 달 달력 탭(예: '12월달력') 의 날짜 숫자 아래 빈 줄.
+   앱은 시트를 바로 다시 읽어 맞춘다 — 실패하면 아무것도 그리지 않았으므로 화면과 시트가 같이 그대로다. */
+function calTabOfMonth(y, mo) {
+  var c = calOf(y, mo);
+  return c ? c.tab : '';
+}
+function calTabOf(iso) {
+  var p = dateParts(iso);
+  return calTabOfMonth(p.y, p.m);
+}
+function calEntries(iso) {
+  var p = dateParts(iso), c = calOf(p.y, p.m), out = [], i;
+  if (!c || !c.days) return out;
+  var list = c.days[String(p.d)] || [];
+  for (i = 0; i < list.length; i++) out.push(String(list[i]));
+  return out;
+}
+function openCalDay(iso) {
+  var d = iso || S.sel || S.date || (M.today || todayISO());
+  CAL.date = d; CAL.mode = 'add'; CAL.match = ''; CAL.arm = ''; CAL.busy = false;
+  var inp = byId('cal_in');
+  if (inp) { inp.value = ''; }
+  var p = dateParts(d);
+  S.calY = p.y; S.calM = p.m; S.sel = d;
+  renderCalSheet();
+  openSheet('calSheet');
+}
+function renderCalSheet() {
+  var iso = CAL.date;
+  if (!iso) return;
+  var p = dateParts(iso), tab = calTabOf(iso), ent = calEntries(iso), i, out = [];
+  var d = M.byId[iso];
+  var eb = byId('cal_eb'), ttl = byId('cal_ttl');
+  if (eb) eb.textContent = tab ? (tab + ' · ' + p.m + '/' + p.d) : '달력 탭 없음';
+  if (ttl) ttl.textContent = korDay(iso) + ' (' + p.w + ')';
+  for (i = 0; i < ent.length; i++) {
+    out.push('<div class="calrow"><span class="cx">' + esc(ent[i]) + '</span>' +
+      '<button class="chip" data-act="caledit" data-i="' + i + '">수정</button>' +
+      '<button class="chip danger' + (CAL.arm === i ? ' on' : '') + '" data-act="caldel" data-i="' + i + '">' +
+      (CAL.arm === i ? '한 번 더' : '삭제') + '</button></div>');
+  }
+  if (!ent.length) out.push('<div class="calnone">' + (tab ? '이 날은 적힌 일정·연차가 없습니다.' : '시트에 이 달 달력 탭이 없어 적을 수 없습니다.') + '</div>');
+  if (d && d.total) out.push('<button class="btn wide" data-act="calbus" data-d="' + esc(iso) + '">배차표 열기 (배차 ' + d.total + '건)</button>');
+  var list = byId('cal_list');
+  if (list) list.innerHTML = out.join('');
+  var note = byId('cal_note');
+  if (note) {
+    if (CAL.mode === 'edit') note.innerHTML = '“' + esc(CAL.match) + '” 를 고치는 중입니다.';
+    else if (tab) note.innerHTML = '저장하면 시트 <b>' + esc(tab) + '</b> 의 ' + p.d + '일 칸에 바로 적고, 시트를 다시 읽어 맞춥니다.';
+    else note.textContent = '';
+  }
+  var save = byId('cal_save');
+  if (save) {
+    save.textContent = CAL.busy ? '저장 중…' : (CAL.mode === 'edit' ? '수정 저장' : '추가');
+    save.disabled = !!CAL.busy;
+  }
+  show(byId('cal_cancel'), CAL.mode === 'edit');
+}
+function calEditInit(i) {
+  var ent = calEntries(CAL.date);
+  if (!(i >= 0 && i < ent.length)) return;
+  CAL.mode = 'edit'; CAL.match = ent[i]; CAL.arm = '';
+  var inp = byId('cal_in');
+  if (inp) { inp.value = ent[i]; try { inp.focus(); } catch (e) {} }
+  renderCalSheet();
+}
+function calCancelEdit() {
+  CAL.mode = 'add'; CAL.match = ''; CAL.arm = '';
+  var inp = byId('cal_in');
+  if (inp) inp.value = '';
+  renderCalSheet();
+}
+function calArmDel(i) {
+  if (CAL.arm === i) { calDelete(i); return; }
+  CAL.arm = i;
+  renderCalSheet();
+  toast('한 번 더 누르면 삭제됩니다');
+  try {
+    if (window.__calTimer) clearTimeout(window.__calTimer);
+    window.__calTimer = setTimeout(function () { CAL.arm = ''; renderCalSheet(); }, 3500);
+  } catch (e) {}
+}
+function calDelete(i) {
+  var ent = calEntries(CAL.date);
+  if (!(i >= 0 && i < ent.length)) return;
+  CAL.arm = '';
+  calSend('del', ent[i], ent[i]);
+}
+function calSave() {
+  var inp = byId('cal_in');
+  var text = trimStr(inp && inp.value);
+  if (!text) {
+    toast('내용을 적어 주세요');
+    if (inp) { try { inp.focus(); } catch (e) {} }
+    return;
+  }
+  if (CAL.mode === 'edit') calSend('edit', CAL.match, text);
+  else calSend('add', '', text);
+}
+function refreshCalThen(tabName, cb) {
+  if (!tabName) { if (cb) cb(false); return; }
+  fetchTab(tabName, function (grid) {
+    if (!grid) { if (cb) cb(false); return; }
+    var kind = classifyGrid(grid), data = parseByKind(kind, grid);
+    LD.map[tabName] = putTab(tabName, kind, data);
+    storeTab(tabName, kind, data);
+    rebuild();
+    renderAll();
+    if (cb) cb(true);
+  });
+}
+function calSend(op, match, text) {
+  var iso = CAL.date, tab = calTabOf(iso), p = dateParts(iso);
+  if (!tab) { toast('시트에 이 달 달력 탭이 없어 저장할 수 없어요'); return; }
+  if (!SCRIPT_URL) { toast('시트 연동 주소가 없습니다 · 설정에서 연결해 주세요'); return; }
+  if (CAL.busy) return;
+  CAL.busy = true;
+  renderCalSheet();
+  var payload = {
+    secret: SCRIPT_SECRET, action: 'calendar', op: op, tab: tab,
+    day: p.d, month: p.m, text: text, matchText: match || '', actor: nick()
+  };
+  function finish(msg) { CAL.busy = false; renderCalSheet(); if (msg) toast(msg); }
+  function backToAdd() {
+    CAL.mode = 'add'; CAL.match = ''; CAL.arm = '';
+    var inp = byId('cal_in');
+    if (inp) inp.value = '';
+  }
+  postScript(payload, function (state, res) {
+    if (state === 'ok' && res && res.ok === false) {
+      /* 시트가 거부 → 화면에 아무것도 남기지 않고(그대로), 시트 기준으로 다시 읽어 맞춘다 */
+      refreshCalThen(tab, function () { finish('시트에 저장하지 못했어요 · ' + shortErr(res.error) + ' (시트 그대로 두었어요)'); });
+      return;
+    }
+    if (state === 'ok') {
+      var note = (res && res.note === 'already exists') ? '시트에 같은 일정이 이미 있어요'
+        : (op === 'del' ? '시트에서도 지웠어요' : '시트에 저장했어요');
+      backToAdd();
+      refreshCalThen(tab, function (ok2) { finish(ok2 ? note : (note + ' · 화면을 다시 읽지는 못했어요')); });
+      return;
+    }
+    if (state === 'sent') {
+      /* 응답을 못 읽는 환경: 시트를 다시 읽어 실제로 들어갔는지 확인 */
+      refreshCalThen(tab, function () {
+        var has = false, list = calEntries(iso), i;
+        for (i = 0; i < list.length; i++) if (trimStr(list[i]) === text) has = true;
+        backToAdd();
+        finish(op === 'del' ? (has ? '시트에 아직 남아 있어요' : '시트에서 지운 것으로 보입니다')
+          : (has ? '시트에 저장했어요' : '시트에 저장을 확인하지 못했어요 · 시트 그대로 두었어요'));
+      });
+      return;
+    }
+    refreshCalThen(tab, function () { finish('시트에 저장하지 못했어요 · 연결을 확인해 주세요 (시트 그대로 두었어요)'); });
+  });
 }
 
 /* ── 복사 ── */
@@ -3101,6 +3412,8 @@ function onAction(act, el) {
     if (si) si.value = SCRIPT_URL;
     if (ss) ss.textContent = scriptStatus();
     renderEditCount();
+    renderNick();
+    show(byId('nickRow'), false);
     openSheet('setSheet');
   }
   else if (act === 'addrun') openAdd();
@@ -3125,7 +3438,16 @@ function onAction(act, el) {
   else if (act === 'cp1') { v = (byId('c_tel1') || {}).textContent; if (v) copyText(v, v); }
   else if (act === 'cp2') { v = (byId('c_tel2') || {}).textContent; if (v) copyText(v, v); }
   else if (act === 'cpaddr2') { v = (byId('c_addr') || {}).textContent; if (v) copyText(v, '주소'); }
-  else if (act === 'calday') { S.sel = el.getAttribute('data-d'); renderCal(); }
+  else if (act === 'calday') { S.sel = el.getAttribute('data-d'); renderCal(); openCalDay(S.sel); }
+  else if (act === 'calopen') openCalDay(el.getAttribute('data-d') || S.sel);
+  else if (act === 'caledit') calEditInit(parseInt(el.getAttribute('data-i'), 10));
+  else if (act === 'caldel') calArmDel(parseInt(el.getAttribute('data-i'), 10));
+  else if (act === 'calsave') calSave();
+  else if (act === 'calcancel') calCancelEdit();
+  else if (act === 'calbus') goDate(el.getAttribute('data-d') || CAL.date);
+  else if (act === 'nickedit') openNickEdit();
+  else if (act === 'savenick') saveNick();
+  else if (act === 'logout') logoutTap();
   else if (act === 'mon') {
     v = parseInt(el.getAttribute('data-d'), 10) || 1;
     S.calM += v;
@@ -3159,7 +3481,7 @@ function bindEvents() {
 
   document.addEventListener('keydown', function (e) {
     if (e && e.key === 'Escape') closeSheets();
-    if (e && e.key === 'Enter' && e.target && e.target.id === 'lk') { tryUnlock(); }
+    if (e && e.key === 'Enter' && e.target && (e.target.id === 'lk' || e.target.id === 'lk_nick')) { tryUnlock(); }
   }, false);
 
   var veil = byId('veil');

@@ -1,7 +1,7 @@
 {
-  "name": "해남군 배차 일정표",
-  "short_name": "배차일정",
-  "description": "해남시각장애인협회 차량 3329·5988·3439 배차 일정표. 구글 시트를 브라우저에서 바로 읽어 옵니다.",
+  "name": "hn-puls",
+  "short_name": "hn-puls",
+  "description": "해남군시각장애인플러스지원센터 hn-puls — 차량 3329·5988·3439 배차 일정표. 구글 시트를 브라우저에서 바로 읽어 옵니다.",
   "lang": "ko-KR",
   "dir": "ltr",
   "start_url": "./",
@@ -13,7 +13,6 @@
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    { "src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
