@@ -83,6 +83,8 @@ svg{display:block}
 }
 .hd-l{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:.4rem;overflow:hidden}
 .ttl{margin:0;font-size:1.26rem;font-weight:700;letter-spacing:-.032em;line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.ttl .yr{font-size:.76em;font-weight:600;color:var(--t3);margin-right:.24rem;letter-spacing:-.02em}
+.ttl .yr:empty{display:none}
 .ttl .wd{font-size:.94rem;font-weight:600;color:var(--t3);margin-left:.18rem;letter-spacing:-.02em}
 .now{flex:0 0 auto;font-size:.68rem;font-weight:700;color:var(--acc);background:var(--acc-weak);padding:.16rem .42rem;border-radius:.45rem;letter-spacing:-.01em}
 .now:empty{display:none}
@@ -450,7 +452,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
 
 <header class="hd">
   <div class="hd-l">
-    <h1 class="ttl"><span id="hDate">배차 일정표</span><span class="wd" id="hWd"></span></h1>
+    <h1 class="ttl"><span class="yr" id="hYr"></span><span id="hDate">배차 일정표</span><span class="wd" id="hWd"></span></h1>
     <span class="now" id="hNow"></span>
   </div>
   <div class="hact">
@@ -2486,24 +2488,28 @@ function stampOf(ts) {
 }
 
 function renderHeader() {
-  var el = byId('hDate'), wd = byId('hWd'), now = byId('hNow');
+  var el = byId('hDate'), wd = byId('hWd'), yr = byId('hYr'), now = byId('hNow');
   var prev = byId('bPrev'), next = byId('bNext'), memo = byId('bMemo'), add = byId('bAdd');
   if (S.tab === 'tel') {
-    el.textContent = '연락처'; wd.textContent = ''; now.textContent = '';
+    el.textContent = '연락처'; wd.textContent = ''; if (yr) yr.textContent = ''; now.textContent = '';
     show(prev, false); show(next, false); show(memo, false); show(add, false);
     return;
   }
   if (S.tab === 'cal') {
-    el.textContent = '달력'; wd.textContent = ''; now.textContent = '';
+    el.textContent = '달력'; wd.textContent = ''; if (yr) yr.textContent = ''; now.textContent = '';
     show(prev, false); show(next, false); show(memo, false); show(add, false);
     return;
   }
   show(prev, true); show(next, true); show(memo, true); show(add, true);
   var d = M.byId[S.date];
   if (!d) {
+    if (yr) yr.textContent = S.date ? dateParts(S.date).y + '년' : '';
     el.textContent = S.date ? korDay(S.date) : '배차 일정표';
     wd.textContent = '';
   } else {
+    /* 맨 위 날짜: 년 · 월 · 일 · 요일을 모두 보여 준다 — '2026년 12월 14일 (월)'.
+       년도는 작은 회색 글씨(.yr)로 붙여 좁은 폰에서도 한 줄에 들어가게 한다. */
+    if (yr) yr.textContent = dateParts(d.id).y + '년';
     el.textContent = korDay(d.id);
     wd.textContent = '(' + d.w + ')';
   }
@@ -2598,18 +2604,22 @@ function renderBus() {
     el.innerHTML = '<div class="empty"><div class="ic">' + ICON.calx + '</div>' + esc(korDay(d.id) + ' (' + d.w + ')') + ' — 배차가 없습니다.</div>';
     return;
   }
-  var out = [], i, n = 0, seenAm = false, sepOut = false;
+  var out = [], i, n = 0, sepAm = false, sepOut = false;
   var rows = listRuns(d, S.veh);
   for (i = 0; i < rows.length; i++) {
     var r = rows[i].run, vno = rows[i].veh, done = !!DONE[r.key];
-    /* 오전(< 12:00) → 오후(>= 12:00)로 넘어가는 자리에만 칸막이를 하나 그린다.
-       오전만·오후만 있는 목록에는 긋지 않는다. */
+    /* 오전/오후 칸막이: 각 묶음의 첫 행 바로 위에 그 묶음 이름을 단다.
+       오전(< 12:00)만 있으면 '오전' 한 줄, 오후(>= 12:00·시간 없음)만 있으면 '오후' 한 줄,
+       둘 다 있으면 맨 위 '오전' + 오전→오후 경계에 '오후'. */
     var mins = runMinutes(r.time), pm = !(mins >= 0 && mins < 720);
-    if (pm && seenAm && !sepOut) {
+    if (!pm && !sepAm) {
+      out.push('<li class="sep" role="presentation"><span>오전</span></li>');
+      sepAm = true;
+    }
+    if (pm && !sepOut) {
       out.push('<li class="sep" role="presentation"><span>오후</span></li>');
       sepOut = true;
     }
-    if (!pm) seenAm = true;
     out.push('<li class="r' + (done ? ' dn' : '') + '" role="button" data-act="open" data-key="' + esc(r.key) + '">' +
       '<b class="t">' + esc(r.time ? padTime(r.time) : '—') + '</b>' +
       '<span class="n">' + esc(r.name || '(이름 없음)') +

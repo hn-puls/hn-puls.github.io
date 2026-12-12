@@ -4,7 +4,7 @@
 **백엔드가 없습니다.** 브라우저가 구글 시트(`1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k`)를 직접 읽어 오고,
 앱에서 적은 일정은 이 기기에 먼저 저장한 뒤 **구글 시트에도 바로 기록합니다**(Apps Script 웹 앱 주소가 앱에 기본으로 들어 있습니다).
 
-**주소: https://chan19850228-blip.github.io/haenam-bus/**
+**주소: https://hn-puls.github.io/**
 
 ## 올릴 파일 (이 폴더 그대로)
 
@@ -18,9 +18,9 @@
 
 ## GitHub Pages 에 올리기
 
-1. 이 폴더의 파일을 저장소(`chan19850228-blip/haenam-bus`) 최상위에 올립니다.
+1. 이 폴더의 파일을 저장소(`hn-puls/hn-puls.github.io`) 최상위에 올립니다.
 2. **Settings → Pages** → Source: *Deploy from a branch* → Branch `main` / 폴더 `/ (root)` → **Save**.
-3. 1~2분 뒤 **https://chan19850228-blip.github.io/haenam-bus/** 로 열립니다.
+3. 1~2분 뒤 **https://hn-puls.github.io/** 로 열립니다.
 4. 폰 브라우저에서 열고 **홈 화면에 추가**를 누르면 앱처럼 뜹니다 (아이콘 · 주소창 없음).
 
 ## 홈 화면에 추가 (PWA · 주소창 없는 전체화면)
@@ -31,7 +31,7 @@
   (`icon-192.png` · `icon-512.png` · 안드로이드 잘림 대비 `icon-512-maskable.png`).
 - 앱으로 설치되면 상태바 아래까지 화면을 쓰고(`viewport-fit=cover` + `safe-area-inset-top`), 오프라인 캐시(`sw.js`)도 함께 동작합니다.
 - 이미 홈 화면에 추가해 둔 바로가기가 예전 모양이면 **한 번 지우고 다시 추가**하면 새 이름·아이콘·전체화면으로 설치됩니다.
-- `start_url` · `scope` 는 `./` 라서 주소(`https://chan19850228-blip.github.io/haenam-bus/`)를 그대로 쓰고, 다른 주소로 옮기면 그 폴더 기준으로 동작합니다.
+- `start_url` · `scope` 는 `./` 라서 주소(`https://hn-puls.github.io/`)를 그대로 쓰고, 다른 주소로 옮기면 그 폴더 기준으로 동작합니다.
 
 ## 비밀번호 잠금
 
