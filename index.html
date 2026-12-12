@@ -94,6 +94,9 @@ svg{display:block}
 .ico{width:2.05rem;height:2.05rem;border-radius:.68rem;display:flex;align-items:center;justify-content:center;color:var(--t2);transition:background .15s,color .15s}
 .ico:active{background:var(--fill);color:var(--t1)}
 .ico svg{width:1.18rem;height:1.18rem;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ico.add{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;width:1.95rem;height:1.95rem;border-radius:.64rem;margin-left:.1rem;box-shadow:0 4px 10px rgba(37,99,235,.28)}
+.ico.add:active{background:linear-gradient(180deg,#2F7BF0,#1D57D0);color:#fff}
+.ico.add svg{width:1.1rem;height:1.1rem;stroke-width:2.4}
 
 /* ── 진행률 카드 ── */
 .prog{
@@ -377,6 +380,42 @@ html[data-theme="dark"] .chip.on{box-shadow:0 1px 2px rgba(0,0,0,.4)}
 .tabbar button.on{color:var(--acc)}
 .tabbar button svg{width:1.28rem;height:1.28rem;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;transition:stroke-width .18s ease,transform .18s ease}
 .tabbar button.on svg{stroke-width:2.3;transform:translateY(-.5px)}
+/* ── 입력 폼 (추가·수정) ── */
+.frm{margin-top:.5rem}
+.fld{display:flex;align-items:center;gap:.8rem;padding:.5rem 0;border-bottom:1px solid var(--ln)}
+.fld:last-child{border-bottom:0}
+.fld>span{flex:0 0 3.1rem;font-size:.82rem;font-weight:700;color:var(--t2);letter-spacing:-.01em}
+.fld input{flex:1 1 auto;min-width:0;height:2.5rem;border:0;background:transparent;color:var(--t1);font-size:.96rem;text-align:right;outline:none;letter-spacing:-.01em;padding:0}
+.fld input::placeholder{color:var(--t3)}
+.fld .chips{margin-left:auto}
+.fld input[type="date"],.fld input[type="time"]{-webkit-appearance:none;appearance:none;font-variant-numeric:tabular-nums}
+.btn.danger{background:rgba(240,68,82,.10);color:var(--warn)}
+.btn.danger.on{background:var(--warn);color:#fff;box-shadow:0 6px 16px rgba(240,68,82,.26)}
+.ghost.danger{color:var(--warn)}
+.ghost.danger.on{background:var(--warn);color:#fff}
+.r .nm .ap{font-size:.56rem;font-weight:800;color:var(--acc);background:var(--acc-weak);padding:.08rem .26rem .1rem;border-radius:.3rem;margin-left:.3rem;vertical-align:.1em;letter-spacing:0}
+.urlrow{display:flex;gap:.45rem;margin-top:.6rem}
+.urlrow input{flex:1 1 auto;min-width:0;height:2.7rem;border-radius:.8rem;border:1px solid var(--ln2);background:var(--card2);color:var(--t1);font-size:.8rem;padding:0 .75rem;outline:none;letter-spacing:-.01em}
+.urlrow input:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-weak)}
+/* ── 잠금 화면 ── */
+.lock{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:1.4rem;background:radial-gradient(120% 85% at 50% -10%,#E7EFFF 0%,#F4F5F7 48%,#F4F5F7 100%)}
+html[data-theme="dark"] .lock{background:radial-gradient(120% 85% at 50% -10%,#17263F 0%,#0E1014 50%,#0E1014 100%)}
+.lock-card{width:100%;max-width:21.5rem;background:var(--card);border:1px solid var(--ln);border-radius:1.5rem;box-shadow:0 14px 44px rgba(15,23,42,.10),0 2px 8px rgba(15,23,42,.04);padding:1.85rem 1.35rem 1.35rem;text-align:center;animation:lockin .42s cubic-bezier(.19,.84,.28,1)}
+@keyframes lockin{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+.lock-mark{width:3.4rem;height:3.4rem;margin:0 auto .95rem;border-radius:1.1rem;background:linear-gradient(180deg,#3E8BFF,#2563EB);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(37,99,235,.28),inset 0 1px 0 rgba(255,255,255,.22)}
+.lock-mark svg{width:1.65rem;height:1.65rem;stroke:#fff;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.lock-eb{font-size:.7rem;font-weight:700;color:var(--t3);letter-spacing:.04em}
+.lock-ttl{margin:.3rem 0 0;font-size:1.46rem;font-weight:750;letter-spacing:-.04em}
+.lock-sub{margin:.45rem 0 1.15rem;font-size:.85rem;color:var(--t2);letter-spacing:-.01em}
+.lock-in{width:100%;height:3.05rem;border-radius:.95rem;border:1px solid var(--ln2);background:var(--card2);color:var(--t1);font-size:1.05rem;letter-spacing:.14em;text-align:center;padding:0 1rem;outline:none;font-variant-numeric:tabular-nums}
+.lock-in::placeholder{letter-spacing:-.01em;color:var(--t3)}
+.lock-in:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-weak)}
+.lock-btn{display:flex;align-items:center;justify-content:center;width:100%;height:3.05rem;margin-top:.55rem;border-radius:.95rem;background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;font-size:1rem;font-weight:700;letter-spacing:-.02em;box-shadow:0 8px 20px rgba(37,99,235,.26),inset 0 1px 0 rgba(255,255,255,.16);transition:transform .12s ease}
+.lock-btn:active{transform:scale(.985)}
+.lock-msg{margin-top:.7rem;font-size:.81rem;color:var(--warn);font-weight:650;min-height:1.05rem;letter-spacing:-.01em}
+.lock-note{margin-top:.85rem;font-size:.73rem;color:var(--t3);line-height:1.55}
+.lock.bad .lock-card{animation:shake .42s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
 /* ── 토스트 ── */
 .toast{
   position:fixed;left:50%;bottom:calc(var(--nav) + 1rem + env(safe-area-inset-bottom));
@@ -403,6 +442,19 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
 </style>
 </head>
 <body>
+<div class="lock" id="lock" hidden>
+  <div class="lock-card">
+    <div class="lock-mark"><svg viewBox="0 0 24 24"><rect x="4.6" y="4.2" width="14.8" height="12.8" rx="3"/><path d="M4.6 9.6h14.8M8.4 20.2v-3.2M15.6 20.2v-3.2"/></svg></div>
+    <div class="lock-eb">해남시각장애인협회</div>
+    <h1 class="lock-ttl">배차 일정표</h1>
+    <p class="lock-sub">비밀번호를 입력하면 바로 열립니다.</p>
+    <input class="lock-in" id="lk" type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="비밀번호">
+    <button class="lock-btn" data-act="unlock">들어가기</button>
+    <div class="lock-msg" id="lk_msg"></div>
+    <div class="lock-note">이 기기에서는 한 번만 입력하면<br>다음부터는 자동으로 열립니다.</div>
+  </div>
+</div>
+
 <div class="bar" id="bar" hidden></div>
 
 <header class="hd">
@@ -416,6 +468,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
       <button id="bNext" data-act="next" aria-label="다음 날짜"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
     </div>
     <button class="ico" id="bMemo" data-act="memo" aria-label="고정운행·전달사항"><svg viewBox="0 0 24 24"><path d="M6.5 3.8h7.2L17.5 7.6V20.2H6.5z"/><path d="M9.6 9.2h5M9.6 12.6h5M9.6 16h3.2"/></svg></button>
+    <button class="ico add" id="bAdd" data-act="addrun" aria-label="배차 추가"><svg viewBox="0 0 24 24"><path d="M12 5.6v12.8M5.6 12h12.8"/></svg></button>
     <button class="ico" id="bSet" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4.5 7.5h9.5M18.5 7.5h1M4.5 16.5h4M12.5 16.5h7"/><circle cx="16.2" cy="7.5" r="2.1"/><circle cx="10.2" cy="16.5" r="2.1"/></svg></button>
   </div>
 </header>
@@ -495,8 +548,34 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   </div>
 
   <div class="blk">
+    <div class="row2">
+      <button class="ghost" data-act="editrun">수정</button>
+      <button class="ghost danger" id="d_del" data-act="delrun">삭제</button>
+    </div>
     <button class="btn wide" data-act="close">닫기</button>
   </div>
+</section>
+
+<!-- 배차 추가·수정 -->
+<section class="sheet" id="eSheet" hidden role="dialog" aria-label="배차 입력">
+  <div class="grab"></div>
+  <div class="eyebrow" id="e_eb"></div>
+  <h2 id="e_title">배차 추가</h2>
+
+  <div class="frm">
+    <label class="fld"><span>날짜</span><input id="e_date" type="date"></label>
+    <label class="fld"><span>시간</span><input id="e_time" type="time"></label>
+    <div class="fld"><span>차량</span><div class="chips" id="e_veh"></div></div>
+    <label class="fld"><span>이름</span><input id="e_name" type="text" placeholder="이용자 이름"></label>
+    <label class="fld"><span>구간</span><input id="e_route" type="text" placeholder="출발지 - 도착지"></label>
+    <label class="fld"><span>메모</span><input id="e_memo" type="text" placeholder="없으면 비워 두세요"></label>
+  </div>
+
+  <div class="blk">
+    <button class="btn pri wide" data-act="saveedit">저장</button>
+    <button class="btn wide danger" id="e_del" data-act="askdel" hidden>삭제</button>
+  </div>
+  <div class="sd" id="e_hint" style="font-size:.74rem;color:var(--t3);line-height:1.55;margin-top:.7rem">저장하면 이 기기에 바로 반영되고, 설정에서 시트 연동을 켜 두면 구글 시트에도 함께 기록됩니다.</div>
 </section>
 
 <!-- 연락처 상세 -->
@@ -589,6 +668,16 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   <div class="setrow">
     <div><div class="sl">원본 시트</div><div class="sd">구글 스프레드시트에서 열기</div></div>
     <a class="chip" id="set_sheet" href="https://docs.google.com/spreadsheets/d/1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k/edit" target="_blank" rel="noopener">열기</a>
+  </div>
+
+  <div class="setrow" style="display:block">
+    <div class="sl">시트 자동 연동</div>
+    <div class="sd">Apps Script 웹 앱 주소를 넣으면 추가·수정·삭제가 구글 시트에도 바로 기록됩니다.</div>
+    <div class="urlrow">
+      <input id="set_script" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+      <button class="ghost" data-act="savescript">저장</button>
+    </div>
+    <div class="sd" id="set_scriptSt" style="margin-top:.45rem"></div>
   </div>
 
   <div class="setrow" style="display:block">
@@ -1199,11 +1288,27 @@ var LS_TABS = 'ds.tabs.v1';
 var LS_TAB = 'ds.tab.v1.';
 var LS_DONE = 'ds.done.v1';
 var LS_PREF = 'ds.pref.v1';
+var LS_EDITS = 'ds.edits.v1';
+var LS_SCRIPT = 'ds.script.v1';
+var LS_AUTH = 'ds.auth.v1';
+
+/* 앱스스크립트 웹앱 주소(설정에서 바꿀 수 있음). 비어 있으면 기기에만 저장. */
+var DEFAULT_SCRIPT_URL = '';
+var SCRIPT_SECRET = 'pickle-bus-2026';
+
+/* 잠금 비밀번호의 SHA-256(hex). 비어 있으면 잠금 없이 바로 열린다.
+   '+86698669' 의 SHA-256 → 아래 값. 바꿀 때는 sha256(새 비밀번호) 로 갈아끼우면 된다. */
+var PASS_HASH = 'eaa7e0fac04242bddf6d8fa5dba8e538e9b218e642a88c888b695ca394815003';
 
 var S = { tab: 'bus', date: null, veh: 'all', q: '', fs: 'md', theme: 'auto', calY: 0, calM: 0, sel: null, telCap: 40 };
 var M = { days: [], byId: {}, cals: [], contacts: [], byName: {}, holidays: {}, vehicles: [], tabs: [], newest: 0, loaded: false };
 var LD = { busy: false, failed: false, names: [], map: {}, at: 0 };
 var DONE = {};
+var EDITS = { items: [] };
+var SCRIPT_URL = '';
+var EDIT = { mode: 'add', key: '', date: '', veh: '', time: '', name: '', route: '', memo: '', src: null };
+var DELARM = { key: '', btn: '' };
+var STARTED = false;
 var OPEN = { kind: '', key: '', cid: '' };
 var PROBED = {};
 var jsonpSeq = 0;
@@ -1265,7 +1370,24 @@ function loadPrefs() {
   }
   var d = lsGet(LS_DONE);
   if (d) { try { var obj = JSON.parse(d); if (obj && typeof obj === 'object') DONE = obj; } catch (e) {} }
+  loadEdits();
+  loadScript();
   applyFs(); applyTheme();
+}
+
+function loadEdits() {
+  var raw = lsGet(LS_EDITS);
+  if (!raw) return;
+  try {
+    var o = JSON.parse(raw);
+    if (o && o.items && o.items.length >= 0) EDITS.items = o.items;
+  } catch (e) {}
+}
+function saveEdits() { lsSet(LS_EDITS, JSON.stringify({ v: 1, items: EDITS.items })); }
+function loadScript() {
+  var raw = lsGet(LS_SCRIPT);
+  if (raw) SCRIPT_URL = String(raw);
+  else if (DEFAULT_SCRIPT_URL) SCRIPT_URL = DEFAULT_SCRIPT_URL;
 }
 function savePrefs() {
   var o = {};
@@ -1477,6 +1599,7 @@ function finishLoad() {
 function rebuild() {
   var order = LD.names.length ? LD.names : FALLBACK_TABS;
   var model = buildModel(LD.map, order);
+  applyEdits(model);
   M.days = model.days;
   M.cals = model.cals;
   M.contacts = model.contacts;
@@ -1507,6 +1630,426 @@ function defaultDate() {
   if (M.byId[today]) return today;
   for (i = 0; i < M.days.length; i++) if (M.days[i].id >= today) return M.days[i].id;
   return M.days.length ? M.days[M.days.length - 1].id : today;
+}
+
+/* ═══ 내가 적은 일정 (추가·수정·삭제) ═══════════════════════════
+   EDITS.items 에 순서대로 쌓고, 시트 모델 위에 그대로 덮어 그린다.
+   - add : 새 행 (key 는 'x|' 로 시작)
+   - edit: 시트 행 하나를 바꿈 (key = 원래 행 키, src = 시트에 있는 원래 시간·이름)
+   - del : 시트 행 하나를 지움
+   시트가 나중에 갱신되면 key 가 바뀌므로 src(시간·이름)로도 다시 찾는다. */
+function newId() { return 'e' + (Date.now ? Date.now() : 0) + Math.floor(Math.random() * 1000); }
+function trimStr(v) { return String(v == null ? '' : v).replace(/^\s+|\s+$/g, ''); }
+function dayOf(model, iso) {
+  for (var i = 0; i < model.days.length; i++) if (model.days[i].id === iso) return model.days[i];
+  return null;
+}
+function ensureDay(model, iso) {
+  var d = dayOf(model, iso);
+  if (d) return d;
+  var p = dateParts(iso);
+  d = { id: iso, tab: '', copy: false, month: p.m, day: p.d, w: p.w, vehicles: [], fixed: [], notes: [], sheet: 0, total: 0, donen: 0 };
+  model.days.push(d);
+  model.days.sort(function (a, b) { return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0); });
+  return d;
+}
+function ensureVeh(d, no) {
+  var n = String(no || '');
+  if (!n) return null;
+  for (var i = 0; i < d.vehicles.length; i++) if (d.vehicles[i].no === n) return d.vehicles[i];
+  var v = { no: n, runs: [], memos: [] };
+  d.vehicles.push(v);
+  return v;
+}
+function recFor(key) {
+  for (var i = 0; i < EDITS.items.length; i++) if (EDITS.items[i] && EDITS.items[i].key === key) return EDITS.items[i];
+  return null;
+}
+function findInDay(d, key) {
+  for (var i = 0; i < d.vehicles.length; i++) {
+    var v = d.vehicles[i];
+    for (var j = 0; j < v.runs.length; j++) if (v.runs[j].key === key) return { run: v.runs[j], veh: v };
+  }
+  return null;
+}
+function findRunForRec(d, rec) {
+  var hit = findInDay(d, rec.key);
+  if (hit) return hit;
+  var st = rec.src ? (rec.src.time || '') : '', sn = rec.src ? (rec.src.name || '') : '';
+  if (!st && !sn) return null;
+  for (var i = 0; i < d.vehicles.length; i++) {
+    var v = d.vehicles[i];
+    if (rec.veh && v.no !== rec.veh) continue;
+    for (var j = 0; j < v.runs.length; j++) {
+      var r = v.runs[j];
+      if ((r.time || '') === st && (r.name || '') === sn) return { run: r, veh: v };
+    }
+  }
+  return null;
+}
+function hasSameRun(d, veh, time, name) {
+  for (var i = 0; i < d.vehicles.length; i++) {
+    var v = d.vehicles[i];
+    if (v.no !== veh) continue;
+    for (var j = 0; j < v.runs.length; j++) {
+      if ((v.runs[j].time || '') === time && (v.runs[j].name || '') === name) return true;
+    }
+  }
+  return false;
+}
+function removeRun(v, run) {
+  for (var i = 0; i < v.runs.length; i++) if (v.runs[i] === run) { v.runs.splice(i, 1); return true; }
+  return false;
+}
+function connectRun(run, model) {
+  run.ad = ''; run.mq = ''; run.ar = '';
+  var c = model.byName[run.name];
+  if (c && c.ad) { run.ad = c.ad; run.mq = c.mq; if (c.a) run.ar = c.a; }
+}
+function applyVals(run, val) {
+  run.time = val.time || '';
+  run.name = val.name || '';
+  run.route = val.route || '';
+  if (val.memo) run.memo = val.memo; else delete run.memo;
+  run.app = 1;
+}
+function cloneDays(model) {
+  /* 시트에서 읽은 모델을 그대로 고치면 원본(LD.map)까지 오염되므로 사본을 만들어 쓴다. */
+  for (var i = 0; i < model.days.length; i++) {
+    var d = model.days[i], vs = [], j, k, key;
+    for (j = 0; j < d.vehicles.length; j++) {
+      var v = d.vehicles[j], runs = [], r, c;
+      for (k = 0; k < v.runs.length; k++) {
+        r = v.runs[k]; c = {};
+        for (key in r) if (r.hasOwnProperty(key)) c[key] = r[key];
+        runs.push(c);
+      }
+      vs.push({ no: v.no, runs: runs, memos: (v.memos || []).slice(0) });
+    }
+    d.vehicles = vs;
+  }
+}
+function applyEdits(model) {
+  var i, j, rec, d, from, hit, v, run, target, dTo, vTo;
+  if (!EDITS.items.length) return;
+  cloneDays(model);
+  for (i = 0; i < EDITS.items.length; i++) {
+    rec = EDITS.items[i];
+    if (!rec || !rec.date || !rec.val) continue;
+    if (rec.op === 'add') {
+      d = ensureDay(model, rec.date);
+      v = ensureVeh(d, rec.veh);
+      if (!v) continue;
+      if (hasSameRun(d, rec.veh, rec.val.time || '', rec.val.name || '')) continue;
+      run = { time: rec.val.time || '', name: rec.val.name || '', route: rec.val.route || '', key: rec.key, src: 'app' };
+      if (rec.val.memo) run.memo = rec.val.memo;
+      connectRun(run, model);
+      v.runs.push(run);
+      v.app = 1;
+      continue;
+    }
+    from = rec.from || rec.date;
+    d = dayOf(model, from);
+    if (!d) continue;
+    hit = findRunForRec(d, rec);
+    if (!hit) continue;
+    if (rec.op === 'del') { removeRun(hit.veh, hit.run); continue; }
+    target = rec.date || from;
+    if (target !== from || (rec.veh && hit.veh.no !== rec.veh)) {
+      removeRun(hit.veh, hit.run);
+      dTo = ensureDay(model, target);
+      vTo = ensureVeh(dTo, rec.veh || hit.veh.no);
+      if (!vTo) continue;
+      run = hit.run;
+      applyVals(run, rec.val);
+      connectRun(run, model);
+      vTo.runs.push(run);
+      vTo.app = 1;
+    } else {
+      applyVals(hit.run, rec.val);
+      connectRun(hit.run, model);
+    }
+  }
+  for (i = 0; i < model.days.length; i++) {
+    d = model.days[i];
+    for (j = 0; j < d.vehicles.length; j++) sortRuns(d.vehicles[j].runs);
+    d.vehicles.sort(vehCmp);
+    d.total = 0;
+    for (j = 0; j < d.vehicles.length; j++) d.total += d.vehicles[j].runs.length;
+  }
+  var vl = model.vehicles.slice();
+  for (i = 0; i < model.days.length; i++) {
+    for (j = 0; j < model.days[i].vehicles.length; j++) {
+      if (indexOf(vl, model.days[i].vehicles[j].no) < 0) vl.push(model.days[i].vehicles[j].no);
+    }
+  }
+  vl.sort(vehCmp);
+  model.vehicles = vl;
+}
+
+/* ═══ 추가·수정·삭제 폼 ═══════════════════════════════════════ */
+function renderEditVeh() {
+  var out = [], list = M.vehicles.length ? M.vehicles : VENDOR_ORDER.slice(), i;
+  for (i = 0; i < list.length; i++) {
+    out.push('<button class="chip' + (EDIT.veh === list[i] ? ' on' : '') + '" data-act="eveh" data-v="' + esc(list[i]) + '">' + esc(list[i]) + '</button>');
+  }
+  byId('e_veh').innerHTML = out.join('');
+}
+function fillEditForm(title, eb) {
+  byId('e_title').textContent = title;
+  byId('e_eb').textContent = eb || '';
+  byId('e_date').value = EDIT.date || '';
+  byId('e_time').value = EDIT.time || '';
+  byId('e_name').value = EDIT.name || '';
+  byId('e_route').value = EDIT.route || '';
+  byId('e_memo').value = EDIT.memo || '';
+  renderEditVeh();
+  show(byId('e_del'), EDIT.mode === 'edit');
+  disarmDelete();
+}
+function openAdd() {
+  EDIT.mode = 'add'; EDIT.key = ''; EDIT.src = null;
+  EDIT.date = S.date || (M.today || todayISO());
+  EDIT.veh = (S.veh !== 'all') ? S.veh : ((M.vehicles && M.vehicles.length) ? M.vehicles[0] : '3329');
+  EDIT.time = ''; EDIT.name = ''; EDIT.route = ''; EDIT.memo = '';
+  fillEditForm('배차 추가', korDay(EDIT.date) + ' (' + dateParts(EDIT.date).w + ')');
+  openSheet('eSheet');
+}
+function openEdit(key) {
+  var f = findRun(key);
+  if (!f) return;
+  var rec = recFor(key);
+  EDIT.mode = 'edit'; EDIT.key = key;
+  EDIT.date = f.day.id; EDIT.veh = f.veh;
+  EDIT.time = f.run.time || ''; EDIT.name = f.run.name || '';
+  EDIT.route = f.run.route || ''; EDIT.memo = f.run.memo || '';
+  EDIT.src = (rec && rec.src) ? { time: rec.src.time || '', name: rec.src.name || '' } : { time: f.run.time || '', name: f.run.name || '' };
+  fillEditForm('배차 수정', (f.run.time ? padTime(f.run.time) : '시간 없음') + ' · ' + f.veh);
+  openSheet('eSheet');
+}
+function saveEdit() {
+  var date = String((byId('e_date') || {}).value || '');
+  var time = padTime(trimStr((byId('e_time') || {}).value));
+  var name = trimStr((byId('e_name') || {}).value);
+  var route = trimStr((byId('e_route') || {}).value);
+  var memo = trimStr((byId('e_memo') || {}).value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('날짜를 골라 주세요'); return; }
+  if (!time) { toast('시간을 골라 주세요'); return; }
+  if (!name) { toast('이름을 적어 주세요'); return; }
+  var day = M.byId[date], tab = day ? (day.tab || '') : '';
+  var val = { time: time, name: name, route: route, memo: memo };
+  var rec = null, op;
+  if (EDIT.mode === 'edit' && EDIT.key) {
+    rec = recFor(EDIT.key);
+    if (rec) {
+      rec.date = date; rec.veh = EDIT.veh; rec.val = val; rec.tab = tab;
+    } else {
+      rec = { id: newId(), op: 'edit', date: date, from: EDIT.date, tab: tab, veh: EDIT.veh, key: EDIT.key, src: EDIT.src || { time: EDIT.time, name: EDIT.name }, val: val };
+      EDITS.items.push(rec);
+    }
+    op = 'edit';
+  } else {
+    var key = 'x|' + date + '|' + EDIT.veh + '|' + time + '|' + name, k2 = key, n = 1;
+    while (recFor(k2)) { n++; k2 = key + '#' + n; }
+    rec = { id: newId(), op: 'add', date: date, from: date, tab: tab, veh: EDIT.veh, key: k2, src: null, val: val };
+    EDITS.items.push(rec);
+    op = 'add';
+  }
+  saveEdits();
+  EDIT.mode = 'add'; EDIT.key = ''; EDIT.src = null;
+  closeSheets();
+  rebuild();
+  S.date = date; S.tab = 'bus';
+  renderAll();
+  disarmDelete();
+  syncOut(op, rec, day);
+}
+function armDelete(btnId, key) {
+  if (!key) return;
+  if (DELARM.key === key && DELARM.btn === btnId) { doDelete(key); return; }
+  DELARM.key = key; DELARM.btn = btnId;
+  var btn = byId(btnId);
+  if (btn) {
+    btn.className = (btnId === 'd_del') ? 'ghost danger on' : 'btn wide danger on';
+    btn.textContent = '한 번 더 누르면 삭제';
+  }
+  toast('한 번 더 누르면 삭제됩니다');
+  try {
+    if (window.__delTimer) clearTimeout(window.__delTimer);
+    window.__delTimer = setTimeout(function () { disarmDelete(); }, 3500);
+  } catch (e) {}
+}
+function disarmDelete() {
+  DELARM.key = ''; DELARM.btn = '';
+  var a = byId('d_del');
+  if (a) { a.className = 'ghost danger'; a.textContent = '삭제'; }
+  var b = byId('e_del');
+  if (b) { b.className = 'btn wide danger'; b.textContent = '삭제'; }
+}
+function doDelete(key) {
+  var f = findRun(key);
+  if (!f) { disarmDelete(); return; }
+  var day = f.day, vno = f.veh.no, run = f.run, i;
+  var rec = recFor(key);
+  var src = (rec && rec.src) ? { time: rec.src.time || '', name: rec.src.name || '' } : { time: run.time || '', name: run.name || '' };
+  for (i = EDITS.items.length - 1; i >= 0; i--) {
+    if (EDITS.items[i] && EDITS.items[i].key === key) EDITS.items.splice(i, 1);
+  }
+  var del = { id: newId(), op: 'del', date: day.id, from: day.id, tab: day.tab || '', veh: vno, key: key, src: src, val: { time: src.time, name: src.name, route: run.route || '', memo: run.memo || '' } };
+  EDITS.items.push(del);
+  saveEdits();
+  closeSheets();
+  rebuild();
+  renderAll();
+  disarmDelete();
+  syncOut('del', del, day);
+}
+
+/* ═══ 구글 시트 실시간 쓰기 (Apps Script 웹 앱) ═══════════════ */
+function postScript(payload, cb) {
+  var F = (typeof window !== 'undefined' && window) ? window.fetch : null;
+  if (!F || !SCRIPT_URL) { cb(false); return; }
+  try {
+    var p = F(SCRIPT_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    if (p && p.then) p.then(function () { cb(true); }, function () { cb(false); });
+    else cb(true);
+  } catch (e) { cb(false); }
+}
+function syncOut(op, rec, day) {
+  if (!SCRIPT_URL) { toast('앱에 저장됨 (시트 연동은 설정에서 연결)'); return; }
+  var src = rec.src || { time: '', name: '' };
+  var val = rec.val || { time: '', name: '' };
+  var payload = {
+    secret: SCRIPT_SECRET,
+    action: 'dispatch',
+    op: op,
+    tab: (day && day.tab) || rec.tab || '',
+    veh: rec.veh || '',
+    name: (op === 'del' ? src.name : val.name) || '',
+    time: (op === 'del' ? src.time : val.time) || '',
+    route: val.route || '',
+    matchTime: src.time || '',
+    matchName: src.name || ''
+  };
+  postScript(payload, function (sent) {
+    if (sent) toast(op === 'del' ? '시트에서도 지웠어요' : '시트에 저장했어요');
+    else toast('앱에 저장됨 · 시트 전송 실패');
+  });
+}
+function saveScriptUrl() {
+  SCRIPT_URL = trimStr((byId('set_script') || {}).value);
+  lsSet(LS_SCRIPT, SCRIPT_URL);
+  var st = byId('set_scriptSt');
+  if (st) st.textContent = SCRIPT_URL ? '연결됨 · 추가·수정·삭제가 구글 시트에 함께 기록됩니다.' : '비어 있음 · 이 기기에만 저장됩니다.';
+  toast(SCRIPT_URL ? '시트 연동 주소를 저장했어요' : '시트 연동을 껐어요');
+}
+
+/* ═══ 잠금 화면 (SHA-256) ══════════════════════════════════════ */
+function needLock() {
+  if (!PASS_HASH) return false;
+  return String(lsGet(LS_AUTH) || '').toLowerCase() !== String(PASS_HASH).toLowerCase();
+}
+function showLock() {
+  var lk = byId('lock'), msg = byId('lk_msg'), inp = byId('lk');
+  if (lk) { lk.className = 'lock'; lk.hidden = false; }
+  if (msg) msg.textContent = '';
+  if (inp) { try { inp.focus(); } catch (e) {} }
+}
+function tryUnlock() {
+  var inp = byId('lk'), msg = byId('lk_msg'), lk = byId('lock');
+  var v = inp ? String(inp.value || '') : '';
+  if (!v) { if (msg) msg.textContent = '비밀번호를 입력해 주세요'; return; }
+  sha256Hex(v, function (hex) {
+    if (hex && String(hex).toLowerCase() === String(PASS_HASH).toLowerCase()) {
+      lsSet(LS_AUTH, String(PASS_HASH).toLowerCase());
+      if (lk) { lk.className = 'lock'; lk.hidden = true; }
+      startApp();
+    } else {
+      if (msg) msg.textContent = '비밀번호가 맞지 않습니다';
+      if (lk) lk.className = 'lock bad';
+      if (inp) { try { inp.value = ''; } catch (e) {} }
+    }
+  });
+}
+function sha256Hex(str, cb) {
+  var done = false;
+  function fin(h) { if (done) return; done = true; cb(h); }
+  try {
+    var c = (typeof window !== 'undefined' && window) ? window.crypto : null;
+    if (c && c.subtle && c.subtle.digest && typeof TextEncoder !== 'undefined') {
+      var buf = new TextEncoder().encode(str);
+      c.subtle.digest('SHA-256', buf).then(function (d) {
+        var arr = new Uint8Array(d), out = [], i, x;
+        for (i = 0; i < arr.length; i++) { x = arr[i].toString(16); out.push(x.length < 2 ? '0' + x : x); }
+        fin(out.join(''));
+      }, function () { fin(sha256Pure(str)); });
+      return;
+    }
+  } catch (e) {}
+  fin(sha256Pure(str));
+}
+function sha256Pure(s) {
+  function rr(n, x) { return (x >>> n) | (x << (32 - n)); }
+  var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+  var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  var bytes = [], i, c, c2, cp;
+  for (i = 0; i < s.length; i++) {
+    c = s.charCodeAt(i);
+    if (c < 0x80) bytes.push(c);
+    else if (c < 0x800) { bytes.push(0xc0 | (c >> 6), 0x80 | (c & 63)); }
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      c2 = s.charCodeAt(i + 1);
+      cp = 0x10000 + ((c - 0xd800) << 10) + (c2 - 0xdc00);
+      bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+      i++;
+    } else { bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)); }
+  }
+  var len = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  bytes.push(0, 0, 0, 0);
+  bytes.push((len >>> 24) & 255, (len >>> 16) & 255, (len >>> 8) & 255, len & 255);
+  var w = new Array(64), j, a, b, cc, d, e, f, g, h, s0, s1, S0, S1, ch, mj, t1, t2, off;
+  for (off = 0; off < bytes.length; off += 64) {
+    for (j = 0; j < 16; j++) {
+      w[j] = (bytes[off + j * 4] << 24) | (bytes[off + j * 4 + 1] << 16) | (bytes[off + j * 4 + 2] << 8) | bytes[off + j * 4 + 3];
+    }
+    for (j = 16; j < 64; j++) {
+      s0 = rr(7, w[j - 15]) ^ rr(18, w[j - 15]) ^ (w[j - 15] >>> 3);
+      s1 = rr(17, w[j - 2]) ^ rr(19, w[j - 2]) ^ (w[j - 2] >>> 10);
+      w[j] = (w[j - 16] + s0 + w[j - 7] + s1) | 0;
+    }
+    a = H[0]; b = H[1]; cc = H[2]; d = H[3]; e = H[4]; f = H[5]; g = H[6]; h = H[7];
+    for (j = 0; j < 64; j++) {
+      S1 = rr(6, e) ^ rr(11, e) ^ rr(25, e);
+      ch = (e & f) ^ (~e & g);
+      t1 = (h + S1 + ch + K[j] + w[j]) | 0;
+      S0 = rr(2, a) ^ rr(13, a) ^ rr(22, a);
+      mj = (a & b) ^ (a & cc) ^ (b & cc);
+      t2 = (S0 + mj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = cc; cc = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + cc) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  var out = '', k, v;
+  for (k = 0; k < 8; k++) {
+    v = H[k] >>> 0;
+    out += ('00000000' + v.toString(16)).slice(-8);
+  }
+  return out;
 }
 
 /* ── 화면 ── */
@@ -1550,18 +2093,18 @@ function stampOf(ts) {
 
 function renderHeader() {
   var el = byId('hDate'), wd = byId('hWd'), now = byId('hNow');
-  var prev = byId('bPrev'), next = byId('bNext'), memo = byId('bMemo');
+  var prev = byId('bPrev'), next = byId('bNext'), memo = byId('bMemo'), add = byId('bAdd');
   if (S.tab === 'tel') {
     el.textContent = '연락처'; wd.textContent = ''; now.textContent = '';
-    show(prev, false); show(next, false); show(memo, false);
+    show(prev, false); show(next, false); show(memo, false); show(add, false);
     return;
   }
   if (S.tab === 'cal') {
     el.textContent = '달력'; wd.textContent = ''; now.textContent = '';
-    show(prev, false); show(next, false); show(memo, false);
+    show(prev, false); show(next, false); show(memo, false); show(add, false);
     return;
   }
-  show(prev, true); show(next, true); show(memo, true);
+  show(prev, true); show(next, true); show(memo, true); show(add, true);
   var d = M.byId[S.date];
   if (!d) {
     el.textContent = S.date ? korDay(S.date) : '배차 일정표';
@@ -1689,7 +2232,8 @@ function renderBus() {
     out.push('<li class="r' + (done ? ' dn' : '') + '" role="button" data-act="open" data-key="' + esc(r.key) + '">' +
       '<div class="tm"><b>' + esc(r.time ? padTime(r.time) : '—') + '</b>' +
       '<i><span class="dot v' + vcolor(vno) + '"></span><span class="pn">' + esc(vno) + '</span></i></div>' +
-      '<div class="mid"><div class="nm">' + esc(r.name || '(이름 없음)') + '</div>' +
+      '<div class="mid"><div class="nm">' + esc(r.name || '(이름 없음)') +
+      ((r.src === 'app' || r.app) ? '<span class="ap">앱</span>' : '') + '</div>' +
       (r.route ? '<div class="rt">' + esc(String(r.route).replace(/\s*-\s*/g, ' → ')) + '</div>' : '') +
       (ph ? '<a class="ph" href="tel:' + esc(ph.replace(/[^0-9+]/g, '')) + '">' + ICON.tel + esc(ph) + '</a>' : '') +
       '</div>' +
@@ -1869,7 +2413,7 @@ function openSheet(id) {
   try { if (document.body && document.body.style) document.body.style.overflow = 'hidden'; } catch (e) {}
 }
 function closeSheets() {
-  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet'], i;
+  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet'], i;
   for (i = 0; i < ids.length; i++) show(byId(ids[i]), false);
   var veil = byId('veil');
   if (veil) { veil.className = 'veil'; veil.hidden = true; }
@@ -2126,8 +2670,19 @@ function onAction(act, el) {
   else if (act === 'memo') openMemo();
   else if (act === 'settings') {
     byId('set_at').textContent = M.newest ? ('마지막 읽기 ' + stampOf(M.newest)) : '아직 읽지 않음';
+    var si = byId('set_script'), ss = byId('set_scriptSt');
+    if (si) si.value = SCRIPT_URL;
+    if (ss) ss.textContent = SCRIPT_URL ? '연결됨 · 추가·수정·삭제가 구글 시트에 함께 기록됩니다.' : '비어 있음 · 이 기기에만 저장됩니다.';
     openSheet('setSheet');
   }
+  else if (act === 'addrun') openAdd();
+  else if (act === 'editrun') { if (OPEN.key) openEdit(OPEN.key); }
+  else if (act === 'saveedit') saveEdit();
+  else if (act === 'eveh') { EDIT.veh = el.getAttribute('data-v'); renderEditVeh(); }
+  else if (act === 'askdel') armDelete('e_del', EDIT.key);
+  else if (act === 'delrun') armDelete('d_del', OPEN.key);
+  else if (act === 'savescript') saveScriptUrl();
+  else if (act === 'unlock') tryUnlock();
   else if (act === 'refresh') { closeSheets(); loadAll(true); renderTel(); renderBus(); }
   else if (act === 'fs') { S.fs = el.getAttribute('data-v'); applyFs(); markChips(byId('fsBtns'), 'fs', S.fs); savePrefs(); }
   else if (act === 'theme') { S.theme = el.getAttribute('data-v'); applyTheme(); markChips(byId('thBtns'), 'theme', S.theme); savePrefs(); }
@@ -2175,6 +2730,7 @@ function bindEvents() {
 
   document.addEventListener('keydown', function (e) {
     if (e && e.key === 'Escape') closeSheets();
+    if (e && e.key === 'Enter' && e.target && e.target.id === 'lk') { tryUnlock(); }
   }, false);
 
   var veil = byId('veil');
@@ -2191,9 +2747,9 @@ function bindEvents() {
 }
 
 /* ── 시작 ── */
-function boot() {
-  loadPrefs();
-  bindEvents();
+function startApp() {
+  if (STARTED) return;
+  STARTED = true;
   var q = byId('cq');
   if (q) q.value = '';
   S.date = null;
@@ -2204,6 +2760,13 @@ function boot() {
       navigator.serviceWorker.register('sw.js');
     }
   } catch (e) {}
+}
+
+function boot() {
+  loadPrefs();
+  bindEvents();
+  if (needLock()) { showLock(); return; }
+  startApp();
 }
 
 if (document.readyState === 'loading') {
