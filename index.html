@@ -363,6 +363,9 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .chip.on{background:var(--card);color:var(--t1);box-shadow:0 1px 1px rgba(15,23,42,.05),0 2px 6px rgba(15,23,42,.08)}
 html[data-theme="dark"] .chip.on{box-shadow:0 1px 2px rgba(0,0,0,.4)}
 .chip:active{color:var(--t1)}
+.chip.danger{color:var(--warn)}
+.chip.danger.on{background:var(--warn);color:#fff;box-shadow:0 3px 10px rgba(240,68,82,.26)}
+.setrow .chip[disabled]{opacity:.4;pointer-events:none}
 /* ── 하단 탭바 (글래스) ── */
 .tabbar{
   position:fixed;left:0;right:0;bottom:0;z-index:35;display:flex;
@@ -672,6 +675,11 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <a class="chip" id="set_sheet" href="https://docs.google.com/spreadsheets/d/1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k/edit" target="_blank" rel="noopener">열기</a>
   </div>
 
+  <div class="setrow">
+    <div><div class="sl">기기 임시 수정 지우기</div><div class="sd" id="set_edit">임시 수정 없음</div></div>
+    <button class="chip danger" id="set_clr" data-act="clearEdits" disabled>지우기</button>
+  </div>
+
   <div class="setrow" style="display:block">
     <div class="sl">시트 자동 연동</div>
     <div class="sd">Apps Script 웹 앱 주소를 넣으면 추가·수정·삭제가 구글 시트에도 바로 기록됩니다.</div>
@@ -686,7 +694,8 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <div class="sl">안내</div>
     <div class="sd" style="line-height:1.65;margin-top:.4rem">
       배차 내용은 구글 시트에서 직접 읽어 옵니다(고치면 새로고침 후 바로 반영).<br>
-      완료 체크와 글자 크기는 이 기기에만 저장되고 시트는 건드리지 않습니다.
+      완료 체크와 글자 크기는 이 기기에만 저장되고 시트는 건드리지 않습니다.<br>
+      이 기기에서 추가·수정·삭제한 배차는 &lsquo;기기 임시 수정&rsquo;에 쌓이며, 지우면 시트 원본 그대로 돌아갑니다.
     </div>
   </div>
 
@@ -1311,6 +1320,7 @@ var EDITS = { items: [] };
 var SCRIPT_URL = '';
 var EDIT = { mode: 'add', key: '', date: '', veh: '', time: '', name: '', route: '', memo: '', src: null };
 var DELARM = { key: '', btn: '' };
+var CLRARM = false;
 var STARTED = false;
 var OPEN = { kind: '', key: '', cid: '' };
 var PROBED = {};
@@ -1395,6 +1405,44 @@ function loadEdits() {
   } catch (e) {}
 }
 function saveEdits() { lsSet(LS_EDITS, JSON.stringify({ v: 1, items: EDITS.items })); }
+
+/* ── 기기 임시 수정(EDITS) 건수 표시 · 전체 초기화 ── */
+function renderEditCount() {
+  var d = byId('set_edit'), b = byId('set_clr');
+  var n = (EDITS.items && EDITS.items.length) || 0;
+  if (d) d.textContent = n ? ('이 기기에만 저장된 수정 ' + n + '건 · 지우면 시트 원본대로') : '임시 수정 없음 · 시트 원본과 같음';
+  if (b) {
+    b.disabled = !n;
+    if (!n) { CLRARM = false; b.className = 'chip danger'; b.textContent = '지우기'; }
+  }
+}
+function disarmClear() {
+  CLRARM = false;
+  var b = byId('set_clr');
+  if (b && EDITS.items.length) { b.className = 'chip danger'; b.textContent = '지우기'; }
+}
+function clearEditsTap() {
+  if (!EDITS.items.length) { toast('지울 임시 수정이 없습니다'); return; }
+  if (!CLRARM) {
+    CLRARM = true;
+    var b = byId('set_clr');
+    if (b) { b.className = 'chip danger on'; b.textContent = '한 번 더'; }
+    toast('한 번 더 누르면 기기 수정 기록을 지웁니다');
+    try {
+      if (window.__clrTimer) clearTimeout(window.__clrTimer);
+      window.__clrTimer = setTimeout(function () { disarmClear(); }, 3500);
+    } catch (e) {}
+    return;
+  }
+  CLRARM = false;
+  EDITS.items = [];
+  saveEdits();
+  rebuild();
+  if (!S.date || !M.byId[S.date]) S.date = defaultDate();
+  renderAll();
+  renderEditCount();
+  toast('기기 수정 기록을 지웠습니다');
+}
 function loadScript() {
   var raw = lsGet(LS_SCRIPT);
   if (raw) SCRIPT_URL = String(raw);
@@ -2089,6 +2137,7 @@ function renderAll() {
   var fsb = byId('fsBtns'), thb = byId('thBtns');
   markChips(fsb, 'fs', S.fs);
   markChips(thb, 'theme', S.theme);
+  renderEditCount();
 }
 
 function markChips(box, act, val) {
@@ -2690,6 +2739,7 @@ function onAction(act, el) {
     var si = byId('set_script'), ss = byId('set_scriptSt');
     if (si) si.value = SCRIPT_URL;
     if (ss) ss.textContent = SCRIPT_URL ? '연결됨 · 추가·수정·삭제가 구글 시트에 함께 기록됩니다.' : '비어 있음 · 이 기기에만 저장됩니다.';
+    renderEditCount();
     openSheet('setSheet');
   }
   else if (act === 'addrun') openAdd();
@@ -2699,6 +2749,7 @@ function onAction(act, el) {
   else if (act === 'askdel') armDelete('e_del', EDIT.key);
   else if (act === 'delrun') armDelete('d_del', OPEN.key);
   else if (act === 'savescript') saveScriptUrl();
+  else if (act === 'clearEdits') clearEditsTap();
   else if (act === 'unlock') tryUnlock();
   else if (act === 'refresh') { closeSheets(); loadAll(true); renderTel(); renderBus(); }
   else if (act === 'fs') { S.fs = el.getAttribute('data-v'); applyFs(); markChips(byId('fsBtns'), 'fs', S.fs); savePrefs(); }
