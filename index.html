@@ -73,14 +73,29 @@ svg{display:block}
 
 /* ── 헤더 (글래스) ── */
 .hd{
-  position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:.4rem;
-  height:calc(3.45rem + env(safe-area-inset-top));
-  padding:env(safe-area-inset-top) .75rem 0;
+  position:sticky;top:0;z-index:30;display:flex;flex-direction:column;align-items:stretch;
+  padding:env(safe-area-inset-top) 0 0;
   background:var(--glass);
   -webkit-backdrop-filter:saturate(180%) blur(20px);
   backdrop-filter:saturate(180%) blur(20px);
   border-bottom:1px solid var(--ln);
 }
+.hdrow{display:flex;align-items:center;gap:.4rem;height:3.45rem;padding:0 .75rem}
+/* 맨 위 접속 중 닉네임 — 초록 점 + '접속 중 N' + 닉네임 칩(가로로 넘치면 칩만 옆으로 스크롤) */
+.pres{display:flex;align-items:center;gap:.34rem;padding:.14rem .75rem .2rem;min-width:0}
+.pres .pdot{flex:0 0 auto;width:.44rem;height:.44rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2.5px rgba(18,183,106,.15)}
+html[data-theme="dark"] .pres .pdot{box-shadow:0 0 0 2.5px rgba(57,217,138,.18)}
+.pres .plb{flex:0 0 auto;font-size:.68rem;font-weight:700;color:var(--t3);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.pres .plb b{font-weight:700;color:var(--t2)}
+.pres .plist{
+  flex:1 1 auto;display:flex;align-items:center;gap:.24rem;min-width:0;
+  overflow-x:auto;overflow-y:hidden;white-space:nowrap;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;
+}
+.pres .plist::-webkit-scrollbar{display:none}
+.pchip{flex:0 0 auto;font-size:.72rem;font-weight:600;line-height:1;color:var(--t2);background:var(--fill);border-radius:.44rem;padding:.26rem .36rem;letter-spacing:-.01em}
+.pchip.me{color:var(--acc);background:var(--acc-weak);font-weight:700}
+.pchip.me i{font-style:normal;font-size:.62rem;font-weight:600;opacity:.72;margin-left:.1rem}
 .hd-l{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:.4rem;overflow:hidden}
 .ttl{margin:0;font-size:clamp(.92rem,4.1vw,1.24rem);font-weight:700;letter-spacing:-.032em;line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .ttl .yr{font-size:.76em;font-weight:600;color:var(--t3);margin-right:.12rem;letter-spacing:-.02em}
@@ -462,18 +477,25 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
 <div class="bar" id="bar" hidden></div>
 
 <header class="hd">
-  <div class="hd-l">
-    <h1 class="ttl"><span class="yr" id="hYr"></span> <span id="hDate">배차 일정표</span> <span class="wd" id="hWd"></span></h1>
-    <span class="now" id="hNow"></span>
+  <div class="pres" id="pres" hidden aria-label="지금 접속 중인 사람">
+    <span class="pdot" aria-hidden="true"></span>
+    <span class="plb">접속 중 <b id="presN">0</b></span>
+    <span class="plist" id="presList"></span>
   </div>
-  <div class="hact">
-    <div class="navpair">
-      <button id="bPrev" data-act="prev" aria-label="이전 날짜"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
-      <button id="bNext" data-act="next" aria-label="다음 날짜"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+  <div class="hdrow">
+    <div class="hd-l">
+      <h1 class="ttl"><span class="yr" id="hYr"></span> <span id="hDate">배차 일정표</span> <span class="wd" id="hWd"></span></h1>
+      <span class="now" id="hNow"></span>
     </div>
-    <button class="ico" id="bMemo" data-act="memo" aria-label="고정운행·전달사항"><svg viewBox="0 0 24 24"><path d="M6.5 3.8h7.2L17.5 7.6V20.2H6.5z"/><path d="M9.6 9.2h5M9.6 12.6h5M9.6 16h3.2"/></svg></button>
-    <button class="ico add" id="bAdd" data-act="addrun" aria-label="배차 추가"><svg viewBox="0 0 24 24"><path d="M12 5.6v12.8M5.6 12h12.8"/></svg></button>
-    <button class="ico" id="bSet" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4.5 7.5h9.5M18.5 7.5h1M4.5 16.5h4M12.5 16.5h7"/><circle cx="16.2" cy="7.5" r="2.1"/><circle cx="10.2" cy="16.5" r="2.1"/></svg></button>
+    <div class="hact">
+      <div class="navpair">
+        <button id="bPrev" data-act="prev" aria-label="이전 날짜"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+        <button id="bNext" data-act="next" aria-label="다음 날짜"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+      </div>
+      <button class="ico" id="bMemo" data-act="memo" aria-label="고정운행·전달사항"><svg viewBox="0 0 24 24"><path d="M6.5 3.8h7.2L17.5 7.6V20.2H6.5z"/><path d="M9.6 9.2h5M9.6 12.6h5M9.6 16h3.2"/></svg></button>
+      <button class="ico add" id="bAdd" data-act="addrun" aria-label="배차 추가"><svg viewBox="0 0 24 24"><path d="M12 5.6v12.8M5.6 12h12.8"/></svg></button>
+      <button class="ico" id="bSet" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4.5 7.5h9.5M18.5 7.5h1M4.5 16.5h4M12.5 16.5h7"/><circle cx="16.2" cy="7.5" r="2.1"/><circle cx="10.2" cy="16.5" r="2.1"/></svg></button>
+    </div>
   </div>
 </header>
 
@@ -1365,6 +1387,8 @@ var SCRIPT_SECRET = 'pickle-bus-2026';
 var POLL_MS = 5000;
 var POLL_TAB_EVERY = 2;
 var POLL_FULL_EVERY = 12;
+var PRES_MS = 5000;              /* 맨 위 '접속 중' 알림 주기 — 시트 폴링과 같은 5초 */
+var PRES_KEEP = 60;              /* 서버가 '접속 중'으로 보는 시간(초). 앱을 닫거나 가리면 이만큼 뒤 빠진다 */
 
 /* 잠금 비밀번호의 SHA-256(hex). 비어 있으면 잠금 없이 바로 열린다.
    '86698669' 의 SHA-256 → 아래 값. 바꿀 때는 sha256(새 비밀번호) 로 갈아끼우면 된다.
@@ -1387,6 +1411,7 @@ var SHEET_OPEN = false;          /* 바텀시트(모달)가 열려 있는지 */
 var CAL = { date: '', mode: 'add', match: '', arm: '', busy: false };   /* 달력 일정 입력 상태 */
 var CALL = { key: '' };                                                 /* 전화 걸기 확인 상태 */
 var PENDING_RENDER = false;      /* 시트가 열려 있어 미룬 다시 그리기 */
+var PRES = { online: [], ok: false, busy: false, at: 0, timer: null };   /* 맨 위 접속 중 닉네임 */
 var POLL = { timer: null, busy: false, n: 0, since: 0 };
 var OPEN = { kind: '', key: '', cid: '' };
 var PROBED = {};
@@ -2439,6 +2464,56 @@ function pollTick() {
 function startPoll() {
   if (POLL.timer || typeof setInterval !== 'function') return;
   POLL.timer = setInterval(pollTick, POLL_MS);
+  if (!PRES.timer) PRES.timer = setInterval(presenceTick, PRES_MS);
+}
+
+/* ═══ 맨 위 '접속 중' 닉네임 (presence) ═══════════════════════════
+   로그인한 닉네임을 5초마다 Apps Script 로 보내고(?action=presence&nick=…)
+   돌아온 목록(최근 60초 안에 두드린 닉네임)을 맨 위에 칩으로 그린다.
+   탭을 닫거나 화면이 가려지면 보내지 않으므로 60초 뒤 저절로 빠진다.
+   서버에 아직 내 이름이 없어도(첫 요청·캐시가 비었을 때) 내 닉네임은 늘 보여 준다. */
+function presenceUrl() {
+  return SCRIPT_URL + '?action=presence&nick=' + encodeURIComponent(nick()) +
+    '&_=' + (Date.now ? Date.now() : 0);
+}
+function presenceTick() {
+  if (!STARTED || !SCRIPT_URL) return;
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+  var me = nick();
+  if (!me || PRES.busy) return;
+  PRES.busy = true;
+  xhrText(presenceUrl(), function (text) {
+    PRES.busy = false;
+    var j = null, list = [], i, nm, seen = {};
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (!j || !j.ok || !j.online) return;          /* 실패하면 지금 목록을 그대로 둔다 */
+    for (i = 0; i < j.online.length; i++) {
+      nm = cleanNick(j.online[i]);
+      if (nm && !seen[nm]) { seen[nm] = 1; list.push(nm); }
+    }
+    if (me && !seen[me]) list.unshift(me);
+    setPresence(list);
+  });
+}
+function setPresence(list) {
+  PRES.online = list || [];
+  PRES.ok = true;
+  PRES.at = Date.now();
+  renderPresence();
+}
+function renderPresence() {
+  var bar = byId('pres'), box = byId('presList'), cnt = byId('presN');
+  if (!bar || !box) return;
+  var me = nick(), list = PRES.online || [], out = [], i, nm;
+  if (!list.length && me) list = [me];             /* 아직 서버 응답 전에도 내 이름은 보이게 */
+  for (i = 0; i < list.length; i++) {
+    nm = list[i];
+    out.push('<span class="pchip' + (nm === me ? ' me' : '') + '">' + esc(nm) +
+      (nm === me ? '<i>(나)</i>' : '') + '</span>');
+  }
+  box.innerHTML = out.join('');
+  if (cnt) cnt.textContent = String(list.length);
+  show(bar, out.length > 0);
 }
 
 /* ═══ 닉네임 로그인 (SHA-256 비밀번호 + 닉네임) ═════════════════
@@ -2550,13 +2625,19 @@ function saveNick() {
   saveAuth(n);                        /* 해시는 그대로 두고 닉네임만 바꾼다 */
   show(byId('nickRow'), false);
   renderNick();
+  presenceTick();                     /* 바뀐 닉네임으로 바로 다시 알린다 */
   toast('닉네임을 ' + n + '(으)로 바꿨어요');
 }
 function logoutTap() {
   lsDel(LS_AUTH);
   closeSheets();
   try { if (POLL.timer && typeof clearInterval === 'function') clearInterval(POLL.timer); } catch (e) {}
+  try { if (PRES.timer && typeof clearInterval === 'function') clearInterval(PRES.timer); } catch (e) {}
   POLL.timer = null;
+  PRES.timer = null;
+  PRES.online = [];
+  PRES.ok = false;
+  renderPresence();                              /* 닉네임이 없어졌으니 맨 위 접속 줄도 숨긴다 */
   STARTED = false;
   showLock();
   toast('로그아웃했습니다');
@@ -2645,6 +2726,7 @@ function renderAll() {
   renderTel();
   renderCal();
   renderTabs();
+  renderPresence();
   show(byId('seg'), S.tab === 'bus');
   show(byId('bMemo'), S.tab === 'bus');
   show(byId('pBus'), S.tab === 'bus');
@@ -3541,6 +3623,8 @@ function startApp() {
   renderAll();
   loadAll(true);
   startPoll();
+  renderPresence();
+  presenceTick();                     /* 열자마자 한 번 알리고, 그 뒤로는 5초마다 */
   try {
     if ('serviceWorker' in navigator && location && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js');

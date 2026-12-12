@@ -1,9 +1,11 @@
 /**
- * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v5 통합본
+ * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v6 통합본
  * ────────────────────────────────────────────────────────────
  * 이 파일 하나로 앱과 시트가 양쪽으로 연동된다.
  *   · 읽기(doGet)  ?action=tabs            → {"ok":true,"tabs":["12-14","12-15",…]}
  *                  ?action=read&tab=12-15  → 그 탭 내용을 CSV 로 (gviz 의 1분 캐시를 건너뛴다)
+ *                  ?action=presence&nick=김기사 → {"ok":true,"online":["김기사","박대리"]}
+ *                    (맨 위 '접속 중' 표시 — 최근 60초 안에 두드린 닉네임. 시트는 안 건드린다)
  *   · 쓰기(doPost)  {secret, action:'dispatch', op:'add'|'edit'|'del', tab, veh, name, time,
  *                   route, matchTime, matchName, actor}
  *                  {secret, action:'calendar', op:'add'|'edit'|'del', tab, day, month,
@@ -17,6 +19,12 @@
  *     · 다음 사용자로 실행: 나 · 액세스 권한: 모든 사용자
  *     → 주소(.../exec)는 그대로 유지된다. 주소가 바뀌었다면 앱 → ⚙ 설정 → 시트 자동 연동에 붙여넣기
  *  4) 확인: 브라우저에서 <주소>?action=tabs 를 열면 탭 목록 JSON 이 보인다.
+ *
+ * v6 에서 달라진 점 (맨 위 '접속 중' 닉네임 표시)
+ *  · ?action=presence&nick=<닉네임> 를 더했다. 앱이 5초마다 두드리면 그 닉네임의 마지막 활동
+ *    시각을 CacheService(스크립트 캐시)에 적고, 최근 60초 안에 활동한 닉네임을 가나다순으로 돌려준다.
+ *    → 시트에 탭을 만들지도, 활동기록을 남기지도 않는다(5초마다 쓰면 시트가 지저분해진다).
+ *  · 읽기(tabs·read)·쓰기(dispatch·calendar)는 v5 와 똑같이 동작한다.
  *
  * v5 에서 달라진 점 (닉네임 로그인 · 작성자 기록 · 달력 연동)
  *  · 쓰기 요청에 실린 `actor`(닉네임)를 시트 `활동기록` 탭에 한 줄씩 남긴다.
@@ -38,8 +46,8 @@
 
 var SHEET_ID = '1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k';
 var SECRET = 'pickle-bus-2026';
-var VERSION = 'v5';
-var BUILD = 'v5-2026-12-12b';      /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v6';
+var BUILD = 'v6-2026-12-12a';      /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
 
@@ -54,11 +62,90 @@ function doGet(e) {
       if (csv === null) return out({ ok: false, error: 'tab not found: ' + p.tab });
       return ContentService.createTextOutput(csv).setMimeType(ContentService.MimeType.CSV);
     }
+    if (p.action === 'presence') return out(presencePing(p.nick));
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
-      actions: ['tabs', 'read'], writes: ['dispatch', 'calendar'], log: LOG_TAB });
+      actions: ['tabs', 'read', 'presence'], writes: ['dispatch', 'calendar'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
+}
+
+/* ═══════════ 접속자 표시 (presence) — 시트는 건드리지 않고 스크립트 캐시에만 ═══════════
+   앱이 5초마다  <주소>?action=presence&nick=<닉네임>  으로 두드리면
+     · 그 닉네임의 마지막 활동 시각을 지금으로 적고
+     · 최근 PRES_KEEP 초(60초) 안에 활동한 닉네임을 가나다순으로 돌려준다 → {"ok":true,"online":[…]}
+   · 시트에 탭을 만들거나 활동기록을 남기지 않는다(5초마다 쓰면 시트가 지저분해진다).
+   · CacheService 는 이 스크립트 전체가 함께 쓰는 저장소라 어느 기기에서 열어도 같은 목록이 보인다.
+   · 키 하나에 {닉네임: 시각(ms)} 을 JSON 으로 담는다. 읽고-고쳐-쓰는 사이에 다른 요청이 끼어들면
+     한 명이 잠깐 빠질 수 있어 아주 짧은 스크립트 잠금(tryLock)으로 감싼다.
+     잠금을 못 잡아도 실패시키지 않고 그냥 진행한다 — 다음 5초에 다시 맞는다. */
+
+var PRES_KEY = 'presence.v1';
+var PRES_KEEP = 60;         /* 초 — 이 시간 안에 두드린 닉네임을 '접속 중'으로 본다(앱 폴링 5초) */
+var PRES_CACHE_SEC = 900;   /* 캐시 키 수명(초). 아무도 없으면 저절로 사라진다(최대 6시간) */
+var PRES_MAX = 40;          /* 한 번에 돌려줄 닉네임 수(화면이 넘치지 않게) */
+var PRES_NICK_MAX = 12;     /* 앱과 같은 닉네임 길이 */
+
+/* 앱과 같은 규칙으로 닉네임을 다듬는다(보이지 않는 문자·연속 공백 정리, 12자) */
+function presenceNick(v) {
+  var s = normText(v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ');
+  s = normText(s);
+  return s.length > PRES_NICK_MAX ? s.slice(0, PRES_NICK_MAX) : s;
+}
+
+function presenceLoad() {
+  try {
+    var raw = CacheService.getScriptCache().get(PRES_KEY);
+    if (!raw) return {};
+    var o = JSON.parse(raw);
+    return (o && typeof o === 'object') ? o : {};
+  } catch (err) { return {}; }
+}
+
+function presenceStore(map) {
+  try {
+    CacheService.getScriptCache().put(PRES_KEY, JSON.stringify(map), PRES_CACHE_SEC);
+    return true;
+  } catch (err) { return false; }
+}
+
+function presenceSortKo(a, b) {
+  try { return String(a).localeCompare(String(b), 'ko'); } catch (err) { /* 아래 비교로 */ }
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+/* 지금 접속 중인 닉네임 목록. nick 이 있으면 그 사람의 시각도 지금으로 갱신한다. */
+function presenceUpdate(nick) {
+  var now = Date.now(), windowMs = PRES_KEEP * 1000;
+  var map = presenceLoad(), keep = {}, list = [], k, t, me;
+  for (k in map) {
+    if (!map.hasOwnProperty(k)) continue;
+    t = Number(map[k]);
+    if (!isNaN(t) && now - t <= windowMs && now - t > -windowMs) keep[k] = t;
+  }
+  me = presenceNick(nick);
+  if (me) keep[me] = now;
+  var saved = presenceStore(keep);
+  for (k in keep) if (keep.hasOwnProperty(k)) list.push(k);
+  list.sort(presenceSortKo);
+  if (list.length > PRES_MAX) {
+    list = list.slice(0, PRES_MAX);
+    if (me && list.indexOf(me) < 0) list[PRES_MAX - 1] = me;
+  }
+  return { ok: true, online: list, me: me, keep: PRES_KEEP, now: now, saved: saved };
+}
+
+/* 짧은 잠금으로 감싼 갱신 — 잠금을 못 잡아도 그냥 진행한다 */
+function presencePing(nick) {
+  var lock = null, res;
+  try { lock = LockService.getScriptLock(); } catch (err) { lock = null; }
+  if (lock) { try { lock.tryLock(300); } catch (err2) { lock = null; } }
+  try {
+    res = presenceUpdate(nick);
+  } finally {
+    if (lock) { try { lock.releaseLock(); } catch (err3) {} }
+  }
+  return res;
 }
 
 function tabNames() {
