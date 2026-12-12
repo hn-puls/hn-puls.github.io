@@ -118,6 +118,16 @@ svg{display:block}
   box-shadow:0 1px 1px rgba(15,23,42,.04),0 2px 6px rgba(15,23,42,.09);
 }
 html[data-theme="dark"] .seg button.on{box-shadow:0 1px 1px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.45)}
+/* 차량 탭 옆 배차 건수 (v13) */
+.seg button .vc{
+  flex:0 0 auto;font-size:.68rem;font-weight:700;line-height:1;
+  color:var(--t2);background:var(--fill);border-radius:.4rem;padding:.19rem .26rem;
+  font-variant-numeric:tabular-nums;letter-spacing:0;
+  transition:background .18s ease,color .18s ease;
+}
+.seg button.on .vc{color:var(--acc);background:var(--acc-weak)}
+html[data-theme="dark"] .seg button .vc{background:rgba(255,255,255,.07);color:var(--t2)}
+html[data-theme="dark"] .seg button.on .vc{background:var(--acc-weak);color:var(--acc)}
 .dot{width:.4rem;height:.4rem;border-radius:50%;display:inline-block;flex:0 0 auto;background:var(--t3)}
 .dot.v1{background:var(--v1)} .dot.v2{background:var(--v2)} .dot.v3{background:var(--v3)} .dot.v4{background:var(--v4)}
 
@@ -155,6 +165,10 @@ html[data-theme="dark"] .r .ck.on{border-color:var(--acc)}
 .r.dn .n{color:var(--t3);text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:var(--ln2)}
 .r.dn .g{color:var(--t3)}
 .r.dn .t{color:var(--t3)}
+/* 오전 / 오후 칸막이 (v13) — 목록에서 12:00 경계에 한 줄 */
+.sep{display:flex;align-items:center;gap:.5rem;padding:.42rem .18rem .1rem;list-style:none}
+.sep:before,.sep:after{content:"";flex:1 1 auto;height:1px;background:var(--ln2)}
+.sep span{flex:0 0 auto;font-size:.66rem;font-weight:700;color:var(--t3);letter-spacing:.05em;font-variant-numeric:tabular-nums}
 
 /* ── 빈 화면 ── */
 .empty{padding:3rem 1rem 3.4rem;text-align:center;color:var(--t3);font-size:.92rem;line-height:1.7;letter-spacing:-.01em}
@@ -2502,12 +2516,30 @@ function dayIndex(iso) {
   return -1;
 }
 
+/* 그 날짜의 차량별 배차 건수 — 세그먼트(3329 7)에 쓴다. 모델(EDITS 반영본)에서 세므로
+   추가·수정·삭제·시트 반영이 renderAll → renderSeg 로 바로 따라온다. */
+function dayCounts(d) {
+  var by = {}, total = 0, i;
+  if (d) {
+    for (i = 0; i < d.vehicles.length; i++) {
+      var v = d.vehicles[i], n = (v.runs || []).length;
+      by[v.no] = (by[v.no] || 0) + n;
+      total += n;
+    }
+  }
+  return { by: by, total: total };
+}
+function cntHTML(n) {
+  return '<span class="vc">' + n + '</span>';
+}
+
 function renderSeg() {
-  var out = ['<button data-act="veh" data-v="all" class="' + (S.veh === 'all' ? 'on' : '') + '">전체</button>'];
+  var c = dayCounts(M.byId[S.date]);
+  var out = ['<button data-act="veh" data-v="all" aria-label="전체 ' + c.total + '건" class="' + (S.veh === 'all' ? 'on' : '') + '">전체' + cntHTML(c.total) + '</button>'];
   for (var i = 0; i < M.vehicles.length; i++) {
     var v = M.vehicles[i];
-    out.push('<button data-act="veh" data-v="' + esc(v) + '" class="' + (S.veh === v ? 'on' : '') + '">' +
-      '<span class="dot v' + vcolor(v) + '"></span>' + esc(v) + '</button>');
+    out.push('<button data-act="veh" data-v="' + esc(v) + '" aria-label="' + esc(v) + ' ' + (c.by[v] || 0) + '건" class="' + (S.veh === v ? 'on' : '') + '">' +
+      '<span class="dot v' + vcolor(v) + '"></span>' + esc(v) + cntHTML(c.by[v] || 0) + '</button>');
   }
   byId('seg').innerHTML = out.join('');
 }
@@ -2564,10 +2596,18 @@ function renderBus() {
     el.innerHTML = '<div class="empty"><div class="ic">' + ICON.calx + '</div>' + esc(korDay(d.id) + ' (' + d.w + ')') + ' — 배차가 없습니다.</div>';
     return;
   }
-  var out = [], i, n = 0;
+  var out = [], i, n = 0, seenAm = false, sepOut = false;
   var rows = listRuns(d, S.veh);
   for (i = 0; i < rows.length; i++) {
     var r = rows[i].run, vno = rows[i].veh, done = !!DONE[r.key];
+    /* 오전(< 12:00) → 오후(>= 12:00)로 넘어가는 자리에만 칸막이를 하나 그린다.
+       오전만·오후만 있는 목록에는 긋지 않는다. */
+    var mins = runMinutes(r.time), pm = !(mins >= 0 && mins < 720);
+    if (pm && seenAm && !sepOut) {
+      out.push('<li class="sep" role="presentation"><span>오후</span></li>');
+      sepOut = true;
+    }
+    if (!pm) seenAm = true;
     out.push('<li class="r' + (done ? ' dn' : '') + '" role="button" data-act="open" data-key="' + esc(r.key) + '">' +
       '<b class="t">' + esc(r.time ? padTime(r.time) : '—') + '</b>' +
       '<span class="n">' + esc(r.name || '(이름 없음)') +
