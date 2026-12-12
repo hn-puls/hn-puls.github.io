@@ -11,7 +11,7 @@
 | 파일 | 하는 일 |
 |---|---|
 | `index.html` | 앱 전부 (화면 + 시트 파싱 + 동작). **이 한 파일만 있어도 동작합니다.** |
-| `manifest.webmanifest` | 홈 화면에 추가(PWA) 설정 |
+| `manifest.webmanifest` | 홈 화면에 추가(PWA) 설정 — `display: standalone`(주소창 없는 전체화면), 이름 **배차일정**, 아이콘 |
 | `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-512-maskable.png`, `icon-180.png` | 앱 아이콘 |
 | `sw.js` | 오프라인 껍데기 캐시 (앱 파일만, 시트는 항상 새로) |
 | `apps-script.gs` | 시트에 배차를 써 넣는 Apps Script — 아래 '시트에 바로 쓰기' 참고 |
@@ -22,6 +22,16 @@
 2. **Settings → Pages** → Source: *Deploy from a branch* → Branch `main` / 폴더 `/ (root)` → **Save**.
 3. 1~2분 뒤 **https://chan19850228-blip.github.io/haenam-bus/** 로 열립니다.
 4. 폰 브라우저에서 열고 **홈 화면에 추가**를 누르면 앱처럼 뜹니다 (아이콘 · 주소창 없음).
+
+## 홈 화면에 추가 (PWA · 주소창 없는 전체화면)
+
+- `manifest.webmanifest` 가 `display: standalone` 이라서, 홈 화면에 추가하면 **상단 주소창·탭바가 없는 앱 화면**으로 열립니다
+  (`apple-mobile-web-app-capable` · `mobile-web-app-capable` 도 함께 들어 있습니다).
+- 홈 화면에 뜨는 이름은 **배차일정** (앱 안 이름은 `해남군 배차 일정표`), 아이콘은 파란 바탕에 일정 카드 모양입니다
+  (`icon-192.png` · `icon-512.png` · 안드로이드 잘림 대비 `icon-512-maskable.png`).
+- 앱으로 설치되면 상태바 아래까지 화면을 쓰고(`viewport-fit=cover` + `safe-area-inset-top`), 오프라인 캐시(`sw.js`)도 함께 동작합니다.
+- 이미 홈 화면에 추가해 둔 바로가기가 예전 모양이면 **한 번 지우고 다시 추가**하면 새 이름·아이콘·전체화면으로 설치됩니다.
+- `start_url` · `scope` 는 `./` 라서 주소(`https://chan19850228-blip.github.io/haenam-bus/`)를 그대로 쓰고, 다른 주소로 옮기면 그 폴더 기준으로 동작합니다.
 
 ## 비밀번호 잠금
 
