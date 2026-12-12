@@ -98,26 +98,7 @@ svg{display:block}
 .ico.add:active{background:linear-gradient(180deg,#2F7BF0,#1D57D0);color:#fff}
 .ico.add svg{width:1.1rem;height:1.1rem;stroke-width:2.4}
 
-/* ── 진행률 카드 ── */
-.prog{
-  margin:.7rem .75rem .1rem;padding:.78rem .9rem .5rem;
-  background:var(--card);border:1px solid var(--ln);border-radius:1.15rem;
-  box-shadow:var(--sh);
-}
-.prog-top{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem}
-.prog-cap{font-size:.68rem;font-weight:700;color:var(--t3);letter-spacing:.02em;margin-bottom:.16rem}
-.prog-num{font-size:1.16rem;font-weight:700;letter-spacing:-.035em;line-height:1.2;font-variant-numeric:tabular-nums}
-.prog-num .tot{font-size:.8rem;font-weight:600;color:var(--t3);letter-spacing:-.02em}
-.prog-pct{font-size:.84rem;font-weight:700;color:var(--acc);letter-spacing:-.02em;font-variant-numeric:tabular-nums;padding-top:.5rem}
-.track{height:.3rem;border-radius:1rem;background:var(--fill2);margin-top:.55rem;overflow:hidden}
-.track i{display:block;height:100%;width:0;border-radius:1rem;background:linear-gradient(90deg,#5AA2FF,#2563EB);transition:width .55s cubic-bezier(.22,.61,.36,1)}
-.prog .meta{margin-top:.5rem}
-
 /* ── 메타 캡션 ── */
-.meta{display:flex;flex-wrap:wrap;gap:.28rem .55rem;align-items:center;font-size:.74rem;color:var(--t2);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
-.meta .dim{color:var(--t3)}
-.meta .ok{color:var(--ok);font-weight:700}
-.meta .n{font-weight:700;color:var(--t1)}
 
 /* ── 세그먼트 컨트롤 ── */
 .seg{
@@ -441,8 +422,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
 @media (min-width:48rem){
-  .hd,.prog,.seg,.tabbar{max-width:40rem;margin-left:auto;margin-right:auto}
-  .prog{margin-top:.8rem}
+  .hd,.seg,.tabbar{max-width:40rem;margin-left:auto;margin-right:auto}
 }
 </style>
 </head>
@@ -477,18 +457,6 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <button class="ico" id="bSet" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4.5 7.5h9.5M18.5 7.5h1M4.5 16.5h4M12.5 16.5h7"/><circle cx="16.2" cy="7.5" r="2.1"/><circle cx="10.2" cy="16.5" r="2.1"/></svg></button>
   </div>
 </header>
-
-<section class="prog" id="prog" hidden>
-  <div class="prog-top">
-    <div>
-      <div class="prog-cap" id="progCap">오늘 운행</div>
-      <div class="prog-num">남은 <span id="progLeft">0</span>건<span class="tot"> / 전체 <span id="progTotal">0</span>건</span></div>
-    </div>
-    <span class="prog-pct" id="progPct">0%</span>
-  </div>
-  <div class="track"><i id="progFill"></i></div>
-  <div class="meta" id="meta"></div>
-</section>
 
 <nav class="seg" id="seg"></nav>
 
@@ -1587,23 +1555,43 @@ function tabJsonpUrl(name, cbName) {
   return URL_JSONP + '?tqx=out:json;responseHandler:' + cbName + '&sheet=' + encodeURIComponent(name);
 }
 
-/* 탭 하나 읽기: CSV(CORS fetch) → 실패하면 JSONP */
+/* Apps Script 웹 앱(버전 2)에서 직접 읽기 — 구글 gviz CSV·/edit 의 1분 캐시를 건너뛴다.
+   실패(미설정·에러 JSON·빈 응답)면 cb(null) → 호출한 쪽이 기존 경로로 폴백한다. */
+function scriptGet(action, tab, cb) {
+  if (!SCRIPT_URL) { cb(null); return; }
+  var url = SCRIPT_URL + '?action=' + action + (tab == null ? '' : '&tab=' + encodeURIComponent(tab)) +
+    '&_=' + (Date.now ? Date.now() : 0);
+  xhrText(url, function (text) { cb(text || null); });
+}
+function isCsvBody(text) {           /* 에러 JSON·HTML 이 아니면 시트 CSV 본문 */
+  if (!text) return false;
+  var c = String(text).replace(/^\s+/, '').charAt(0);
+  return c !== '{' && c !== '[' && c !== '<';
+}
+
+/* 탭 하나 읽기: Apps Script 직접 → gviz CSV(CORS) → JSONP */
 function fetchTab(name, cb) {
-  xhrText(tabCsvUrl(name), function (text, err) {
-    if (text) {
-      var grid = gridFromCsv(text);
-      cb(grid, null, 'csv');
+  scriptGet('read', name, function (text) {
+    if (isCsvBody(text)) {
+      cb(gridFromCsv(text), null, 'script');
       return;
     }
-    var cbn = '__dsq' + (++jsonpSeq);
-    jsonp(tabJsonpUrl(name, cbn), function (obj, e2) {
-      if (obj && obj.table) cb(gridFromGvizJson(obj), null, 'json');
-      else cb(null, e2 || err || new Error('empty'), 'json');
+    xhrText(tabCsvUrl(name), function (t2, err) {
+      if (t2) {
+        var grid = gridFromCsv(t2);
+        cb(grid, null, 'csv');
+        return;
+      }
+      var cbn = '__dsq' + (++jsonpSeq);
+      jsonp(tabJsonpUrl(name, cbn), function (obj, e2) {
+        if (obj && obj.table) cb(gridFromGvizJson(obj), null, 'json');
+        else cb(null, e2 || err || new Error('empty'), 'json');
+      });
     });
   });
 }
 
-/* 탭 이름 목록: /edit HTML → 캐시 → 기본 목록 */
+/* 탭 이름 목록: Apps Script 직접 → /edit HTML → 캐시 → 기본 목록 */
 function fetchTabNames(force, cb) {
   var cached = null, raw = lsGet(LS_TABS);
   if (raw) { try { cached = JSON.parse(raw); } catch (e) { cached = null; } }
@@ -1611,6 +1599,25 @@ function fetchTabNames(force, cb) {
     cb(cached.names, 'cache');
     return;
   }
+  scriptGet('tabs', null, function (text) {
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (j && j.ok && j.tabs && j.tabs.length) {
+      var out = [], i, nm;
+      for (i = 0; i < j.tabs.length; i++) {
+        nm = String(j.tabs[i] == null ? '' : j.tabs[i]).trim();
+        if (nm) out.push(nm);
+      }
+      if (out.length >= 2) {
+        lsSet(LS_TABS, JSON.stringify({ ts: Date.now(), names: out }));
+        cb(out, 'script');
+        return;
+      }
+    }
+    fetchTabNamesHtml(cached, cb);
+  });
+}
+function fetchTabNamesHtml(cached, cb) {
   xhrText(URL_EDIT + '?_=' + (Date.now ? Date.now() : 0), function (html) {
     var names = [], re = /docs-sheet-tab-caption">([^<]{1,40})</g, m;
     if (html) {
@@ -2412,13 +2419,11 @@ function sha256Pure(s) {
 function renderAll() {
   renderHeader();
   renderSeg();
-  renderMeta();
   renderBus();
   renderTel();
   renderCal();
   renderTabs();
   show(byId('seg'), S.tab === 'bus');
-  show(byId('meta'), S.tab === 'bus');
   show(byId('bMemo'), S.tab === 'bus');
   show(byId('pBus'), S.tab === 'bus');
   show(byId('pTel'), S.tab === 'tel');
@@ -2523,46 +2528,7 @@ function phoneOf(run) {
   return '';
 }
 
-/* ── 진행률 카드 ── */
-function renderProg() {
-  var box = byId('prog');
-  if (!box) return;
-  var d = M.byId[S.date];
-  if (S.tab !== 'bus' || !M.loaded || LD.failed || !d || !d.total) { show(box, false); return; }
-  show(box, true);
-  var total = 0, done = 0, i, j, v;
-  for (i = 0; i < d.vehicles.length; i++) {
-    v = d.vehicles[i];
-    if (S.veh !== 'all' && v.no !== S.veh) continue;
-    for (j = 0; j < v.runs.length; j++) { total++; if (DONE[v.runs[j].key]) done++; }
-  }
-  var pct = total ? Math.round((done / total) * 100) : 0;
-  var cap = byId('progCap'), lf = byId('progLeft'), tt = byId('progTotal'), pc = byId('progPct'), fl = byId('progFill');
-  if (cap) cap.textContent = (S.date === (M.today || todayISO())) ? '오늘 운행' : '운행 진행';
-  if (lf) lf.textContent = String(total - done);
-  if (tt) tt.textContent = String(total);
-  if (pc) pc.textContent = pct + '%';
-  if (fl && fl.style) fl.style.width = pct + '%';
-}
-
-function renderMeta() {
-  var el = byId('meta'), d = M.byId[S.date];
-  renderProg();
-  if (!d) { el.innerHTML = ''; return; }
-  var list = listRuns(d, S.veh), parts = [], doneN = 0, i;
-  for (i = 0; i < list.length; i++) if (DONE[list[i].run.key]) doneN++;
-  for (i = 0; i < d.vehicles.length; i++) {
-    var v = d.vehicles[i];
-    if (S.veh !== 'all' && v.no !== S.veh) continue;
-    if (v.runs.length) parts.push(esc(v.no) + ' ' + v.runs.length);
-  }
-  var html = '<span class="n">' + list.length + '건</span>';
-  if (parts.length > 1) html += '<span class="dim">' + parts.join(' · ') + '</span>';
-  if (doneN) html += '<span class="ok">완료 ' + doneN + '</span>';
-  if (LD.busy) html += '<span class="dim">시트 확인 중…</span>';
-  el.innerHTML = html;
-}
-
+/* ── 진행률 카드·메타 캡션 줄은 v9에서 화면에서 걷어냈다(사용자 요청: 쓸모없음) ── */
 function renderBus() {
   var el = byId('pBus');
   if (!M.loaded) { el.innerHTML = '<div class="empty"><div class="ic">' + ICON.clock + '</div>시트를 불러보는 중…</div>'; return; }
@@ -3006,7 +2972,6 @@ function toggleDone(key) {
       for (var k = 0; k < d.vehicles[j].runs.length; k++) if (DONE[d.vehicles[j].runs[k].key]) d.donen++;
     }
   }
-  renderMeta();
   renderBus();
   if (OPEN.kind === 'run' && OPEN.key === key) openRun(key);
 }
@@ -3026,7 +2991,7 @@ function onAction(act, el) {
   var v;
   if (act === 'prev') stepDate(-1);
   else if (act === 'next') stepDate(1);
-  else if (act === 'veh') { S.veh = el.getAttribute('data-v') || 'all'; savePrefs(); renderSeg(); renderMeta(); renderBus(); }
+  else if (act === 'veh') { S.veh = el.getAttribute('data-v') || 'all'; savePrefs(); renderSeg(); renderBus(); }
   else if (act === 'toggle') toggleDone(el.getAttribute('data-key'));
   else if (act === 'open') openRun(el.getAttribute('data-key'));
   else if (act === 'close') closeSheets();
