@@ -555,7 +555,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <button class="btn pri wide" data-act="saveedit">저장</button>
     <button class="btn wide danger" id="e_del" data-act="askdel" hidden>삭제</button>
   </div>
-  <div class="sd" id="e_hint" style="font-size:.74rem;color:var(--t3);line-height:1.55;margin-top:.7rem">저장하면 이 기기에 바로 반영되고, 설정에서 시트 연동을 켜 두면 구글 시트에도 함께 기록됩니다.</div>
+  <div class="sd" id="e_hint" style="font-size:.74rem;color:var(--t3);line-height:1.55;margin-top:.7rem">저장하면 구글 시트에 바로 기록되고, 화면도 시트 그대로 다시 맞춥니다. 시트에 기록하지 못하면 저장되지 않고 그대로 되돌립니다.</div>
 </section>
 
 <!-- 연락처 상세 -->
@@ -670,7 +670,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <div class="sd" style="line-height:1.65;margin-top:.4rem">
       배차 내용은 구글 시트에서 직접 읽어 옵니다(시트에서 고치면 몇 초 안에 이 화면에도 저절로 반영).<br>
       완료 체크와 글자 크기는 이 기기에만 저장되고 시트는 건드리지 않습니다.<br>
-      이 기기에서 추가·수정·삭제한 배차는 &lsquo;기기 임시 수정&rsquo;에 쌓이며, 지우면 시트 원본 그대로 돌아갑니다.
+      추가·수정·삭제는 구글 시트에 바로 기록되고, 시트에 기록하지 못하면 화면도 시트 그대로 되돌립니다(시트에 없는 날짜에는 적을 수 없습니다).
     </div>
   </div>
 

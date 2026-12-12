@@ -1,5 +1,5 @@
 /* 배차 일정표 — 오프라인 껍데기 캐시 (같은 주소의 파일만, 시트 요청은 건드리지 않는다) */
-var CACHE = 'dispatch-shell-v2';
+var CACHE = 'dispatch-shell-v3';
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();
