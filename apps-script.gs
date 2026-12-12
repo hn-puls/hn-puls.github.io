@@ -185,10 +185,15 @@ function logSheet(ss) {
 function appendLog(ss, actor, kind, where, detail) {
   try {
     var sh = logSheet(ss);
-    sh.appendRow([stampNow(), normText(actor) || '알 수 없음', kind, where || '', detail || '']);
+    var row = [stampNow(), normText(actor) || '알 수 없음', kind, where || '', detail || ''];
+    var last = 1;
+    try { last = Math.max(2, sh.getLastRow() + 1); } catch (err) { last = 2; }
+    var i;
+    for (i = 0; i < row.length; i++) writeCell(sh, last, i + 1, row[i]);
     return true;
   } catch (err) {
-    return false;
+    try { logSheet(ss).appendRow([stampNow(), normText(actor) || '알 수 없음', kind, where || '', detail || '']); return true; }
+    catch (err2) { return false; }
   }
 }
 
@@ -242,6 +247,20 @@ function findRow(grid, loc, matchName, matchTime) {
   return { row: -1, how: '' };
 }
 
+/* 칸에 글자를 쓴다. '=' · '+' · '@' 로 시작하는 글은 시트가 수식으로 읽어 #ERROR! 가 되므로
+   그럴 때는 서식 있는 글자(rich text)로 넣어 글자 그대로 남긴다. */
+function writeCell(sh, row1, col1, val) {
+  var rg = sh.getRange(row1, col1);
+  var str = (val == null ? '' : String(val));
+  if (/^[=+@]/.test(str)) {
+    try {
+      rg.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(str).build());
+      return;
+    } catch (err) { /* 아래 setValue 로 */ }
+  }
+  rg.setValue(val);
+}
+
 /* 병합된 칸을 건드리지 않고 한 줄(name·time·route·memo)을 쓴다.
    병합 영역은 왼쪽 위 칸에만 쓰고, 병합에 가려진 칸은 건너뛴다(건너뛴 칸은 응답에 남긴다). */
 function writeLine(sh, row1, col1, vals) {
@@ -261,7 +280,7 @@ function writeLine(sh, row1, col1, vals) {
     r = row1; c = col1 + i;
     if (blocked[r + ',' + c]) { skipped.push(colName(c) + r); continue; }
     try {
-      sh.getRange(r, c).setValue(vals[i] == null ? '' : vals[i]);
+      writeCell(sh, r, c, vals[i] == null ? '' : vals[i]);
       wrote.push(colName(c) + r);
     } catch (err) {
       skipped.push(colName(c) + r);
@@ -475,16 +494,16 @@ function applyCalendar(b) {
   if (b.op === 'del') {
     if (found < 0) return { ok: true, op: 'del', note: 'entry not found (already gone)' };
     var old = normText(grid[found - 1][loc.col]);
-    sh.getRange(found, col1).setValue('');
+    writeCell(sh, found, col1, '');
     SpreadsheetApp.flush();
-    var dl = appendLog(ss, actor, '일정 삭제', where, '− ' + old);
+    var dl = appendLog(ss, actor, '일정 삭제', where, old);
     return { ok: true, op: 'del', row: found, logged: dl };
   }
 
   if (b.op === 'edit') {
     if (found < 0) return { ok: false, error: 'entry not found (edit)' };
     var was = normText(grid[found - 1][loc.col]);
-    sh.getRange(found, col1).setValue(text);
+    writeCell(sh, found, col1, text);
     SpreadsheetApp.flush();
     var el = appendLog(ss, actor, '일정 수정', where, was + ' → ' + text);
     return { ok: true, op: 'edit', row: found, logged: el };
@@ -499,9 +518,9 @@ function applyCalendar(b) {
   for (r = r1; r <= r2; r++) {
     if (covered[r + ',' + col1]) continue;             /* 병합에 가려진 칸은 건너뛴다 */
     if (normText(grid[r - 1][loc.col])) continue;
-    sh.getRange(r, col1).setValue(text);
+    writeCell(sh, r, col1, text);
     SpreadsheetApp.flush();
-    var al = appendLog(ss, actor, '일정 추가', where, '+ ' + text);
+    var al = appendLog(ss, actor, '일정 추가', where, text);
     return { ok: true, op: 'add', row: r, logged: al };
   }
   return { ok: false, error: 'calendar cell full: ' + day + '일 (' + (r2 - r1 + 1) + '줄 모두 찼음)' };
