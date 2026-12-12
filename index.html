@@ -82,23 +82,23 @@ svg{display:block}
   border-bottom:1px solid var(--ln);
 }
 .hd-l{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:.4rem;overflow:hidden}
-.ttl{margin:0;font-size:1.26rem;font-weight:700;letter-spacing:-.032em;line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.ttl .yr{font-size:.76em;font-weight:600;color:var(--t3);margin-right:.24rem;letter-spacing:-.02em}
+.ttl{margin:0;font-size:clamp(.92rem,4.3vw,1.24rem);font-weight:700;letter-spacing:-.032em;line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.ttl .yr{font-size:.76em;font-weight:600;color:var(--t3);margin-right:.12rem;letter-spacing:-.02em}
 .ttl .yr:empty{display:none}
 .ttl .wd{font-size:.94rem;font-weight:600;color:var(--t3);margin-left:.18rem;letter-spacing:-.02em}
 .now{flex:0 0 auto;font-size:.68rem;font-weight:700;color:var(--acc);background:var(--acc-weak);padding:.16rem .42rem;border-radius:.45rem;letter-spacing:-.01em}
 .now:empty{display:none}
-.hact{flex:0 0 auto;display:flex;align-items:center;gap:.2rem}
+.hact{flex:0 0 auto;display:flex;align-items:center;gap:.14rem}
 .navpair{display:flex;align-items:center;background:var(--fill);border-radius:.72rem;overflow:hidden;margin-right:.15rem}
-.navpair button{width:1.85rem;height:1.85rem;display:flex;align-items:center;justify-content:center;color:var(--t2);transition:background .15s}
+.navpair button{width:1.74rem;height:1.74rem;display:flex;align-items:center;justify-content:center;color:var(--t2);transition:background .15s}
 .navpair button+button{border-left:1px solid var(--ln)}
 .navpair button:active{background:var(--fill2)}
 .navpair button[disabled]{color:var(--t3);opacity:.38;pointer-events:none}
 .navpair svg{width:1.02rem;height:1.02rem;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.ico{width:2.05rem;height:2.05rem;border-radius:.68rem;display:flex;align-items:center;justify-content:center;color:var(--t2);transition:background .15s,color .15s}
+.ico{width:1.92rem;height:1.92rem;border-radius:.68rem;display:flex;align-items:center;justify-content:center;color:var(--t2);transition:background .15s,color .15s}
 .ico:active{background:var(--fill);color:var(--t1)}
-.ico svg{width:1.18rem;height:1.18rem;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.ico.add{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;width:1.95rem;height:1.95rem;border-radius:.64rem;margin-left:.1rem;box-shadow:0 4px 10px rgba(37,99,235,.28)}
+.ico svg{width:1.1rem;height:1.1rem;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ico.add{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;width:1.86rem;height:1.86rem;border-radius:.64rem;margin-left:.1rem;box-shadow:0 4px 10px rgba(37,99,235,.28)}
 .ico.add:active{background:linear-gradient(180deg,#2F7BF0,#1D57D0);color:#fff}
 .ico.add svg{width:1.1rem;height:1.1rem;stroke-width:2.4}
 
@@ -451,7 +451,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
 
 <header class="hd">
   <div class="hd-l">
-    <h1 class="ttl"><span class="yr" id="hYr"></span><span id="hDate">배차 일정표</span><span class="wd" id="hWd"></span></h1>
+    <h1 class="ttl"><span class="yr" id="hYr"></span> <span id="hDate">배차 일정표</span> <span class="wd" id="hWd"></span></h1>
     <span class="now" id="hNow"></span>
   </div>
   <div class="hact">
@@ -1294,7 +1294,7 @@ var LS_PREF = 'ds.pref.v1';
 var LS_EDITS = 'ds.edits.v1';
 var LS_SCRIPT = 'ds.script.v1';
 var LS_AUTH = 'ds.auth.v1';
-var LS_MIG = 'ds.migrated.v7';   /* 한 번짜리 정리(예전 버전에서 쌓인 기기 임시 수정 비우기) 표시 */
+var LS_MIG = 'ds.migrated.v8';   /* 한 번짜리 정리(예전 버전에서 쌓인 기기 임시 수정 비우기) 표시 — v8: 시트에 없는 날짜(예: 12-15) 유령 기록까지 비움 */
 
 /* 앱스크립트 웹앱 주소. 처음부터 이 주소로 연결되어 있고, 설정에서 바꿀 수 있다.
    (설정 칸을 비우면 이 기본 주소로 돌아간다 → 어느 기기에서든 시트 양방향 연동이 바로 된다.) */
@@ -1888,7 +1888,8 @@ function applyEdits(model) {
     rec = EDITS.items[i];
     if (!rec || !rec.date || !rec.val) continue;
     if (rec.op === 'add') {
-      d = ensureDay(model, rec.date);
+      d = dayOf(model, rec.date);          /* 시트에 그 날짜 탭이 없으면 만들지 않는다(유령 날짜 금지) */
+      if (!d) continue;
       v = ensureVeh(d, rec.veh);
       if (!v) continue;
       if (hasSameRun(d, rec.veh, rec.val.time || '', rec.val.name || '')) continue;
@@ -1907,8 +1908,9 @@ function applyEdits(model) {
     if (rec.op === 'del') { removeRun(hit.veh, hit.run); continue; }
     target = rec.date || from;
     if (target !== from || (rec.veh && hit.veh.no !== rec.veh)) {
+      dTo = dayOf(model, target);
+      if (!dTo) continue;                   /* 옮길 날짜 탭이 시트에 없으면 그리지 않는다 */
       removeRun(hit.veh, hit.run);
-      dTo = ensureDay(model, target);
       vTo = ensureVeh(dTo, rec.veh || hit.veh.no);
       if (!vTo) continue;
       run = hit.run;
@@ -1993,6 +1995,11 @@ function saveEdit() {
   if (!time) { toast('시간을 골라 주세요'); return; }
   if (!name) { toast('이름을 적어 주세요'); return; }
   var day = M.byId[date], tab = day ? (day.tab || '') : '';
+  if (!day || !tab) {
+    /* 시트에 없는 날짜에 적으면 시트에 쓸 곳이 없다 — 로컬에만 남는 유령 행을 만들지 않고 알린다 */
+    toast('시트에 그 날짜 탭이 없어 저장할 수 없어요');
+    return;
+  }
   var val = { time: time, name: name, route: route, memo: memo };
   var snap = JSON.stringify(EDITS.items);     /* 저장 전 상태 — 시트에 못 들어가면 이리로 되돌린다 */
   var rec = null, op;
@@ -2219,8 +2226,11 @@ function dropConfirmedEdits() {
   var model = buildModel(LD.map, LD.names.length ? LD.names : FALLBACK_TABS);
   var keep = [], i, dropped = 0;
   for (i = 0; i < EDITS.items.length; i++) {
-    if (sheetConfirms(model, EDITS.items[i])) dropped++;
-    else keep.push(EDITS.items[i]);
+    var rc = EDITS.items[i];
+    /* 시트에 그 날짜 탭이 아예 없으면 어디에도 실릴 수 없는 기록 — 버린다(유령 행 자기 치유) */
+    if (rc && !dayOf(model, rc.date) && !dayOf(model, rc.from || rc.date)) { dropped++; continue; }
+    if (sheetConfirms(model, rc)) dropped++;
+    else keep.push(rc);
   }
   if (dropped) EDITS.items = keep;
   return dropped;
