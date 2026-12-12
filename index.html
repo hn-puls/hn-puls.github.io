@@ -682,7 +682,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
 
   <div class="setrow" style="display:block">
     <div class="sl">시트 자동 연동</div>
-    <div class="sd">Apps Script 웹 앱 주소를 넣으면 추가·수정·삭제가 구글 시트에도 바로 기록됩니다.</div>
+    <div class="sd">기본 주소가 들어 있어 추가·수정·삭제가 구글 시트에도 바로 기록됩니다. 다른 주소로 바꾸려면 여기에 넣고 저장하세요(비우면 기본 주소).</div>
     <div class="urlrow">
       <input id="set_script" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
       <button class="ghost" data-act="savescript">저장</button>
@@ -693,7 +693,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   <div class="setrow" style="display:block">
     <div class="sl">안내</div>
     <div class="sd" style="line-height:1.65;margin-top:.4rem">
-      배차 내용은 구글 시트에서 직접 읽어 옵니다(고치면 새로고침 후 바로 반영).<br>
+      배차 내용은 구글 시트에서 직접 읽어 옵니다(시트에서 고치면 몇 초 안에 이 화면에도 저절로 반영).<br>
       완료 체크와 글자 크기는 이 기기에만 저장되고 시트는 건드리지 않습니다.<br>
       이 기기에서 추가·수정·삭제한 배차는 &lsquo;기기 임시 수정&rsquo;에 쌓이며, 지우면 시트 원본 그대로 돌아갑니다.
     </div>
@@ -1303,9 +1303,14 @@ var LS_EDITS = 'ds.edits.v1';
 var LS_SCRIPT = 'ds.script.v1';
 var LS_AUTH = 'ds.auth.v1';
 
-/* 앱스스크립트 웹앱 주소(설정에서 바꿀 수 있음). 비어 있으면 기기에만 저장. */
-var DEFAULT_SCRIPT_URL = '';
+/* 앱스크립트 웹앱 주소. 처음부터 이 주소로 연결되어 있고, 설정에서 바꿀 수 있다.
+   (설정 칸을 비우면 이 기본 주소로 돌아간다 → 어느 기기에서든 시트 양방향 연동이 바로 된다.) */
+var DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r/exec';
 var SCRIPT_SECRET = 'pickle-bus-2026';
+
+/* 화면이 보일 때 시트를 다시 읽는 간격(5초). 12번에 한 번은 모든 탭을 다시 읽는다(60초). */
+var POLL_MS = 5000;
+var POLL_FULL_EVERY = 12;
 
 /* 잠금 비밀번호의 SHA-256(hex). 비어 있으면 잠금 없이 바로 열린다.
    '+86698669' 의 SHA-256 → 아래 값. 바꿀 때는 sha256(새 비밀번호) 로 갈아끼우면 된다. */
@@ -1322,6 +1327,9 @@ var EDIT = { mode: 'add', key: '', date: '', veh: '', time: '', name: '', route:
 var DELARM = { key: '', btn: '' };
 var CLRARM = false;
 var STARTED = false;
+var LOADING = 0;                 /* 진행 중인 전체 읽기 수 (폴링이 겹치지 않게) */
+var SHEET_OPEN = false;          /* 바텀시트(모달)가 열려 있는지 */
+var POLL = { timer: null, busy: false, n: 0 };
 var OPEN = { kind: '', key: '', cid: '' };
 var PROBED = {};
 var jsonpSeq = 0;
@@ -1444,9 +1452,12 @@ function clearEditsTap() {
   toast('기기 수정 기록을 지웠습니다');
 }
 function loadScript() {
-  var raw = lsGet(LS_SCRIPT);
-  if (raw) SCRIPT_URL = String(raw);
-  else if (DEFAULT_SCRIPT_URL) SCRIPT_URL = DEFAULT_SCRIPT_URL;
+  var v = trimStr(lsGet(LS_SCRIPT));
+  SCRIPT_URL = v || DEFAULT_SCRIPT_URL || '';
+}
+function scriptStatus() {
+  if (!SCRIPT_URL) return '연결 안 됨 · 이 기기에만 저장됩니다.';
+  return '연결됨 · 추가·수정·삭제가 구글 시트에 바로 기록됩니다.';
 }
 function savePrefs() {
   var o = {};
@@ -1604,6 +1615,7 @@ function paintFromCache() {
 
 function loadAll(force) {
   /* 캐시는 '먼저 그려 주는 용도'만 하고, 탭 목록과 모든 탭을 매번 네트워크에서 새로 읽는다. */
+  LOADING++;
   setBusy(!M.loaded);
   LD.failed = false;
   if (paintFromCache()) {
@@ -1649,8 +1661,10 @@ function parseByKind(kind, grid) {
 }
 
 function finishLoad() {
+  LOADING = LOADING > 0 ? LOADING - 1 : 0;
   setBusy(false);
   LAST_LOAD = Date.now();
+  if (dropConfirmedEdits()) { saveEdits(); renderEditCount(); }
   rebuild();
   M.loaded = true;
   var any = 0;
@@ -1970,30 +1984,55 @@ function doDelete(key) {
   syncOut('del', del, day);
 }
 
-/* ═══ 구글 시트 실시간 쓰기 (Apps Script 웹 앱) ═══════════════ */
+/* ═══ 구글 시트 실시간 쓰기 (Apps Script 웹 앱) ═══════════════
+   Apps Script 의 doPost 는 POST 에 302 로 답하고 본문은 다른 주소(echo)에 담아 준다.
+   Content-Type 을 text/plain 으로 보내면 preflight(OPTIONS) 없이 '단순 요청'이 되고,
+   302 응답과 echo 응답 모두 Access-Control-Allow-Origin: * 를 주므로 브라우저가 결과 JSON 을 그대로 읽는다.
+   (응답을 읽지 못하는 환경이면 no-cors 로 한 번 더 보내 쓰기만이라도 되게 한다.) */
 function postScript(payload, cb) {
-  var F = (typeof window !== 'undefined' && window) ? window.fetch : null;
-  if (!F || !SCRIPT_URL) { cb(false); return; }
+  var W = (typeof window !== 'undefined') ? window : null;
+  var F = W ? W.fetch : null;
+  if (!F || !SCRIPT_URL) { cb('none', null); return; }
+  var body = JSON.stringify(payload);
+  var head = { 'Content-Type': 'text/plain;charset=utf-8' };
+  var done = false;
+  function fin(state, res) { if (done) return; done = true; cb(state, res || null); }
+  function blind() {
+    /* 응답을 못 읽을 때: 결과는 확인 못해도 시트에는 쓴다(같은 요청을 다시 보내도 Apps Script 가 중복을 막는다) */
+    try {
+      var p = F(SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: head, body: body });
+      if (p && p.then) p.then(function () { fin('sent', null); }, function () { fin('fail', null); });
+      else fin('sent', null);
+    } catch (e) { fin('fail', null); }
+  }
   try {
-    var p = F(SCRIPT_URL, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
-    });
-    if (p && p.then) p.then(function () { cb(true); }, function () { cb(false); });
-    else cb(true);
-  } catch (e) { cb(false); }
+    var req = F(SCRIPT_URL, { method: 'POST', headers: head, body: body, redirect: 'follow', cache: 'no-store' });
+    if (!req || !req.then) { fin('fail', null); return; }
+    req.then(function (res) {
+      if (!res) { fin('fail', null); return; }
+      if (res.type === 'opaque') { fin('sent', null); return; }
+      if (!res.ok) { fin('fail', null); return; }
+      var q = res.json ? res.json() : null;
+      if (q && q.then) q.then(function (o) { fin('ok', o || null); }, function () { blind(); });
+      else blind();
+    }, function () { blind(); });
+  } catch (e) { fin('fail', null); }
+}
+function shortErr(e) {
+  var s = trimStr(e == null ? '' : e);
+  return s.length > 64 ? (s.slice(0, 64) + '…') : s;
 }
 function syncOut(op, rec, day) {
   if (!SCRIPT_URL) { toast('앱에 저장됨 (시트 연동은 설정에서 연결)'); return; }
   var src = rec.src || { time: '', name: '' };
   var val = rec.val || { time: '', name: '' };
+  var tabName = (day && day.tab) || rec.tab || '';
+  rec.tab = tabName;
   var payload = {
     secret: SCRIPT_SECRET,
     action: 'dispatch',
     op: op,
-    tab: (day && day.tab) || rec.tab || '',
+    tab: tabName,
     veh: rec.veh || '',
     name: (op === 'del' ? src.name : val.name) || '',
     time: (op === 'del' ? src.time : val.time) || '',
@@ -2001,17 +2040,148 @@ function syncOut(op, rec, day) {
     matchTime: src.time || '',
     matchName: src.name || ''
   };
-  postScript(payload, function (sent) {
-    if (sent) toast(op === 'del' ? '시트에서도 지웠어요' : '시트에 저장했어요');
-    else toast('앱에 저장됨 · 시트 전송 실패');
+  postScript(payload, function (state, res) {
+    if (state === 'ok' && res && res.ok === false) {
+      toast('시트에 넣지 못했어요 · ' + shortErr(res.error || ''));   /* 기록은 이 기기에 남겨 둔다 */
+      return;
+    }
+    if (state === 'ok') {
+      toast(op === 'del' ? '시트에서도 지웠어요' : '시트에 저장했어요');
+      refreshTabThen(tabName);
+      return;
+    }
+    if (state === 'sent') {
+      toast('시트로 보냈어요 · 확인은 잠시 뒤');
+      refreshTabThen(tabName);
+      return;
+    }
+    toast('앱에 저장됨 · 시트 전송 실패');
   });
 }
 function saveScriptUrl() {
-  SCRIPT_URL = trimStr((byId('set_script') || {}).value);
-  lsSet(LS_SCRIPT, SCRIPT_URL);
+  var v = trimStr((byId('set_script') || {}).value);
+  SCRIPT_URL = v || DEFAULT_SCRIPT_URL || '';
+  lsSet(LS_SCRIPT, v);
+  var si = byId('set_script');
+  if (si) si.value = SCRIPT_URL;
   var st = byId('set_scriptSt');
-  if (st) st.textContent = SCRIPT_URL ? '연결됨 · 추가·수정·삭제가 구글 시트에 함께 기록됩니다.' : '비어 있음 · 이 기기에만 저장됩니다.';
-  toast(SCRIPT_URL ? '시트 연동 주소를 저장했어요' : '시트 연동을 껐어요');
+  if (st) st.textContent = scriptStatus();
+  toast(v ? '시트 연동 주소를 저장했어요' : '기본 시트 연동 주소로 돌려놨어요');
+}
+
+/* ═══ 시트를 다시 읽어 기기 수정 기록 정리 ════════════════════
+   앱에서 적은 수정은 시트 모델 위에 덧그려 보여 준다(EDITS).
+   시트에 이미 들어간 것이 확인되면 그 기록은 지워 다음 읽기와 중복·충돌하지 않게 한다. */
+function hasRunAt(d, veh, time, name, route, memo) {
+  if (!d) return false;
+  for (var i = 0; i < d.vehicles.length; i++) {
+    var v = d.vehicles[i];
+    if (veh && v.no !== veh) continue;
+    for (var j = 0; j < v.runs.length; j++) {
+      var r = v.runs[j];
+      if (padTime(r.time || '') !== time || (r.name || '') !== name) continue;
+      if (route != null && trimStr(r.route || '') !== route) continue;
+      if (memo != null && trimStr(r.memo || '') !== memo) continue;
+      return true;
+    }
+  }
+  return false;
+}
+function sheetConfirms(model, rec) {
+  if (!rec || !rec.val) return false;
+  if (rec.op === 'del') {
+    var fd = dayOf(model, rec.from || rec.date);
+    if (!fd) return true;                       /* 시트에 그 날 배차가 없으면 지울 것도 없다 */
+    return !hasRunAt(fd, rec.veh, padTime((rec.src && rec.src.time) || ''), (rec.src && rec.src.name) || '');
+  }
+  var d = dayOf(model, rec.date);
+  if (!d) return false;
+  return hasRunAt(d, rec.veh, padTime(rec.val.time || ''), rec.val.name || '',
+    trimStr(rec.val.route || ''), rec.val.memo ? trimStr(rec.val.memo) : null);
+}
+function dropConfirmedEdits() {
+  if (!EDITS.items.length) return 0;
+  var model = buildModel(LD.map, LD.names.length ? LD.names : FALLBACK_TABS);
+  var keep = [], i, dropped = 0;
+  for (i = 0; i < EDITS.items.length; i++) {
+    if (sheetConfirms(model, EDITS.items[i])) dropped++;
+    else keep.push(EDITS.items[i]);
+  }
+  if (dropped) EDITS.items = keep;
+  return dropped;
+}
+/* 방금 쓴 탭 하나만 다시 읽어 시트 기준으로 모델을 맞춘다 */
+function refreshTabThen(tabName) {
+  if (!tabName) return;
+  fetchTab(tabName, function (grid) {
+    if (!grid) return;
+    var kind = classifyGrid(grid), data = parseByKind(kind, grid);
+    LD.map[tabName] = { kind: kind, data: data, ts: Date.now() };
+    storeTab(tabName, kind, data);
+    if (dropConfirmedEdits()) { saveEdits(); renderEditCount(); }
+    rebuild();
+    renderAll();
+  });
+}
+
+/* ═══ 5초마다 조용히 다시 읽기 (시트에서 고친 내용이 저절로 반영) ═══
+   화면이 보이고, 바텀시트(모달·편집)가 닫혀 있을 때만. 읽기만 하고 로딩 막대는 띄우지 않으며,
+   내용이 실제로 달라졌을 때만 다시 그린다(깜빡임 없음). */
+function tabFingerprint(name) {
+  var rec = LD.map[name];
+  return rec ? (rec.kind + '|' + JSON.stringify(rec.data)) : '';
+}
+function quietSync(names, done) {
+  if (!names || !names.length) { if (done) done(false); return; }
+  var left = names.length, got = 0, i;
+  for (i = 0; i < names.length; i++) {
+    (function (nm) {
+      var was = tabFingerprint(nm);
+      fetchTab(nm, function (grid) {
+        if (grid) {
+          var kind = classifyGrid(grid), data = parseByKind(kind, grid);
+          var now = kind + '|' + JSON.stringify(data);
+          if (now !== was) {
+            LD.map[nm] = { kind: kind, data: data, ts: Date.now() };
+            storeTab(nm, kind, data);
+            got++;
+          } else if (LD.map[nm]) {
+            LD.map[nm].ts = Date.now();
+          }
+        }
+        if (--left > 0) return;
+        var dropped = got > 0 ? dropConfirmedEdits() : 0;
+        if (dropped) { saveEdits(); renderEditCount(); }
+        if (got > 0 || dropped > 0) { rebuild(); renderAll(); }
+        if (done) done(got > 0 || dropped > 0);
+      });
+    })(names[i]);
+  }
+}
+function tabOfDay(iso) {
+  var d = iso ? M.byId[iso] : null;
+  return (d && d.tab) || '';
+}
+function pollTick() {
+  if (!STARTED || !M.loaded) return;
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+  if (SHEET_OPEN || POLL.busy || LOADING) return;
+  POLL.busy = true;
+  POLL.n++;
+  if (POLL.n % POLL_FULL_EVERY === 0) {          /* 가끔은 모든 탭(연락처·달력 포함)을 다시 읽는다 */
+    fetchTabNames(true, function (names) {
+      if (names && names.length) LD.names = names;
+      quietSync(LD.names.slice(0), function () { POLL.busy = false; });
+    });
+    return;
+  }
+  var nm = tabOfDay(S.date);
+  if (!nm) { POLL.busy = false; return; }
+  quietSync([nm], function () { POLL.busy = false; });
+}
+function startPoll() {
+  if (POLL.timer || typeof setInterval !== 'function') return;
+  POLL.timer = setInterval(pollTick, POLL_MS);
 }
 
 /* ═══ 잠금 화면 (SHA-256) ══════════════════════════════════════ */
@@ -2471,6 +2641,7 @@ function renderTabs() {
 
 /* ── 시트 열기/닫기 ── */
 function openSheet(id) {
+  SHEET_OPEN = true;
   var veil = byId('veil');
   show(veil, true);
   if (veil) veil.className = 'veil on';
@@ -2479,6 +2650,7 @@ function openSheet(id) {
   try { if (document.body && document.body.style) document.body.style.overflow = 'hidden'; } catch (e) {}
 }
 function closeSheets() {
+  SHEET_OPEN = false;
   var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet'], i;
   for (i = 0; i < ids.length; i++) show(byId(ids[i]), false);
   var veil = byId('veil');
@@ -2738,7 +2910,7 @@ function onAction(act, el) {
     byId('set_at').textContent = M.newest ? ('마지막 읽기 ' + stampOf(M.newest)) : '아직 읽지 않음';
     var si = byId('set_script'), ss = byId('set_scriptSt');
     if (si) si.value = SCRIPT_URL;
-    if (ss) ss.textContent = SCRIPT_URL ? '연결됨 · 추가·수정·삭제가 구글 시트에 함께 기록됩니다.' : '비어 있음 · 이 기기에만 저장됩니다.';
+    if (ss) ss.textContent = scriptStatus();
     renderEditCount();
     openSheet('setSheet');
   }
@@ -2831,6 +3003,7 @@ function startApp() {
   S.date = null;
   renderAll();
   loadAll(true);
+  startPoll();
   try {
     if ('serviceWorker' in navigator && location && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js');
