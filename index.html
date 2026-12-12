@@ -1305,6 +1305,7 @@ var PASS_HASH = 'eaa7e0fac04242bddf6d8fa5dba8e538e9b218e642a88c888b695ca39481500
 var S = { tab: 'bus', date: null, veh: 'all', q: '', fs: 'md', theme: 'auto', calY: 0, calM: 0, sel: null, telCap: 40 };
 var M = { days: [], byId: {}, cals: [], contacts: [], byName: {}, holidays: {}, vehicles: [], tabs: [], newest: 0, loaded: false };
 var LD = { busy: false, failed: false, names: [], map: {}, at: 0 };
+var LAST_LOAD = 0;
 var DONE = {};
 var EDITS = { items: [] };
 var SCRIPT_URL = '';
@@ -1554,17 +1555,21 @@ function paintFromCache() {
 }
 
 function loadAll(force) {
-  setBusy(true);
+  /* 캐시는 '먼저 그려 주는 용도'만 하고, 탭 목록과 모든 탭을 매번 네트워크에서 새로 읽는다. */
+  setBusy(!M.loaded);
   LD.failed = false;
-  paintFromCache();
+  if (paintFromCache()) {
+    if (!S.date) S.date = defaultDate();
+    setBusy(false);
+    renderAll();
+  }
 
-  fetchTabNames(force, function (names, how) {
+  fetchTabNames(true, function (names, how) {
     LD.names = names;
-    var need = [], i, name, c;
+    var need = [], i, name;
     for (i = 0; i < names.length; i++) {
       name = names[i];
-      c = LD.map[name];
-      if (force || !c || (Date.now() - (c.ts || 0)) >= ttlOf(c.kind)) need.push(name);
+      need.push(name);
     }
     if (!need.length) { finishLoad(); return; }
     var left = need.length, errs = 0;
@@ -1597,6 +1602,7 @@ function parseByKind(kind, grid) {
 
 function finishLoad() {
   setBusy(false);
+  LAST_LOAD = Date.now();
   rebuild();
   M.loaded = true;
   var any = 0;
@@ -1870,6 +1876,7 @@ function saveEdit() {
   closeSheets();
   rebuild();
   S.date = date; S.tab = 'bus';
+  if (S.veh !== 'all' && S.veh !== rec.veh) { S.veh = 'all'; savePrefs(); }
   renderAll();
   disarmDelete();
   syncOut(op, rec, day);
@@ -2746,6 +2753,14 @@ function bindEvents() {
   var veil = byId('veil');
   if (veil) veil.addEventListener('click', function () { closeSheets(); }, false);
 
+  /* 앱으로 다시 돌아오면(화면이 보이면) 3초 간격을 두고 무조건 최신 시트를 다시 읽는다 */
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    if (!STARTED) return;
+    if (Date.now() - LAST_LOAD < 3000) return;
+    loadAll(true);
+  }, false);
+
   try {
     if (window.matchMedia) {
       var mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -2764,7 +2779,7 @@ function startApp() {
   if (q) q.value = '';
   S.date = null;
   renderAll();
-  loadAll(false);
+  loadAll(true);
   try {
     if ('serviceWorker' in navigator && location && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js');
