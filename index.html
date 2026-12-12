@@ -3232,7 +3232,8 @@ function calArmDel(i) {
   toast('한 번 더 누르면 삭제됩니다');
   try {
     if (window.__calTimer) clearTimeout(window.__calTimer);
-    window.__calTimer = setTimeout(function () { CAL.arm = ''; renderCalSheet(); }, 3500);
+    /* 두 번 누르는 간격을 넉넉히 5초 준다(한 손으로 천천히 눌러도 지워지게) */
+    window.__calTimer = setTimeout(function () { CAL.arm = ''; renderCalSheet(); }, 5000);
   } catch (e) {}
 }
 function calDelete(i) {
