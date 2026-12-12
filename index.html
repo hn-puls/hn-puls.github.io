@@ -154,21 +154,20 @@ main{max-width:40rem;margin:0 auto;padding:0 .75rem}
 .r .g{flex:1 1 auto;min-width:0;font-size:.79rem;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.01em}
 .r .v{flex:0 0 auto;display:inline-flex;align-items:center;gap:.16rem;font-size:.6rem;font-weight:700;color:var(--t3);font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .r .ck{
-  flex:0 0 auto;width:1.3rem;height:1.3rem;border-radius:50%;
-  border:1.5px solid var(--ln2);background:transparent;
+  flex:0 0 auto;width:1.95rem;height:1.95rem;border-radius:50%;
+  border:1.5px solid var(--ln2);background:var(--fill);color:var(--acc);
   display:flex;align-items:center;justify-content:center;
   transition:background .18s ease,border-color .18s ease,transform .18s ease;
 }
-.r .ck:active{transform:scale(.9)}
-.r .ck.on{background:var(--acc);border-color:var(--acc);box-shadow:0 2px 6px rgba(49,130,246,.3)}
-.r .ck .tick{width:.42rem;height:.24rem;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg) translate(.03rem,-.05rem);opacity:0;transition:opacity .15s ease}
-.r .ck.on .tick{opacity:1}
+.r .ck:active{transform:scale(.9);background:var(--fill2)}
+.r .ck svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.r .ck.no{color:var(--t3);border-style:dashed}
 html[data-theme="dark"] .r .ck{border-color:rgba(255,255,255,.22)}
-html[data-theme="dark"] .r .ck.on{border-color:var(--acc)}
-.r.dn{background:var(--card2);box-shadow:none}
-.r.dn .n{color:var(--t3);text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:var(--ln2)}
-.r.dn .g{color:var(--t3)}
-.r.dn .t{color:var(--t3)}
+/* 전화 확인 시트의 확인 버튼은 <a href="tel:"> — 앱과 같은 파란 버튼 모양 */
+.row2 a.call{flex:1 1 0;height:3.05rem;border-radius:.95rem;font-size:.98rem;text-decoration:none}
+.row2 a.call.off{background:var(--fill);color:var(--t3);box-shadow:none;pointer-events:none}
+.row2 .btn{flex:1 1 0;height:3.05rem;border-radius:.95rem;font-size:.98rem}
+.callnone{font-size:.9rem;color:var(--t3);line-height:1.6;padding:.2rem 0 .4rem}
 /* 오전 / 오후 칸막이 (v13) — 목록에서 12:00 경계에 한 줄 */
 .sep{display:flex;align-items:center;gap:.5rem;padding:.42rem .18rem .1rem;list-style:none}
 .sep:before,.sep:after{content:"";flex:1 1 auto;height:1px;background:var(--ln2)}
@@ -694,7 +693,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <div class="sl">안내</div>
     <div class="sd" style="line-height:1.65;margin-top:.4rem">
       배차 내용은 구글 시트에서 직접 읽어 옵니다(시트에서 고치면 몇 초 안에 이 화면에도 저절로 반영).<br>
-      완료 체크와 글자 크기는 이 기기에만 저장되고 시트는 건드리지 않습니다.<br>
+      글자 크기·화면 같은 보기 설정은 이 기기에만 저장되고 시트는 건드리지 않습니다.<br>
       추가·수정·삭제는 구글 시트에 바로 기록되고(누가 했는지는 시트 <b>활동기록</b> 탭에 닉네임으로 남습니다), 시트에 기록하지 못하면 화면도 시트 그대로 되돌립니다.
     </div>
   </div>
@@ -708,6 +707,19 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
 </section>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- 전화 걸기 확인 -->
+<section class="sheet" id="callSheet" hidden role="dialog" aria-label="전화 걸기">
+  <div class="grab"></div>
+  <div class="eyebrow" id="call_eb"></div>
+  <h2 id="call_name">—</h2>
+  <div class="sub" id="call_ph"></div>
+  <div class="callnone" id="call_none" hidden>등록된 전화번호가 없어요<br><span class="hint">연락처에서 번호를 확인해 주세요.</span></div>
+  <div class="blk row2">
+    <button class="btn wide" data-act="close">취소</button>
+    <a class="call" id="call_go" href="tel:010-0000-0000">확인</a>
+  </div>
+</section>
 
 <!-- 달력 일정(연차·행사) -->
 <section class="sheet" id="calSheet" hidden role="dialog" aria-label="달력 일정">
@@ -1336,7 +1348,6 @@ var FALLBACK_TABS = ['12-9', '12/10', '12/11', '12-14', '12월달력', '시각�
 var TTL = { dispatch: 300000, calendar: 600000, roster: 3600000, holiday: 86400000, other: 3600000, tabs: 300000 };
 var LS_TABS = 'ds.tabs.v1';
 var LS_TAB = 'ds.tab.v1.';
-var LS_DONE = 'ds.done.v1';
 var LS_PREF = 'ds.pref.v1';
 var LS_EDITS = 'ds.edits.v1';
 var LS_SCRIPT = 'ds.script.v1';
@@ -1364,7 +1375,6 @@ var S = { tab: 'bus', date: null, veh: 'all', q: '', fs: 'md', theme: 'auto', ca
 var M = { days: [], byId: {}, cals: [], contacts: [], byName: {}, holidays: {}, vehicles: [], tabs: [], newest: 0, loaded: false };
 var LD = { busy: false, failed: false, names: [], map: {}, at: 0 };
 var LAST_LOAD = 0;
-var DONE = {};
 var EDITS = { items: [] };
 var SCRIPT_URL = '';
 var EDIT = { mode: 'add', key: '', date: '', veh: '', time: '', name: '', route: '', memo: '', src: null };
@@ -1375,6 +1385,7 @@ var LOADING = 0;                 /* 진행 중인 전체 읽기 수 (폴링이 �
 var LOADING_SINCE = 0;           /* 그 읽기를 시작한 시각 — 응답이 안 와 멈춘 읽기를 버리는 데 쓴다 */
 var SHEET_OPEN = false;          /* 바텀시트(모달)가 열려 있는지 */
 var CAL = { date: '', mode: 'add', match: '', arm: '', busy: false };   /* 달력 일정 입력 상태 */
+var CALL = { key: '' };                                                 /* 전화 걸기 확인 상태 */
 var PENDING_RENDER = false;      /* 시트가 열려 있어 미룬 다시 그리기 */
 var POLL = { timer: null, busy: false, n: 0, since: 0 };
 var OPEN = { kind: '', key: '', cid: '' };
@@ -1471,8 +1482,6 @@ function loadPrefs() {
     if (o.theme === 'auto' || o.theme === 'light' || o.theme === 'dark') S.theme = o.theme;
     if (o.veh) S.veh = o.veh;
   }
-  var d = lsGet(LS_DONE);
-  if (d) { try { var obj = JSON.parse(d); if (obj && typeof obj === 'object') DONE = obj; } catch (e) {} }
   loadEdits();
   loadScript();
   applyFs(); applyTheme();
@@ -1813,12 +1822,6 @@ function rebuild() {
   for (var i = 0; i < M.days.length; i++) {
     var d = M.days[i];
     M.byId[d.id] = d;
-    d.donen = 0;
-    for (var j = 0; j < d.vehicles.length; j++) {
-      for (var k = 0; k < d.vehicles[j].runs.length; k++) {
-        if (DONE[d.vehicles[j].runs[k].key]) d.donen++;
-      }
-    }
   }
   for (i = 0; i < M.vehicles.length; i++) {
     if (S.veh !== 'all' && indexOf(M.vehicles, S.veh) < 0) S.veh = 'all';
@@ -1848,7 +1851,7 @@ function ensureDay(model, iso) {
   var d = dayOf(model, iso);
   if (d) return d;
   var p = dateParts(iso);
-  d = { id: iso, tab: '', copy: false, month: p.m, day: p.d, w: p.w, vehicles: [], fixed: [], notes: [], sheet: 0, total: 0, donen: 0 };
+  d = { id: iso, tab: '', copy: false, month: p.m, day: p.d, w: p.w, vehicles: [], fixed: [], notes: [], sheet: 0, total: 0 };
   model.days.push(d);
   model.days.sort(function (a, b) { return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0); });
   return d;
@@ -2369,7 +2372,7 @@ function pollSoon() {
   try { setTimeout(function () { pollTick(); }, 40); } catch (e) {}
 }
 function anySheetVisible() {
-  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet'], i;
+  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet'], i;
   for (i = 0; i < ids.length; i++) { var s = byId(ids[i]); if (s && !s.hidden) return true; }
   return false;
 }
@@ -2793,7 +2796,7 @@ function renderBus() {
   var out = [], i, n = 0, sepAm = false, sepOut = false;
   var rows = listRuns(d, S.veh);
   for (i = 0; i < rows.length; i++) {
-    var r = rows[i].run, vno = rows[i].veh, done = !!DONE[r.key];
+    var r = rows[i].run, vno = rows[i].veh, ph = phoneOf(r);
     /* 오전/오후 칸막이: 각 묶음의 첫 행 바로 위에 그 묶음 이름을 단다.
        오전(< 12:00)만 있으면 '오전' 한 줄, 오후(>= 12:00·시간 없음)만 있으면 '오후' 한 줄,
        둘 다 있으면 맨 위 '오전' + 오전→오후 경계에 '오후'. */
@@ -2806,12 +2809,13 @@ function renderBus() {
       out.push('<li class="sep" role="presentation"><span>오후</span></li>');
       sepOut = true;
     }
-    out.push('<li class="r' + (done ? ' dn' : '') + '" role="button" data-act="open" data-key="' + esc(r.key) + '">' +
+    out.push('<li class="r" role="button" data-act="open" data-key="' + esc(r.key) + '">' +
       '<b class="t">' + esc(r.time ? padTime(r.time) : '—') + '</b>' +
       '<span class="n">' + esc(r.name || '(이름 없음)') + '</span>' +
       (r.route ? '<span class="g">' + esc(String(r.route).replace(/\s*-\s*/g, ' → ')) + '</span>' : '<span class="g"></span>') +
       (S.veh === 'all' ? '<span class="v"><span class="dot v' + vcolor(vno) + '"></span>' + esc(vno) + '</span>' : '') +
-      '<button class="ck' + (done ? ' on' : '') + '" data-act="toggle" data-key="' + esc(r.key) + '" aria-label="완료 표시"><span class="tick"></span></button>' +
+      '<button class="ck' + (ph ? '' : ' no') + '" data-act="callask" data-key="' + esc(r.key) + '" aria-label="' +
+      (ph ? esc(r.name || '') + '님께 전화' : '전화번호 없음') + '">' + ICON.tel + '</button>' +
       '</li>');
     n++;
   }
@@ -2993,7 +2997,7 @@ function openSheet(id) {
 }
 function closeSheets() {
   SHEET_OPEN = false;
-  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet'], i;
+  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet'], i;
   for (i = 0; i < ids.length; i++) show(byId(ids[i]), false);
   var veil = byId('veil');
   if (veil) { veil.className = 'veil'; veil.hidden = true; }
@@ -3117,6 +3121,35 @@ function openMemo() {
   byId('m_fixed').innerHTML = fh.length ? fh.join('') : '<div class="memo-line" style="color:var(--t3)">없음</div>';
   byId('m_notes').innerHTML = nh.length ? nh.join('') : '<div class="memo-line" style="color:var(--t3)">없음</div>';
   openSheet('mSheet');
+}
+
+/* ═══ 전화 걸기 — 누르면 확인 시트를 먼저 띄운다 ═══════════════
+   확인은 <a href="tel:…"> 라서 모바일 브라우저·홈 화면 앱(TWA)·웹뷰 어디서나 전화 앱이 열린다.
+   (자바스크립트 location 이동은 웹뷰에 따라 막히는 경우가 있어 링크를 그대로 쓴다.) */
+function openCall(key) {
+  var f = findRun(key);
+  if (!f) return;
+  CALL.key = key;
+  var r = f.run, ph = phoneOf(r), nm = r.name || '(이름 없음)';
+  OPEN.kind = 'call';
+  byId('call_eb').textContent = (r.time ? padTime(r.time) : '시간 없음') + ' · ' + f.veh;
+  byId('call_name').textContent = nm + '님께 전화를 걸까요?';
+  byId('call_ph').textContent = ph || '';
+  show(byId('call_ph'), !!ph);
+  show(byId('call_none'), !ph);
+  var go = byId('call_go');
+  if (go) {
+    if (ph) {
+      go.setAttribute('href', 'tel:' + ph.replace(/[^0-9+]/g, ''));
+      go.removeAttribute('aria-disabled');
+      go.className = 'call';
+    } else {
+      go.setAttribute('href', '#');
+      go.setAttribute('aria-disabled', 'true');
+      go.className = 'call off';
+    }
+  }
+  openSheet('callSheet');
 }
 
 /* ═══ 달력(연차·행사) 입력·수정·삭제 — 시트 달력 탭에 바로 쓴다 ═══════════
@@ -3378,20 +3411,6 @@ function probeDate(iso) {
   return true;
 }
 
-function toggleDone(key) {
-  if (DONE[key]) delete DONE[key]; else DONE[key] = 1;
-  lsSet(LS_DONE, JSON.stringify(DONE));
-  var d = M.byId[S.date];
-  if (d) {
-    d.donen = 0;
-    for (var j = 0; j < d.vehicles.length; j++) {
-      for (var k = 0; k < d.vehicles[j].runs.length; k++) if (DONE[d.vehicles[j].runs[k].key]) d.donen++;
-    }
-  }
-  renderBus();
-  if (OPEN.kind === 'run' && OPEN.key === key) openRun(key);
-}
-
 function setTab(t) {
   S.tab = t;
   if (t === 'cal') {
@@ -3408,7 +3427,6 @@ function onAction(act, el) {
   if (act === 'prev') stepDate(-1);
   else if (act === 'next') stepDate(1);
   else if (act === 'veh') { S.veh = el.getAttribute('data-v') || 'all'; savePrefs(); renderSeg(); renderBus(); }
-  else if (act === 'toggle') toggleDone(el.getAttribute('data-key'));
   else if (act === 'open') openRun(el.getAttribute('data-key'));
   else if (act === 'close') closeSheets();
   else if (act === 'memo') openMemo();
@@ -3444,6 +3462,7 @@ function onAction(act, el) {
   else if (act === 'cp1') { v = (byId('c_tel1') || {}).textContent; if (v) copyText(v, v); }
   else if (act === 'cp2') { v = (byId('c_tel2') || {}).textContent; if (v) copyText(v, v); }
   else if (act === 'cpaddr2') { v = (byId('c_addr') || {}).textContent; if (v) copyText(v, '주소'); }
+  else if (act === 'callask') openCall(el.getAttribute('data-key'));
   else if (act === 'calday') { S.sel = el.getAttribute('data-d'); renderCal(); openCalDay(S.sel); }
   else if (act === 'calopen') openCalDay(el.getAttribute('data-d') || S.sel);
   else if (act === 'caledit') calEditInit(parseInt(el.getAttribute('data-i'), 10));
