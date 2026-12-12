@@ -1121,6 +1121,22 @@ function addDays(iso, n) {
   return isoOf(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
 }
 
+/* 탭 이름에 적힌 날짜 — '12-15', '12/15', '12.15', '12월 15일', '12월15일', '12-15 (사본)' 같은 모양.
+   시트에서 탭을 복사해 이름만 바꾸면 안의 제목('12월 14일 (월)')이 예전 날짜로 남기 때문에,
+   탭 이름에 날짜가 있으면 그 날짜를 먼저 믿는다. (날짜가 없는 이름 — '12월달력', '27년 01월', '스케줄 사본' — 은 '') */
+function dayFromTabName(name, todayIso) {
+  var s = String(name == null ? '' : name);
+  var re = /(\d{1,2})\s*[-\/.월]\s*(\d{1,2})\s*일?/g, m;
+  while ((m = re.exec(s))) {
+    var mo = parseInt(m[1], 10), dd = parseInt(m[2], 10);
+    if (!(mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31)) continue;
+    var probe = new Date(Date.UTC(2000, mo - 1, dd));
+    if (probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== dd) continue;
+    return isoOf(inferYear(mo, dd, todayIso || todayISO()), mo, dd);
+  }
+  return '';
+}
+
 function inferYear(month, day, todayIso) {
   var t = dateParts(todayIso), best = null, ys = [t.y - 1, t.y, t.y + 1], i;
   var base = Date.UTC(t.y, t.m - 1, t.d);
@@ -1149,9 +1165,10 @@ function buildModel(map, order, todayIso) {
     if (!t || !t.data) continue;
     kind = t.kind; data = t.data;
 
-    if (kind === 'dispatch' && data.month && data.day) {
-      var year = inferYear(data.month, data.day, today);
-      var iso = isoOf(year, data.month, data.day);
+    if (kind === 'dispatch' && (dayFromTabName(name, today) || (data.month && data.day))) {
+      /* 탭 이름에 날짜가 있으면 그 날짜를 먼저 믿는다(복사한 탭은 안의 제목이 예전 날짜로 남는다) */
+      var iso = dayFromTabName(name, today);
+      if (!iso) iso = isoOf(inferYear(data.month, data.day, today), data.month, data.day);
       var p = dateParts(iso);
       var veh = [];
       for (j = 0; j < (data.vehicles || []).length; j++) {
@@ -1160,7 +1177,7 @@ function buildModel(map, order, todayIso) {
       if (t.ts > newest) newest = t.ts || 0;
       days.push({
         id: iso, tab: name, copy: name.indexOf('사본') >= 0,
-        month: data.month, day: data.day, w: p.w,
+        month: p.m, day: p.d, w: p.w,
         vehicles: veh, fixed: data.fixed || [], notes: data.notes || []
       });
     } else if (kind === 'calendar' && data.year) {
@@ -1302,14 +1319,17 @@ var LS_PREF = 'ds.pref.v1';
 var LS_EDITS = 'ds.edits.v1';
 var LS_SCRIPT = 'ds.script.v1';
 var LS_AUTH = 'ds.auth.v1';
+var LS_MIG = 'ds.migrated.v7';   /* 한 번짜리 정리(예전 버전에서 쌓인 기기 임시 수정 비우기) 표시 */
 
 /* 앱스크립트 웹앱 주소. 처음부터 이 주소로 연결되어 있고, 설정에서 바꿀 수 있다.
    (설정 칸을 비우면 이 기본 주소로 돌아간다 → 어느 기기에서든 시트 양방향 연동이 바로 된다.) */
 var DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r/exec';
 var SCRIPT_SECRET = 'pickle-bus-2026';
 
-/* 화면이 보일 때 시트를 다시 읽는 간격(5초). 12번에 한 번은 모든 탭을 다시 읽는다(60초). */
+/* 화면이 보일 때 시트를 다시 읽는 간격(5초). 2번에 한 번은 탭 목록까지 읽어(10초) 새 날짜 탭·지운 날짜 탭을
+   바로 맞추고, 12번에 한 번은 모든 탭을 다시 읽는다(60초). */
 var POLL_MS = 5000;
+var POLL_TAB_EVERY = 2;
 var POLL_FULL_EVERY = 12;
 
 /* 잠금 비밀번호의 SHA-256(hex). 비어 있으면 잠금 없이 바로 열린다.
@@ -1390,6 +1410,7 @@ function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
 function lsDel(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
 
 function loadPrefs() {
+  migrateOnce();
   var raw = lsGet(LS_PREF), o = null;
   if (raw) { try { o = JSON.parse(raw); } catch (e) { o = null; } }
   if (o) {
@@ -1411,6 +1432,14 @@ function loadEdits() {
     var o = JSON.parse(raw);
     if (o && o.items && o.items.length >= 0) EDITS.items = o.items;
   } catch (e) {}
+}
+/* v7 첫 실행 한 번만: 예전 테스트·구버전에서 쌓인 '기기 임시 수정'이 시트 원본을 가리는 일을 없앤다.
+   (이후에 앱에서 적는 수정은 그대로 쌓인다 — 두 번째 실행부터는 플래그가 있어 건드리지 않는다.) */
+function migrateOnce() {
+  if (lsGet(LS_MIG)) return;
+  EDITS.items = [];
+  lsSet(LS_EDITS, JSON.stringify({ v: 1, items: [] }));
+  lsSet(LS_MIG, '1');
 }
 function saveEdits() { lsSet(LS_EDITS, JSON.stringify({ v: 1, items: EDITS.items })); }
 
@@ -2168,16 +2197,44 @@ function pollTick() {
   if (SHEET_OPEN || POLL.busy || LOADING) return;
   POLL.busy = true;
   POLL.n++;
-  if (POLL.n % POLL_FULL_EVERY === 0) {          /* 가끔은 모든 탭(연락처·달력 포함)을 다시 읽는다 */
+  var full = (POLL.n % POLL_FULL_EVERY === 0);
+  var listDue = full || (POLL.n % POLL_TAB_EVERY === 0) || !LD.names.length;
+  if (listDue) {                                  /* 탭 목록까지 확인 — 새 날짜 탭·지운 날짜 탭을 바로 맞춘다 */
     fetchTabNames(true, function (names) {
-      if (names && names.length) LD.names = names;
-      quietSync(LD.names.slice(0), function () { POLL.busy = false; });
+      if (!names || !names.length) { POLL.busy = false; return; }
+      var before = LD.names.join('|'), added = [], gone = [], want = [], seen = {}, i, nm;
+      for (i = 0; i < names.length; i++) if (!LD.map[names[i]]) added.push(names[i]);
+      for (i = 0; i < LD.names.length; i++) if (indexOf(names, LD.names[i]) < 0) gone.push(LD.names[i]);
+      for (i = 0; i < gone.length; i++) {          /* 시트에서 지워진 탭은 모델·캐시에서도 지운다 */
+        delete LD.map[gone[i]];
+        lsDel(LS_TAB + gone[i]);
+      }
+      LD.names = names;
+      var namesChanged = (before !== names.join('|'));
+      var hadDate = !!M.byId[S.date];
+      if (full) want = names.slice(0);
+      else {
+        want = added.slice(0);
+        nm = tabOfDay(S.date);
+        if (nm && indexOf(gone, nm) < 0) want.push(nm);   /* 지운 탭은 다시 읽지 않는다 */
+      }
+      var uniq = [];
+      for (i = 0; i < want.length; i++) { if (!seen[want[i]]) { seen[want[i]] = 1; uniq.push(want[i]); } }
+      quietSync(uniq, function () {
+        if (namesChanged) {
+          rebuild();
+          /* 보던 날짜의 탭이 사라졌으면 남은 날짜로 옮긴다 */
+          if (hadDate && !M.byId[S.date]) S.date = defaultDate();
+          renderAll();
+        }
+        POLL.busy = false;
+      });
     });
     return;
   }
-  var nm = tabOfDay(S.date);
-  if (!nm) { POLL.busy = false; return; }
-  quietSync([nm], function () { POLL.busy = false; });
+  var nm2 = tabOfDay(S.date);
+  if (!nm2) { POLL.busy = false; return; }
+  quietSync([nm2], function () { POLL.busy = false; });
 }
 function startPoll() {
   if (POLL.timer || typeof setInterval !== 'function') return;
@@ -2853,7 +2910,7 @@ function probeDate(iso) {
     fetchTab(nm, function (grid) {
       if (grid && isDispatchTab(grid)) {
         var data = parseDispatch(grid);
-        if (data.month === mm && data.day === dd) {
+        if ((data.month === mm && data.day === dd) || dayFromTabName(nm, todayISO()) === iso) {
           var kind = 'dispatch';
           LD.map[nm] = { kind: kind, data: data, ts: Date.now() };
           if (indexOf(LD.names, nm) < 0) LD.names.push(nm);
