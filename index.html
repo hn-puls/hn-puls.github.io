@@ -3216,6 +3216,12 @@ function calSave() {
     if (inp) { try { inp.focus(); } catch (e) {} }
     return;
   }
+  /* 구글 시트는 맨 앞이 = + - @ 인 글을 수식으로 읽어 #NAME? 가 된다 — 그대로 넣을 수 없다고 알린다 */
+  if (/^[=+\-@]/.test(text)) {
+    toast('맨 앞에 = + - @ 는 쓸 수 없어요 · 그 글자를 빼고 적어 주세요');
+    if (inp) { try { inp.focus(); } catch (e) {} }
+    return;
+  }
   if (CAL.mode === 'edit') calSend('edit', CAL.match, text);
   else calSend('add', '', text);
 }

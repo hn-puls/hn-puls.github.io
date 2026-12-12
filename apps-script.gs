@@ -39,6 +39,7 @@
 var SHEET_ID = '1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k';
 var SECRET = 'pickle-bus-2026';
 var VERSION = 'v5';
+var BUILD = 'v5-2026-12-12b';      /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
 
@@ -53,7 +54,7 @@ function doGet(e) {
       if (csv === null) return out({ ok: false, error: 'tab not found: ' + p.tab });
       return ContentService.createTextOutput(csv).setMimeType(ContentService.MimeType.CSV);
     }
-    return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION,
+    return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
       actions: ['tabs', 'read'], writes: ['dispatch', 'calendar'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
@@ -182,17 +183,27 @@ function logSheet(ss) {
   return sh;
 }
 
+/* 기록용 글자 — 시트가 수식으로 읽는 맨 앞 글자(= + - @)는 전각으로 바꿔 #NAME? 가 되지 않게 */
+function logText(v) {
+  var s = (v == null ? '' : String(v));
+  if (/^[=+\-@]/.test(s)) {
+    var map = { '=': '\uff1d', '+': '\uff0b', '-': '\uff0d', '@': '\uff20' };
+    s = map[s.charAt(0)] + s.slice(1);
+  }
+  return s;
+}
+
 function appendLog(ss, actor, kind, where, detail) {
   try {
     var sh = logSheet(ss);
-    var row = [stampNow(), normText(actor) || '알 수 없음', kind, where || '', detail || ''];
+    var row = [stampNow(), normText(actor) || '알 수 없음', kind, logText(where || ''), logText(detail || '')];
     var last = 1;
     try { last = Math.max(2, sh.getLastRow() + 1); } catch (err) { last = 2; }
     var i;
     for (i = 0; i < row.length; i++) writeCell(sh, last, i + 1, row[i]);
     return true;
   } catch (err) {
-    try { logSheet(ss).appendRow([stampNow(), normText(actor) || '알 수 없음', kind, where || '', detail || '']); return true; }
+    try { logSheet(ss).appendRow([stampNow(), normText(actor) || '알 수 없음', kind, logText(where || ''), logText(detail || '')]); return true; }
     catch (err2) { return false; }
   }
 }
@@ -463,6 +474,10 @@ function applyCalendar(b) {
   if (!(day >= 1 && day <= 31)) return { ok: false, error: 'day' };
   var text = normText(b.text);
   if (b.op !== 'del' && !text) return { ok: false, error: 'text empty' };
+  /* = + - @ 로 시작하면 시트가 수식으로 읽어 #NAME? 가 된다 — 그대로 넣을 수 없다고 알린다 */
+  if (b.op !== 'del' && /^[=+\-@]/.test(text)) {
+    return { ok: false, error: '시트 칸에 그대로 넣을 수 없는 글자로 시작합니다(= + - @) · 그 글자를 빼고 적어 주세요' };
+  }
 
   var grid = sh.getDataRange().getDisplayValues();
   var hdr = findCalHeader(grid);
