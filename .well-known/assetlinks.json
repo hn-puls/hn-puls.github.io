@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.hn_puls.twa",
+      "sha256_cert_fingerprints": [
+        "32:4F:20:E3:35:A3:91:39:CF:DC:5D:35:F0:F7:80:5D:E9:E3:B4:B4:A6:85:34:B4:68:A5:D1:A7:2E:AB:AA:AC"
+      ]
+    }
+  }
+]
