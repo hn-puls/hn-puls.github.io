@@ -1348,8 +1348,10 @@ var DELARM = { key: '', btn: '' };
 var CLRARM = false;
 var STARTED = false;
 var LOADING = 0;                 /* 진행 중인 전체 읽기 수 (폴링이 겹치지 않게) */
+var LOADING_SINCE = 0;           /* 그 읽기를 시작한 시각 — 응답이 안 와 멈춘 읽기를 버리는 데 쓴다 */
 var SHEET_OPEN = false;          /* 바텀시트(모달)가 열려 있는지 */
-var POLL = { timer: null, busy: false, n: 0 };
+var PENDING_RENDER = false;      /* 시트가 열려 있어 미룬 다시 그리기 */
+var POLL = { timer: null, busy: false, n: 0, since: 0 };
 var OPEN = { kind: '', key: '', cid: '' };
 var PROBED = {};
 var jsonpSeq = 0;
@@ -1373,10 +1375,36 @@ function esc(s) {
 }
 function show(el, on) { if (el) el.hidden = !on; }
 function padTime(t) {
-  var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
-  if (!m) return String(t || '');
-  var h = parseInt(m[1], 10);
-  return (h < 10 ? '0' : '') + h + ':' + m[2];
+  var s = String(t == null ? '' : t);
+  var m = /^(\d{1,2}):(\d{1,2})$/.exec(s);
+  if (!m) return s;
+  var h = parseInt(m[1], 10), mi = parseInt(m[2], 10);
+  if (!(h >= 0 && h < 24) || !(mi >= 0 && mi < 60)) return s;
+  return (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi;
+}
+/* <input type="time"> 이 받는 정확한 5자리(HH:MM). 시트의 '9:05'·'9:5'·'9시 5분'·'0905' 도 읽는다.
+   브라우저는 형식이 틀린 값을 조용히 버리고 칸을 비워 두므로(그래서 수정 창에서 시간이 비어 보였다),
+   시간칸에 값을 넣을 때는 언제나 이 함수를 거친다. 읽을 수 없으면 '' */
+function timeVal(t) {
+  var s = String(t == null ? '' : t).replace(/\s+/g, '');
+  if (!s) return '';
+  if (/^\d{3,4}$/.test(s)) s = (s.length === 3 ? '0' : '') + s.slice(0, s.length - 2) + ':' + s.slice(-2);
+  var m = /^(\d{1,2})[:시.]?(\d{1,2})?분?(?::\d{2}(?:\.\d+)?)?$/.exec(s);
+  if (!m) return '';
+  var h = parseInt(m[1], 10), mi = (m[2] == null || m[2] === '') ? 0 : parseInt(m[2], 10);
+  if (!(h >= 0 && h < 24) || !(mi >= 0 && mi < 60)) return '';
+  return (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi;
+}
+/* 시간칸 채우기 — HH:MM 5자리로 넣고, 웹뷰가 value 대입을 무시하면 속성으로도 한 번 더 넣는다. */
+function setTimeInput(el, t) {
+  if (!el) return '';
+  var v = timeVal(t);
+  try { el.value = v; } catch (e) {}
+  if (v && String(el.value == null ? '' : el.value) !== v) {
+    try { el.setAttribute('value', v); } catch (e) {}
+    try { el.value = v; } catch (e) {}
+  }
+  return v;
 }
 function vcolor(no) {
   var n = String(no || '');
@@ -1645,6 +1673,7 @@ function paintFromCache() {
 function loadAll(force) {
   /* 캐시는 '먼저 그려 주는 용도'만 하고, 탭 목록과 모든 탭을 매번 네트워크에서 새로 읽는다. */
   LOADING++;
+  LOADING_SINCE = Date.now();
   setBusy(!M.loaded);
   LD.failed = false;
   if (paintFromCache()) {
@@ -1906,7 +1935,7 @@ function fillEditForm(title, eb) {
   byId('e_title').textContent = title;
   byId('e_eb').textContent = eb || '';
   byId('e_date').value = EDIT.date || '';
-  byId('e_time').value = EDIT.time || '';
+  setTimeInput(byId('e_time'), EDIT.time);
   byId('e_name').value = EDIT.name || '';
   byId('e_route').value = EDIT.route || '';
   byId('e_memo').value = EDIT.memo || '';
@@ -1936,7 +1965,12 @@ function openEdit(key) {
 }
 function saveEdit() {
   var date = String((byId('e_date') || {}).value || '');
-  var time = padTime(trimStr((byId('e_time') || {}).value));
+  var tEl = byId('e_time');
+  var time = timeVal(tEl && tEl.value);
+  /* 모바일 웹뷰가 time 칸 값을 비워 돌려주면(이미 골라 둔 시간) 그 시간으로 저장한다 */
+  if (!time) time = timeVal(EDIT.time);
+  if (!time && tEl && tEl.getAttribute) time = timeVal(tEl.getAttribute('value'));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = String(EDIT.date || '');
   var name = trimStr((byId('e_name') || {}).value);
   var route = trimStr((byId('e_route') || {}).value);
   var memo = trimStr((byId('e_memo') || {}).value);
@@ -2181,7 +2215,7 @@ function quietSync(names, done) {
         if (--left > 0) return;
         var dropped = got > 0 ? dropConfirmedEdits() : 0;
         if (dropped) { saveEdits(); renderEditCount(); }
-        if (got > 0 || dropped > 0) { rebuild(); renderAll(); }
+        if (got > 0 || dropped > 0) { rebuild(); paintQuiet(); }
         if (done) done(got > 0 || dropped > 0);
       });
     })(names[i]);
@@ -2191,11 +2225,34 @@ function tabOfDay(iso) {
   var d = iso ? M.byId[iso] : null;
   return (d && d.tab) || '';
 }
+/* 시트가 열려 있으면 지금 그리지 않고 미뤄 둔다 — 시트를 닫을 때(closeSheets) 바로 반영된다 */
+function paintQuiet() {
+  if (SHEET_OPEN) { PENDING_RENDER = true; return; }
+  renderAll();
+  PENDING_RENDER = false;
+}
+/* 시트를 닫거나 화면으로 돌아오면 기다리지 않고 한 번 맞춘다 */
+function pollSoon() {
+  if (typeof setTimeout !== 'function') return;
+  try { setTimeout(function () { pollTick(); }, 40); } catch (e) {}
+}
+function anySheetVisible() {
+  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet'], i;
+  for (i = 0; i < ids.length; i++) { var s = byId(ids[i]); if (s && !s.hidden) return true; }
+  return false;
+}
 function pollTick() {
   if (!STARTED || !M.loaded) return;
   if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
-  if (SHEET_OPEN || POLL.busy || LOADING) return;
+  var now = Date.now();
+  /* 응답이 안 와 멈춘 읽기·폴링은 버리고 다시 돈다(한 번 막히면 영영 안 도는 것을 막는다) */
+  if (LOADING > 0 && LOADING_SINCE && now - LOADING_SINCE > 30000) { LOADING = 0; LOADING_SINCE = 0; }
+  if (POLL.busy && POLL.since && now - POLL.since > 25000) POLL.busy = false;
+  /* 플래그가 실제 화면과 어긍나면 바로잡는다(시트를 닫았는데 폴링이 잠드는 것을 막는다) */
+  if (SHEET_OPEN && !anySheetVisible()) SHEET_OPEN = false;
+  if (POLL.busy || LOADING) return;
   POLL.busy = true;
+  POLL.since = now;
   POLL.n++;
   var full = (POLL.n % POLL_FULL_EVERY === 0);
   var listDue = full || (POLL.n % POLL_TAB_EVERY === 0) || !LD.names.length;
@@ -2225,7 +2282,7 @@ function pollTick() {
           rebuild();
           /* 보던 날짜의 탭이 사라졌으면 남은 날짜로 옮긴다 */
           if (hadDate && !M.byId[S.date]) S.date = defaultDate();
-          renderAll();
+          paintQuiet();
         }
         POLL.busy = false;
       });
@@ -2704,6 +2761,8 @@ function openSheet(id) {
   if (veil) veil.className = 'veil on';
   var el = byId(id);
   if (el && el.hidden) el.hidden = false;
+  /* 숨은 동안 넣은 시간값을 웹뷰가 지우는 경우가 있어, 보이게 한 뒤 한 번 더 채운다 */
+  if (id === 'eSheet') setTimeInput(byId('e_time'), EDIT.time);
   try { if (document.body && document.body.style) document.body.style.overflow = 'hidden'; } catch (e) {}
 }
 function closeSheets() {
@@ -2714,6 +2773,8 @@ function closeSheets() {
   if (veil) { veil.className = 'veil'; veil.hidden = true; }
   try { if (document.body && document.body.style) document.body.style.overflow = ''; } catch (e) {}
   OPEN.kind = '';
+  if (PENDING_RENDER) { PENDING_RENDER = false; renderAll(); }
+  pollSoon();                     /* 시트가 막고 있던 시트 변경을 닫자마자 맞춘다 */
 }
 
 function findRun(key) {
