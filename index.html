@@ -2029,7 +2029,8 @@ function buildModel(map, order, todayIso) {
     } else if (kind === 'calendar' && data.year) {
       cals.push({ tab: name, year: data.year, month: data.month, days: data.days || {}, boards: data.boards || [] });
     } else if (kind === 'reserve') {
-      var rr = parseReserve(data, today);
+      /* parseByKind 가 이미 parseReserve 로 읽어 둔 배열이면 그대로, 아니면(그리드) 여기서 읽는다 */
+      var rr = (Object.prototype.toString.call(data) === '[object Array]') ? data : parseReserve(data, today);
       for (j = 0; j < rr.length; j++) reserves.push(rr[j]);
     } else if (kind === 'roster') {
       var grp = name.indexOf('시각') >= 0 ? '시각회원' : '이용자';
