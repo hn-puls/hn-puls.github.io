@@ -526,6 +526,88 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
 }
+
+/* ── 긴급 공지 배너 (헤더 바로 아래) ── */
+.notice{padding:0 .75rem .45rem}
+.notice:empty{display:none}
+.notice .ntc{display:flex;align-items:flex-start;gap:.45rem;padding:.5rem .6rem;border-radius:.72rem;background:linear-gradient(180deg,rgba(247,144,9,.13),rgba(240,68,82,.10));border:1px solid rgba(247,144,9,.28)}
+html[data-theme="dark"] .notice .ntc{background:linear-gradient(180deg,rgba(247,168,58,.16),rgba(255,107,115,.12));border-color:rgba(247,168,58,.34)}
+.notice .ni{flex:0 0 auto;display:flex;color:#C2410C;margin-top:.05rem}
+html[data-theme="dark"] .notice .ni{color:#FFC078}
+.notice .ni svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.notice .nt{flex:1 1 auto;min-width:0;font-size:.82rem;font-weight:650;line-height:1.45;letter-spacing:-.015em;color:var(--t1);word-break:keep-all;overflow-wrap:anywhere}
+
+/* ── 차량 메모 막대 ── */
+.vbar{display:flex;justify-content:flex-end;margin:.35rem .75rem 0}
+.vchip{display:inline-flex;align-items:center;gap:.3rem;height:1.9rem;padding:0 .62rem;border-radius:.62rem;background:var(--card);border:1px solid var(--ln);color:var(--t2);font-size:.78rem;font-weight:650;letter-spacing:-.02em;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+.vchip:active{background:var(--fill)}
+.vchip svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.vchip.on{color:var(--acc);border-color:rgba(49,130,246,.3);background:var(--acc-weak)}
+.vchip .vd{width:.32rem;height:.32rem;border-radius:50%;background:var(--warn);margin-left:.1rem}
+
+/* ── 자주 가는 곳 칩 (배차 입력) ── */
+.favwrap{margin:.7rem 0 0}
+.favwrap .flb{font-size:.72rem;font-weight:700;color:var(--t3);letter-spacing:.02em;margin-bottom:.4rem}
+.favwrap .flb i{font-style:normal;font-weight:650;color:var(--acc);margin-left:.25rem}
+.fchips2{display:flex;flex-wrap:wrap;gap:.3rem}
+.fchip{height:1.85rem;padding:0 .6rem;border-radius:.6rem;background:var(--fill);color:var(--t1);font-size:.78rem;font-weight:650;letter-spacing:-.02em;white-space:nowrap}
+.fchip:active{background:var(--acc-weak);color:var(--acc)}
+
+/* ── 차량 메모 시트 ── */
+.vcard{margin-top:.55rem;background:var(--card);border:1px solid var(--ln);border-radius:.9rem;padding:.62rem .7rem .66rem;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+.vcard .vh{display:flex;align-items:center;gap:.4rem}
+.vcard .vh b{font-size:.95rem;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.vcard .vh .vt{margin-left:auto;font-size:.68rem;color:var(--t3);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.vcard .vh .chip{height:1.75rem;margin-left:.3rem;background:var(--fill)}
+.vcard .vtx{margin-top:.4rem;font-size:.88rem;color:var(--t1);line-height:1.5;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.015em}
+.vcard .vtx.none{color:var(--t3);font-size:.8rem}
+.vta{width:100%;box-sizing:border-box;border:1px solid var(--ln2);background:var(--seg);border-radius:.85rem;padding:.7rem .85rem;color:var(--t1);font:inherit;font-size:.96rem;line-height:1.5;letter-spacing:-.01em;outline:none;resize:vertical;min-height:5rem}
+.vta:focus{border-color:var(--acc);background:var(--card);box-shadow:0 0 0 3px var(--acc-weak)}
+
+/* ── 관리자: 긴급 공지 카드 ── */
+.admcard{margin:.55rem 0 0;background:var(--card);border:1px solid var(--ln);border-radius:.85rem;padding:.62rem .72rem .66rem;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+.admcard .achd{display:flex;align-items:baseline;gap:.5rem}
+.admcard .alb{font-size:.78rem;font-weight:750;letter-spacing:-.01em;color:var(--v4)}
+.admcard .am{margin-left:auto;font-size:.68rem;color:var(--t3);font-variant-numeric:tabular-nums}
+.admcard .atx{margin-top:.35rem;font-size:.88rem;font-weight:600;color:var(--t1);line-height:1.45;word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.015em}
+.admcard .atx.none{font-size:.78rem;font-weight:500;color:var(--t3)}
+.admcard .acctbtns{margin-top:.5rem}
+
+/* ── 관리자: 계정 카드의 읽기 전용 표시 ── */
+.acctcard.ro{border-color:rgba(247,144,9,.34);background:linear-gradient(180deg,rgba(247,144,9,.05),transparent 60%)}
+.robadge{flex:0 0 auto;font-size:.62rem;font-weight:750;color:#B45309;background:rgba(247,144,9,.16);padding:.2rem .36rem;border-radius:.4rem;letter-spacing:-.01em}
+html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
+
+/* ── 관리자: 통계 ── */
+.stbar{display:flex;align-items:center;gap:.4rem;margin:.7rem 0 0;padding:.34rem .45rem;background:var(--card);border:1px solid var(--ln);border-radius:.8rem;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+.stbar b{flex:1 1 auto;text-align:center;font-size:.94rem;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.stbar .snav{flex:0 0 auto;width:1.8rem;height:1.8rem;border-radius:.55rem;display:flex;align-items:center;justify-content:center;color:var(--t2);background:var(--fill)}
+.stbar .snav:active{background:var(--fill2)}
+.stbar .snav[disabled]{opacity:.35;pointer-events:none}
+.stbar .snav svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.stbar .stsync{flex:0 0 auto;height:1.8rem;font-size:.74rem;background:var(--acc-weak);color:var(--acc);font-weight:700}
+.strow{display:flex;gap:.35rem;margin:.5rem 0 0}
+.strow .chip{flex:1 1 0;height:2.3rem;background:var(--card);border:1px solid var(--ln);border-radius:.7rem;font-size:.82rem;font-weight:700;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+.strow .chip:first-child{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;border-color:transparent;box-shadow:0 5px 14px rgba(37,99,235,.22)}
+.ssect{display:flex;align-items:baseline;gap:.4rem;padding:1.05rem .1rem .35rem;font-size:.86rem;font-weight:750;letter-spacing:-.02em}
+.ssect b{color:var(--acc);font-variant-numeric:tabular-nums}
+.ssect .stab{margin-left:auto;font-size:.68rem;font-weight:650;color:var(--t3);letter-spacing:-.01em}
+.vcards{display:flex;gap:.4rem}
+.vstat{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:.3rem;background:var(--card);border:1px solid var(--ln);border-radius:.8rem;padding:.55rem .5rem;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+.vstat b{font-size:.82rem;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.vstat i{margin-left:auto;font-style:normal;font-size:1.02rem;font-weight:750;color:var(--acc);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.stq{display:flex;align-items:center;gap:.4rem;margin:.1rem 0 .35rem;padding:0 .7rem;height:2.3rem;background:var(--card);border:1px solid var(--ln);border-radius:.7rem}
+.stq svg{width:.95rem;height:.95rem;stroke:var(--t3);fill:none;stroke-width:2;stroke-linecap:round;flex:0 0 auto}
+.stq input{flex:1 1 auto;min-width:0;border:0;outline:0;background:transparent;color:var(--t1);font-size:.88rem;padding:0;letter-spacing:-.01em}
+.prow{display:flex;align-items:baseline;gap:.5rem;padding:.5rem .8rem;border-top:1px solid var(--ln)}
+.prow:first-child{border-top:0}
+.prow b{flex:1 1 auto;min-width:0;font-size:.9rem;font-weight:650;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow span{flex:0 0 auto;font-size:.82rem;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+.lrow{display:flex;align-items:baseline;gap:.45rem;padding:.5rem .8rem;border-top:1px solid var(--ln);flex-wrap:wrap}
+.lrow:first-child{border-top:0}
+.lrow b{font-size:.9rem;font-weight:700;letter-spacing:-.02em}
+.lrow span{font-size:.8rem;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+.lrow i{flex:1 1 100%;font-style:normal;font-size:.72rem;color:var(--t3);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 @media (min-width:48rem){
   .hd,.seg,.tabbar{max-width:40rem;margin-left:auto;margin-right:auto}
 }
@@ -568,9 +650,11 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
       <button class="ico" id="bSet" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4.5 7.5h9.5M18.5 7.5h1M4.5 16.5h4M12.5 16.5h7"/><circle cx="16.2" cy="7.5" r="2.1"/><circle cx="10.2" cy="16.5" r="2.1"/></svg></button>
     </div>
   </div>
+  <div class="notice" id="notice" hidden aria-live="polite"></div>
 </header>
 
 <nav class="seg" id="seg"></nav>
+<div class="vbar" id="vbar" hidden></div>
 
 <main id="main">
   <section id="pBus" class="page"></section>
@@ -637,10 +721,11 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   </div>
 
   <div class="blk">
-    <div class="row2">
+    <div class="row2" id="d_actrow">
       <button class="ghost" data-act="editrun">수정</button>
       <button class="ghost danger" id="d_del" data-act="delrun">삭제</button>
     </div>
+    <button class="ghost wide" id="d_round" data-act="roundtrip">왕복 추가</button>
     <button class="btn wide" data-act="close">닫기</button>
   </div>
 </section>
@@ -656,12 +741,15 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <label class="fld"><span>시간</span><input id="e_time" type="time"></label>
     <div class="fld"><span>차량</span><div class="chips" id="e_veh"></div></div>
     <label class="fld"><span>이름</span><input id="e_name" type="text" placeholder="이용자 이름"></label>
-    <label class="fld"><span>구간</span><input id="e_route" type="text" placeholder="출발지 - 도착지"></label>
+    <label class="fld"><span>출발</span><input id="e_from" type="text" placeholder="출발지" autocomplete="off"></label>
+    <label class="fld"><span>도착</span><input id="e_to" type="text" placeholder="도착지" autocomplete="off"></label>
     <label class="fld"><span>메모</span><input id="e_memo" type="text" placeholder="없으면 비워 두세요"></label>
   </div>
+  <div class="favwrap" id="e_favs"></div>
 
   <div class="blk">
     <button class="btn pri wide" data-act="saveedit">저장</button>
+    <button class="ghost wide" id="e_round" data-act="eround" hidden>왕복 추가</button>
     <button class="btn wide danger" id="e_del" data-act="askdel" hidden>삭제</button>
   </div>
   <div class="sd" id="e_hint" style="font-size:.74rem;color:var(--t3);line-height:1.55;margin-top:.7rem">저장하면 구글 시트에 바로 기록되고, 화면도 시트 그대로 다시 맞춥니다. 시트에 기록하지 못하면 저장되지 않고 그대로 되돌립니다.</div>
@@ -796,6 +884,47 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   <div class="blk"><button class="btn wide" data-act="close">닫기</button></div>
 </section>
 
+<!-- 차량 메모 (3329 · 5988 · 3439 전달사항) -->
+<section class="sheet" id="vSheet" hidden role="dialog" aria-label="차량 메모">
+  <div class="grab"></div>
+  <div class="eyebrow">차량 전달사항</div>
+  <h2>차량 메모</h2>
+  <div class="sub">주유·정비·주차 위치처럼 차를 넘겨받을 때 알아야 할 것을 적어 둡니다.</div>
+  <div id="v_list"></div>
+  <div class="blk"><button class="btn wide" data-act="close">닫기</button></div>
+</section>
+
+<!-- 차량 메모 한 대 고치기 -->
+<section class="sheet" id="vnoteSheet" hidden role="dialog" aria-label="차량 메모 고치기">
+  <div class="grab"></div>
+  <div class="eyebrow">차량 메모</div>
+  <h2 id="vn_ttl">—</h2>
+  <div class="frm">
+    <textarea class="vta" id="vn_text" maxlength="300" rows="4" placeholder="예: 금요일 주유 · 주차는 지하 2층 12번"></textarea>
+  </div>
+  <div class="acctmsg" id="vn_msg" hidden></div>
+  <div class="blk">
+    <button class="btn pri wide" id="vn_save" data-act="vnsave">저장</button>
+    <button class="btn wide" data-act="close">취소</button>
+  </div>
+</section>
+
+<!-- 긴급 공지 (관리자) -->
+<section class="sheet" id="noticeSheet" hidden role="dialog" aria-label="긴급 공지">
+  <div class="grab"></div>
+  <div class="eyebrow">관리자</div>
+  <h2>긴급 공지</h2>
+  <div class="sub">한 줄이면 충분합니다. 저장하면 모든 직원 앱 맨 위에 바로 뜨고, 지우면 사라집니다.</div>
+  <div class="frm">
+    <textarea class="vta" id="notice_in" maxlength="200" rows="3" placeholder="예: 오늘 15시 이후 3329 차량 정비로 운행 없음"></textarea>
+  </div>
+  <div class="acctmsg" id="notice_msg" hidden></div>
+  <div class="blk">
+    <button class="btn pri wide" id="notice_save" data-act="noticesave">올리기</button>
+    <button class="btn wide" data-act="close">취소</button>
+  </div>
+</section>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- 전화 걸기 확인 -->
@@ -819,7 +948,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   <div id="cal_list"></div>
   <div class="blk">
     <div class="calnote" id="cal_note" hidden></div>
-    <input class="calfield" id="cal_in" type="text" maxlength="60" autocomplete="off" aria-label="일정 내용">
+    <div id="cal_inFld"><input class="calfield" id="cal_in" type="text" maxlength="60" autocomplete="off" aria-label="일정 내용"></div>
     <div class="row2" style="margin-top:.7rem">
       <button class="btn pri wide" id="cal_save" data-act="calsave">추가</button>
       <button class="btn wide" id="cal_cancel" data-act="calcancel" hidden>취소</button>
@@ -1494,7 +1623,8 @@ var LS_ACCT_ROLES = 'ds.admin.roles.v1';   /* 관리자 화면 목록의 마지�
    모든 Apps Script 요청에 auth 로 싣는다. 서버는 그 값을 스크립트 속성에 둔 목록과 맞춰 보고,
    맞지 않으면 {ok:false, error:'unauthorized'} 로 거절한다. 이 글자가 공개돼도 비밀번호는 드러나지 않는다. */
 var AUTH_SALT = ':hn-puls-auth-2026';
-var AUTH_V = 5;   /* 인증 저장 포맷 버전 — v:1~v:4 기기는 한 번 다시 로그인한다(서버가 직책을 판정하는 방식으로 바뀜) */
+var AUTH_V = 5;   /* 인증 저장 포맷 버전 — v:1~v:4 기기는 한 번 다시 로그인한다(서버가 직책을 판정하는 방식으로 바뀜)
+                  v:5 그대로 두고 ver(강제 로그아웃 세대)·ro(읽기 전용) 칸만 더했다 — 기존 기기는 다시 잠기지 않는다 */
 
 var S = { tab: 'bus', date: null, veh: 'all', q: '', fs: 'md', theme: 'auto', calY: 0, calM: 0, sel: null, telCap: 40 };
 var M = { days: [], byId: {}, cals: [], contacts: [], byName: {}, holidays: {}, vehicles: [], tabs: [], newest: 0, loaded: false };
@@ -1502,7 +1632,7 @@ var LD = { busy: false, failed: false, names: [], map: {}, at: 0 };
 var LAST_LOAD = 0;
 var EDITS = { items: [] };
 var SCRIPT_URL = '';
-var EDIT = { mode: 'add', key: '', date: '', veh: '', time: '', name: '', route: '', memo: '', src: null };
+var EDIT = { mode: 'add', key: '', date: '', veh: '', time: '', name: '', from: '', to: '', memo: '', src: null };
 var DELARM = { key: '', btn: '' };
 var CLRARM = false;
 var STARTED = false;
@@ -1517,6 +1647,10 @@ var PRES = { online: [], ok: false, busy: false, at: 0, timer: null };   /* 맨 
 var ACC = { last: 0, busy: false };                                      /* 직원 접속 기록 전송(3분 간격) */
 var ADM = { seg: 'log', fil: 'all', open: '', busy: false, ok: false, err: '', at: 0,
   activity: [], access: [], roles: [], accounts: [], me: '' };           /* 관리자 화면 상태 */
+var ST = { month: '', busy: false, ok: false, err: '', data: null, q: '', sync: false };  /* 관리자 통계 */
+var NOTICE = { text: '', at: '', by: '' };                              /* 긴급 공지(서버 notice.v1) */
+var VN = { notes: {}, ok: false, busy: false, at: 0, edit: '' };        /* 차량 메모(서버 vehicle.notes.v1) */
+var FOCUS = { fld: 'from' };                                            /* 자주 가는 곳 칩을 넣을 칸 */
 var ACCT = { mode: '', id: '', role: '', busy: false, arm: '' };         /* 계정 관리 시트 상태 */
 var LK = { busy: false };                                               /* 서버에 비밀번호를 확인하는 중 */
 var POLL = { timer: null, busy: false, n: 0, since: 0 };
@@ -1760,7 +1894,7 @@ function scriptGet(action, tab, cb) {
   var tok = authToken();
   if (!tok) { cb(null); return; }        /* 로그인 전에는 Apps Script 로 아무것도 보내지 않는다 */
   var url = SCRIPT_URL + '?action=' + action + (tab == null ? '' : '&tab=' + encodeURIComponent(tab)) +
-    '&auth=' + encodeURIComponent(tok) +
+    '&auth=' + encodeURIComponent(tok) + verParam() +
     '&_=' + (Date.now ? Date.now() : 0);
   xhrText(url, function (text) {
     if (isUnauthorized(text)) { authLost(); cb(null); return; }
@@ -2145,6 +2279,76 @@ function applyEdits(model) {
 }
 
 /* ═══ 추가·수정·삭제 폼 ═══════════════════════════════════════ */
+
+/* 구간 문자열 ↔ 출발·도착
+   시트는 '구교 주공 - 우리병원', 앱은 화살표(→)로 보여 준다. 둘 다 읽는다. */
+function splitRoute(s) {
+  var t = String(s == null ? '' : s).replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  if (!t) return { from: '', to: '' };
+  var m = /\s*(?:→|->|–|—|~|∼|-)\s*/.exec(t);
+  if (m && m.index > 0) {
+    return { from: t.slice(0, m.index).replace(/^\s+|\s+$/g, ''),
+      to: t.slice(m.index + m[0].length).replace(/^\s+|\s+$/g, '') };
+  }
+  return { from: t, to: '' };
+}
+function joinRoute(a, b) {
+  var f = trimStr(a), tt = trimStr(b);
+  if (f && tt) return f + ' - ' + tt;
+  return f || tt;
+}
+
+/* 자주 가는 곳 — 지금 데이터의 출발·도착에서 많이 나온 곳 상위 N개, 모자라면 기본 장소로 */
+var FAV_DEFAULT = ['구교 주공', '우리병원', '해남군청', '매일시장', '해남읍사무소', '전남도립병원'];
+function favPlaces(limit) {
+  var n = limit || 8, count = {}, order = [], i, j, k, d, v, r, parts, nm, p, s;
+  for (i = 0; i < M.days.length; i++) {
+    d = M.days[i];
+    for (j = 0; j < d.vehicles.length; j++) {
+      v = d.vehicles[j];
+      for (k = 0; k < v.runs.length; k++) {
+        r = v.runs[k];
+        if (!r.route) continue;
+        s = splitRoute(r.route);
+        parts = s.to ? [s.from, s.to] : [s.from];
+        for (p = 0; p < parts.length; p++) {
+          nm = trimStr(parts[p]);
+          if (!nm || nm.length > 16) continue;
+          if (!count.hasOwnProperty(nm)) { count[nm] = 0; order.push(nm); }
+          count[nm] += 1;
+        }
+      }
+    }
+  }
+  var arr = [];
+  for (i = 0; i < order.length; i++) arr.push([order[i], count[order[i]]]);
+  arr.sort(function (a, b) { return b[1] !== a[1] ? b[1] - a[1] : (a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0)); });
+  var out = [], seen = {};
+  for (i = 0; i < arr.length && out.length < n; i++) { out.push(arr[i][0]); seen[arr[i][0]] = 1; }
+  for (i = 0; i < FAV_DEFAULT.length && out.length < n; i++) {
+    if (!seen[FAV_DEFAULT[i]]) { out.push(FAV_DEFAULT[i]); seen[FAV_DEFAULT[i]] = 1; }
+  }
+  return out;
+}
+function renderFavs() {
+  var box = byId('e_favs');
+  if (!box) return;
+  var list = favPlaces(8), out = [], i;
+  for (i = 0; i < list.length; i++) {
+    out.push('<button class="fchip" data-act="fav" data-v="' + esc(list[i]) + '">' + esc(list[i]) + '</button>');
+  }
+  box.innerHTML = '<div class="flb">자주 가는 곳 <i>' + (FOCUS.fld === 'to' ? '도착' : '출발') + '칸에 넣기</i></div>' +
+    '<div class="fchips2">' + out.join('') + '</div>';
+}
+/* 칩을 누르면 지금 포커스가 있는 칸(출발/도착)에 그 장소를 넣는다 */
+function putFav(place) {
+  var id = (FOCUS.fld === 'to') ? 'e_to' : 'e_from';
+  var el = byId(id);
+  if (el) { try { el.value = place; } catch (e) {} }
+  if (FOCUS.fld === 'to') EDIT.to = place; else EDIT.from = place;
+  renderFavs();
+}
+
 function renderEditVeh() {
   var out = [], list = M.vehicles.length ? M.vehicles : VENDOR_ORDER.slice(), i;
   for (i = 0; i < list.length; i++) {
@@ -2158,33 +2362,56 @@ function fillEditForm(title, eb) {
   byId('e_date').value = EDIT.date || '';
   setTimeInput(byId('e_time'), EDIT.time);
   byId('e_name').value = EDIT.name || '';
-  byId('e_route').value = EDIT.route || '';
+  if (byId('e_from')) byId('e_from').value = EDIT.from || '';
+  if (byId('e_to')) byId('e_to').value = EDIT.to || '';
   byId('e_memo').value = EDIT.memo || '';
   renderEditVeh();
-  show(byId('e_del'), EDIT.mode === 'edit');
+  renderFavs();
+  show(byId('e_del'), EDIT.mode === 'edit' && !isReadonly());
+  show(byId('e_round'), EDIT.mode === 'edit' && !isReadonly());
   disarmDelete();
 }
 function openAdd() {
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 배차를 넣을 수 없어요'); return; }
   EDIT.mode = 'add'; EDIT.key = ''; EDIT.src = null;
   EDIT.date = S.date || (M.today || todayISO());
   EDIT.veh = (S.veh !== 'all') ? S.veh : ((M.vehicles && M.vehicles.length) ? M.vehicles[0] : '3329');
-  EDIT.time = nextSlot(); EDIT.name = ''; EDIT.route = ''; EDIT.memo = '';
+  EDIT.time = nextSlot(); EDIT.name = ''; EDIT.from = ''; EDIT.to = ''; EDIT.memo = '';
+  FOCUS.fld = 'from';
   fillEditForm('배차 추가', korDay(EDIT.date) + ' (' + dateParts(EDIT.date).w + ')');
   openSheet('eSheet');
 }
 function openEdit(key) {
   var f = findRun(key);
   if (!f) return;
-  var rec = recFor(key);
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 배차를 고칠 수 없어요'); return; }
+  var rec = recFor(key), sp = splitRoute(f.run.route || '');
   EDIT.mode = 'edit'; EDIT.key = key;
   EDIT.date = f.day.id; EDIT.veh = f.veh;
   EDIT.time = f.run.time || ''; EDIT.name = f.run.name || '';
-  EDIT.route = f.run.route || ''; EDIT.memo = f.run.memo || '';
+  EDIT.from = sp.from; EDIT.to = sp.to; EDIT.memo = f.run.memo || '';
+  FOCUS.fld = 'from';
   EDIT.src = (rec && rec.src) ? { time: rec.src.time || '', name: rec.src.name || '' } : { time: f.run.time || '', name: f.run.name || '' };
   fillEditForm('배차 수정', (f.run.time ? padTime(f.run.time) : '시간 없음') + ' · ' + f.veh);
   openSheet('eSheet');
 }
+/* 왕복 추가 — 지금 배차의 출발·도착을 맞바꾼 새 배차 창을 연다(시간만 골라 저장) */
+function openRound(key) {
+  var k = key || OPEN.key || EDIT.key;
+  var f = findRun(k);
+  if (!f) return;
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 배차를 넣을 수 없어요'); return; }
+  var sp = splitRoute(f.run.route || '');
+  EDIT.mode = 'add'; EDIT.key = ''; EDIT.src = null;
+  EDIT.date = f.day.id; EDIT.veh = f.veh;
+  EDIT.time = nextSlot(); EDIT.name = f.run.name || '';
+  EDIT.from = sp.to; EDIT.to = sp.from; EDIT.memo = f.run.memo || '';
+  FOCUS.fld = 'to';
+  fillEditForm('왕복 추가', '출발·도착을 바꿔 넣었어요 · 시간만 골라 저장하세요');
+  openSheet('eSheet');
+}
 function saveEdit() {
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 배차를 고칠 수 없어요'); return; }
   var date = String((byId('e_date') || {}).value || '');
   var tEl = byId('e_time');
   var time = timeVal(tEl && tEl.value);
@@ -2193,7 +2420,7 @@ function saveEdit() {
   if (!time && tEl && tEl.getAttribute) time = timeVal(tEl.getAttribute('value'));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = String(EDIT.date || '');
   var name = trimStr((byId('e_name') || {}).value);
-  var route = trimStr((byId('e_route') || {}).value);
+  var route = joinRoute((byId('e_from') || {}).value, (byId('e_to') || {}).value);
   var memo = trimStr((byId('e_memo') || {}).value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('날짜를 골라 주세요'); return; }
   if (!time) { toast('시간을 골라 주세요'); return; }
@@ -2258,6 +2485,7 @@ function disarmDelete() {
   if (b) { b.className = 'btn wide danger'; b.textContent = '삭제'; }
 }
 function doDelete(key) {
+  if (isReadonly()) { disarmDelete(); toast('읽기 전용 직책입니다 · 배차를 지울 수 없어요'); return; }
   var f = findRun(key);
   if (!f) { disarmDelete(); return; }
   /* findRun() 의 veh 는 차량 객체가 아니라 차량 번호 문자열이다(v9 이전 코드가 f.veh.no 로 읽어
@@ -2318,6 +2546,7 @@ function addAuth(p) {
   var o = {}, k;
   for (k in p) if (p.hasOwnProperty(k)) o[k] = p[k];
   o.auth = authToken();                      /* 서버가 비밀번호 없는 이 토큰만 보고 받아 준다 */
+  o.ver = authVer();                         /* 강제 로그아웃 세대 — 서버가 다르면 unauthorized */
   return o;
 }
 function shortErr(e) {
@@ -2361,6 +2590,11 @@ function syncOut(op, rec, day, snap) {
       if (/unauthorized/i.test(err)) {          /* 서버가 토큰을 거부 — 이 기기는 다시 로그인해야 한다 */
         authLost();
         undo('로그인이 풀렸습니다 · 다시 로그인해 주세요 (시트 그대로 되돌렸어요)');
+        return;
+      }
+      if (/readonly/i.test(err)) {               /* 관리자가 이 직책을 읽기 전용으로 잠갔다 */
+        setRoLocal(true);
+        undo('읽기 전용 직책입니다 · 시트에 쓰지 않았어요');
         return;
       }
       if (!retried && op === 'edit' && canAdd && /row not found/i.test(err)) {
@@ -2540,7 +2774,7 @@ function pollSoon() {
   try { setTimeout(function () { pollTick(); }, 40); } catch (e) {}
 }
 function anySheetVisible() {
-  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet', 'acctSheet'], i;
+  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet', 'acctSheet', 'vSheet', 'vnoteSheet', 'noticeSheet'], i;
   for (i = 0; i < ids.length; i++) { var s = byId(ids[i]); if (s && !s.hidden) return true; }
   return false;
 }
@@ -2619,12 +2853,12 @@ function startPoll() {
    목록에 아무것도 더하지 않고 지금 접속 중인 직원 목록만 돌려준다(관리자 접속은 어디에도 남지 않는다). */
 function presenceUrl() {
   return SCRIPT_URL + '?action=presence&nick=' + encodeURIComponent(nick()) +
-    '&auth=' + encodeURIComponent(authToken()) +
+    '&auth=' + encodeURIComponent(authToken()) + verParam() +
     '&_=' + (Date.now ? Date.now() : 0);
 }
 /* 관리자용 — nick 을 싣지 않는다(이 요청은 목록에 관리자를 넣지 않는다) */
 function presenceAdminUrl() {
-  return SCRIPT_URL + '?action=presence&auth=' + encodeURIComponent(authToken()) +
+  return SCRIPT_URL + '?action=presence&auth=' + encodeURIComponent(authToken()) + verParam() +
     '&_=' + (Date.now ? Date.now() : 0);
 }
 function presenceTick() {
@@ -2637,9 +2871,11 @@ function presenceTick() {
   PRES.busy = true;
   xhrText(adm ? presenceAdminUrl() : presenceUrl(), function (text) {
     PRES.busy = false;
+    if (isUnauthorized(text)) { authLost(); return; }   /* 강제 로그아웃된 기기 — 바로 잠금 화면 */
     var j = null, list = [], i, nm, seen = {};
     if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
     if (!j || !j.ok || !j.online) return;          /* 실패하면 지금 목록을 그대로 둔다 */
+    applyPresMeta(j);
     for (i = 0; i < j.online.length; i++) {
       nm = cleanNick(j.online[i]);
       if (adm && nm === ADMIN_ROLE) continue;      /* 관리자는 목록에 넣지 않는다(스텔스) */
@@ -2648,6 +2884,30 @@ function presenceTick() {
     if (me && !seen[me]) list.unshift(me);
     setPresence(list);
   });
+}
+
+/* presence 응답에 실려 온 서버 상태 — 긴급 공지·읽기 전용·세대(ver).
+   · 공지: 글자가 바뀌었을 때만 다시 그린다(5초마다 배너가 깜박이지 않게).
+   · 읽기 전용: 관리자가 방금 켰/껐으면 그 기기에 바로 반영한다.
+   · 세대: 지금 기기의 ver 과 다르면 서버가 이미 unauthorized 로 돌려줄 것이므로 여기서는 버린다. */
+function applyPresMeta(j) {
+  if (!j) return;
+  if (j.notice && typeof j.notice.text === 'string') {
+    var t = String(j.notice.text);
+    if (t !== NOTICE.text || String(j.notice.updatedAt || '') !== NOTICE.at) {
+      NOTICE.text = t; NOTICE.at = String(j.notice.updatedAt || ''); NOTICE.by = String(j.notice.by || '');
+      renderNotice();
+      if (S.tab === 'admin' && isAdmin()) renderAdmin();
+    }
+  }
+  var a = authRecord();
+  if (a.v !== AUTH_V || !a.nick || a.nick === ADMIN_ROLE) return;
+  if (typeof j.ro === 'boolean' && !!a.ro !== !!j.ro) {
+    saveAuth(a.hash, a.nick, a.auth, a.ver, j.ro);
+    if (j.ro && SHEET_OPEN) closeSheets();           /* 갑자기 읽기 전용이 되면 열린 편집창을 닫는다 */
+    renderAll();
+    toast(j.ro ? '이 직책은 지금 읽기 전용입니다' : '다시 쓰기가 열렸습니다');
+  }
 }
 function setPresence(list) {
   PRES.online = list || [];
@@ -2720,7 +2980,7 @@ function accessPing(force) {
   ACC.last = now;
   ACC.busy = true;
   xhrText(SCRIPT_URL + '?action=access&role=' + encodeURIComponent(me) +
-    '&auth=' + encodeURIComponent(authToken()) + '&_=' + now, function () {
+    '&auth=' + encodeURIComponent(authToken()) + verParam() + '&_=' + now, function () {
       ACC.busy = false;                 /* 응답 내용은 화면에 쓰지 않는다(실패해도 조용히) */
     });
 }
@@ -2769,6 +3029,7 @@ function renderAdmin() {
     '<button class="chip" data-act="arefr">' + (ADM.busy ? '불러오는 중' : '새로고침') + '</button></div>');
   out.push('<div class="admpres' + ((PRES.online && PRES.online.length) ? '' : ' none') +
     '" id="admPres">' + admPresHtml() + '</div>');
+  out.push(noticeAdminHtml());
   if (ADM.err) {
     out.push('<div class="admnote bad">작업 이력·접속 로그를 불러오지 못했습니다 (' + esc(ADM.err) + ')</div>');
   } else if (!ADM.ok) {
@@ -2781,9 +3042,17 @@ function renderAdmin() {
       '<span class="vc">' + (ADM.activity ? ADM.activity.length : 0) + '</span></button>' +
     '<button data-act="aseg" data-v="acc" class="' + (ADM.seg === 'acc' ? 'on' : '') + '">접속 로그' +
       '<span class="vc">' + (ADM.access ? ADM.access.length : 0) + '</span></button>' +
+    '<button data-act="aseg" data-v="stat" class="' + (ADM.seg === 'stat' ? 'on' : '') + '">통계</button>' +
     '<button data-act="aseg" data-v="acct" class="' + (ADM.seg === 'acct' ? 'on' : '') + '">계정 관리' +
       '<span class="vc">' + (ADM.accounts ? ADM.accounts.length : 0) + '</span></button>' +
     '</div>');
+
+  if (ADM.seg === 'stat') {
+    /* ③ 통계 — 시트에서 지난 탭이 지워져도 남는 배차 스냅샷으로 낸다 (관리자만) */
+    out.push(statsHtml());
+    el.innerHTML = out.join('');
+    return;
+  }
 
   if (ADM.seg === 'acc') {
     /* ② 아이디 목록 — 누르면 그 직책의 시간별 접속 기록이 펼쳐진다 */
@@ -2812,7 +3081,7 @@ function renderAdmin() {
   }
 
   if (ADM.seg === 'acct') {
-    /* ③ 계정 관리 — 새 직책 수여 · 직책 변경 · 비밀번호 변경 · 삭제 */
+    /* ④ 계정 관리 — 새 직책 수여 · 직책 변경 · 비밀번호 변경 · 읽기 전용 · 강제 로그아웃 · 삭제 */
     out.push(acctHtml());
     el.innerHTML = out.join('');
     return;
@@ -2867,9 +3136,10 @@ function loadAdmin() {
   if (!isAdmin() || !SCRIPT_URL || !authToken() || ADM.busy) return;
   ADM.busy = true;
   renderAdmin();
-  xhrText(SCRIPT_URL + '?action=admin_logs&auth=' + encodeURIComponent(authToken()) +
+  xhrText(SCRIPT_URL + '?action=admin_logs&auth=' + encodeURIComponent(authToken()) + verParam() +
     '&_=' + (Date.now ? Date.now() : 0), function (text) {
     ADM.busy = false;
+    if (isUnauthorized(text)) { authLost(); return; }
     var j = null;
     if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
     if (j && j.ok) {
@@ -2904,12 +3174,17 @@ function acctHtml() {
   for (i = 0; i < list.length; i++) {
     a = list[i];
     if (a.isAdmin) continue;
-    out.push('<div class="acctcard">' +
+    out.push('<div class="acctcard' + (a.ro ? ' ro' : '') + '">' +
       '<div class="ahd"><span class="an">' + esc(a.role) + '</span>' +
+      (a.ro ? '<span class="robadge">읽기 전용</span>' : '') +
       '<span class="am">' + (a.updatedAt ? '마지막 변경 ' + esc(admStamp(a.updatedAt)) : '변경 기록 없음') + '</span></div>' +
       '<div class="acctbtns">' +
         '<button class="chip" data-act="acctrename" data-id="' + esc(a.id) + '" data-r="' + esc(a.role) + '">직책 변경</button>' +
         '<button class="chip" data-act="acctpw" data-id="' + esc(a.id) + '" data-r="' + esc(a.role) + '">비번 변경</button>' +
+        '<button class="chip' + (a.ro ? ' on' : '') + '" data-act="acctro" data-id="' + esc(a.id) + '" data-ro="' + (a.ro ? '1' : '0') + '">' +
+          (a.ro ? '읽기 전용 켬' : '읽기 전용') + '</button>' +
+        '<button class="chip danger' + (ACCT.arm === ('kick:' + a.id) ? ' on' : '') + '" data-act="acctkick" data-id="' + esc(a.id) + '" data-r="' + esc(a.role) + '">' +
+          (ACCT.arm === ('kick:' + a.id) ? '한 번 더' : '강제 로그아웃') + '</button>' +
         '<button class="chip danger" data-act="acctdelask" data-id="' + esc(a.id) + '" data-r="' + esc(a.role) + '">삭제</button>' +
       '</div></div>');
   }
@@ -2921,6 +3196,356 @@ function acctHtml() {
       '</div>');
   }
   return out.join('');
+}
+
+/* ═══ 긴급 한 줄 공지 (관리자 카드 + 입력 시트) ═══════════════
+   서버 스크립트 속성 notice.v1 에 한 줄을 둔다. 직원 앱은 presence 응답으로 5초 안에 받는다. */
+function noticeAdminHtml() {
+  var t = String(NOTICE.text || '').replace(/^\s+|\s+$/g, '');
+  return '<div class="admcard ntccard">' +
+    '<div class="achd"><span class="alb">긴급 공지</span>' +
+      (t ? '<span class="am">' + esc(NOTICE.at ? admStamp(NOTICE.at) : '') + '</span>' : '') + '</div>' +
+    '<div class="atx' + (t ? '' : ' none') + '">' +
+      (t ? esc(t) : '걸린 공지가 없습니다 · 등록하면 모든 직원 앱 맨 위에 바로 뜹니다') + '</div>' +
+    '<div class="acctbtns">' +
+      '<button class="chip" data-act="noticeset">' + (t ? '공지 고치기' : '공지 쓰기') + '</button>' +
+      (t ? '<button class="chip danger" data-act="noticedel">공지 삭제</button>' : '') +
+    '</div></div>';
+}
+function applyNotice(o) {
+  o = o || {};
+  NOTICE.text = String(o.text || '');
+  NOTICE.at = String(o.updatedAt || '');
+  NOTICE.by = String(o.by || '');
+  renderNotice();
+  if (S.tab === 'admin' && isAdmin()) renderAdmin();
+}
+function openNotice() {
+  var el = byId('notice_in');
+  if (el) { try { el.value = NOTICE.text || ''; } catch (e) {} }
+  noticeMsg('');
+  var b = byId('notice_save');
+  if (b) { b.textContent = '올리기'; b.disabled = false; }
+  openSheet('noticeSheet');
+  if (el) { try { el.focus(); } catch (e) {} }
+}
+function noticeMsg(t, bad) {
+  var d = byId('notice_msg');
+  if (!d) return;
+  d.textContent = t || '';
+  d.className = 'acctmsg' + (bad ? ' bad' : '');
+  show(d, !!t);
+}
+function sendNotice(text) {
+  if (!isAdmin()) return;
+  var b = byId('notice_save');
+  if (b) { b.textContent = '저장 중…'; b.disabled = true; }
+  postScript({ secret: SCRIPT_SECRET, action: 'admin', op: 'admin_notice_set', text: text, actor: nick() },
+    function (state, res) {
+      if (b) { b.textContent = '올리기'; b.disabled = false; }
+      if (state === 'ok' && res && res.ok) {
+        applyNotice(res.notice);
+        closeSheets();
+        if (S.tab === 'admin') renderAdmin();
+        toast(text ? '긴급 공지를 올렸습니다 · 모든 직원 앱에 바로 뜹니다' : '긴급 공지를 지웠습니다');
+        return;
+      }
+      if (state === 'ok' && res && !res.ok) { noticeMsg(acctErrText(res.error), true); return; }
+      if (state === 'denied') { noticeMsg('다시 로그인해 주세요', true); return; }
+      noticeMsg('서버에 저장하지 못했습니다 · 잠시 후 다시 시도해 주세요', true);
+    });
+}
+function saveNotice() {
+  var v = trimStr((byId('notice_in') || {}).value);
+  if (v.length > 200) v = v.slice(0, 200);
+  sendNotice(v);
+}
+function deleteNotice() {
+  if (!isAdmin()) return;
+  sendNotice('');
+}
+
+/* ═══ 차량별 전달사항 메모 (배차 탭의 '차량 메모') ═══════════════
+   서버 vehicle.notes.v1 — 읽기는 누구나, 쓰기는 읽기 전용 직책만 막힌다. */
+function openVNotes() {
+  renderVSheet();
+  openSheet('vSheet');
+  loadVNotes();
+}
+function loadVNotes() {
+  if (!SCRIPT_URL || !authToken() || VN.busy) return;
+  VN.busy = true;
+  xhrText(SCRIPT_URL + '?action=vnotes&auth=' + encodeURIComponent(authToken()) + verParam() +
+    '&_=' + (Date.now ? Date.now() : 0), function (text) {
+    VN.busy = false;
+    if (isUnauthorized(text)) { authLost(); return; }
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (j && j.ok && j.notes) {
+      VN.notes = j.notes; VN.ok = true; VN.at = Date.now();
+      renderVSheet(); renderVBar();
+    }
+  });
+}
+function vnoteOf(no) {
+  var n = VN.notes[no];
+  return { text: trimStr(n && n.text), by: (n && n.by) || '', updatedAt: (n && n.updatedAt) || '' };
+}
+function renderVSheet() {
+  var box = byId('v_list');
+  if (!box) return;
+  var vehs = ['3329', '5988', '3439'], out = [], i, no, n, ro = isReadonly();
+  for (i = 0; i < vehs.length; i++) {
+    no = vehs[i]; n = vnoteOf(no);
+    out.push('<div class="vcard"><div class="vh"><span class="dot v' + vcolor(no) + '"></span><b>' + no + '</b>' +
+      (n.updatedAt ? '<span class="vt">' + esc(admStamp(n.updatedAt)) + (n.by ? ' · ' + esc(n.by) : '') + '</span>' : '') +
+      (ro ? '' : '<button class="chip" data-act="vnedit" data-v="' + no + '">' + (n.text ? '고치기' : '쓰기') + '</button>') +
+      '</div>' +
+      '<div class="vtx' + (n.text ? '' : ' none') + '">' + (n.text ? esc(n.text) : (ro ? '메모 없음' : '메모 없음 · 주유·정비·주차 위치를 적어 두세요')) + '</div></div>');
+  }
+  box.innerHTML = '<div class="admnote">' +
+    (ro ? '읽기 전용 직책입니다 · 메모는 볼 수만 있습니다.' : '차량마다 전달사항을 적어 두면 모두의 앱에 바로 보입니다.') + '</div>' + out.join('');
+}
+function openVNoteEdit(no) {
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 메모를 고칠 수 없어요'); return; }
+  VN.edit = String(no || '');
+  var n = vnoteOf(VN.edit), el = byId('vn_text'), t = byId('vn_ttl');
+  if (t) t.textContent = VN.edit + ' 전달사항';
+  if (el) { try { el.value = n.text || ''; } catch (e) {} }
+  var m = byId('vn_msg'); if (m) { m.textContent = ''; show(m, false); }
+  var b = byId('vn_save'); if (b) { b.textContent = '저장'; b.disabled = false; }
+  openSheet('vnoteSheet');
+  if (el) { try { el.focus(); } catch (e) {} }
+}
+function saveVNote() {
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 메모를 고칠 수 없어요'); return; }
+  var no = VN.edit;
+  if (!no) return;
+  var text = trimStr((byId('vn_text') || {}).value);
+  if (text.length > 300) text = text.slice(0, 300);
+  var b = byId('vn_save');
+  if (b) { b.textContent = '저장 중…'; b.disabled = true; }
+  postScript({ secret: SCRIPT_SECRET, action: 'vehicle', op: 'set', veh: no, text: text, actor: nick() },
+    function (state, res) {
+      if (b) { b.textContent = '저장'; b.disabled = false; }
+      if (state === 'ok' && res && res.ok) {
+        if (res.notes) VN.notes = res.notes;
+        else VN.notes[no] = { text: text, by: nick(), updatedAt: '' };
+        VN.ok = true;
+        closeSheets();
+        renderVSheet(); renderVBar();
+        toast(text ? (no + ' 메모를 저장했습니다') : (no + ' 메모를 지웠습니다'));
+        return;
+      }
+      var m = byId('vn_msg');
+      var msg = (state === 'ok' && res && !res.ok) ? acctErrText(res.error) : '서버에 저장하지 못했습니다 · 잠시 후 다시 시도해 주세요';
+      if (/readonly/i.test(String((res && res.error) || ''))) { setRoLocal(true); msg = '읽기 전용 직책입니다 · 메모를 고칠 수 없어요'; }
+      if (m) { m.textContent = msg; m.className = 'acctmsg bad'; show(m, true); }
+    });
+}
+
+/* ═══ 관리자 통계 — 차량별 · 이용객별 · 연차 (관리자만) ═══════════════
+   서버(?action=admin_stats)가 시트 탭 삭제와 무관한 스냅샷으로 계산해 준다. */
+function stepStatMonth(delta) {
+  var ms = (ST.data && ST.data.months) || [], cur = ST.month || '', i = ms.indexOf(cur), j;
+  if (i < 0) i = 0;
+  /* months 는 최신 달부터 — delta -1(이전 달)은 목록에서 한 칸 뒤(더 오래된 달) */
+  j = i - delta;
+  if (j < 0 || j >= ms.length) return;
+  ST.month = ms[j];
+  ST.data = null; ST.ok = false;
+  renderAdmin();
+  loadStats(false);
+}
+function vmLabel(month) {
+  var s = String(month || '');
+  if (!/^\d{4}-\d{2}$/.test(s)) return s || '—';
+  return s.slice(0, 4) + '년 ' + parseInt(s.slice(5, 7), 10) + '월';
+}
+function statsHtml() {
+  var d = ST.data, out = [], i, k, v;
+  out.push('<div class="admnote">시트에서 지난 날짜 탭이 지워져도 남는 <b>스냅샷</b>으로 계산합니다. 지금 ' +
+    (d ? '<b>' + ((d.source && d.source.dates) || 0) + '</b>일치' + (d.source && d.source.latest ? ' · 최근 ' + esc(d.source.latest) : '') : '기록 없음') + '</div>');
+  var months = (d && d.months) || [], cur = ST.month || (d && d.month) || '', ci = months.indexOf(cur);
+  out.push('<div class="stbar"><button class="snav" data-act="stmon" data-d="-1" aria-label="이전 달"' +
+    (ci >= months.length - 1 ? ' disabled' : '') + '><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>' +
+    '<b>' + esc(vmLabel(cur)) + '</b>' +
+    '<button class="snav" data-act="stmon" data-d="1" aria-label="다음 달"' + (ci <= 0 ? ' disabled' : '') +
+    '><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>' +
+    '<button class="chip stsync" data-act="stsync">' + (ST.busy ? ' 불러오는 중' : '시트 지금 동기화') + '</button></div>');
+  if (ST.err) out.push('<div class="admnote bad">통계를 불러오지 못했습니다 (' + esc(ST.err) + ')</div>');
+  if (!d) {
+    out.push('<div class="acnone">' + (ST.busy ? '계산하는 중…' : '아직 통계가 없습니다. 새로고침을 눌러 주세요.') + '</div>');
+    return out.join('');
+  }
+  out.push('<div class="strow"><button class="chip" data-act="stcsv">엑셀(CSV) 받기</button>' +
+    '<button class="chip" data-act="stcopy">요약 복사</button></div>');
+
+  /* ① 차량별 */
+  var veh = d.veh || {}, order = ['3329', '5988', '3439'];
+  for (k in veh) if (veh.hasOwnProperty(k) && order.indexOf(k) < 0) order.push(k);
+  out.push('<div class="ssect">차량별 운행 <b>' + (d.total || 0) + '건</b></div>');
+  out.push('<div class="vcards">');
+  for (i = 0; i < order.length; i++) {
+    k = order[i];
+    out.push('<div class="vstat"><span class="dot v' + vcolor(k) + '"></span><b>' + esc(k) + '</b><i>' + (veh[k] || 0) + '</i></div>');
+  }
+  out.push('</div>');
+
+  /* ② 이용객별 */
+  var people = d.people || [], q = trimStr(ST.q), hits = 0;
+  out.push('<div class="ssect">이용객별 이용 횟수 <b>' + people.length + '명</b></div>');
+  out.push('<div class="stq"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
+    '<input id="st_q" type="search" autocomplete="off" placeholder="이름으로 찾기" value="' + esc(q) + '"></div>');
+  out.push('<div class="gcard">');
+  for (i = 0; i < people.length; i++) {
+    v = people[i];
+    if (q && String(v[0]).indexOf(q) < 0) continue;
+    hits++;
+    out.push('<div class="prow"><b>' + esc(v[0]) + '</b><span>' + v[1] + '회</span></div>');
+  }
+  if (!hits) out.push('<div class="acnone">' + (people.length ? '찾는 이름이 없습니다.' : '이 달 배차 기록이 없습니다.') + '</div>');
+  out.push('</div>');
+
+  /* ③ 연차 */
+  var leave = d.leave || [];
+  out.push('<div class="ssect">직원별 연차 <b>' + (d.leaveTotal || 0) + '회</b>' +
+    (d.leaveTab ? '<span class="stab">' + esc(d.leaveTab) + '</span>' : '') + '</div>');
+  if (leave.length) {
+    out.push('<div class="gcard">');
+    for (i = 0; i < leave.length; i++) {
+      v = leave[i];
+      out.push('<div class="lrow"><b>' + esc(v[0]) + '</b><span>' + v[1] + '회</span>' +
+        '<i>' + esc((v[2] || []).join(' · ')) + '</i></div>');
+    }
+    out.push('</div>');
+  } else {
+    out.push('<div class="acnone">' + (d.leaveNote ? esc(d.leaveNote) : '이 달 달력에 적힌 연차가 없습니다.') + '</div>');
+  }
+  return out.join('');
+}
+function loadStats(sync) {
+  if (!isAdmin() || !SCRIPT_URL || !authToken() || ST.busy) return;
+  ST.busy = true; ST.err = '';
+  renderAdmin();
+  var url = SCRIPT_URL + '?action=admin_stats&auth=' + encodeURIComponent(authToken()) + verParam() +
+    (ST.month ? '&month=' + encodeURIComponent(ST.month) : '') + (sync ? '&sync=1' : '') +
+    '&_=' + (Date.now ? Date.now() : 0);
+  xhrText(url, function (text) {
+    ST.busy = false;
+    if (isUnauthorized(text)) { authLost(); return; }
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (j && j.ok) {
+      ST.ok = true; ST.data = j;
+      if (j.month) ST.month = String(j.month);
+    } else {
+      ST.ok = false;
+      ST.err = (j && j.error) ? String(j.error) : '응답 없음';
+    }
+    if (S.tab === 'admin') renderAdmin();
+    if (sync && ST.ok) {
+      var sv = (ST.data.sync && ST.data.sync.saved) || 0;
+      toast('시트를 지금 동기화했습니다 · ' + sv + '일 저장 · 모두 ' + ((ST.data.source && ST.data.source.dates) || 0) + '일치');
+    }
+  });
+}
+/* CSV 한 칸 — 쉼표·따옴표·줄바꿈이 있으면 따옴표로 감싼다 */
+function csvCellOf(v) {
+  var s = String(v == null ? '' : v);
+  if (s.indexOf('"') >= 0 || s.indexOf(',') >= 0 || s.indexOf('\n') >= 0) {
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+function statsCsvText(d) {
+  d = d || {};
+  var mm = String(d.month || ''), out = [], i, k, v;
+  var head = /^\d{4}-\d{2}$/.test(mm) ? (mm.slice(0, 4) + '년 ' + parseInt(mm.slice(5, 7), 10) + '월') : mm;
+  function row(a) {
+    var cells = [], j;
+    for (j = 0; j < a.length; j++) cells.push(csvCellOf(a[j]));
+    out.push(cells.join(','));
+  }
+  row(['hn-puls 배차 통계', head]);
+  row(['스냅샷', ((d.source && d.source.dates) || 0) + '일치', '최근', (d.source && d.source.latest) || '']);
+  out.push('');
+  row(['차량별 운행 건수']);
+  row(['차량', '건수']);
+  var veh = d.veh || {}, order = ['3329', '5988', '3439'];
+  for (k in veh) if (veh.hasOwnProperty(k) && order.indexOf(k) < 0) order.push(k);
+  for (i = 0; i < order.length; i++) row([order[i], veh[order[i]] || 0]);
+  row(['합계', d.total || 0]);
+  out.push('');
+  row(['이용객별 이용 횟수']);
+  row(['이름', '횟수']);
+  var people = d.people || [];
+  for (i = 0; i < people.length; i++) row([people[i][0], people[i][1]]);
+  out.push('');
+  row(['직원별 연차']);
+  row(['이름', '횟수', '날짜']);
+  var leave = d.leave || [];
+  for (i = 0; i < leave.length; i++) row([leave[i][0], leave[i][1], (leave[i][2] || []).join(' ')]);
+  row(['합계', d.leaveTotal || 0]);
+  out.push('');
+  row(['일자별 배차']);
+  row(['날짜', '건수']);
+  var days = d.days || [];
+  for (i = 0; i < days.length; i++) row([days[i][0], days[i][1]]);
+  return out.join('\r\n');
+}
+/* 파일로 내려주기 — UTF-8 BOM 을 붙여 엑셀에서 한글이 깨지지 않게 */
+function downloadCsv(name, text) {
+  try {
+    var W = (typeof window !== 'undefined') ? window : null;
+    var B = W ? W.Blob : null;
+    if (!B) return false;
+    var blob = new B(['\ufeff' + String(text)], { type: 'text/csv;charset=utf-8' });
+    var U = W.URL || W.webkitURL;
+    if (!U || !U.createObjectURL) return false;
+    var url = U.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name; a.style.display = 'none';
+    (document.body || document.documentElement).appendChild(a);
+    if (a.click) a.click();
+    try {
+      setTimeout(function () {
+        try { if (a.parentNode) a.parentNode.removeChild(a); } catch (e) {}
+        try { U.revokeObjectURL(url); } catch (e2) {}
+      }, 1500);
+    } catch (e3) {}
+    return true;
+  } catch (e) { return false; }
+}
+function statsSummaryText(d) {
+  d = d || {};
+  var mm = String(d.month || ''), head = /^\d{4}-\d{2}$/.test(mm) ? (mm.slice(0, 4) + '년 ' + parseInt(mm.slice(5, 7), 10) + '월') : mm;
+  var veh = d.veh || {}, order = ['3329', '5988', '3439'], parts = [], i, k, out = [];
+  out.push('[hn-puls] ' + head + ' 배차 통계');
+  for (i = 0; i < order.length; i++) {
+    k = order[i];
+    if (veh.hasOwnProperty(k)) parts.push(k + ' ' + (veh[k] || 0) + '건');
+  }
+  out.push('총 ' + (d.total || 0) + '건' + (parts.length ? ' (' + parts.join(' · ') + ')' : ''));
+  var people = d.people || [];
+  if (people.length) {
+    var top = [], j;
+    for (j = 0; j < people.length && j < 3; j++) top.push(people[j][0] + ' ' + people[j][1] + '회');
+    out.push('이용객 ' + people.length + '명 · 가장 많음: ' + top.join(', '));
+  }
+  var leave = d.leave || [];
+  if (leave.length) {
+    var lp = [], j2;
+    for (j2 = 0; j2 < leave.length; j2++) lp.push(leave[j2][0] + ' ' + leave[j2][1] + '회');
+    out.push('연차 ' + (d.leaveTotal || 0) + '회 · ' + lp.join(', '));
+  } else {
+    out.push('연차 0회');
+  }
+  return out.join('\n');
+}
+function statsCsvName() {
+  var mm = String((ST.data && ST.data.month) || ST.month || '').replace(/[^0-9]/g, '');
+  return 'hn-puls-통계-' + (mm || 'all') + '.csv';
 }
 
 /* ── 계정 시트 열기/그리기 ── */
@@ -3023,6 +3648,33 @@ function saveAcct() {
     });
   });
 }
+/* 읽기 전용 켜기/끄기 — 단추 한 번(쓰기를 잠그는 것은 바로 되돌릴 수 있다) */
+function toggleRo(id, roNow) {
+  if (ACCT.busy) return;
+  ACCT.busy = true;
+  renderAdmin();
+  acctPost({ op: 'admin_account_readonly', id: id, readonly: !roNow }, 'ro');
+}
+
+/* 강제 로그아웃 — 실수 방지로 두 번 눌러야 한다(그 직책의 모든 폰이 잠금 화면으로 간다) */
+function kickAcct(id) {
+  if (ACCT.busy) return;
+  if (ACCT.arm !== ('kick:' + id)) {
+    ACCT.arm = 'kick:' + id;
+    renderAdmin();
+    toast('한 번 더 누르면 그 직책 기기를 로그아웃시킵니다');
+    try {
+      if (window.__kickTimer) clearTimeout(window.__kickTimer);
+      window.__kickTimer = setTimeout(function () { if (ACCT.arm === ('kick:' + id)) { ACCT.arm = ''; renderAdmin(); } }, 4000);
+    } catch (e) {}
+    return;
+  }
+  ACCT.arm = '';
+  ACCT.busy = true;
+  renderAdmin();
+  acctPost({ op: 'admin_account_kick', id: id }, 'kick');
+}
+
 /* 삭제 — 실수 방지로 두 번 눌러야 지운다 */
 function delAcctAsk() {
   if (ACCT.busy) return;
@@ -3050,6 +3702,8 @@ function acctPost(p, mode) {
       if (mode === 'add') toast("'" + done + "' 직책을 수여했습니다");
       else if (mode === 'rename') toast("'" + (res.was || ACCT.role) + "' → '" + done + "' 로 바꿨습니다");
       else if (mode === 'del') toast("'" + done + "' 직책을 삭제했습니다");
+      else if (mode === 'ro') toast(res.readonly ? ("'" + done + "' 을(를) 읽기 전용으로 잠갔습니다") : ("'" + done + "' 쓰기를 다시 열었습니다"));
+      else if (mode === 'kick') toast("'" + done + "' 기기를 로그아웃시켰습니다 · 그 폰은 곧 잠금 화면으로 돌아갑니다");
       else toast("'" + done + "' 비밀번호를 바꿨습니다");
       /* 관리자 본인 비밀번호를 바꿨다 — 이 기기의 토큰은 이미 무효이므로 바로 잠금 화면으로 */
       if (mode === 'adminpw') { reloginNow('비밀번호를 바꿨습니다 · 새 비밀번호로 다시 로그인해 주세요'); return; }
@@ -3102,19 +3756,21 @@ function cleanNick(v) {
   s = s.replace(/^\s+|\s+$/g, '');
   return s.length > 12 ? s.slice(0, 12) : s;
 }
-/* 저장된 인증 — {v:5, hash:<비밀번호의 SHA-256>, nick:<서버가 판정한 직책>, auth:<서버 토큰>} */
+/* 저장된 인증 — {v:5, hash:<비밀번호의 SHA-256>, nick:<서버가 판정한 직책>, auth:<서버 토큰>,
+   ver:<로그인 때 받은 세대(강제 로그아웃 번호)>, ro:<읽기 전용인가>} */
 function authRecord() {
   var raw = lsGet(LS_AUTH);
-  if (!raw) return { v: 0, hash: '', nick: '', auth: '' };
+  if (!raw) return { v: 0, hash: '', nick: '', auth: '', ver: 0, ro: false };
   raw = String(raw);
   if (raw.charAt(0) === '{') {
     try {
       var o = JSON.parse(raw);
       return { v: parseInt((o && o.v), 10) || 0, hash: String((o && o.hash) || ''),
-        nick: cleanNick(o && o.nick), auth: String((o && o.auth) || '').toLowerCase() };
+        nick: cleanNick(o && o.nick), auth: String((o && o.auth) || '').toLowerCase(),
+        ver: parseInt((o && o.ver), 10) || 0, ro: !!(o && o.ro) };
     } catch (e) {}
   }
-  return { v: 1, hash: raw, nick: '', auth: '' };      /* 아주 예전 버전: 해시 문자열만 있음 */
+  return { v: 1, hash: raw, nick: '', auth: '', ver: 0, ro: false };      /* 아주 예전 버전: 해시 문자열만 있음 */
 }
 /* 지금 로그인한 직책 — 서버가 로그인할 때 판정해 준 이름을 그대로 쓴다 */
 function roleNow() {
@@ -3129,13 +3785,34 @@ function authToken() {
   var a = authRecord();
   return (a.v === AUTH_V && a.auth) ? a.auth : '';
 }
+/* 강제 로그아웃 세대 — 모든 요청에 실어 보낸다(서버가 다르면 그 기기를 밀어낸다) */
+function authVer() {
+  var a = authRecord();
+  return (a.v === AUTH_V) ? (a.ver || 0) : 0;
+}
+/* 읽기 전용 직책인가 — 서버 presence 가 알려 준 값을 그대로 쓴다(관리자는 늘 쓰기 가능) */
+function isReadonly() {
+  var a = authRecord();
+  if (a.v !== AUTH_V) return false;
+  if (a.nick === ADMIN_ROLE) return false;
+  return !!a.ro;
+}
+/* 이 기기에 저장된 '읽기 전용' 값을 바꾼다(서버가 readonly 로 거절했을 때 바로 반영) */
+function setRoLocal(ro) {
+  var a = authRecord();
+  if (a.v !== AUTH_V || !a.nick || a.nick === ADMIN_ROLE) return;
+  if (!!a.ro === !!ro) return;
+  saveAuth(a.hash, a.nick, a.auth, a.ver, ro);
+  renderAll();
+}
+function verParam() { return '&ver=' + encodeURIComponent(String(authVer())); }
 function needLock() {
   var a = authRecord();
   return a.v !== AUTH_V || !a.nick || !a.auth;
 }
-function saveAuth(hex, role, auth) {
+function saveAuth(hex, role, auth, ver, ro) {
   lsSet(LS_AUTH, JSON.stringify({ v: AUTH_V, hash: String(hex).toLowerCase(), nick: role,
-    auth: String(auth || '').toLowerCase() }));
+    auth: String(auth || '').toLowerCase(), ver: parseInt(ver, 10) || 0, ro: !!ro }));
   return role;
 }
 function showLock() {
@@ -3154,11 +3831,11 @@ function showLock() {
       '적은 내용은 시트 <b>활동기록</b>에 그 직책 이름으로 남습니다. 이 기기에서는 한 번만 넣으면 다음부터 자동으로 열립니다.';
   }
 }
-function passLock(hex, role, auth) {
+function passLock(hex, role, auth, ver, ro) {
   var lk = byId('lock');
   AUTH_LOST = false;
   LK.busy = false;
-  saveAuth(hex, role, auth);
+  saveAuth(hex, role, auth, ver, ro);
   if (lk) { lk.className = 'lock'; lk.hidden = true; }
   toast(role + ' 님, 환영합니다');
   startApp();
@@ -3198,7 +3875,7 @@ function loginAsk(hex, tok) {
   xhrText(url, function (text) {
     var j = null;
     if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
-    if (j && j.ok && j.role) { passLock(hex, String(j.role), tok); return; }
+    if (j && j.ok && j.role) { passLock(hex, String(j.role), tok, j.ver, j.ro); return; }
     if (j && j.error === 'invalid_password') { lockFail('비밀번호가 맞지 않습니다'); return; }
     lockFail('서버에 연결하지 못했습니다 · 잠시 후 다시 시도해 주세요');
   });
@@ -3345,9 +4022,13 @@ function renderAll() {
   renderCal();
   renderTabs();
   renderPresence();
+  renderNotice();
+  renderVBar();
   renderAdmin();
   show(byId('seg'), S.tab === 'bus');
   show(byId('bMemo'), S.tab === 'bus');
+  show(byId('bAdd'), S.tab === 'bus' && !isReadonly());
+  show(byId('vbar'), S.tab === 'bus');
   show(byId('pBus'), S.tab === 'bus');
   show(byId('pTel'), S.tab === 'tel');
   show(byId('pCal'), S.tab === 'cal');
@@ -3359,6 +4040,35 @@ function renderAll() {
   markChips(thb, 'theme', S.theme);
   renderEditCount();
   renderNick();
+}
+
+/* ── 긴급 한 줄 공지 (헤더 바로 아래 배너) ──
+   서버 presence 응답의 notice 를 그대로 그린다. 글자가 없으면 배너 자체를 감춘다. */
+function renderNotice() {
+  var box = byId('notice');
+  if (!box) return;
+  var t = String(NOTICE.text || '').replace(/^\s+|\s+$/g, '');
+  if (!t) { box.innerHTML = ''; show(box, false); return; }
+  box.innerHTML = '<div class="ntc"><span class="ni">' +
+    '<svg viewBox="0 0 24 24"><path d="M4.4 10.2v3.6a1.4 1.4 0 001.4 1.4h1.6l2.6 3.4a1 1 0 001.7-.6v-3h1.9l4.4 2.2V5.4L12.8 8H5.8a1.4 1.4 0 00-1.4 1.4z"/></svg>' +
+    '</span><span class="nt">' + esc(t) + '</span></div>';
+  show(box, true);
+}
+
+/* ── 차량 메모 막대 (차량 선택 바 아래) ──
+   메모가 하나라도 적혀 있으면 점을 찍어 눈에 띄게 한다. */
+function renderVBar() {
+  var box = byId('vbar');
+  if (!box) return;
+  var has = vnoteCount() > 0;
+  box.innerHTML = '<button class="vchip' + (has ? ' on' : '') + '" data-act="vnotes">' +
+    '<svg viewBox="0 0 24 24"><path d="M5.4 16.4V9.6l1.7-3.2h9.8l1.7 3.2v6.8"/><path d="M4.2 16.4h15.6M7.6 19.4v-3M16.4 19.4v-3"/><circle cx="8.4" cy="12.4" r=".9"/><circle cx="15.6" cy="12.4" r=".9"/></svg>' +
+    '차량 메모' + (has ? '<i class="vd"></i>' : '') + '</button>';
+}
+function vnoteCount() {
+  var n = 0, k;
+  for (k in VN.notes) if (VN.notes.hasOwnProperty(k) && String((VN.notes[k] || {}).text || '').replace(/^\s+|\s+$/g, '')) n++;
+  return n;
 }
 
 function markChips(box, act, val) {
@@ -3396,7 +4106,7 @@ function renderHeader() {
     show(prev, false); show(next, false); show(memo, false); show(add, false);
     return;
   }
-  show(prev, true); show(next, true); show(memo, true); show(add, true);
+  show(prev, true); show(next, true); show(memo, true); show(add, !isReadonly());
   var d = M.byId[S.date];
   if (!d) {
     if (yr) yr.textContent = S.date ? dateParts(S.date).y + '년' : '';
@@ -3699,7 +4409,7 @@ function openSheet(id) {
 }
 function closeSheets() {
   SHEET_OPEN = false;
-  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet', 'acctSheet'], i;
+  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet', 'acctSheet', 'vSheet', 'vnoteSheet', 'noticeSheet'], i;
   for (i = 0; i < ids.length; i++) show(byId(ids[i]), false);
   var veil = byId('veil');
   if (veil) { veil.className = 'veil'; veil.hidden = true; }
@@ -3757,6 +4467,9 @@ function openRun(key) {
   if (r.memo) { show(byId('d_memoBlk'), true); byId('d_memo').textContent = r.memo; }
   else show(byId('d_memoBlk'), false);
 
+  /* 읽기 전용 직책에는 수정·삭제·왕복 추가를 보여 주지 않는다 */
+  show(byId('d_actrow'), !isReadonly());
+  show(byId('d_round'), !isReadonly());
   openSheet('dSheet');
 }
 
@@ -3893,9 +4606,9 @@ function renderCalSheet() {
   if (ttl) ttl.textContent = korDay(iso) + ' (' + p.w + ')';
   for (i = 0; i < ent.length; i++) {
     out.push('<div class="calrow"><span class="cx">' + esc(ent[i]) + '</span>' +
-      '<button class="chip" data-act="caledit" data-i="' + i + '">수정</button>' +
+      (isReadonly() ? '' : '<button class="chip" data-act="caledit" data-i="' + i + '">수정</button>' +
       '<button class="chip danger' + (CAL.arm === i ? ' on' : '') + '" data-act="caldel" data-i="' + i + '">' +
-      (CAL.arm === i ? '한 번 더' : '삭제') + '</button></div>');
+      (CAL.arm === i ? '한 번 더' : '삭제') + '</button>') + '</div>');
   }
   if (!ent.length) out.push('<div class="calnone">' + (tab ? '이 날은 적힌 일정·연차가 없습니다.' : '시트에 이 달 달력 탭이 없어 적을 수 없습니다.') + '</div>');
   var list = byId('cal_list');
@@ -3909,10 +4622,13 @@ function renderCalSheet() {
   if (save) {
     save.textContent = CAL.busy ? '저장 중…' : (CAL.mode === 'edit' ? '수정 저장' : '추가');
     save.disabled = !!CAL.busy;
+    show(save, !isReadonly());
   }
-  show(byId('cal_cancel'), CAL.mode === 'edit');
+  show(byId('cal_cancel'), CAL.mode === 'edit' && !isReadonly());
+  show(byId('cal_inFld'), !isReadonly());
 }
 function calEditInit(i) {
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 일정을 고칠 수 없어요'); return; }
   var ent = calEntries(CAL.date);
   if (!(i >= 0 && i < ent.length)) return;
   CAL.mode = 'edit'; CAL.match = ent[i]; CAL.arm = '';
@@ -3927,6 +4643,7 @@ function calCancelEdit() {
   renderCalSheet();
 }
 function calArmDel(i) {
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 일정을 지울 수 없어요'); return; }
   if (CAL.arm === i) { calDelete(i); return; }
   CAL.arm = i;
   renderCalSheet();
@@ -3973,6 +4690,7 @@ function refreshCalThen(tabName, cb) {
   });
 }
 function calSend(op, match, text) {
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 일정을 고칠 수 없어요'); return; }
   var iso = CAL.date, tab = calTabOf(iso), p = dateParts(iso);
   if (!tab) { toast('시트에 이 달 달력 탭이 없어 저장할 수 없어요'); return; }
   if (!SCRIPT_URL) { toast('시트 연동 주소가 없습니다 · 설정에서 연결해 주세요'); return; }
@@ -3991,6 +4709,7 @@ function calSend(op, match, text) {
   }
   postScript(payload, function (state, res) {
     if (state === 'ok' && res && res.ok === false) {
+      if (/readonly/i.test(String(res.error || ''))) setRoLocal(true);
       /* 시트가 거부 → 화면에 아무것도 남기지 않고(그대로), 시트 기준으로 다시 읽어 맞춘다 */
       refreshCalThen(tab, function () { finish('시트에 저장하지 못했어요 · ' + shortErr(res.error) + ' (시트 그대로 두었어요)'); });
       return;
@@ -4158,11 +4877,34 @@ function onAction(act, el) {
   else if (act === 'tab') setTab(el.getAttribute('data-t'));
   else if (act === 'aseg') {
     v = el.getAttribute('data-v');
-    ADM.seg = (v === 'acc' || v === 'acct') ? v : 'log';
+    ADM.seg = (v === 'acc' || v === 'acct' || v === 'stat') ? v : 'log';
     ADM.open = '';
     if (ADM.seg === 'acct' && !ADM.ok && !ADM.busy) loadAdmin();   /* 계정 목록은 서버가 갖고 있다 */
+    if (ADM.seg === 'stat' && !ST.ok && !ST.busy) loadStats(false);  /* 통계도 서버가 계산한다 */
     renderAdmin();
   }
+  else if (act === 'stmon') stepStatMonth(parseInt(el.getAttribute('data-d'), 10) || 1);
+  else if (act === 'stsync') loadStats(true);
+  else if (act === 'stcsv') {
+    if (!ST.data) { toast('아직 통계가 없습니다'); return; }
+    if (downloadCsv(statsCsvName(), statsCsvText(ST.data))) toast('엑셀(CSV) 파일을 내려받았습니다');
+    else toast('이 브라우저에서는 파일로 내려받지 못했어요 · 요약 복사를 써 주세요');
+  }
+  else if (act === 'stcopy') {
+    if (!ST.data) { toast('아직 통계가 없습니다'); return; }
+    copyText(statsSummaryText(ST.data), '요약');
+  }
+  else if (act === 'acctro') toggleRo(el.getAttribute('data-id'), el.getAttribute('data-ro') === '1');
+  else if (act === 'acctkick') kickAcct(el.getAttribute('data-id'));
+  else if (act === 'noticeset') openNotice();
+  else if (act === 'noticesave') saveNotice();
+  else if (act === 'noticedel') deleteNotice();
+  else if (act === 'vnotes') openVNotes();
+  else if (act === 'vnedit') openVNoteEdit(el.getAttribute('data-v'));
+  else if (act === 'vnsave') saveVNote();
+  else if (act === 'fav') putFav(el.getAttribute('data-v'));
+  else if (act === 'roundtrip') openRound(OPEN.key || EDIT.key);
+  else if (act === 'eround') openRound(EDIT.key);
   else if (act === 'acctadd') openAcct('add', '', '');
   else if (act === 'acctrename') openAcct('rename', el.getAttribute('data-id'), el.getAttribute('data-r'));
   else if (act === 'acctpw') openAcct('pw', el.getAttribute('data-id'), el.getAttribute('data-r'));
@@ -4220,9 +4962,19 @@ function bindEvents() {
 
   document.addEventListener('input', function (e) {
     var t = e.target;
-    if (!t || t.id !== 'cq') return;
-    S.q = t.value || '';
-    renderTel();
+    if (!t) return;
+    if (t.id === 'cq') { S.q = t.value || ''; renderTel(); return; }
+    if (t.id === 'st_q') { ST.q = t.value || ''; renderAdmin(); }
+  }, false);
+
+  /* 포커스가 있는 칸(출발/도착)을 기억해, 자주 가는 곳 칩이 그 칸에 들어가게 */
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (!t || !t.id) return;
+    if (t.id === 'e_to' || t.id === 'e_from') {
+      FOCUS.fld = (t.id === 'e_to') ? 'to' : 'from';
+      renderFavs();
+    }
   }, false);
 
   document.addEventListener('keydown', function (e) {
@@ -4267,6 +5019,7 @@ function startApp() {
   renderPresence();
   presenceTick();                     /* 열자마자 한 번 알리고, 그 뒤로는 5초마다(관리자는 읽기만) */
   accessPing(true);                   /* 로그인 직후 접속 한 번 기록(관리자는 기록하지 않음) */
+  loadVNotes();                       /* 차량 메모도 한 번 받아 둔다 */
   try {
     if ('serviceWorker' in navigator && location && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js');
