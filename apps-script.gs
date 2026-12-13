@@ -1,5 +1,5 @@
 /**
- * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v9 통합본
+ * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v10 통합본
  * ────────────────────────────────────────────────────────────
  * 이 파일 하나로 앱과 시트가 양쪽으로 연동된다.
  *   · 모든 요청(GET·POST)은 로그인 토큰 `auth` 를 실어야 한다(authOk). 없거나 틀리면
@@ -20,6 +20,22 @@
  *                  {secret, action:'admin', op:'admin_account_add'|'admin_account_rename'|
  *                   'admin_account_password'|'admin_account_delete', id, role, newAuth, hash}
  *                  → {"ok":true,"op":…,"row":…,"logged":true}
+ *
+ * v10 에서 달라진 점 (관리자 7종: 읽기 전용·강제 로그아웃·긴급 공지·통계·차량 메모)
+ *  · 계정에 `ro`(읽기 전용) · `ver`(세션 세대) · `kickedAt` 을 더했다. `ro` 계정의 쓰기 요청
+ *    (배차·달력·차량 메모)은 시트를 열지 않고 {"ok":false,"error":"readonly"} 로 거부한다.
+ *  · `admin_account_kick` 은 계정의 `ver` 을 1 올린다. 앱은 로그인 응답의 `ver` 을 저장해 모든 요청에
+ *    `&ver=` 로 싣고, `ver` 이 한 번이라도 올라간 계정은 값이 다르면 unauthorized 가 된다
+ *    → 그 직책으로 로그인해 둔 기기는 다음 두드림(5초)에서 잠금 화면으로 돌아간다.
+ *  · 긴급 공지: 스크립트 속성 `notice.v1` = {text, updatedAt, by}. `presence` 응답에 늘 함께 실어
+ *    앱이 5초마다 새 공지를 받는다. 관리자만 `admin_notice_set` 으로 등록·수정·삭제(빈 글자 = 삭제).
+ *  · 차량 메모: 스크립트 속성 `vehicle.notes.v1` = {"3329":{text,by,updatedAt},…}. 읽기 `?action=vnotes`,
+ *    쓰기 POST {action:'vehicle', op:'set', veh, text} (읽기 전용 계정은 거부).
+ *  · 통계 스냅샷: 배차 탭을 읽거나(read) 배차를 쓰면(add/edit/del) 그 날짜의 배차 목록을
+ *    `stats.snap.v1.<YYYY-MM-DD>` 에 저장하고 `stats.index.v1` 에 날짜·크기를 남긴다. 시트에서 그 탭이
+ *    나중에 지워져도 마지막 스냅샷으로 통계가 유지된다. 관리자는 `?action=admin_stats&sync=1`(시트 지금
+ *    동기화)과 월별 집계(차량별·이용객별·연차)를 받는다. 편집기·트리거용 `syncAllSnapshots()`,
+ *    매일 1회 트리거를 거는 `setupDailySync()` 도 있다.
  *
  * v9 에서 달라진 점 (관리자 동적 계정 관리)
  *  · 계정(직책 이름·비밀번호)을 스크립트 속성 `accounts.v1` 에서 관리한다. 앱은 더 이상 직책·비밀번호
@@ -94,12 +110,22 @@ var ACCESS_KEEP = 1000;                /* 최근 1,000건만 유지 */
 var ACCESS_GAP_MS = 180000;            /* 같은 직책은 3분 안에 또 와도 1건만 */
 var ACCT_PROP = 'accounts.v1';         /* 계정 목록 — {"seq":n,"list":[{id,role,hash,auth,isAdmin,updatedAt}]} */
 var SERVICE_PROP = 'service.v1';       /* 서비스 토큰(피클 미니앱 백엔드) — {"tokens":[…]}. 관리자 기능은 못 쓴다 */
+var NOTICE_PROP = 'notice.v1';         /* 긴급 한 줄 공지 — {text, updatedAt, by} (빈 text = 없음) */
+var VNOTE_PROP = 'vehicle.notes.v1';   /* 차량 전달사항 — {"3329":{text,by,updatedAt}, …} */
+var STAT_PROP = 'stats.snap.v1.';      /* 날짜별 배차 스냅샷 — stats.snap.v1.<YYYY-MM-DD> */
+var STAT_IDX = 'stats.index.v1';       /* {"v":2,"dates":[…],"size":{date:bytes},"total":bytes} */
+var STAT_KEEP_DAYS = 400;              /* 스냅샷으로 남기는 최대 날짜 수 */
+var STAT_BUDGET = 260000;              /* 스냅샷 전체 크기 한도(글자) — 스크립트 속성 500KB 안에서 */
+var STAT_RUN_MAX = 150;                /* 한 날짜에 담는 최대 배차 수 */
+var NOTICE_MAX = 200;                  /* 긴급 공지 글자 수 */
+var VNOTE_MAX = 300;                   /* 차량 메모 한 칸 글자 수 */
+var VNOTE_VEHS = ['3329', '5988', '3439'];
 var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(직원에게는 보이지 않는다) */
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v9';
-var BUILD = 'v9-2026-12-13a';      /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v10';
+var BUILD = 'v10-2026-12-13a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
 
@@ -173,7 +199,8 @@ function accountsLoad() {
       a = src[i];
       if (!a || !normText(a.role)) continue;
       list.push({ id: normText(a.id), role: normText(a.role), hash: normText(a.hash).toLowerCase(),
-        auth: normText(a.auth).toLowerCase(), isAdmin: !!a.isAdmin, updatedAt: normText(a.updatedAt) });
+        auth: normText(a.auth).toLowerCase(), isAdmin: !!a.isAdmin, ro: !!a.ro,
+        ver: parseInt(a.ver, 10) || 0, kickedAt: normText(a.kickedAt), updatedAt: normText(a.updatedAt) });
     }
     return { seq: parseInt(o && o.seq, 10) || list.length, list: list };
   } catch (err) { return { seq: 0, list: [] }; }
@@ -188,6 +215,9 @@ function accountsSave(st) {
     a.role = normText(a.role);
     a.hash = normText(a.hash).toLowerCase();
     a.auth = normText(a.auth).toLowerCase();
+    a.ro = !!a.ro;
+    a.ver = parseInt(a.ver, 10) || 0;
+    a.kickedAt = normText(a.kickedAt);
     a.updatedAt = normText(a.updatedAt);
     list.push(a);
   }
@@ -202,7 +232,8 @@ function accountsSave(st) {
 function accountsPublic() {
   var list = accountsLoad().list, out = [], i;
   for (i = 0; i < list.length; i++) {
-    out.push({ id: list[i].id, role: list[i].role, isAdmin: !!list[i].isAdmin,
+    out.push({ id: list[i].id, role: list[i].role, isAdmin: !!list[i].isAdmin, ro: !!list[i].ro,
+      ver: parseInt(list[i].ver, 10) || 0, kickedAt: list[i].kickedAt || '',
       updatedAt: list[i].updatedAt });
   }
   return out;
@@ -249,14 +280,30 @@ function authTaken(tok, exceptId) {
 }
 
 /* 읽기·쓰기 허용 — 계정의 auth 또는 서비스 토큰(피클 미니앱 백엔드).
-   계정이 아직 하나도 없으면(이 파일을 붙인 직후, setupAccounts 전)에만 옛 auth.v1 로 넘어간다. */
-function authOk(v) {
+   계정이 아직 하나도 없으면(이 파일을 붙인 직후, setupAccounts 전)에만 옛 auth.v1 로 넘어간다.
+   `ver` 은 강제 로그아웃 세대 — 요청에 실린 값이 계정의 값과 다르면 그 기기는 밀려난 세션이다.
+   한 번도 강제 로그아웃된 적 없는 계정(ver 0)은 예전 기기처럼 ver 없이 와도 그대로 받는다. */
+function authOk(v, ver) {
   var tok = normText(v).toLowerCase();
   if (!tok) return false;
-  if (accountByAuth(tok)) return true;
+  var a = accountByAuth(tok);
+  if (a) return epochOk(a, ver);
   if (serviceTokens().indexOf(tok) >= 0) return true;
   if (accountsLoad().list.length === 0) return authTokens().indexOf(tok) >= 0;
   return false;
+}
+
+/* 강제 로그아웃 세대 확인 — 계정의 ver 이 0이면 언제나 통과(아직 밀려난 적이 없다) */
+function epochOk(a, ver) {
+  var need = parseInt(a && a.ver, 10) || 0;
+  if (!need) return true;
+  return (parseInt(ver, 10) || 0) === need;
+}
+
+/* 이 토큰의 계정이 '읽기 전용' 인가 — 서비스 토큰은 해당 없음(늘 쓰기 가능) */
+function readonlyTok(v) {
+  var a = accountByAuth(normText(v).toLowerCase());
+  return !!(a && a.ro && !a.isAdmin);
 }
 
 function unauthorized() {
@@ -267,24 +314,28 @@ function unauthorized() {
    관리자 계정은 accounts.v1 안에 하나(isAdmin). 관리자 토큰이라도 접속 표시(presence)·접속 기록(access)에는
    흔적을 남기지 않는다(스텔스). 서비스 토큰은 관리자 기능을 쓸 수 없다.
    관리자 계정이 하나도 없을 때만 옛 admin.v1 목록으로 넘어간다(계정 이전 직후의 잠금 방지). */
-function adminOk(v) {
+function adminOk(v, ver) {
   var tok = normText(v).toLowerCase();
   if (!tok) return false;
-  var list = accountsLoad().list, i, admins = 0;
+  var list = accountsLoad().list, i, admins = 0, hit = null;
   for (i = 0; i < list.length; i++) {
     if (!list[i].isAdmin) continue;
     admins++;
-    if (list[i].auth === tok) return true;
+    if (list[i].auth === tok) hit = list[i];
   }
+  if (hit) return epochOk(hit, ver);
   if (!admins) return adminTokens().indexOf(tok) >= 0;
   return false;
 }
 
 /* ═══════════ 로그인 (?action=login) — 비밀번호 토큰 하나로 직책을 돌려준다 ═══════════ */
+/* 로그인은 비밀번호를 다시 증명하는 문이다 — 강제 로그아웃된 계정도 새로 로그인하면
+   지금 세대(ver)를 받아 다시 들어온다. (밀려나는 것은 예전 세대의 기기뿐이다.) */
 function loginRole(tok) {
   var a = accountByAuth(tok);
   if (!a) return { ok: false, error: 'invalid_password' };
-  return { ok: true, role: a.role, isAdmin: !!a.isAdmin, at: Date.now() };
+  return { ok: true, role: a.role, isAdmin: !!a.isAdmin, ro: !!(a.ro && !a.isAdmin),
+    ver: parseInt(a.ver, 10) || 0, at: Date.now() };
 }
 
 /* 토큰 → 직책 이름(없으면 '') */
@@ -367,6 +418,27 @@ function adminAccount(b) {
     st.list = keep;
     res = { ok: true, op: op, id: a4.id, role: gone };
     logKind = '계정 삭제'; logWhere = gone; logDetail = '직책 계정 삭제(그 비밀번호는 더 이상 열리지 않음)';
+  } else if (op === 'admin_notice_set') {
+    var nt = clipText(b.text, NOTICE_MAX);
+    var nres = noticeSave(nt, ADMIN_ROLE);
+    res = { ok: true, op: op, notice: nres };
+    logKind = '긴급 공지'; logWhere = nt ? '등록' : '삭제'; logDetail = nt;
+  } else if (op === 'admin_account_readonly') {
+    var a5 = accountInList(list, b.id);
+    if (!a5) return { ok: false, error: 'not_found' };
+    if (a5.isAdmin) return { ok: false, error: 'admin_locked' };
+    var ro = (b.readonly === true || b.readonly === 'true' || b.readonly === 1 || b.readonly === '1');
+    a5.ro = ro; a5.updatedAt = now;
+    res = { ok: true, op: op, id: a5.id, role: a5.role, readonly: ro };
+    logKind = '계정 변경'; logWhere = a5.role; logDetail = ro ? '읽기 전용 켬(쓰기 잠금)' : '읽기 전용 끔';
+  } else if (op === 'admin_account_kick') {
+    var a6 = accountInList(list, b.id);
+    if (!a6) return { ok: false, error: 'not_found' };
+    if (a6.isAdmin) return { ok: false, error: 'admin_locked' };
+    a6.ver = (parseInt(a6.ver, 10) || 0) + 1;
+    a6.kickedAt = now; a6.updatedAt = now;
+    res = { ok: true, op: op, id: a6.id, role: a6.role, kicked: true, ver: a6.ver };
+    logKind = '계정 변경'; logWhere = a6.role; logDetail = '강제 로그아웃(그 직책 기기는 다시 로그인)';
   } else {
     return { ok: false, error: 'op' };
   }
@@ -451,22 +523,30 @@ function doGet(e) {
   try {
     /* 로그인은 토큰이 아직 없는 상태에서 부르는 유일한 문이다 — 맞으면 그 직책을 돌려준다 */
     if (p.action === 'login') return out(loginRole(p.auth));
-    if (!authOk(p.auth)) return unauthorized();
+    if (!authOk(p.auth, p.ver)) return unauthorized();
     if (p.action === 'tabs') return out({ ok: true, tabs: tabNames() });
     if (p.action === 'read') {
-      var csv = tabCsv(p.tab);
-      if (csv === null) return out({ ok: false, error: 'tab not found: ' + p.tab });
-      return ContentService.createTextOutput(csv).setMimeType(ContentService.MimeType.CSV);
+      var grid = tabGrid(p.tab);
+      if (grid === null) return out({ ok: false, error: 'tab not found: ' + p.tab });
+      statMaybeSave(p.tab, grid);            /* 읽을 때마다 그 날짜 스냅샷을 최신으로 (지워진 탭 대비) */
+      return ContentService.createTextOutput(csvFromGrid(grid)).setMimeType(ContentService.MimeType.CSV);
     }
-    if (p.action === 'presence') return out(presencePing(p.nick, p.auth));
+    if (p.action === 'presence') return out(presencePing(p.nick, p.auth, p.ver));
     if (p.action === 'access') return out(accessPing(p.role, p.auth));
+    if (p.action === 'notice') return out({ ok: true, notice: noticeLoad() });
+    if (p.action === 'vnotes') return out({ ok: true, notes: vnoteLoad() });
     if (p.action === 'admin_logs') {
-      if (!adminOk(p.auth)) return out({ ok: false, error: 'forbidden' });
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
       return out(adminLogs(p.limit, p.auth));
     }
+    if (p.action === 'admin_stats') {
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
+      return out(adminStats(p));
+    }
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
-      auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'admin_logs'],
-      writes: ['dispatch', 'calendar', 'admin'], log: LOG_TAB });
+      auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'notice', 'vnotes',
+        'admin_logs', 'admin_stats'],
+      writes: ['dispatch', 'calendar', 'vehicle', 'admin'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -552,19 +632,31 @@ function presenceUpdate(nick) {
 }
 
 /* 짧은 잠금으로 감싼 갱신 — 잠금을 못 잡아도 그냥 진행한다.
-   관리자 토큰이면 목록에 아무것도 더하지 않고 지금 목록만 돌려준다(관리자는 보이지 않는다). */
-function presencePing(nick, tok) {
-  if (adminOk(tok)) {
-    return { ok: true, admin: true, online: presenceList(), keep: PRES_KEEP, now: Date.now() };
+   관리자 토큰이면 목록에 아무것도 더하지 않고 지금 목록만 돌려준다(관리자는 보이지 않는다).
+   응답에는 늘 `notice`(긴급 공지)와 `ro`(그 계정의 읽기 전용)를 실어, 앱이 5초마다 새 공지·
+   바뀐 읽기 전용 상태를 받는다. 직원 토큰이면 `role`·`ver` 도 함께 실어 세대가 바뀐 기기를 앱이 안다. */
+function presencePing(nick, tok, ver) {
+  var acc = accountByAuth(normText(tok).toLowerCase());
+  var extra = { notice: noticeLoad() };
+  if (acc) { extra.ro = !!(acc.ro && !acc.isAdmin); extra.role = acc.role;
+    extra.ver = parseInt(acc.ver, 10) || 0; }
+  var res;
+  if (adminOk(tok, ver)) {
+    res = { ok: true, admin: true, online: presenceList(), keep: PRES_KEEP, now: Date.now() };
+  } else {
+    var lock = null;
+    try { lock = LockService.getScriptLock(); } catch (err) { lock = null; }
+    if (lock) { try { lock.tryLock(300); } catch (err2) { lock = null; } }
+    try {
+      res = presenceUpdate(nick);
+    } finally {
+      if (lock) { try { lock.releaseLock(); } catch (err3) {} }
+    }
   }
-  var lock = null, res;
-  try { lock = LockService.getScriptLock(); } catch (err) { lock = null; }
-  if (lock) { try { lock.tryLock(300); } catch (err2) { lock = null; } }
-  try {
-    res = presenceUpdate(nick);
-  } finally {
-    if (lock) { try { lock.releaseLock(); } catch (err3) {} }
-  }
+  res.notice = extra.notice;
+  if (extra.ro != null) res.ro = extra.ro;
+  if (extra.role) res.role = extra.role;
+  if (extra.ver != null) res.ver = extra.ver;
   return res;
 }
 
@@ -726,12 +818,22 @@ function tabNames() {
 
 /* 탭 하나를 화면에 보이는 그대로 CSV 로 (없는 탭이면 null) */
 function tabCsv(tabName) {
+  var grid = tabGrid(tabName);
+  return grid === null ? null : csvFromGrid(grid);
+}
+
+/* 탭 하나의 그리드(화면 그대로) — 없으면 null. 읽기·스냅샷이 같은 읽기를 함께 쓴다. */
+function tabGrid(tabName) {
   var ss = SpreadsheetApp.openById(SHEET_ID);
   var sh = findSheet(ss, tabName);
   if (!sh) return null;
   var rng = sh.getDataRange();
-  if (rng.getNumRows() < 1) return '';
-  var vals = rng.getDisplayValues(), out = [], r, c, row, cells;
+  if (rng.getNumRows() < 1) return [];
+  return rng.getDisplayValues();
+}
+
+function csvFromGrid(vals) {
+  var out = [], r, c, row, cells;
   for (r = 0; r < vals.length; r++) {
     row = vals[r];
     cells = [];
@@ -754,21 +856,23 @@ function csvCell(v) {
 function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    if (!authOk(body.auth)) return unauthorized();
+    if (!authOk(body.auth, body.ver)) return unauthorized();
     if (body.secret !== SECRET) return out({ ok: false, error: 'secret' });
     /* 계정 관리는 관리자 토큰만 — 일반 직원·서비스 토큰이면 forbidden */
     if (body.action === 'admin') {
-      if (!adminOk(body.auth)) return out({ ok: false, error: 'forbidden' });
+      if (!adminOk(body.auth, body.ver)) return out({ ok: false, error: 'forbidden' });
       return out(adminAccount(body));
     }
+    /* 읽기 전용 계정은 시트를 쓰지 않는다 — 열기도 전에 거절한다 */
+    if (readonlyTok(body.auth)) return out({ ok: false, error: 'readonly' });
     if (body.action === 'dispatch') return out(applyDispatch(body));
     if (body.action === 'calendar') return out(applyCalendar(body));
+    if (body.action === 'vehicle') return out(vehicleNoteSet(body));
     return out({ ok: false, error: 'action' });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
 }
-
 function out(o) {
   return ContentService.createTextOutput(JSON.stringify(o))
     .setMimeType(ContentService.MimeType.JSON);
@@ -1201,4 +1305,470 @@ function applyCalendar(b) {
     return { ok: true, op: 'add', row: r, logged: al };
   }
   return { ok: false, error: 'calendar cell full: ' + day + '일 (' + (r2 - r1 + 1) + '줄 모두 찼음)' };
+}
+
+/* ═══════════ 긴급 한 줄 공지 (notice.v1) ═══════════
+   관리자가 계정 화면에서 등록·수정·삭제한다(빈 글자 = 삭제). 모든 직원 앱은 5초마다 부르는
+   presence 응답에 함께 실려 오는 이 값으로 헤더 아래 배너를 그린다. 시트는 건드리지 않는다. */
+
+function clipText(v, n) {
+  var s = normText(v);
+  return s.length > n ? s.slice(0, n) : s;
+}
+
+function noticeLoad() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(NOTICE_PROP);
+    if (!raw) return { text: '', updatedAt: '', by: '' };
+    var o = JSON.parse(raw);
+    return { text: clipText(o && o.text, NOTICE_MAX * 2),
+      updatedAt: normText(o && o.updatedAt), by: normText(o && o.by) };
+  } catch (err) { return { text: '', updatedAt: '', by: '' }; }
+}
+
+function noticeSave(text, by) {
+  var props = PropertiesService.getScriptProperties();
+  var t = clipText(text, NOTICE_MAX);
+  if (!t) { props.deleteProperty(NOTICE_PROP); return { text: '', updatedAt: '', by: '' }; }
+  var o = { text: t, updatedAt: stampNow(), by: normText(by) };
+  props.setProperty(NOTICE_PROP, JSON.stringify(o));
+  return o;
+}
+
+/* ═══════════ 차량별 전달사항 메모 (vehicle.notes.v1) ═══════════
+   {"3329":{text,by,updatedAt}, …}. 읽기는 직원 누구나(?action=vnotes),
+   쓰기는 읽기 전용 계정만 막는다(doPost 에서 먼저 거른다). */
+
+function vnoteLoad() {
+  var out = {}, i, k;
+  for (i = 0; i < VNOTE_VEHS.length; i++) out[VNOTE_VEHS[i]] = { text: '', by: '', updatedAt: '' };
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(VNOTE_PROP);
+    if (!raw) return out;
+    var o = JSON.parse(raw), kk;
+    for (kk in o) {
+      if (!o.hasOwnProperty(kk)) continue;
+      if (!/^\d{4}$/.test(kk)) continue;
+      out[kk] = { text: clipText(o[kk] && o[kk].text, VNOTE_MAX * 2),
+        by: normText(o[kk] && o[kk].by), updatedAt: normText(o[kk] && o[kk].updatedAt) };
+    }
+  } catch (err) { /* 빈 메모로 시작 */ }
+  return out;
+}
+
+function vehicleNoteSet(b) {
+  var veh = normText(b && b.veh).replace(/\s+/g, '');
+  if (!/^\d{4}$/.test(veh)) return { ok: false, error: 'vehicle' };
+  var notes = vnoteLoad();
+  var text = clipText(b && b.text, VNOTE_MAX);
+  notes[veh] = { text: text, by: normText(b && b.actor), updatedAt: stampNow() };
+  try {
+    PropertiesService.getScriptProperties().setProperty(VNOTE_PROP, JSON.stringify(notes));
+  } catch (err) { return { ok: false, error: String(err) }; }
+  try {
+    appendLog(SpreadsheetApp.openById(SHEET_ID), normText(b && b.actor), '차량 메모', veh,
+      text ? text : '메모 지움');
+  } catch (err2) { /* 기록 때문에 저장이 실패하지 않게 */ }
+  return { ok: true, op: 'set', veh: veh, notes: notes };
+}
+
+/* ═══════════ 배차 스냅샷 (stats.snap.v1.<날짜>) ═══════════
+   시트에서 날짜 탭이 지워져도 통계를 낼 수 있게, 배차 탭을 읽거나(read) 배차를 쓰면(add/edit/del)
+   그 날짜의 배차 목록을 스크립트 속성에 남긴다. 모양:
+     {"d":"2026-12-14","tab":"12-14","at":"2026-12-13 13:40:00","n":13,
+      "v":{"3329":[["09:05","김금숙","구교 주공 - 우리병원"], …], …}}
+   크기는 stats.index.v1 이 날짜별로 들고 있어, 한도(STAT_BUDGET)를 넘으면 오래된 날짜부터 지운다. */
+
+function isoPad2(n) { return (n < 10 ? '0' : '') + n; }
+
+function isoOfDate(y, m, d) {
+  return y + '-' + isoPad2(m) + '-' + isoPad2(d);
+}
+
+/* 한국 시간 오늘 (YYYY-MM-DD) */
+function kstToday() {
+  var d = new Date(Date.now() + 9 * 3600 * 1000);
+  return d.getUTCFullYear() + '-' + isoPad2(d.getUTCMonth() + 1) + '-' + isoPad2(d.getUTCDate());
+}
+
+/* 연도가 없는 '12-14'·'12월 14일' 에 연도를 붙인다 — 오늘에서 가장 가까운 해 */
+function inferYearNear(month, day) {
+  var t = kstToday(), ty = parseInt(t.slice(0, 4), 10);
+  var tm = parseInt(t.slice(5, 7), 10), td = parseInt(t.slice(8, 10), 10);
+  var base = Date.UTC(ty, tm - 1, td), best = null, i, y, probe, dist;
+  var ys = [ty - 1, ty, ty + 1];
+  for (i = 0; i < ys.length; i++) {
+    y = ys[i];
+    probe = new Date(Date.UTC(y, month - 1, day));
+    if (probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) continue;
+    dist = Math.abs(probe.getTime() - base);
+    if (best === null || dist < best[0]) best = [dist, y];
+  }
+  return best ? best[1] : ty;
+}
+
+/* 탭 이름에 적힌 날짜 — '12-14' · '12/10' · '12.15' · '12월 14일' (달력 탭 이름은 안 걸린다) */
+function dateFromTabName(name) {
+  var s = normText(name), re = /(\d{1,2})\s*[-\/.월]\s*(\d{1,2})\s*일?/g, m;
+  while ((m = re.exec(s))) {
+    var mo = parseInt(m[1], 10), dd = parseInt(m[2], 10);
+    if (!(mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31)) continue;
+    var probe = new Date(Date.UTC(2000, mo - 1, dd));
+    if (probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== dd) continue;
+    return isoOfDate(inferYearNear(mo, dd), mo, dd);
+  }
+  return '';
+}
+
+/* 표 안의 제목('12월 14일 (월)')에서 날짜 — 연도는 가장 가까운 해 */
+function dateFromTitle(grid) {
+  var r, c, row, m, v;
+  for (r = 0; r < Math.min(8, grid.length); r++) {
+    row = grid[r] || [];
+    for (c = 0; c < row.length; c++) {
+      v = normText(row[c]);
+      if (!v) continue;
+      m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(v);
+      if (!m) continue;
+      var mo = parseInt(m[1], 10), dd = parseInt(m[2], 10);
+      if (!(mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31)) continue;
+      return isoOfDate(inferYearNear(mo, dd), mo, dd);
+    }
+  }
+  return '';
+}
+
+/* 차량 번호가 2개 이상 있는 머리 행(배차 탭인지 판별) */
+function gridVehHeader(grid) {
+  var r, c, row, cols;
+  for (r = 0; r < Math.min(8, grid.length); r++) {
+    row = grid[r] || [];
+    cols = [];
+    for (c = 0; c < row.length; c++) if (isVehCell(row[c])) cols.push(c);
+    if (cols.length >= 2) return { row: r, cols: cols };
+  }
+  return null;
+}
+
+function statSnapFromGrid(tabName, grid) {
+  var hv = gridVehHeader(grid);
+  if (!hv) return null;
+  var v = {}, i, r, c, no, name, time, route, runs, n = 0;
+  for (i = 0; i < hv.cols.length; i++) {
+    c = hv.cols[i];
+    no = normText(grid[hv.row][c]).replace(/\s+/g, '');
+    if (!/^\d{4}$/.test(no)) continue;
+    runs = [];
+    for (r = hv.row + 1; r < grid.length; r++) {
+      name = clipText((grid[r] || [])[c], 24);
+      time = normTime((grid[r] || [])[c + 1]);
+      route = clipText((grid[r] || [])[c + 2], 60);
+      if (!name && !time && !route) continue;
+      if (!time) continue;                  /* 시간이 없는 줄은 전달사항 메모다 */
+      runs.push([time, name, route]);
+      n++;
+      if (runs.length >= STAT_RUN_MAX) break;
+    }
+    v[no] = runs;
+  }
+  return { d: '', tab: normText(tabName), at: stampNow(), n: n, v: v };
+}
+
+function statIndexLoad() {
+  var out = { v: 2, dates: [], size: {}, total: 0 };
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(STAT_IDX);
+    if (!raw) return out;
+    var o = JSON.parse(raw), i, ds, sz;
+    if (Object.prototype.toString.call(o) === '[object Array]') {
+      for (i = 0; i < o.length; i++) if (normText(o[i])) out.dates.push(normText(o[i]));
+      out.dates.sort();
+      return out;                        /* 옛 모양 — 크기는 다음 저장 때 다시 잰다 */
+    }
+    ds = (o && o.dates) ? o.dates : [];
+    sz = (o && o.size) ? o.size : {};
+    for (i = 0; i < ds.length; i++) if (normText(ds[i])) out.dates.push(normText(ds[i]));
+    out.dates.sort();
+    out.size = sz;
+    out.total = parseInt(o && o.total, 10) || 0;
+  } catch (err) { /* 빈 인덱스로 시작 */ }
+  return out;
+}
+
+function statDrop(date, idx, props) {
+  try { props.deleteProperty(STAT_PROP + date); } catch (err) { /* 이미 없음 */ }
+  delete idx.size[date];
+  var at = idx.dates.indexOf(date);
+  if (at >= 0) idx.dates.splice(at, 1);
+}
+
+/* 날짜 수·전체 크기를 한도 안으로 — 오래된 날짜부터 지운다 */
+function statPrune(idx, props) {
+  var guard = 0;
+  while (idx.dates.length > STAT_KEEP_DAYS && idx.dates.length && guard < 500) {
+    guard++;
+    statDrop(idx.dates[0], idx, props);
+  }
+  var total = 0, k, keep = {}, i;
+  for (k in idx.size) if (idx.size.hasOwnProperty(k)) total += Number(idx.size[k]) || 0;
+  guard = 0;
+  while (total > STAT_BUDGET && idx.dates.length > 1 && guard < 500) {
+    guard++;
+    var d = idx.dates[0];
+    total -= Number(idx.size[d]) || 0;
+    statDrop(d, idx, props);
+  }
+  for (i = 0; i < idx.dates.length; i++) keep[idx.dates[i]] = Number(idx.size[idx.dates[i]]) || 0;
+  idx.size = keep;
+}
+
+function statIndexSave(idx) {
+  var total = 0, k;
+  for (k in idx.size) if (idx.size.hasOwnProperty(k)) total += Number(idx.size[k]) || 0;
+  idx.total = total;
+  try {
+    PropertiesService.getScriptProperties().setProperty(STAT_IDX,
+      JSON.stringify({ v: 2, dates: idx.dates, size: idx.size, total: total }));
+  } catch (err) { /* 한도 초과 — 다음 저장에서 다시 줄인다 */ }
+}
+
+/* 배차 탭 하나를 스냅샷으로 — 배차 탭이 아니거나 날짜를 못 읽으면 아무 것도 하지 않는다.
+   바뀐 것이 없으면 속성을 다시 쓰지 않는다(5초 폴링마다 쓰지 않게). */
+function statMaybeSave(tabName, grid) {
+  if (!grid || !grid.length) return false;
+  if (!gridVehHeader(grid)) return false;
+  var date = dateFromTabName(tabName);
+  if (!date) date = dateFromTitle(grid);
+  if (!date) return false;
+  var snap = statSnapFromGrid(tabName, grid);
+  if (!snap) return false;
+  snap.d = date;
+  var raw = JSON.stringify(snap);
+  var props = PropertiesService.getScriptProperties();
+  var key = STAT_PROP + date;
+  var old = null;
+  try { old = props.getProperty(key); } catch (err) { old = null; }
+  if (old === raw) return false;
+  props.setProperty(key, raw);
+  var idx = statIndexLoad();
+  idx.size[date] = raw.length;
+  if (idx.dates.indexOf(date) < 0) idx.dates.push(date);
+  idx.dates.sort();
+  statPrune(idx, props);
+  statIndexSave(idx);
+  return true;
+}
+
+function statSnapLoad(date) {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(STAT_PROP + date);
+    if (!raw) return null;
+    var o = JSON.parse(raw);
+    return (o && o.v) ? o : null;
+  } catch (err) { return null; }
+}
+
+/* 살아 있는 날짜 탭을 모두 스냅샷으로 — 관리자 '시트 지금 동기화'와 매일 1회 트리거가 쓴다 */
+function syncAllSnapshots() {
+  var names = tabNames(), saved = [], i, nm, grid;
+  for (i = 0; i < names.length; i++) {
+    nm = names[i];
+    if (!dateFromTabName(nm)) continue;
+    try { grid = tabGrid(nm); } catch (err) { continue; }
+    if (!grid) continue;
+    if (statMaybeSave(nm, grid)) saved.push(nm);
+  }
+  var idx = statIndexLoad();
+  return { ok: true, saved: saved.length, tabs: saved, dates: idx.dates.length,
+    latest: idx.dates.length ? idx.dates[idx.dates.length - 1] : '' };
+}
+
+/* 매일 새벽 3시에 살아 있는 배차 탭을 스냅샷으로 남기는 트리거 (편집기에서 한 번 실행) */
+function setupDailySync() {
+  try {
+    var all = ScriptApp.getProjectTriggers(), i;
+    for (i = 0; i < all.length; i++) {
+      if (all[i].getHandlerFunction && all[i].getHandlerFunction() === 'syncAllSnapshots') {
+        return { ok: true, existing: true };
+      }
+    }
+    ScriptApp.newTrigger('syncAllSnapshots').timeBased().atHour(3).everyDays(1).create();
+    return { ok: true, created: true };
+  } catch (err) { return { ok: false, error: String(err) }; }
+}
+
+/* ═══════════ 달력 탭 읽기 (연차 집계) ═══════════ */
+
+/* 표 위쪽의 '2026년 12월' */
+function titleYearMonth(grid) {
+  var r, c, row, m, v;
+  for (r = 0; r < Math.min(6, grid.length); r++) {
+    row = grid[r] || [];
+    for (c = 0; c < row.length; c++) {
+      v = normText(row[c]);
+      if (!v) continue;
+      m = /(\d{4})\s*년\s*(\d{1,2})\s*월/.exec(v);
+      if (m) return { y: parseInt(m[1], 10), m: parseInt(m[2], 10) };
+    }
+  }
+  return null;
+}
+
+/* 달력 탭 이름의 '월' — '12월달력' → 12, '27년 01월' → 1 (모르면 0) */
+function monthFromTabName(name) {
+  var s = normText(name), m;
+  m = /(\d{1,2})\s*월\s*달력/.exec(s);
+  if (m) return parseInt(m[1], 10);
+  m = /(?:\d{2,4})\s*년\s*(\d{1,2})\s*월/.exec(s);
+  if (m) return parseInt(m[1], 10);
+  m = /^(\d{1,2})\s*월$/.exec(s);
+  if (m) return parseInt(m[1], 10);
+  return 0;
+}
+
+/* 그 달의 달력 탭 그리드 — 제목의 연·월이 맞는 탭을 먼저, 없으면 이름의 월로 */
+function calTabForMonth(year, month) {
+  var names = tabNames(), i, nm, grid, t, best = null, byName = null;
+  for (i = 0; i < names.length; i++) {
+    nm = names[i];
+    if (nm.indexOf('달력') < 0 && monthFromTabName(nm) !== month) continue;
+    try { grid = tabGrid(nm); } catch (err) { continue; }
+    if (!grid || !grid.length) continue;
+    if (findCalHeader(grid) < 0) continue;
+    t = titleYearMonth(grid);
+    if (t && t.y === year && t.m === month) return { tab: nm, grid: grid };
+    if (!byName && monthFromTabName(nm) === month) byName = { tab: nm, grid: grid };
+  }
+  return byName;
+}
+
+/* 달력 그리드 → {날짜: [그 칸의 글…]} */
+function calDayEntries(grid) {
+  var hdr = findCalHeader(grid);
+  if (hdr < 0) return {};
+  var weeks = calWeeks(grid, hdr), out = {}, i, j, w, end, r, v, nu;
+  for (i = 0; i < weeks.length; i++) {
+    w = weeks[i];
+    end = (i + 1 < weeks.length) ? weeks[i + 1].row : grid.length;
+    for (j = 0; j < w.nums.length; j++) {
+      nu = w.nums[j];
+      var list = [];
+      for (r = w.row + 1; r < end; r++) {
+        v = normText((grid[r] || [])[nu.col]);
+        if (!v || v === '📝 공지사항') continue;
+        if (list.indexOf(v) < 0) list.push(v);
+      }
+      if (list.length) out[nu.day] = list;
+    }
+  }
+  return out;
+}
+
+/* 연차 칸에서 사람 이름 — '박대리 연차' → '박대리', '김주임, 위주임 연차' → 둘 */
+function leaveNames(text) {
+  var s = normText(text), parts, out = [], i, seg, toks;
+  if (s.indexOf('연차') < 0) return out;
+  parts = s.split(/[,、\/·]/);
+  for (i = 0; i < parts.length; i++) {
+    seg = parts[i];
+    if (seg.indexOf('연차') < 0) continue;
+    seg = seg.replace(/연차/g, ' ').replace(/[()[\]{}<>]/g, ' ')
+      .replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    toks = seg ? seg.split(' ') : [];
+    out.push(toks.length ? toks[0].slice(0, 12) : '(이름 없음)');
+  }
+  return out;
+}
+
+/* ═══════════ 관리자 통계 (?action=admin_stats) ═══════════
+   month=YYYY-MM (없으면 이번 달), sync=1 이면 먼저 살아 있는 날짜 탭을 모두 스냅샷으로.
+   응답: {veh:{3329:n,…}, total, days:[[날짜,건수]…], people:[[이름,횟수]…],
+          leave:[[이름,횟수,[월/일…]]…], leaveTotal, leaveTab, months:[…], source:{dates,latest}} */
+function adminStats(p) {
+  var res = { ok: true, month: '', months: [], veh: {}, total: 0, people: [], days: [],
+    leave: [], leaveTotal: 0, leaveTab: '', leaveNote: '', source: { dates: 0, latest: '' } };
+  if (normText(p && p.sync) === '1' || normText(p && p.sync) === 'true') {
+    try { res.sync = syncAllSnapshots(); } catch (err) { res.sync = { ok: false, error: String(err) }; }
+  }
+  var idx = statIndexLoad(), dates = idx.dates, i, m, d, seen = {};
+  res.source = { dates: dates.length, latest: dates.length ? dates[dates.length - 1] : '' };
+  var months = [];
+  for (i = dates.length - 1; i >= 0; i--) {
+    m = String(dates[i]).slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(m) && !seen[m]) { seen[m] = 1; months.push(m); }
+  }
+  var nowM = kstToday().slice(0, 7);
+  if (!seen[nowM]) months.unshift(nowM);
+  months.sort();
+  months.reverse();
+  res.months = months;
+  var month = normText(p && p.month);
+  if (!/^\d{4}-\d{2}$/.test(month)) month = nowM;
+  res.month = month;
+
+  var veh = {}, people = {}, order = [], days = [], total = 0, no, k, r, nm;
+  for (i = 0; i < dates.length; i++) {
+    d = dates[i];
+    if (String(d).slice(0, 7) !== month) continue;
+    var snap = statSnapLoad(d);
+    if (!snap) continue;
+    var vv = snap.v || {}, dayN = 0;
+    for (k in vv) {
+      if (!vv.hasOwnProperty(k)) continue;
+      var runs = vv[k] || [];
+      veh[k] = (veh[k] || 0) + runs.length;
+      dayN += runs.length;
+      total += runs.length;
+      for (r = 0; r < runs.length; r++) {
+        nm = normText(runs[r] && runs[r][1]);
+        if (!nm) continue;
+        if (!people.hasOwnProperty(nm)) { people[nm] = 0; order.push(nm); }
+        people[nm] += 1;
+      }
+    }
+    days.push([d, dayN]);
+  }
+  days.sort(function (a, b) { return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); });
+  var pl = [], i2;
+  for (i2 = 0; i2 < order.length; i2++) pl.push([order[i2], people[order[i2]]]);
+  pl.sort(function (a, b) {
+    if (b[1] !== a[1]) return b[1] - a[1];
+    return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0);
+  });
+  res.veh = veh;
+  res.total = total;
+  res.days = days;
+  res.people = pl;
+
+  var y = parseInt(month.slice(0, 4), 10), mo = parseInt(month.slice(5, 7), 10);
+  var cal = calTabForMonth(y, mo);
+  if (!cal) {
+    res.leaveNote = '이 달 달력 탭이 없습니다';
+    return res;
+  }
+  res.leaveTab = cal.tab;
+  var ent = calDayEntries(cal.grid), lv = {}, lorder = [], dayKeys = [], kk;
+  for (kk in ent) if (ent.hasOwnProperty(kk)) dayKeys.push(parseInt(kk, 10));
+  dayKeys.sort(function (a, b) { return a - b; });
+  for (i = 0; i < dayKeys.length; i++) {
+    var list = ent[dayKeys[i]] || [], j, names, n3, who;
+    for (j = 0; j < list.length; j++) {
+      names = leaveNames(list[j]);
+      for (n3 = 0; n3 < names.length; n3++) {
+        who = names[n3];
+        if (!who || who === '(이름 없음)') continue;
+        if (!lv.hasOwnProperty(who)) { lv[who] = []; lorder.push(who); }
+        lv[who].push(isoPad2(mo) + '/' + isoPad2(dayKeys[i]));
+        res.leaveTotal += 1;
+      }
+    }
+  }
+  var ll = [], i3;
+  for (i3 = 0; i3 < lorder.length; i3++) ll.push([lorder[i3], lv[lorder[i3]].length, lv[lorder[i3]]]);
+  ll.sort(function (a, b) {
+    if (b[1] !== a[1]) return b[1] - a[1];
+    return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0);
+  });
+  res.leave = ll;
+  return res;
 }
