@@ -135,8 +135,8 @@ var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v17';
-var BUILD = 'v17-2026-12-14a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v18';
+var BUILD = 'v18-2026-12-14b';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -2486,12 +2486,42 @@ function reserveValues_(b, old) {
   ];
 }
 
+/* 그 날짜에 차량 담당(박대리·김팀장·김주임…) 연차가 있는지 → ['3329 박대리', …]
+   앱(app.js drvLeaves)과 같은 규칙 — 담당이 아닌 직원(예: 김재성) 연차는 장거리를 막지 않는다. */
+function reserveDriverLeaves_(iso) {
+  var s = String(iso || ''), y = parseInt(s.slice(0, 4), 10), m = parseInt(s.slice(5, 7), 10), d = parseInt(s.slice(8, 10), 10);
+  if (!y || !m || !d) return [];
+  var f = null;
+  try { f = calTabForMonth(y, m); } catch (err) { f = null; }
+  if (!f) return [];
+  var ent = calDayEntries(f.grid), labels = ent[String(d)] || [], leaves = [], i, j, names;
+  for (i = 0; i < labels.length; i++) {
+    names = leaveNames(labels[i]);
+    for (j = 0; j < names.length; j++) leaves.push(names[j]);
+  }
+  if (!leaves.length) return [];
+  var veh = vehiclesLoad(), out = [], k, drv;
+  for (k = 0; k < veh.length; k++) {
+    drv = normText(veh[k].driver);
+    if (!drv) continue;
+    for (j = 0; j < leaves.length; j++) {
+      if (leaves[j].indexOf(drv) >= 0 || drv.indexOf(leaves[j]) >= 0) { out.push(veh[k].no + ' ' + drv); break; }
+    }
+  }
+  return out;
+}
+
 function reserveApply(b) {
   var op = normText(b && b.op), sh, rows, hit, actor = normText(b && b.actor);
   if (op === 'add') {
     var date = adminDateIso_(b && b.date);
     if (!date) return { ok: false, error: 'date' };
     if (!normText(b && b.name)) return { ok: false, error: 'name' };
+    var vals0 = reserveValues_(b, null);
+    if (vals0[1] === '장거리') {
+      var lvAdd = reserveDriverLeaves_(date);
+      if (lvAdd.length) return { ok: false, error: 'leave_long', leave: lvAdd, date: date };
+    }
     sh = reserveSheet_();
     rows = reserveRows_(sh);
     var dup = null, i;
@@ -2500,7 +2530,7 @@ function reserveApply(b) {
           rows[i].time === (reserveTime_(b && b.time) || '')) dup = rows[i];
     }
     if (dup) return { ok: true, op: op, exists: true, row: dup.row, rows: reserveRows_(sh) };
-    var vals = reserveValues_(b, null);
+    var vals = vals0;
     sh.appendRow(vals);
     SpreadsheetApp.flush();
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '예약 추가', date, reserveLine_(vals));
@@ -2512,6 +2542,10 @@ function reserveApply(b) {
     hit = reserveFind_(rows, b);
     if (!hit) return { ok: false, error: 'row not found (edit)' };
     var nv = reserveValues_(b, hit);
+    if (nv[1] === '장거리') {
+      var lvEdit = reserveDriverLeaves_(nv[0]);
+      if (lvEdit.length) return { ok: false, error: 'leave_long', leave: lvEdit, date: nv[0] };
+    }
     sh.getRange(hit.row, 1, 1, RESERVE_HEAD.length).setValues([nv]);
     SpreadsheetApp.flush();
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '예약 수정', nv[0], reserveLine_(nv));

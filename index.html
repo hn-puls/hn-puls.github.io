@@ -81,7 +81,10 @@ svg{display:block}
   backdrop-filter:saturate(180%) blur(20px);
   border-bottom:1px solid var(--ln);
 }
-.hdrow{display:flex;align-items:center;gap:.4rem;height:3.45rem;padding:0 .75rem}
+.hdrow{display:flex;align-items:center;gap:.4rem;height:3.15rem;padding:0 .75rem}
+/* 둘째 줄 액션 바 — 왼쪽 차량 메모, 오른쪽 전달사항·추가. 좌우 끝선을 헤더와 똑같이 맞춘다. */
+.hdrow.hdact2{height:2.5rem;padding-top:0;padding-bottom:.05rem;gap:.5rem}
+.hact2{flex:0 0 auto;display:flex;align-items:center;gap:.14rem;margin-left:auto}
 /* 맨 위 접속 중 닉네임 — 초록 점 + '접속 중 N' + 닉네임 칩(가로로 넘치면 칩만 옆으로 스크롤) */
 .topbar{display:flex;align-items:center;gap:.5rem;padding:.14rem .75rem .2rem;min-width:0}
 .topbar .pres{flex:1 1 auto;min-width:0;padding:0}
@@ -110,8 +113,12 @@ html[data-theme="dark"] .pres .pdot{box-shadow:0 0 0 2.5px rgba(57,217,138,.18)}
 .ttl .wd{font-size:.94rem;font-weight:600;color:var(--t3);margin-left:.18rem;letter-spacing:-.02em}
 .now{flex:0 0 auto;font-size:.68rem;font-weight:700;color:var(--acc);background:var(--acc-weak);padding:.16rem .42rem;border-radius:.45rem;letter-spacing:-.01em}
 .now:empty{display:none}
-/* 해남 날씨 — 이모지 + 기온(작은 배지) */
-.wx{flex:0 0 auto;font-size:.68rem;font-weight:700;color:var(--t2);background:var(--fill);border:1px solid var(--ln);padding:.1rem .36rem;border-radius:.45rem;letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* 해남 날씨 — 지명 + 이모지 + 기온(카드형 배지) */
+.wx{flex:0 0 auto;display:inline-flex;align-items:center;gap:.26rem;font-size:.74rem;font-weight:750;color:var(--t1);
+  background:var(--card);border:1px solid var(--ln);padding:.2rem .5rem;border-radius:.55rem;letter-spacing:-.01em;
+  white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.wx i{font-style:normal;font-size:.66rem;font-weight:700;color:var(--t3);letter-spacing:0}
+html[data-theme="dark"] .wx{border-color:var(--ln2);box-shadow:none}
 .wx:empty{display:none}
 .hact{flex:0 0 auto;display:flex;align-items:center;gap:.14rem}
 .navpair{display:flex;align-items:center;background:var(--fill);border-radius:.72rem;overflow:hidden;margin-right:.15rem}
@@ -254,7 +261,7 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .crow .cn{flex:1 1 auto;min-width:0}
 .crow .cn b{font-weight:650;font-size:.96rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.02em}
 .crow .cn span{display:block;font-size:.79rem;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:.1rem;letter-spacing:-.01em}
-.crow .cp{flex:0 0 auto;font-size:.85rem;color:var(--t2);font-variant-numeric:tabular-nums;text-align:right;letter-spacing:-.01em}
+.crow .cp{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:.06rem;max-width:46%;font-size:.85rem;color:var(--t2);font-variant-numeric:tabular-nums;text-align:right;letter-spacing:-.01em;line-height:1.25}
 .crow .cp a{display:block}
 .sect{padding:1.15rem .9rem .1rem;font-size:.72rem;font-weight:700;color:var(--t3);letter-spacing:.02em}
 .hit{display:flex;gap:.7rem;align-items:center;padding:.62rem .85rem;transition:background .14s ease}
@@ -272,14 +279,15 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .calhd .nav:active{background:var(--fill2)}
 .calhd .nav svg{width:1rem;height:1rem;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .calcard{margin:0 .0rem;background:var(--card);border:1px solid var(--ln);border-radius:1.2rem;box-shadow:var(--sh);padding:.35rem .55rem .75rem}
-.grid7{display:grid;grid-template-columns:repeat(7,1fr);gap:.1rem;padding:.2rem 0 .3rem}
+/* 7열은 카드 폭을 넘지 않는다 — minmax(0,1fr) 이라 칸 안의 글자가 길어도 열이 밀리지 않는다 */
+.grid7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.1rem;padding:.2rem 0 .3rem}
 .gh{text-align:center;font-size:.72rem;font-weight:650;color:var(--t3);padding:.35rem 0 .45rem;letter-spacing:0}
 .gh.sun{color:var(--warn);opacity:.85}
 .gh.sat{color:var(--acc);opacity:.85}
 .gd{
   position:relative;aspect-ratio:1/1;border-radius:.8rem;
   display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
-  gap:.1rem;padding-top:.34rem;
+  gap:.1rem;padding-top:.34rem;min-width:0;overflow:hidden;
   color:var(--t1);transition:background .15s ease,transform .12s ease;
 }
 .gd:active{transform:scale(.94)}
@@ -301,7 +309,7 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .gd .marks i.s{background:var(--t3);opacity:.45}
 .gd.sel .marks i{background:var(--acc)}
 .gd.sel .marks i.s{background:var(--t3);opacity:.45}
-.gd .hol{font-size:.5rem;color:var(--warn);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1;margin-top:.06rem;opacity:.9}
+.gd .hol{font-size:.5rem;color:var(--warn);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1;margin-top:.06rem;opacity:.9;text-align:center}
 .gd.sel .hol{color:var(--acc)}
 .gd .hol.t3{color:var(--t3)}
 .daybox{margin:.85rem 0 0;background:var(--card);border:1px solid var(--ln);border-radius:1.15rem;box-shadow:var(--sh);padding:.95rem 1rem 1rem}
@@ -519,13 +527,15 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 .shrow .chip,.vehrow .chip{display:inline-flex;align-items:center;justify-content:center}
 .gcard{margin-top:.55rem}
 @media (max-width:400px){
-  /* 아주 좁은 폰: 날짜는 첫 줄을 다 쓰고, 버튼은 둘째 줄로 내려 절대 잘리지 않게 */
-  .hdrow{flex-wrap:wrap;height:auto;padding:.34rem .6rem .3rem;row-gap:.16rem}
-  .hd-l{flex:1 1 100%}
-  .hact{margin-left:auto;flex:0 0 auto}
   .ico{width:1.72rem;height:1.72rem}
   .navpair button{width:1.5rem;height:1.5rem}
   .ttl{font-size:clamp(.92rem,4.3vw,1.1rem)}
+}
+@media (max-width:369px){
+  /* 아주 좁은 폰 + 큰 글씨: 날짜는 첫 줄을 다 쓰고 버튼은 둘째 줄로 내려 절대 잘리지 않게 */
+  .hdrow{flex-wrap:wrap;height:auto;padding:.3rem .6rem .28rem;row-gap:.16rem}
+  .hd-l{flex:1 1 100%}
+  .hact{margin-left:auto;flex:0 0 auto}
 }
 @media (max-width:420px){
   .seg.admseg button{font-size:.76rem;padding:0 .5rem;height:1.95rem}
@@ -648,8 +658,8 @@ html[data-theme="dark"] .notice .ni{color:#FFC078}
 .notice .ni svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .notice .nt{flex:1 1 auto;min-width:0;font-size:.82rem;font-weight:650;line-height:1.45;letter-spacing:-.015em;color:var(--t1);word-break:keep-all;overflow-wrap:anywhere}
 
-/* ── 차량 메모 막대 ── */
-.vbar{display:flex;justify-content:flex-end;margin:.35rem .75rem 0}
+/* ── 차량 메모 칩 (헤더 둘째 줄 왼쪽) ── */
+.vbar{display:flex;align-items:center;min-width:0}
 .vchip{display:inline-flex;align-items:center;gap:.3rem;height:1.9rem;padding:0 .62rem;border-radius:.62rem;background:var(--card);border:1px solid var(--ln);color:var(--t2);font-size:.78rem;font-weight:650;letter-spacing:-.02em;box-shadow:0 1px 1px rgba(15,23,42,.03)}
 .vchip:active{background:var(--fill)}
 .vchip svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -755,6 +765,20 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 .rmeta{display:flex;align-items:center;gap:.3rem;margin-top:.34rem;font-size:.72rem;color:var(--t3);flex-wrap:wrap}
 .rveh{font-size:.68rem;font-weight:750;padding:.14rem .42rem;border-radius:.42rem;background:var(--fill);color:var(--t2);font-variant-numeric:tabular-nums}
 .rveh.ok{color:#067647;background:rgba(18,183,106,.13)}
+/* 연차 경고 — 차량 담당(박대리·김팀장·김주임) 연차인 날 */
+.rleave{display:inline-flex;align-items:center;gap:.26rem;margin:.34rem 0 0;max-width:100%;
+  font-size:.71rem;font-weight:750;letter-spacing:-.02em;padding:.18rem .44rem;border-radius:.46rem;
+  color:#B54708;background:rgba(247,144,9,.14);border:1px solid rgba(247,144,9,.32);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rleave.hard{color:#B42318;background:rgba(240,68,82,.12);border-color:rgba(240,68,82,.34)}
+.rlvnote{display:flex;align-items:flex-start;gap:.3rem;margin:.45rem 0 0;padding:.42rem .56rem;border-radius:.6rem;
+  font-size:.76rem;font-weight:700;line-height:1.4;letter-spacing:-.015em;color:#8A4B00;
+  background:rgba(247,144,9,.12);border:1px solid rgba(247,144,9,.32)}
+.rlvnote.bad{color:#B42318;background:rgba(240,68,82,.10);border-color:rgba(240,68,82,.34)}
+.rlvnote .lvk{flex:0 0 auto;font-weight:800}
+.crow.lv .cp{color:#B42318}
+.crow.lv{border-color:rgba(240,68,82,.3)}
+.lvtag{display:inline-block;margin-left:.28rem;font-size:.62rem;font-weight:800;color:#B42318;background:rgba(240,68,82,.14);border-radius:.36rem;padding:.1rem .3rem}
 .ract{display:flex;gap:.3rem;margin-top:.5rem;align-items:center}
 .ract .btn{height:1.95rem;border-radius:.62rem;font-size:.78rem;font-weight:750;padding:0 .62rem;display:flex;align-items:center;justify-content:center;gap:.24rem;box-shadow:none}
 .ract .go{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;box-shadow:0 4px 10px rgba(37,99,235,.22)}
@@ -765,11 +789,14 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 .rpast button{color:var(--acc);font-weight:700}
 
 /* ══ 고정 운행 체크 · 차량 담당 연차 · 입력 중 ═════════ */
-.fixbar{display:flex;align-items:center;gap:.45rem;margin:.5rem 0 0;padding:.55rem .7rem;border-radius:.82rem;
-  background:rgba(247,144,9,.10);border:1px solid rgba(247,144,9,.32);font-size:.78rem;color:#8A4B00;flex-wrap:wrap;line-height:1.45}
+/* 얇은 한 줄 안내 — 버튼 없이 글자만(넘치면 …로 줄인다) */
+.fixbar{display:flex;align-items:center;gap:.36rem;margin:.5rem 0 0;padding:.4rem .6rem;border-radius:.68rem;
+  background:rgba(247,144,9,.10);border:1px solid rgba(247,144,9,.30);font-size:.76rem;color:#8A4B00;line-height:1.3;min-width:0}
+.fixbar .fi{flex:0 0 auto;display:flex;align-items:center}
+.fixbar .fi svg{width:.92rem;height:.92rem;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .fixbar b{font-weight:800}
-.fixbar .fl{flex:1 1 12rem;min-width:0}
-.fixbar button{flex:0 0 auto;height:1.8rem;padding:0 .6rem;border-radius:.55rem;background:#B54708;color:#fff;font-size:.75rem;font-weight:750}
+.fixbar .fl{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fixbar .fd{color:#9A5B12;opacity:.95}
 html[data-theme="dark"] .fixbar{color:#FFD79A;background:rgba(247,144,9,.14);border-color:rgba(247,144,9,.36)}
 .vleav{display:flex;gap:.3rem;flex-wrap:wrap;margin:.5rem 0 0}
 .vleav span{font-size:.72rem;font-weight:750;padding:.22rem .5rem;border-radius:.5rem;
@@ -791,7 +818,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
 .gd.sel .marks i.bs{background:#3182F6}
 .gd.sel .marks i.ev{background:#7A5AF8}
 .gd.sel .marks i.rv{background:#F79009}
-.gd .wxi{position:absolute;right:.2rem;top:.18rem;font-size:.6rem;line-height:1;opacity:.95}
+.gd .wxi{position:absolute;right:.1rem;top:.06rem;font-size:.52rem;line-height:1;opacity:.95;pointer-events:none}
 .cbadge{display:inline-block;font-size:.64rem;font-weight:750;padding:.1rem .36rem;border-radius:.36rem;margin-right:.3rem}
 .cbadge.lv{color:#067647;background:rgba(18,183,106,.14)}
 .cbadge.bs{color:#1D57D0;background:rgba(49,130,246,.13)}
@@ -851,7 +878,9 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
 .caddbar button:active{background:var(--fill2)}
 .caddbar svg{width:.86rem;height:.86rem;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
 .crow .cn .last{display:block;font-size:.68rem;color:var(--t3);margin-top:.1rem;font-weight:650}
-.crow .cp .gd{display:block;font-size:.7rem;color:var(--acc);font-weight:700;margin-top:.1rem}
+.crow .cp .gd{display:block;font-size:.7rem;color:var(--acc);font-weight:700;margin-top:0;white-space:nowrap;
+  /* 달력 날짜 칸(.gd)과 이름이 겹쳐 행 높이가 2배로 커지던 것 — 칸 규칙을 되돌린다 */
+  aspect-ratio:auto;padding-top:0;border-radius:0;overflow:visible;min-width:0;width:auto;height:auto;flex:none;gap:0}
 .crow .cp .gd i{font-style:normal;color:var(--t3);font-weight:650}
 .recentlist{margin-top:.4rem}
 </style>
@@ -891,16 +920,20 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
         <button id="bPrev" data-act="prev" aria-label="이전 날짜"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
         <button id="bNext" data-act="next" aria-label="다음 날짜"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
       </div>
+      <button class="ico" id="bSet" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4.5 7.5h9.5M18.5 7.5h1M4.5 16.5h4M12.5 16.5h7"/><circle cx="16.2" cy="7.5" r="2.1"/><circle cx="10.2" cy="16.5" r="2.1"/></svg></button>
+    </div>
+  </div>
+  <div class="hdrow hdact2" id="hRow2" hidden>
+    <div class="vbar" id="vbar" hidden></div>
+    <div class="hact2">
       <button class="ico" id="bMemo" data-act="memo" aria-label="고정운행·전달사항"><svg viewBox="0 0 24 24"><path d="M6.5 3.8h7.2L17.5 7.6V20.2H6.5z"/><path d="M9.6 9.2h5M9.6 12.6h5M9.6 16h3.2"/></svg></button>
       <button class="ico add" id="bAdd" data-act="addrun" aria-label="배차 추가"><svg viewBox="0 0 24 24"><path d="M12 5.6v12.8M5.6 12h12.8"/></svg></button>
-      <button class="ico" id="bSet" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4.5 7.5h9.5M18.5 7.5h1M4.5 16.5h4M12.5 16.5h7"/><circle cx="16.2" cy="7.5" r="2.1"/><circle cx="10.2" cy="16.5" r="2.1"/></svg></button>
     </div>
   </div>
   <div class="notice" id="notice" hidden aria-live="polite"></div>
 </header>
 
 <nav class="seg" id="seg"></nav>
-<div class="vbar" id="vbar" hidden></div>
 
 <main id="main">
   <section id="pBus" class="page"></section>
@@ -1254,6 +1287,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   <h2 id="r_ttl">—</h2>
   <div class="frm">
     <label class="fld"><span>날짜</span><input id="r_date" type="date"></label>
+    <div class="rlvnote" id="r_leave" hidden></div>
     <label class="fld"><span>시간</span><input id="r_time" type="time"></label>
     <label class="fld"><span>이용자</span><input id="r_name" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label class="fld"><span>출발</span><input id="r_from" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -1267,6 +1301,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
       <button class="chip" data-act="rkind" data-v="장거리">장거리</button>
     </div>
     <div class="admnote" id="r_hint"></div>
+    <div class="rlvnote bad" id="r_leaveWarn" hidden></div>
   </div>
   <div class="acctmsg" id="r_msg" hidden></div>
   <div class="blk">
@@ -2256,7 +2291,7 @@ var CALA = { busy: false, msg: '', ok: false };                            /* �
 var WX = { t: null, code: null, at: 0, ok: false, busy: false };            /* 해남 날씨(Open-Meteo) */
 var WXF = { days: {}, at: 0, ok: false, busy: false };                      /* 해남 일별 예보 — 달력 비·눈 아이콘 */
 var RES = { fil: 'all', past: false, kind: '', kindManual: false, edit: null, busy: false, msg: '', arm: '' };  /* 예약 탭 */
-var BPICK = { mode: '', key: '', rows: [] };                                  /* 차량 고르기 시트 */
+var BPICK = { mode: '', key: '', rows: [], leave: [], arm: '' };                                  /* 차량 고르기 시트 */
 var CE = { mode: '', cid: '', tab: '', busy: false, msg: '', arm: '', delArm: '' };  /* 연락처 입력·수정 시트 */
 var RP = { month: '', data: null, busy: false, ok: false, err: '' };           /* 관리자 월별 보고(admin_month) */
 var RY = { year: 0, data: null, busy: false, ok: false, err: '' };             /* 관리자 연간 결산(admin_year) */
@@ -3466,7 +3501,7 @@ function pollSoon() {
   try { setTimeout(function () { pollTick(); }, 40); } catch (e) {}
 }
 function anySheetVisible() {
-  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet', 'acctSheet', 'vSheet', 'vnoteSheet', 'noticeSheet'], i;
+  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet', 'acctSheet', 'vSheet', 'vnoteSheet', 'noticeSheet', 'rSheet', 'bSheet'], i;
   for (i = 0; i < ids.length; i++) { var s = byId(ids[i]); if (s && !s.hidden) return true; }
   return false;
 }
@@ -5701,6 +5736,7 @@ function renderAll() {
   renderVBar();
   renderAdmin();
   show(byId('seg'), S.tab === 'bus');
+  show(byId('hRow2'), S.tab === 'bus');
   show(byId('bMemo'), S.tab === 'bus');
   show(byId('bAdd'), S.tab === 'bus' && !isReadonly());
   show(byId('vbar'), S.tab === 'bus');
@@ -5943,9 +5979,11 @@ function busExtras(d) {
   if (miss.length) {
     var names = [], k;
     for (k = 0; k < miss.length && k < 4; k++) names.push(miss[k].name + ' ' + miss[k].time);
-    html += '<div class="fixbar"><span class="fl"><b>고정 운행 ' + miss.length + '건 빠짐</b> · ' +
-      esc(names.join(' · ')) + (miss.length > 4 ? ' 외' : '') + '</span>' +
-      (isReadonly() ? '' : '<button data-act="fixadd">한 번에 보충</button>') + '</div>';
+    /* 한 줄 안내만 — 보충은 배차를 직접 넣어서 한다(버튼 없음) */
+    html += '<div class="fixbar" role="status">' +
+      '<span class="fi"><svg viewBox="0 0 24 24"><path d="M12 4.4v9.2M12 17.6v.1"/><circle cx="12" cy="12" r="8.4"/></svg></span>' +
+      '<span class="fl"><b>고정 운행 ' + miss.length + '건 빠짐</b> · ' +
+      '<span class="fd">' + esc(names.join(' · ')) + (miss.length > 4 ? ' 외' : '') + '</span></span></div>';
   }
   return html;
 }
@@ -6028,14 +6066,17 @@ function crow(c) {
   var nm = String(c.n || '?'), sum = 0, j, last = lastRideText(c);
   for (j = 0; j < nm.length; j++) sum += nm.charCodeAt(j);
   var av = 'av' + (sum % 4 === 0 ? '' : ' v' + (sum % 4 + 1));
+  /* 본인 번호가 없으면 '번호 없음' 대신 보호자 번호 한 줄만 — 행 높이를 다른 회원과 같게 둔다 */
+  var cpHtml = '';
+  if (ph) cpHtml += '<a href="tel:' + esc(ph.replace(/[^0-9+]/g, '')) + '">' + esc(ph) + '</a>';
+  if (gd) cpHtml += '<a class="gd" href="tel:' + esc(gd.replace(/[^0-9+]/g, '')) + '"><i>보호자</i> ' + esc(gd) + '</a>';
+  if (!cpHtml) cpHtml = '<span style="color:var(--t3)">번호 없음</span>';
   return '<div class="crow" role="button" data-act="copen" data-id="' + esc(c.id) + '">' +
     '<div class="' + av + '">' + esc(nm.charAt(0)) + '</div>' +
     '<div class="cn"><b>' + esc(c.n) + '</b>' +
     '<span>' + esc(c.ad || (c.g || '')) + '</span>' +
     (last ? '<span class="last">최근 이용 ' + esc(last) + '</span>' : '') + '</div>' +
-    '<div class="cp">' + (ph ? '<a href="tel:' + esc(ph.replace(/[^0-9+]/g, '')) + '">' + esc(ph) + '</a>' : '<span style="color:var(--t3)">번호 없음</span>') +
-    (gd ? '<a class="gd" href="tel:' + esc(gd.replace(/[^0-9+]/g, '')) + '"><i>보호자</i> ' + esc(gd) + '</a>' : '') +
-    '</div></div>';
+    '<div class="cp">' + cpHtml + '</div></div>';
 }
 
 
@@ -6092,6 +6133,13 @@ function resCard(r) {
   if (ft.length) out.push('<div class="rft">' + ft.join(' ') + '</div>');
   out.push('<div class="rmeta"><span class="rveh' + (r.veh && r.veh !== '미정' ? ' ok' : '') + '">' + esc(r.veh || '미정') + '</span>' +
     '<span>' + esc(r.status || '예약') + '</span></div>');
+  /* 차량 담당 연차인 날 — 카드에도 바로 보이게. 장거리면 빨간 "장거리 불가" */
+  var lvTxt = drvLeaveText(r.date);
+  if (lvTxt) {
+    var lvHard = (r.kind === '장거리');
+    out.push('<div class="rleave' + (lvHard ? ' hard' : '') + '">⚠️ ' + esc(lvTxt) +
+      (lvHard ? ' — 장거리 불가' : '') + '</div>');
+  }
   if (r.memo) out.push('<div class="rmemo">' + esc(r.memo) + '</div>');
   out.push('<div class="ract">' +
     '<button class="btn go" data-act="rdispatch" data-n="' + r.n + '">배차로 넣기</button>' +
@@ -6159,6 +6207,33 @@ function resKindPaint() {
       ? '직접 고른 구분: <b>' + esc(k) + '</b>'
       : (k === '장거리' ? '관외 지명이 있어 <b>장거리</b>로 자동 분류했습니다' : '관내로 자동 분류 — 목포·광주 같은 관외 지명이 있으면 장거리');
   }
+  resLeavePaint(k);
+}
+/* 예약 창의 연차 안내 — 날짜에 차량 담당 연차가 있으면 뱃지를 띄우고, 장거리는 저장을 막는다 */
+function resLeavePaint(kEl) {
+  var dateEl = byId('r_date'), box = byId('r_leave'), warn = byId('r_leaveWarn'), save = byId('r_save');
+  var iso = dateEl ? String(dateEl.value || '') : '';
+  var k = kEl || resKindNow();
+  var lv = drvLeaves(iso), a = [], txt = '', block = false, i;
+  for (i = 0; i < lv.length; i++) a.push(lv[i].no + ' ' + lv[i].label);
+  txt = a.join(' · ');
+  if (box) {
+    if (txt) {
+      box.textContent = '';
+      box.innerHTML = '<span class="lvk">연차</span><span>' + esc(txt) + '</span>';
+      show(box, true);
+    } else { box.innerHTML = ''; show(box, false); }
+  }
+  block = !!txt && k === '장거리';
+  if (warn) {
+    if (block) {
+      warn.innerHTML = '<span class="lvk">장거리 불가</span><span>' + esc(txt) +
+        ' 연차가 있어 장거리 예약을 넣을 수 없습니다. 이 날은 관내만 가능합니다.</span>';
+      show(warn, true);
+    } else { warn.innerHTML = ''; show(warn, false); }
+  }
+  if (save) save.disabled = !!block;
+  return block;
 }
 function openResAdd() {
   if (isReadonly()) { toast('읽기 전용 직책입니다 · 예약을 넣을 수 없어요'); return; }
@@ -6218,43 +6293,70 @@ function resSave() {
   var v = resValues();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v.date)) { resMsg('날짜를 골라 주세요', true); return; }
   if (!v.name) { resMsg('이용자 이름을 넣어 주세요', true); return; }
+  /* 차량 담당 연차인 날은 장거리 예약을 넣지 않는다(관내는 그대로) */
+  var kindEff = v.kind || reserveKind('', v.from, v.to);
+  var lvTxt = drvLeaveText(v.date);
+  if (lvTxt && kindEff === '장거리') {
+    resLeavePaint('장거리');
+    resMsg('이 날짜에 ' + lvTxt + ' 연차가 있어 장거리 예약이 불가능합니다 · 관내로만 넣을 수 있어요', true);
+    return;
+  }
   var old = RES.edit;
   var p = { secret: SCRIPT_SECRET, action: 'reserve', op: old ? 'edit' : 'add', actor: nick(),
     date: v.date, time: v.time, name: v.name, from: v.from, to: v.to, kind: v.kind, memo: v.memo,
     status: old ? old.status : '예약' };
   if (old) { p.row = old.n; p.matchDate = old.date; p.matchTime = old.time; p.matchName = old.name; }
+  /* 화면 먼저 — 바로 닫고 카드에 반영한다. 서버는 뒤에서(실패하면 되돌리고 알린다) */
+  var backup = old ? { date: old.date, time: old.time, name: old.name, from: old.from, to: old.to, kind: old.kind, memo: old.memo } : null;
+  var demo = newId ? newId() : String(Date.now());
+  var made = { n: old ? old.n : ('new-' + demo), date: v.date, time: v.time, name: v.name, from: v.from, to: v.to,
+    kind: kindEff, memo: v.memo, veh: old ? old.veh : '미정', status: old ? old.status : '예약' };
+  closeSheets();
+  if (old) {
+    old.date = made.date; old.time = made.time; old.name = made.name; old.from = made.from;
+    old.to = made.to; old.kind = made.kind; old.memo = made.memo;
+  } else {
+    M.reserves.push(made);
+  }
+  renderRes();
+  toast(old ? '예약을 고쳤습니다' : '예약을 넣었습니다');
   RES.busy = true; resMsg('');
-  byId('r_save').disabled = true;
   postScript(p, function (state, res) {
     RES.busy = false;
-    if (byId('r_save')) byId('r_save').disabled = false;
-    if (state === 'ok' && res && res.ok) {
-      closeSheets();
-      toast(old ? '예약을 고쳤습니다' : '예약을 넣었습니다');
-      refreshTabsThen([M.resTab || '예약현황'], null);
-      return;
+    if (state === 'ok' && res && res.ok) { refreshTabsThen([M.resTab || '예약현황'], null); return; }
+    /* 실패 — 화면을 되돌리고 알린다 */
+    if (old && backup) {
+      old.date = backup.date; old.time = backup.time; old.name = backup.name; old.from = backup.from;
+      old.to = backup.to; old.kind = backup.kind; old.memo = backup.memo;
+    } else {
+      for (var k = 0; k < M.reserves.length; k++) if (String(M.reserves[k].n) === String(made.n)) { M.reserves.splice(k, 1); break; }
     }
-    if (state === 'ok' && res && res.exists) { resMsg('같은 날 같은 시간에 그 이용자 예약이 이미 있습니다', true); return; }
+    renderRes();
+    if (state === 'ok' && res && res.exists) { toast('같은 날 같은 시간에 그 이용자 예약이 이미 있어 넣지 못했습니다'); return; }
     var why = (state === 'ok' && res && res.error) ? acctErrText(res.error) : '서버에 저장하지 못했습니다 · 잠시 후 다시 시도해 주세요';
     if (/readonly/i.test(String((res && res.error) || ''))) { setRoLocal(true); why = '읽기 전용 직책입니다 · 예약을 고칠 수 없어요'; }
-    resMsg(why, true);
+    toast(why + ' · ' + (old ? '고치기 전으로 되돌렸어요' : '넣지 않았어요'));
   });
 }
 function resDelete(n) {
   var r = resByRow(n);
   if (!r) return;
+  if (String(n).indexOf('new-') === 0) { toast('저장 중입니다 · 잠시 뒤에 다시 지워 주세요'); return; }
   var p = { secret: SCRIPT_SECRET, action: 'reserve', op: 'del', actor: nick(), row: r.n,
     matchDate: r.date, matchTime: r.time, matchName: r.name };
-  RES.arm = '';
+  /* 화면에서 바로 지운다 — 서버는 뒤에서(실패하면 되살린다) */
+  var backup = { n: r.n, date: r.date, time: r.time, name: r.name, from: r.from, to: r.to,
+    kind: r.kind, memo: r.memo, veh: r.veh, status: r.status };
+  var k;
+  for (k = 0; k < M.reserves.length; k++) if (String(M.reserves[k].n) === String(n)) { M.reserves.splice(k, 1); break; }
+  closeSheets();
+  renderRes();
+  toast('예약을 지웠습니다');
   postScript(p, function (state, res) {
-    if (state === 'ok' && res && res.ok) {
-      closeSheets();
-      toast('예약을 지웠습니다');
-      refreshTabsThen([M.resTab || '예약현황'], null);
-      return;
-    }
-    toast('예약을 지우지 못했습니다');
+    if (state === 'ok' && res && res.ok) { refreshTabsThen([M.resTab || '예약현황'], null); return; }
+    M.reserves.push(backup);
     renderRes();
+    toast('예약을 지우지 못했습니다 · 되살렸어요');
   });
 }
 
@@ -6296,7 +6398,7 @@ function vehPickList() {
   return out;
 }
 function openBPick(mode, key) {
-  BPICK.mode = mode; BPICK.key = key || '';
+  BPICK.mode = mode; BPICK.key = key || ''; BPICK.leave = [];
   var title = '', sub = '', list = vehPickList(), out = [], i;
   if (mode === 'res') {
     var r = resByRow(key);
@@ -6305,6 +6407,16 @@ function openBPick(mode, key) {
     sub = dateParts(r.date).m + '/' + dateParts(r.date).d + ' (' + dateParts(r.date).w + ') ' +
       (r.time ? padTime(r.time) + ' · ' : '') + (r.name || '') +
       (r.from || r.to ? ' · ' + [r.from, r.to].filter(function (x) { return !!x; }).join(' → ') : '');
+    /* 그 날 차량 담당 연차 — 장거리 예약이면 경고를 함께 띄운다 */
+    var lvs = drvLeaves(r.date);
+    BPICK.leave = drvLeaveNos(r.date);
+    if (lvs.length) {
+      var lt = drvLeaveText(r.date);
+      sub += '<div class="rlvnote' + (r.kind === '장거리' ? ' bad' : '') + '"><span class="lvk">⚠️ ' + esc(lt) +
+        '</span><span>' + (r.kind === '장거리'
+          ? '이 날은 장거리 불가 — 연차 차량에 넣으려면 한 번 더 눌러 확인합니다.'
+          : '이 날 연차 차량 — 배정을 피하는 게 좋습니다.') + '</span></div>';
+    }
   } else {
     var miss = fixedMissing(M.byId[S.date], dateParts(S.date || (M.today || todayISO())).dow);
     if (!miss.length) { toast('빠진 고정 운행이 없습니다'); return; }
@@ -6315,12 +6427,15 @@ function openBPick(mode, key) {
   }
   byId('b_eb').textContent = mode === 'res' ? '예약 → 배차' : '고정 운행';
   byId('b_ttl').textContent = title;
-  byId('b_sub').textContent = sub;
+  if (mode === 'res') byId('b_sub').innerHTML = sub;   /* 연차 경고는 HTML 로 붙는다 */
+  else { byId('b_sub').textContent = sub; }
   for (i = 0; i < list.length; i++) {
-    out.push('<div class="crow" role="button" data-act="bpick" data-v="' + esc(list[i].no) + '">' +
+    var onLeave = indexOf(BPICK.leave || [], String(list[i].no)) >= 0;
+    out.push('<div class="crow' + (onLeave ? ' lv' : '') + '" role="button" data-act="bpick" data-v="' + esc(list[i].no) + '">' +
       '<div class="av v' + list[i].color + '">' + esc(String(list[i].no).charAt(0)) + '</div>' +
-      '<div class="cn"><b>' + esc(list[i].no) + '</b><span>' + esc(list[i].driver || '담당 없음') + '</span></div>' +
-      '<div class="cp">넣기</div></div>');
+      '<div class="cn"><b>' + esc(list[i].no) + (onLeave ? '<span class="lvtag">연차</span>' : '') + '</b>' +
+      '<span>' + esc(list[i].driver || '담당 없음') + '</span></div>' +
+      '<div class="cp">' + (onLeave ? '연차 · 넣기' : '넣기') + '</div></div>');
   }
   byId('b_list').innerHTML = out.join('');
   openSheet('bSheet');
@@ -6331,10 +6446,20 @@ function bpick(no) {
   if (BPICK.mode === 'res') {
     var r = resByRow(BPICK.key);
     if (!r) { closeSheets(); return; }
+    /* 연차 차량 + 장거리 — 한 번 더 눌러 확인해야 넣는다 */
+    if (r.kind === '장거리' && indexOf(BPICK.leave || [], veh) >= 0 && BPICK.arm !== veh) {
+      BPICK.arm = veh;
+      toast(veh + ' ' + driverOf(veh) + ' 연차 — 한 번 더 누르면 그대로 넣습니다');
+      return;
+    }
     var p = { secret: SCRIPT_SECRET, action: 'reserve', op: 'dispatch', actor: nick(), row: r.n,
       date: r.date, time: r.time, name: r.name, from: r.from, to: r.to, kind: r.kind, memo: r.memo,
       veh: veh, status: '배차완료', matchDate: r.date, matchTime: r.time, matchName: r.name };
+    var wasVeh = r.veh, wasSt = r.status;
     closeSheets();
+    /* 카드에 바로 반영 — 서버는 뒤에서(실패하면 되돌린다) */
+    r.veh = veh; r.status = '배차완료';
+    renderRes();
     toast(veh + ' 배차로 넣는 중…');
     postScript(p, function (state, res) {
       if (state === 'ok' && res && res.ok) {
@@ -6343,9 +6468,11 @@ function bpick(no) {
         refreshTabsThen([M.resTab || '예약현황', tab], null);
         return;
       }
+      r.veh = wasVeh; r.status = wasSt;
+      renderRes();
       var why = (state === 'ok' && res && res.error) ? acctErrText(res.error) : '배차로 넣지 못했습니다 · 잠시 후 다시 시도해 주세요';
       if (/readonly/i.test(String((res && res.error) || ''))) { setRoLocal(true); why = '읽기 전용 직책입니다'; }
-      toast(why);
+      toast(why + ' · 되돌렸어요');
     });
     return;
   }
@@ -6480,6 +6607,46 @@ function calOf(y, mo) {
   return null;
 }
 
+/* ── 연차 ↔ 장거리 예약 ──
+   차량 담당(박대리·김팀장·김주임 — vehicles.v1 의 driver)이 그 날 연차면 장거리 예약을 막는다.
+   다른 직원(예: 김재성) 연차는 차량과 상관없으니 그대로 둔다. */
+function calLeaveLabels(iso) {
+  var out = [], p, cal = null, labels = [], i;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return out;
+  p = dateParts(iso);
+  cal = calOf(p.y, p.m);
+  labels = (cal && cal.days && cal.days[String(p.d)]) ? cal.days[String(p.d)] : [];
+  for (i = 0; i < labels.length; i++) if (calKindOf(labels[i]) === 'lv') out.push(String(labels[i]));
+  return out;
+}
+/* 그 날짜에 연차인 차량 — [{no, driver, label}] */
+function drvLeaves(iso) {
+  var out = [], labs = calLeaveLabels(iso), list = vehPickList(), i, j, drv, lab;
+  for (i = 0; i < list.length; i++) {
+    drv = String(list[i].driver || '').replace(/\s+/g, '');
+    if (!drv) continue;
+    for (j = 0; j < labs.length; j++) {
+      lab = labs[j];
+      if (String(lab).replace(/\s+/g, '').indexOf(drv) >= 0) {
+        out.push({ no: String(list[i].no), driver: list[i].driver, label: lab });
+        break;
+      }
+    }
+  }
+  return out;
+}
+/* '3329 박대리 연차' 처럼 읽기 좋게 */
+function drvLeaveText(iso) {
+  var d = drvLeaves(iso), a = [], i;
+  for (i = 0; i < d.length; i++) a.push(d[i].no + ' ' + d[i].label);
+  return a.join(' · ');
+}
+function drvLeaveNos(iso) {
+  var d = drvLeaves(iso), a = [], i;
+  for (i = 0; i < d.length; i++) a.push(String(d[i].no));
+  return a;
+}
+
 function vehSummary(d) {
   var out = [];
   for (var i = 0; i < d.vehicles.length; i++) if (d.vehicles[i].runs.length) out.push(d.vehicles[i].no + ' ' + d.vehicles[i].runs.length);
@@ -6512,7 +6679,7 @@ function openSheet(id) {
 }
 function closeSheets() {
   SHEET_OPEN = false;
-  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet', 'acctSheet', 'vSheet', 'vnoteSheet', 'noticeSheet'], i;
+  var ids = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet', 'acctSheet', 'vSheet', 'vnoteSheet', 'noticeSheet', 'rSheet', 'bSheet'], i;
   for (i = 0; i < ids.length; i++) show(byId(ids[i]), false);
   var veil = byId('veil');
   if (veil) { veil.className = 'veil'; veil.hidden = true; }
@@ -6687,21 +6854,30 @@ function ceSave() {
   var p = { secret: SCRIPT_SECRET, action: 'contact', op: CE.mode === 'edit' ? 'edit' : 'add', actor: nick(),
     tab: tab, name: name, phone: phone, guardian: guard, addr: addr };
   if (old) { p.tab = contactTabOf(old); p.matchName = old.n; }
+  /* 화면 먼저 — 바로 닫고 목록에 반영, 서버는 뒤에서(실패하면 되돌린다) */
+  var backup = old ? { n: old.n, p: old.p, gd: old.gd, ad: old.ad } : null;
+  var made = { id: old ? old.id : ('s:' + name), n: name, p: phone ? [phone] : [], gd: guard ? [guard] : [],
+    ad: addr, mq: old ? old.mq : mapQuery(addr), a: old ? old.a : '',
+    g: (tab.indexOf('이용자') >= 0) ? '이용자' : (old ? old.g : '') };
+  closeSheets();
+  if (old) { old.n = made.n; old.p = made.p; old.gd = made.gd; old.ad = made.ad; }
+  else {
+    M.contacts.push(made);
+    M.contacts.sort(function (a, b) { return a.n < b.n ? -1 : (a.n > b.n ? 1 : 0); });
+  }
+  renderTel();
+  toast(CE.mode === 'edit' ? '연락처를 고쳤습니다' : '연락처를 넣었습니다');
   CE.busy = true; ceMsg('');
-  byId('ce_save').disabled = true;
   postScript(p, function (state, res) {
     CE.busy = false;
-    if (byId('ce_save')) byId('ce_save').disabled = false;
-    if (state === 'ok' && res && res.ok) {
-      closeSheets();
-      toast(CE.mode === 'edit' ? '연락처를 고쳤습니다' : '연락처를 넣었습니다');
-      refreshTabsThen([res.tab || tab], null);
-      return;
-    }
+    if (state === 'ok' && res && res.ok) { refreshTabsThen([res.tab || tab], null); return; }
+    if (old && backup) { old.n = backup.n; old.p = backup.p; old.gd = backup.gd; old.ad = backup.ad; }
+    else { for (var k = 0; k < M.contacts.length; k++) if (M.contacts[k] === made) { M.contacts.splice(k, 1); break; } }
+    renderTel();
     var why = (state === 'ok' && res && res.error) ? acctErrText(res.error) : '서버에 저장하지 못했습니다 · 잠시 후 다시 시도해 주세요';
     if (/readonly/i.test(String((res && res.error) || ''))) { setRoLocal(true); why = '읽기 전용 직책입니다'; }
     if (state === 'ok' && res && res.error === 'already exists') why = '같은 이름이 이미 명부에 있습니다';
-    ceMsg(why, true);
+    toast(why + ' · 되돌렸어요');
   });
 }
 function ceDelete() {
@@ -6716,15 +6892,18 @@ function ceDelete() {
   var c = null, i;
   for (i = 0; i < M.contacts.length; i++) if (M.contacts[i].id === CE.cid) c = M.contacts[i];
   if (!c) return;
+  /* 목록에서 바로 지운다 — 서버는 뒤에서(실패하면 되살린다) */
+  var cIdx = indexOf(M.contacts, c);
+  closeSheets();
+  if (cIdx >= 0) M.contacts.splice(cIdx, 1);
+  renderTel();
+  toast('연락처에서 지웠습니다');
   postScript({ secret: SCRIPT_SECRET, action: 'contact', op: 'del', actor: nick(),
     tab: contactTabOf(c), name: c.n, matchName: c.n }, function (state, res) {
-    if (state === 'ok' && res && res.ok) {
-      closeSheets();
-      toast('연락처에서 지웠습니다');
-      refreshTabsThen([res.tab || contactTabOf(c)], null);
-      return;
-    }
-    ceMsg('지우지 못했습니다 · 잠시 후 다시 시도해 주세요', true);
+    if (state === 'ok' && res && res.ok) { refreshTabsThen([res.tab || contactTabOf(c)], null); return; }
+    if (cIdx >= 0) M.contacts.splice(cIdx, 0, c);
+    renderTel();
+    toast('지우지 못했습니다 · 되살렸어요');
   });
 }
 
@@ -6742,15 +6921,17 @@ function contactDeleteAsk(cid) {
     return;
   }
   CE.delArm = '';
+  var cIdx = indexOf(M.contacts, c);
+  closeSheets();
+  if (cIdx >= 0) M.contacts.splice(cIdx, 1);
+  renderTel();
+  toast('연락처에서 지웠습니다');
   postScript({ secret: SCRIPT_SECRET, action: 'contact', op: 'del', actor: nick(),
     tab: contactTabOf(c), name: c.n, matchName: c.n }, function (state, res) {
-    if (state === 'ok' && res && res.ok) {
-      closeSheets();
-      toast('연락처에서 지웠습니다');
-      refreshTabsThen([res.tab || contactTabOf(c)], null);
-      return;
-    }
-    toast('지우지 못했습니다 · 잠시 후 다시 시도해 주세요');
+    if (state === 'ok' && res && res.ok) { refreshTabsThen([res.tab || contactTabOf(c)], null); return; }
+    if (cIdx >= 0) M.contacts.splice(cIdx, 0, c);
+    renderTel();
+    toast('지우지 못했습니다 · 되살렸어요');
   });
 }
 
@@ -6948,6 +7129,24 @@ function calSave() {
   if (CAL.mode === 'edit') calSend('edit', CAL.match, text);
   else calSend('add', '', text);
 }
+/* 달력 저장을 화면에 먼저 반영한다 — 시트는 뒤에서 따라온다(실패하면 refreshCalThen 이 되돌린다) */
+function calLocalApply(tab, day, op, text, match) {
+  var t = tab ? LD.map[tab] : null, arr, i, k, hit = false;
+  if (!t || !t.data || !t.data.days) return false;
+  arr = t.data.days[String(day)] || [];
+  if (op === 'add') { arr.push(text); hit = true; }
+  else if (op === 'edit') {
+    for (i = 0; i < arr.length; i++) if (String(arr[i]) === String(match)) { arr[i] = text; hit = true; break; }
+  } else if (op === 'del') {
+    for (k = arr.length - 1; k >= 0; k--) if (String(arr[k]) === String(match)) { arr.splice(k, 1); hit = true; break; }
+  }
+  if (!hit) return false;
+  t.data.days[String(day)] = arr;
+  storeTab(tab, t.kind || 'cal', t.data);
+  rebuild();
+  renderAll();
+  return true;
+}
 function refreshCalThen(tabName, cb) {
   if (!tabName) { if (cb) cb(false); return; }
   fetchTab(tabName, function (grid) {
@@ -6965,13 +7164,19 @@ function calSend(op, match, text) {
   var iso = CAL.date, tab = calTabOf(iso), p = dateParts(iso);
   if (!SCRIPT_URL) { toast('시트 연동 주소가 없습니다 · 설정에서 연결해 주세요'); return; }
   if (CAL.busy) return;
-  CAL.busy = true;
-  renderCalSheet();
-  /* 달력 탭이 아직 없는 달이어도 막지 않는다 — 서버가 표준 달력 시트를 만들고 그 칸에 바로 저장한다. */
   var payload = {
     secret: SCRIPT_SECRET, action: 'calendar', op: op, tab: tab,
     day: p.d, month: p.m, year: p.y, text: text, matchText: match || '', actor: nick()
   };
+  /* 화면 먼저 — 달력에 바로 보이고 시트를 닫는다. 서버는 뒤에서(실패하면 시트 기준으로 다시 읽는다) */
+  var applied = calLocalApply(tab, p.d, op, text, match);
+  CAL.busy = true;
+  CAL.mode = 'add'; CAL.match = ''; CAL.arm = '';
+  var inp0 = byId('cal_in');
+  if (inp0) inp0.value = '';
+  closeSheets();
+  renderCal();
+  toast(op === 'del' ? '일정을 지웠습니다' : (op === 'edit' ? '일정을 고쳤습니다' : '일정을 넣었습니다'));
   function finish(msg) { CAL.busy = false; renderCalSheet(); if (msg) toast(msg); }
   function backToAdd() {
     CAL.mode = 'add'; CAL.match = ''; CAL.arm = '';
@@ -6986,7 +7191,7 @@ function calSend(op, match, text) {
         refreshCalThen(tab, function () { finish('본인이 적은 일정만 고칠 수 있어요' + (res.owner ? (' (작성: ' + res.owner + ')') : '')); });
         return;
       }
-      /* 시트가 거부 → 화면에 아무것도 남기지 않고(그대로), 시트 기준으로 다시 읽어 맞춘다 */
+      /* 시트가 거부 → 시트 기준으로 다시 읽어 화면을 되돌린다 */
       refreshCalThen(tab, function () { finish('시트에 저장하지 못했어요 · ' + shortErr(res.error) + ' (시트 그대로 두었어요)'); });
       return;
     }
@@ -7318,6 +7523,7 @@ function bindEvents() {
     if (t.id === 'cq') { S.q = t.value || ''; renderTel(); return; }
     if (t.id === 'st_q') { ST.q = t.value || ''; paintStatsPeople(); }
     if (t.id === 'r_from' || t.id === 'r_to') { resKindPaint(); }
+    if (t.id === 'r_date') { resKindPaint(); }
     if (t.id === 'ce_guard' || t.id === 'ce_phone') { /* 입력 중에는 다시 그리지 않는다 */ }
   }, false);
 
@@ -7388,9 +7594,14 @@ function wxRender() {
   var el = byId('hWx');
   if (!el) return;
   var s = wxText();
-  el.textContent = s;
   el.hidden = !s;
-  if (s) el.setAttribute('title', '해남 날씨 ' + s);
+  if (s) {
+    /* 지명(해남)을 함께 보여야 어디 날씨인지 한눈에 읽힌다 */
+    el.innerHTML = '<i>해남</i><span>' + s + '</span>';
+    el.setAttribute('title', '해남 날씨 ' + s);
+  } else {
+    el.innerHTML = '';
+  }
   syncTopbar();
 }
 /* 맨 윗줄(접속 중 · 날씨)은 둘 다 없을 때만 통째로 숨긴다 — 한 줄이 남아 있으면 보인다 */
