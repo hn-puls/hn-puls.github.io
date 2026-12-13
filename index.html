@@ -3427,20 +3427,11 @@ function statsHtml() {
   out.push('</div>');
 
   /* ② 이용객별 — 총 횟수 + 차량별(3329·5988·3439) 탑승 횟수 */
-  var people = d.people || [], q = trimStr(ST.q), hits = 0;
+  var people = d.people || [], q = trimStr(ST.q);
   out.push('<div class="ssect">이용객별 이용 횟수 <b>' + people.length + '명</b></div>');
   out.push('<div class="stq"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
     '<input id="st_q" type="search" autocomplete="off" placeholder="이름으로 찾기" value="' + esc(q) + '"></div>');
-  out.push('<div class="gcard">');
-  for (i = 0; i < people.length; i++) {
-    v = people[i];
-    if (q && String(v[0]).indexOf(q) < 0) continue;
-    hits++;
-    out.push('<div class="prow"><div class="ph"><b>' + esc(v[0]) + '</b><span>' + v[1] + '회</span></div>' +
-      stPvehHtml(v[2], order) + '</div>');
-  }
-  if (!hits) out.push('<div class="acnone">' + (people.length ? '찾는 이름이 없습니다.' : '이 달 배차 기록이 없습니다.') + '</div>');
-  out.push('</div>');
+  out.push('<div class="gcard" id="st_plist">' + statsPeopleHtml(d) + '</div>');
 
   /* ③ 연차 */
   var leave = d.leave || [];
@@ -3458,6 +3449,24 @@ function statsHtml() {
     out.push('<div class="acnone">' + (d.leaveNote ? esc(d.leaveNote) : '이 달 달력에 적힌 연차가 없습니다.') + '</div>');
   }
   return out.join('');
+}
+/* 이용객 카드 — 이름 검색어(ST.q)로 걸러 총 횟수·차량별 배지를 한 줄씩 그린다.
+   검색 칸은 이 카드 바깥에 있어, 글자를 칠 때마다 이 카드만 다시 그리면 포커스가 안 끊긴다. */
+function statsPeopleHtml(d) {
+  var people = (d && d.people) || [], q = trimStr(ST.q), order = stVehOrder(d), out = [], i, v, hits = 0;
+  for (i = 0; i < people.length; i++) {
+    v = people[i];
+    if (q && String(v[0]).indexOf(q) < 0) continue;
+    hits++;
+    out.push('<div class="prow"><div class="ph"><b>' + esc(v[0]) + '</b><span>' + v[1] + '회</span></div>' +
+      stPvehHtml(v[2], order) + '</div>');
+  }
+  if (!hits) out.push('<div class="acnone">' + (people.length ? '찾는 이름이 없습니다.' : '이 달 배차 기록이 없습니다.') + '</div>');
+  return out.join('');
+}
+function paintStatsPeople() {
+  var box = byId('st_plist');
+  if (box) box.innerHTML = statsPeopleHtml(ST.data);
 }
 function loadStats(sync) {
   if (!isAdmin() || !SCRIPT_URL || !authToken() || ST.busy) return;
@@ -5057,7 +5066,7 @@ function bindEvents() {
     var t = e.target;
     if (!t) return;
     if (t.id === 'cq') { S.q = t.value || ''; renderTel(); return; }
-    if (t.id === 'st_q') { ST.q = t.value || ''; renderAdmin(); }
+    if (t.id === 'st_q') { ST.q = t.value || ''; paintStatsPeople(); }
   }, false);
 
   /* 포커스가 있는 칸(출발/도착)을 기억해, 자주 가는 곳 칩이 그 칸에 들어가게 */
