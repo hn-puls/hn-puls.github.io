@@ -1,5 +1,18 @@
 # 🌐 배차 일정표 — 독립 웹앱(GitHub Pages) 작업 기록
 
+## v31 (2026-12-14 08:4x) — 배차 탭 '고정 운행 N건 빠짐' 알림 줄 제거
+
+앱 `index.html`(v31) · `sw.js` **v22** (Apps Script v18 그대로).
+
+- 사용자 요청(2026-12-14 08:38): **“고정운행 4건빠짐 알림ui제거해줘”**.
+- `src/app.js` `busExtras()` 에서 `fixedMissing(d, p.dow)` 호출과 `ⓘ 고정 운행 N건 빠짐 · 이름 시간 …` 배너 마크업(`.fixbar`)을 삭제했다.
+  이제 이 함수는 **차량 담당 연차 배지(`.vleav`)만** 그린다. 배차 탭은 헤더 → 연차 배지(있을 때만) → 오전/오후 칸막이 → 배차 목록으로 바로 이어진다.
+- `src/shell.html` 의 `.fixbar` CSS 8줄(밝은/어두운 테마 포함)도 삭제. 빌드본 `index.html` 전체에서 `.fixbar{`·`class="fixbar"` 는 0개.
+- **남긴 것**: `fixedMissing()` 함수(`src/core.js`)와 `고정운행·전달사항` 시트의 `고정 운행 확인` 버튼(`data-act="fixcheck"`, 결과는 토스트 한 줄), `고정 운행 보충` 시트(`openBPick('fixed')`).
+  알림 줄만 없애 달라는 요청이라 판단 로직 자체는 지우지 않았다 — 시트 안에서 확인·보충하는 길은 그대로다(자동으로 화면에 뜨지만 않는다).
+- 검증: `sttest/run.py` **1164 0실패**(배너 관련 3항목 → '알림이 없다'·'CSS/렌더 코드 제거'·'고정 운행이 빠진 실제 날짜에도 목록 위가 깔끔하다' 로 교체, 연차 배지·`fixcheck` 검사는 유지),
+  `tools/gstest.py` 356 · `tools/tvtest.py` 52 · `tools/installtest.py` 59 · `sttest/parity.py` 35 · `tools/xlsxtest.py` 17 모두 0실패.
+
 ## v30 (2026-12-14 07:4x~) — 달력 7열 넘침 · 헤더 정돈 · 연차↔장거리 차단 · 저장 즉시 반영
 
 앱 `index.html`(v30) · Apps Script **v18**(저장소만 — 편집기 붙여넣기·재배포 필요) · `sw.js` **v21**.
