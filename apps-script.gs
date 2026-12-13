@@ -951,7 +951,8 @@ function doPost(e) {
       if (!adminOk(body.auth, body.ver)) return out({ ok: false, error: 'forbidden' });
       if (body.op === 'restore_trash' || body.op === 'sheet_add' || body.op === 'sheet_del' ||
           body.op === 'hide_past' || body.op === 'vehicles_add' || body.op === 'vehicles_update' ||
-          body.op === 'vehicles_del' || body.op === 'vehicles_driver' || body.op === 'cal_del' || body.op === 'trash_clear') {
+          body.op === 'vehicles_del' || body.op === 'vehicles_driver' || body.op === 'cal_del' ||
+          body.op === 'trash_clear' || body.op === 'reserve_reseed') {
         return out(adminExtra(body));
       }
       return out(adminAccount(body));
@@ -1866,6 +1867,7 @@ function adminExtra(b) {
   if (op === 'cal_del') return calDelTab(b);
   if (op === 'vehicles_add' || op === 'vehicles_update' || op === 'vehicles_del' ||
       op === 'vehicles_driver') return vehicleAdmin(b);
+  if (op === 'reserve_reseed') return reserveReseed(b);
   return { ok: false, error: 'op' };
 }
 
@@ -2329,46 +2331,92 @@ function reserveSheet_() {
   return sh;
 }
 
-/* 처음 만들 때만 — 날짜 탭들의 글에서 '12/16 김광준' 처럼 날짜가 박힌 앞으로의 예약을 모은다.
-   고정 운행((월,수,금) …)과 지난 날짜는 뺀다. 원래 글은 지우지 않는다. */
+/* 전달사항 한 줄을 예약으로 — '12/16(수) 김광준 13:30 15:30 북일 - 해남 터미널' 같은 모양.
+   날짜·요일·시간을 떼고, 앞의 2~5글자 이름과 '-'(또는 →)로 나뉜 출발·도착을 읽는다.
+   예약이 아닌 줄(차량 배정 메모·연차사항·'까지' 기한·'X' 취소)은 null. */
+function reserveNoteParse_(v) {
+  var s = normText(v);
+  if (!s) return null;
+  if (/연차|까지|방학|이용\s*X|예약\s*X|사항/.test(s)) return null;
+  var m = /^(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*(?:\(\s*[일월화수목금토]\s*\))?\s*(.*)$/.exec(s);
+  if (!m) return null;
+  var iso = adminDateIso_(m[1] + '/' + m[2]);
+  if (!iso) return null;
+  var rest = normText(m[3]);
+  if (!rest) return null;
+  if (/^[-–~]?\s*\d{4}\b/.test(rest)) return null;              /* 12.2-5988 같은 차량 메모 */
+  /* 시간 — 여러 개면 첫 시간을 예약 시간으로, 나머지는 비고에 */
+  var times = [], re = /(\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}\s*[:：]\s*\d{2})/g, tm;
+  while ((tm = re.exec(rest))) { var t = reserveTime_(tm[1]); if (t) times.push(t); }
+  rest = normText(rest.replace(re, ' ')).replace(/\s+/g, ' ');
+  if (!rest) return null;
+  /* 이름 — 앞의 한글 2~5글자(없으면 첫 낱말) */
+  var nm = /^([가-힣]{2,5})(?=\s|[^가-힣]|$)/.exec(rest);
+  var name = '', after = rest;
+  if (nm) { name = nm[1]; after = normText(rest.slice(nm[1].length)); }
+  else {
+    var toks = rest.split(' '), i, tk;
+    for (i = 0; i < toks.length; i++) {
+      tk = toks[i];
+      if (!tk || /^[()[\]·,.\-]+$/.test(tk) || /^\d+$/.test(tk)) continue;
+      name = tk; after = normText(rest.slice(rest.indexOf(tk) + tk.length)); break;
+    }
+  }
+  if (!name || name.length < 2) return null;
+  if (/학교|센터|병원|터미널|복지관/.test(name)) return null;
+  var from = '', to = '', memo = '';
+  var bits = after.split(/\s*[-–~→]\s*/);
+  if (bits.length > 1) {
+    from = normText(bits[0]); to = normText(bits[1]);
+    if (bits.length > 2) memo = normText(bits.slice(2).join(' '));
+  } else {
+    memo = after;
+  }
+  if (times.length > 1) memo = normText((memo ? memo + ' · ' : '') + '시간 ' + times.slice(1).join(', '));
+  return { date: iso, time: times.length ? times[0] : '', name: name, from: from, to: to,
+    kind: reserveKind_('', from, to), memo: memo };
+}
+
+/* 처음 만들 때(또는 다시 심을 때) — 날짜 탭들의 글에서 앞으로의 예약만 모은다. 원래 글은 지우지 않는다. */
 function reserveSeed_() {
-  var today = kstToday(), out = [], seen = {}, shs, i, j, k, sh, grid, row, v, m, iso, rest, time, name, from, to, memo, kind;
+  var today = kstToday(), out = [], seen = {}, shs, i, j, k, sh, grid, row, v, p;
   try { shs = SpreadsheetApp.openById(SHEET_ID).getSheets(); } catch (err) { return out; }
   for (i = 0; i < shs.length; i++) {
     sh = shs[i];
-    if (sheetProtected_(sh.getName()) || !dateFromTabName(sh.getName())) continue;
+    if (sheetProtected_(sh.getName())) continue;
+    if (!dateFromTabName(sh.getName())) continue;
     try { grid = sh.getDataRange().getDisplayValues(); } catch (err2) { continue; }
     for (j = 0; j < grid.length; j++) {
       row = grid[j] || [];
-      for (k = 0; k < row.length; k++) {
+      for (k = 8; k < row.length; k++) {
         v = normText(row[k]);
-        if (!v || v.length > 60) continue;
-        m = /^(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s+(.+)$/.exec(v);
-        if (!m) continue;
-        if (/^\(\s*(?:매일|[월화수목금토일])/.test(v)) continue;
-        iso = adminDateIso_(m[1] + '/' + m[2]);
-        if (!iso || iso < today) continue;
-        rest = normText(m[3]);
-        time = '';
-        var tm = /(\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}\s*[:：]\s*\d{2})/.exec(rest);
-        if (tm) { time = reserveTime_(tm[1]); rest = normText(rest.replace(tm[1], ' ')); }
-        var bits = rest.split(/\s*[-–~→]\s*/);
-        name = normText(bits[0]).split(/\s+/)[0] || '';
-        if (!name) continue;
-        from = bits.length > 1 ? normText(bits[0]).slice(name.length).replace(/^[\s,]+/, '') : '';
-        to = bits.length > 1 ? normText(bits[1]) : '';
-        memo = bits.length > 2 ? normText(bits.slice(2).join(' ')) : (from ? '' : normText(rest).slice(name.length).replace(/^[\s,]+/, ''));
-        if (!to && !from && memo) { to = memo; memo = ''; }
-        kind = reserveKind_('', from, to);
-        var key = iso + '|' + name + '|' + time;
+        if (!v || v.length > 80) continue;
+        if (v.charAt(0) !== '1' && v.charAt(0) !== '2' && v.charAt(0) !== '3' && !/^\d{1,2}\s*[\/.]/.test(v)) continue;
+        p = reserveNoteParse_(v);
+        if (!p) continue;
+        if (p.date < today) continue;
+        var key = p.date + '|' + p.name + '|' + p.time;
         if (seen[key]) continue;
         seen[key] = 1;
-        out.push([iso, kind, time, name, from, to, '미정', memo, '예약']);
-        if (out.length >= 40) return out;
+        out.push([p.date, p.kind, p.time, p.name, p.from, p.to, '미정', p.memo, '예약']);
+        if (out.length >= 60) return out;
       }
     }
   }
+  out.sort(function (a, b) { return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); });
   return out;
+}
+
+/* 예약현황을 처음 상태로 다시 심기 — 관리자만. 데이터 줄을 지우고 전달사항에서 다시 모은다. */
+function reserveReseed(b) {
+  var sh = reserveSheet_();
+  var last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, RESERVE_HEAD.length).clearContent();
+  var rows = reserveSeed_(), i;
+  if (rows.length) sh.getRange(2, 1, rows.length, RESERVE_HEAD.length).setValues(rows);
+  SpreadsheetApp.flush();
+  appendLog(SpreadsheetApp.openById(SHEET_ID), normText(b && b.actor) || '관리자', '예약현황 다시 심기', RESERVE_TAB, rows.length + '건');
+  return { ok: true, op: 'reserve_reseed', seeded: rows.length, rows: reserveRows_(sh) };
 }
 
 function reserveRows_(sh) {
