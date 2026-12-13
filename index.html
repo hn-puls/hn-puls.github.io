@@ -3455,6 +3455,12 @@ function tabFingerprint(name) {
 /* 탭 하나를 모델 저장소에 넣는다 — 지문(sig)은 **지금 막 파싱한 그대로**를 남긴다.
    buildModel 이 run 객체에 key·ad·mq·ar 같은 필드를 덮어 붙이기 때문에, 나중에 다시 stringify 하면
    새로 파싱한 것과 영영 달라져 매 폴링마다 '바뀠다'고 보이고 화면을 다시 그리게 된다. */
+/* 읽기 실패로 빈 값이 오면 지우지 않는다 — 잠깐의 통신 실패로 목록이 통째로 비어 보이던 문제 */
+function keepIfEmpty(nm, grid) {
+  if (grid && grid.length > 1) return true;
+  var prev = LD.map[nm];
+  return !(prev && prev.data && prev.data.length);
+}
 function putTab(nm, kind, data) {
   return { kind: kind, data: data, ts: Date.now(), sig: kind + '|' + JSON.stringify(data) };
 }
@@ -3465,7 +3471,7 @@ function quietSync(names, done) {
     (function (nm) {
       var was = tabFingerprint(nm);
       fetchTab(nm, function (grid) {
-        if (grid) {
+        if (grid && keepIfEmpty(nm, grid)) {
           var kind = classifyGrid(grid), data = parseByKind(kind, grid);
           var now = kind + '|' + JSON.stringify(data);
           if (now !== was) {
@@ -6374,7 +6380,7 @@ function refreshTabsThen(names, cb) {
     }
     var nm = list[i++];
     fetchTab(nm, function (grid) {
-      if (grid) {
+      if (grid && keepIfEmpty(nm, grid)) {
         var kind = classifyGrid(grid), data = parseByKind(kind, grid);
         LD.map[nm] = putTab(nm, kind, data);
         storeTab(nm, kind, data);
