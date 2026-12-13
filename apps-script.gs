@@ -116,6 +116,11 @@ var ACCT_PROP = 'accounts.v1';         /* 계정 목록 — {"seq":n,"list":[{id
 var SERVICE_PROP = 'service.v1';       /* 서비스 토큰(피클 미니앱 백엔드) — {"tokens":[…]}. 관리자 기능은 못 쓴다 */
 var NOTICE_PROP = 'notice.v1';         /* 긴급 한 줄 공지 — {text, updatedAt, by} (빈 text = 없음) */
 var VNOTE_PROP = 'vehicle.notes.v1';   /* 차량 전달사항 — {"3329":{text,by,updatedAt}, …} */
+var VEH_PROP = 'vehicles.v1';          /* 차량 목록 — {v:1, list:[{no:'3329',color:1}, …], updatedAt} */
+var TRASH_PROP = 'trash.v1';           /* 지운 배차 휴지통 — {seq:n, list:[{id,tab,date,veh,time,name,route,memo,by,at,restoredAt}]} */
+var TRASH_MAX = 100;                   /* 휴지통에 남기는 최근 삭제 수 */
+var HIDE_CACHE = 'hide.past.v1';       /* 지난 날짜 탭 숨김을 마지막으로 돈 시각(캐시) */
+var HIDE_EVERY_SEC = 3600;             /* 탭 목록을 읽을 때 지난 날짜 숨김은 1시간에 한 번만 */
 var CALOWN_PROP = 'cal.owners.v1';     /* 달력 일정 작성자 — {"YYYY-MM-DD|정규화된 글":"직책"} */
 var CALOWN_MAX = 2000;                 /* 기억하는 달력 일정 수 — 넘으면 오래된 것부터 지운다 */
 var STAT_PROP = 'stats.snap.v1.';      /* 날짜별 배차 스냅샷 — stats.snap.v1.<YYYY-MM-DD> */
@@ -130,8 +135,8 @@ var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v15';
-var BUILD = 'v15-2026-12-14a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v16';
+var BUILD = 'v16-2026-12-14a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -541,7 +546,8 @@ function doGet(e) {
       if (!adminOk(p.auth, p.ver) && !isServiceTok_(p.auth)) return out({ ok: false, error: 'forbidden' });
       return out(calEnsure({ year: p.year, month: p.month }));
     }
-    if (p.action === 'tabs') { calAutoEnsure_(); return out({ ok: true, tabs: tabNames() }); }
+    if (p.action === 'tabs') { calAutoEnsure_(); try { hidePastDateTabs_(false); } catch (errT) { /* 숨김 실패해도 목록은 준다 */ } return out({ ok: true, tabs: tabNames() }); }
+    if (p.action === 'vehicles') return out({ ok: true, vehicles: vehiclesLoad() });
     if (p.action === 'read') {
       var grid = tabGrid(p.tab);
       if (grid === null) return out({ ok: false, error: 'tab not found: ' + p.tab });
@@ -561,9 +567,26 @@ function doGet(e) {
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
       return out(adminStats(p));
     }
+    if (p.action === 'admin_trash') {
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
+      return out(adminTrash());
+    }
+    if (p.action === 'admin_search') {
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
+      return out(adminSearch(p.q, { limit: p.limit }));
+    }
+    if (p.action === 'admin_sheets') {
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
+      return out(adminSheets());
+    }
+    if (p.action === 'admin_hidepast') {
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
+      return out(hidePastDateTabs_(true));
+    }
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
       auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
-        'cal_ensure', 'admin_logs', 'admin_stats'],
+        'vehicles', 'cal_ensure', 'admin_logs', 'admin_stats', 'admin_trash', 'admin_search', 'admin_sheets',
+        'admin_hidepast'],
       writes: ['dispatch', 'calendar', 'vehicle', 'admin'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
@@ -829,10 +852,17 @@ function adminLogs(limit, tok) {
     keep: ACCESS_KEEP, gap: ACCESS_GAP_MS, now: Date.now() };
 }
 
+/* 앱이 보는 탭 목록 — 숨긴 탭은 빼고 돌려준다.
+   지난 날짜 탭은 hidePastDateTabs_ 가 숨기므로 앱의 날짜 목록에서도 저절로 빠진다.
+   (read 는 이름으로 찾으므로 숨긴 탭도 여전히 읽을 수 있다.) */
 function tabNames() {
   var ss = SpreadsheetApp.openById(SHEET_ID);
-  var sh = ss.getSheets(), out = [], i;
-  for (i = 0; i < sh.length; i++) out.push(sh[i].getName());
+  var sh = ss.getSheets(), out = [], i, hid;
+  for (i = 0; i < sh.length; i++) {
+    hid = false;
+    try { hid = (typeof sh[i].isSheetHidden === 'function') ? !!sh[i].isSheetHidden() : false; } catch (err) { hid = false; }
+    if (!hid) out.push(sh[i].getName());
+  }
   return out;
 }
 
@@ -881,6 +911,11 @@ function doPost(e) {
     /* 계정 관리는 관리자 토큰만 — 일반 직원·서비스 토큰이면 forbidden */
     if (body.action === 'admin') {
       if (!adminOk(body.auth, body.ver)) return out({ ok: false, error: 'forbidden' });
+      if (body.op === 'restore_trash' || body.op === 'sheet_add' || body.op === 'sheet_del' ||
+          body.op === 'hide_past' || body.op === 'vehicles_add' || body.op === 'vehicles_update' ||
+          body.op === 'vehicles_del' || body.op === 'cal_del') {
+        return out(adminExtra(body));
+      }
       return out(adminAccount(body));
     }
     /* 읽기 전용 계정은 시트를 쓰지 않는다 — 열기도 전에 거절한다 */
@@ -1250,12 +1285,22 @@ function applyDispatch(b) {
 
   if (b.op === 'del') {
     if (found.row < 0) return { ok: true, op: 'del', note: 'row not found (already gone)' };
-    var before = runLine(veh, normTime(grid[found.row][loc.col + 1]), normText(grid[found.row][loc.col]),
-      normText(grid[found.row][loc.col + 2]));
+    var delName = normText(grid[found.row][loc.col]);
+    var delTime = normTime(grid[found.row][loc.col + 1]);
+    var delRoute = normText(grid[found.row][loc.col + 2]);
+    var delMemo = normText(grid[found.row][loc.col + 3]);
+    var before = runLine(veh, delTime, delName, delRoute);
     var dw = writeLine(sh, row1, col, ['', '', '', '']);
     SpreadsheetApp.flush();
     logged = appendLog(ss, actor, '배차 삭제', normText(b.tab), before);
-    return { ok: true, op: 'del', row: row1, how: found.how, cleared: dw.wrote, skipped: dw.skipped, logged: logged };
+    /* 지운 배차는 휴지통(trash.v1)에 남겨 관리자가 1초 만에 되살릴 수 있게 한다 */
+    var tid = trashPush({
+      at: stampNow(), by: actor, tab: normText(b.tab),
+      date: dateFromTabName(b.tab) || dateFromTitle(grid),
+      veh: veh, time: delTime, name: delName, route: delRoute, memo: delMemo, restoredAt: ''
+    });
+    return { ok: true, op: 'del', row: row1, how: found.how, cleared: dw.wrote, skipped: dw.skipped,
+      logged: logged, trash: tid };
   }
 
   if (b.op === 'edit') {
@@ -1288,6 +1333,489 @@ function applyDispatch(b) {
   SpreadsheetApp.flush();
   logged = appendLog(ss, actor, '배차 추가', normText(b.tab), runLine(veh, valTime, valName, valRoute));
   return { ok: true, op: 'add', row: target + 1, wrote: aw.wrote, skipped: aw.skipped, logged: logged };
+}
+
+/* ═══════════ 지운 배차 휴지통 (trash.v1) — 관리자만 ═══════════
+   배차를 지울 때마다 그 원본(날짜 탭·차량·시간·이름·구간·비고·지운 사람·지운 시각)을 남긴다.
+   관리자 화면의 [휴지통]에서 [복구]를 누르면 그 날짜 탭에 같은 배차를 다시 넣는다(1초 복구).
+   · 최근 TRASH_MAX(100)건만 보관한다(속성 크기 한도).
+   · 복구한 항목은 지우지 않고 restoredAt 만 적어 기록으로 남긴다. */
+
+function trashLoad() {
+  var out = { seq: 0, list: [] };
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(TRASH_PROP);
+    if (!raw) return out;
+    var o = JSON.parse(raw);
+    out.seq = parseInt(o && o.seq, 10) || 0;
+    out.list = (o && Object.prototype.toString.call(o.list) === '[object Array]') ? o.list : [];
+  } catch (err) { out = { seq: 0, list: [] }; }
+  return out;
+}
+
+function trashSave(st) {
+  try {
+    PropertiesService.getScriptProperties().setProperty(TRASH_PROP,
+      JSON.stringify({ v: 1, seq: st.seq, list: st.list }));
+    return true;
+  } catch (err) { return false; }
+}
+
+/* 지운 배차 하나를 휴지통에 — 돌려주는 값은 그 항목 id */
+function trashPush(e) {
+  var st = trashLoad();
+  st.seq = (parseInt(st.seq, 10) || 0) + 1;
+  var item = {
+    id: 't' + st.seq, at: normText(e.at) || stampNow(), by: normText(e.by),
+    tab: normText(e.tab), date: normText(e.date), veh: normText(e.veh),
+    time: normText(e.time), name: normText(e.name), route: normText(e.route), memo: normText(e.memo),
+    restoredAt: ''
+  };
+  st.list.unshift(item);
+  if (st.list.length > TRASH_MAX) st.list = st.list.slice(0, TRASH_MAX);
+  trashSave(st);
+  return item.id;
+}
+
+function adminTrash() {
+  var st = trashLoad(), out = [], i, e;
+  for (i = 0; i < st.list.length; i++) {
+    e = st.list[i] || {};
+    out.push({
+      id: normText(e.id), at: normText(e.at), by: normText(e.by), tab: normText(e.tab),
+      date: normText(e.date), veh: normText(e.veh), time: normText(e.time), name: normText(e.name),
+      route: normText(e.route), memo: normText(e.memo), restoredAt: normText(e.restoredAt)
+    });
+  }
+  return { ok: true, items: out, max: TRASH_MAX };
+}
+
+/* 휴지통 항목을 그 날짜 탭에 다시 넣는다 — 관리자만(doPost 에서 먼저 가른다) */
+function restoreTrash(b) {
+  var id = normText(b && b.id), st = trashLoad(), i, e = null;
+  for (i = 0; i < st.list.length; i++) {
+    if (normText(st.list[i] && st.list[i].id) === id) { e = st.list[i]; break; }
+  }
+  if (!e) return { ok: false, error: 'not_found' };
+  if (normText(e.restoredAt)) return { ok: false, error: 'already_restored', at: normText(e.restoredAt) };
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = findSheet(ss, e.tab);
+  if (!sh && e.date) {
+    /* 탭 이름이 바뀌었을 수 있다 — 같은 날짜의 배차 탭을 찾아 그곳에 복구한다 */
+    var shs = ss.getSheets(), j, d;
+    for (j = 0; j < shs.length; j++) {
+      d = dateFromTabName(shs[j].getName());
+      if (d && d === normText(e.date)) { sh = shs[j]; break; }
+    }
+  }
+  if (!sh) return { ok: false, error: 'tab not found: ' + normText(e.tab) };
+  var res = applyDispatch({
+    op: 'add', tab: sh.getName(), veh: e.veh, name: e.name, time: e.time, route: e.route,
+    actor: normText(b.actor), auth: b.auth, ver: b.ver
+  });
+  if (!res || res.ok === false) return res;
+  e.restoredAt = stampNow();
+  e.restoredBy = normText(b.actor);
+  trashSave(st);
+  appendLog(ss, normText(b.actor), '배차 복구', sh.getName(), runLine(e.veh, e.time, e.name, e.route));
+  return { ok: true, op: 'restore_trash', id: id, tab: sh.getName(), row: res.row,
+    note: res.note || '', vehicles: vehicleNumbers() };
+}
+
+/* ═══════════ 지난 날짜 탭 자동 숨김 ═══════════
+   오늘(한국 시간)보다 이전 날짜의 배차 탭은 숨긴다(hideSheet).
+   · 숨기기 전에 그 날짜의 배차 스냅샷(stats.snap.v1.<날짜>)을 반드시 남긴다 — 통계·과거 검색이 계속 살아 있다.
+   · 배차 탭이 확실할 때만(이름에 날짜 + 첫 행들에 차량 번호 2개 이상) 숨긴다.
+     달력·공휴일·입력셀·사본 같은 탭은 절대 건드리지 않는다.
+   · 앱이 ?action=tabs 를 읽을 때 1시간에 한 번, 관리자 버튼은 force 로 바로 돈다. */
+
+/* 숨기면 안 되는 탭인가 — 이름 기준 */
+function sheetProtected_(name) {
+  var s = normText(name);
+  if (!s) return true;
+  if (s === LOG_TAB || s === HOLIDAY_TAB) return true;
+  if (s.indexOf('입력셀') >= 0) return true;   /* 시각회원·이용자 입력셀 */
+  if (s.indexOf('사본') >= 0) return true;     /* 스케줄 사본·복사용의 사본 */
+  if (s.indexOf('달력') >= 0) return true;     /* 12월달력 */
+  if (/^비고/.test(s) || /^공지/.test(s)) return true;
+  return false;
+}
+
+/* 그리드에 실제 배차 줄이 있는가(스냅샷 없이도 숨길 수 있는지 판단할 때 쓴다) */
+function gridRunCount_(grid) {
+  var s = statSnapFromGrid('__x__', grid);
+  return s ? s.n : 0;
+}
+
+function hidePastDateTabs_(force) {
+  var out = { ok: true, today: kstToday(), hidden: [], kept: [], skipped: [], cached: false };
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (err) { cache = null; }
+  if (!force && cache) {
+    try { if (cache.get(HIDE_CACHE)) { out.cached = true; return out; } } catch (err2) { /* 그냥 진행 */ }
+  }
+  var ss = SpreadsheetApp.openById(SHEET_ID), shs = ss.getSheets(), i;
+  for (i = 0; i < shs.length; i++) {
+    var sh = shs[i], nm = sh.getName(), hid = false;
+    try { hid = (typeof sh.isSheetHidden === 'function') ? !!sh.isSheetHidden() : false; } catch (err3) { hid = false; }
+    if (sheetProtected_(nm)) continue;
+    var d = dateFromTabName(nm);
+    if (!d) continue;
+    if (d >= out.today) { if (!hid) out.kept.push(nm); continue; }
+    var grid = null;
+    try { grid = sh.getDataRange().getDisplayValues(); } catch (err4) { continue; }
+    if (!gridVehHeader(grid)) { out.skipped.push([nm, 'not_dispatch']); continue; }
+    var hasSnap = !!statSnapLoad(d);
+    if (!hasSnap) {
+      try { statMaybeSave(nm, grid); } catch (err5) { /* 아래에서 다시 확인 */ }
+      hasSnap = !!statSnapLoad(d);
+    }
+    /* 스냅샷을 못 남겼는데 배차가 있으면 숨기지 않는다(기록을 잃지 않게) */
+    if (!hasSnap && gridRunCount_(grid) > 0) { out.skipped.push([nm, 'snapshot_failed']); continue; }
+    if (hid) { out.skipped.push([nm, 'already_hidden']); continue; }
+    try {
+      sh.hideSheet();
+      out.hidden.push(nm);
+    } catch (err6) { out.skipped.push([nm, 'hide_failed']); }
+  }
+  if (cache) { try { cache.put(HIDE_CACHE, String(Date.now()), HIDE_EVERY_SEC); } catch (err7) { /* 무시 */ } }
+  return out;
+}
+
+/* ═══════════ 관리자 날짜 시트 관리 (생성·삭제) ═══════════ */
+
+/* '2026-12-16' · '12-16' · '12/16' · '12.16' → 'YYYY-MM-DD' (연도가 없으면 오늘에서 가장 가까운 해) */
+function adminDateIso_(v) {
+  var s = normText(v);
+  var m = /^(\d{4})\s*[-\/.년]\s*(\d{1,2})\s*[-\/.월]\s*(\d{1,2})\s*일?$/.exec(s);
+  var y, mo, dd, probe;
+  if (m) {
+    y = parseInt(m[1], 10); mo = parseInt(m[2], 10); dd = parseInt(m[3], 10);
+  } else {
+    m = /^(\d{1,2})\s*[-\/.월]\s*(\d{1,2})\s*일?$/.exec(s);
+    if (!m) return '';
+    mo = parseInt(m[1], 10); dd = parseInt(m[2], 10);
+    y = inferYearNear(mo, dd);
+  }
+  if (!(y >= 2000 && y <= 2100 && mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31)) return '';
+  probe = new Date(Date.UTC(y, mo - 1, dd));
+  if (probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== dd) return '';
+  return isoOfDate(y, mo, dd);
+}
+
+function adminTabNameFor_(iso) {
+  var p = String(iso).split('-');
+  return p[1] + '/' + p[2];        /* '12/16' — 기존 12/10 과 같은 모양 */
+}
+
+/* 그 날짜의 배차 탭 이름(있으면) */
+function dateTabOf_(ss, iso) {
+  var shs = ss.getSheets(), i, d;
+  for (i = 0; i < shs.length; i++) {
+    if (sheetProtected_(shs[i].getName())) continue;
+    d = dateFromTabName(shs[i].getName());
+    if (d && d === iso) return shs[i].getName();
+  }
+  return '';
+}
+
+/* 새 탭을 끼울 자리 — 날짜 탭을 날짜순으로 늘어놓고 그 자리에 */
+function dispatchInsertIndex_(ss, iso) {
+  var shs = ss.getSheets(), i, d, best = -1, last = -1;
+  for (i = 0; i < shs.length; i++) {
+    if (sheetProtected_(shs[i].getName())) continue;
+    d = dateFromTabName(shs[i].getName());
+    if (!d) continue;
+    last = i;
+    if (d < iso) best = i;
+  }
+  if (best >= 0) return best + 1;
+  return last >= 0 ? last : 0;
+}
+
+/* 새 배차 탭의 뼈대 — 기존 배차 탭과 같은 모양(차량 3칸 · 2행 병합 블록 13개 · 비고 열) */
+var DISP_SPEC = { wA: 24, wName: 108, wTime: 46, wRoute: 130, wRoute2: 36, wGap: 16, wMemo: 92 };
+
+function buildDispatchSheet_(sh, iso, vehs) {
+  var p = String(iso).split('-'), y = parseInt(p[0], 10), mo = parseInt(p[1], 10), dd = parseInt(p[2], 10);
+  var dow = new Date(Date.UTC(y, mo - 1, dd)).getUTCDay();
+  var cols = [2, 6, 10], i;
+  var rowH = 22, title = mo + '월  ' + dd + '일  (' + ['일', '월', '화', '수', '목', '금', '토'][dow] + ')';
+  /* 열 너비 — 12-14 와 같은 느낌 */
+  sh.setColumnWidth(1, DISP_SPEC.wA);
+  for (i = 0; i < 3; i++) {
+    sh.setColumnWidth(cols[i], DISP_SPEC.wName);
+    sh.setColumnWidth(cols[i] + 1, DISP_SPEC.wTime);
+    sh.setColumnWidth(cols[i] + 2, DISP_SPEC.wRoute);
+    sh.setColumnWidth(cols[i] + 3, DISP_SPEC.wRoute2);
+  }
+  sh.setColumnWidth(14, DISP_SPEC.wGap);
+  for (i = 15; i <= 18; i++) sh.setColumnWidth(i, i === 18 ? DISP_SPEC.wMemo * 2 : DISP_SPEC.wMemo);
+  /* 머리 — 차량 번호(3 3 2 9 처럼 띄어 쓴 기존 표기)와 날짜 */
+  for (i = 0; i < 3 && i < vehs.length; i++) {
+    var sp = String(vehs[i]).split('').join(' ');
+    sh.getRange(3, cols[i], 1, 4).merge().setValue(sp);
+  }
+  sh.getRange(3, 15, 1, 4).merge().setValue(title);
+  sh.getRange(3, 15, 1, 4).setFontWeight('bold').setFontSize(13).setHorizontalAlignment('center');
+  for (i = 1; i <= 2; i++) sh.setRowHeight(i, 4);
+  sh.setRowHeight(3, 26);
+  /* 배차 13칸(2행씩 병합) */
+  var memoTxt = '';
+  for (i = 0; i < 13; i++) {
+    var r = 4 + i * 2;
+    sh.setRowHeight(r, rowH);
+    sh.setRowHeight(r + 1, rowH);
+    for (var j = 0; j < 3 && j < vehs.length; j++) {
+      var c = cols[j];
+      sh.getRange(r, c, 2, 1).merge();
+      sh.getRange(r, c + 1, 2, 1).merge();
+      sh.getRange(r, c + 2, 2, 2).merge();
+    }
+    sh.getRange(r, 15, 1, 4).merge();
+  }
+  sh.getRange(4, 1, 26, 18).setFontFamily('Malgun Gothic').setVerticalAlignment('middle');
+  for (i = 0; i < 3 && i < vehs.length; i++) sh.getRange(3, cols[i], 1, 4).setHorizontalAlignment('center');
+  sh.setFrozenRows(3);
+  return { ok: true, rows: 29, cols: 18, title: title, memoTxt: memoTxt };
+}
+
+/* 배차 값만 지우기 — 머리·서식·병합은 그대로 두고 이름·시간·구간 네 칸만 비운다 */
+function clearDispatchValues_(sh, hdr) {
+  var maxRow = 60, i;
+  try { maxRow = Math.max(sh.getLastRow(), hdr + 2); } catch (err) { maxRow = hdr + 2; }
+  var height = maxRow - hdr;
+  if (height < 1) return 0;
+  var cleared = 0;
+  for (i = 0; i < 3; i++) {
+    try {
+      sh.getRange(hdr + 1, 2 + i * 4, height, 4).clearContent();
+      cleared++;
+    } catch (err2) { /* 병합 칸은 못 지울 수 있다 — 다음 칸 */ }
+  }
+  return cleared;
+}
+
+/* 그 날짜 탭을 새로 만든다 — 최근 날짜 탭을 복사해 값만 지우고 제목을 바꾼다(서식 그대로).
+   복사할 탭이 없으면 표준 뼈대를 만든다. */
+function sheetAdd(b) {
+  var iso = adminDateIso_(b && (b.date || b.iso));
+  if (!iso) return { ok: false, error: 'date' };
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var have = dateTabOf_(ss, iso);
+  if (have) return { ok: true, op: 'sheet_add', exists: true, tab: have, date: iso };
+  var vehs = vehicleNumbers();
+  /* 복사 원본: 관리자가 고른 탭(있으면) → 그 날짜보다 앞선 가장 최근 날짜 탭 */
+  var src = null, want = normText(b && b.copy), shs = ss.getSheets(), i, d, bestD = '';
+  if (want) src = findSheet(ss, want);
+  if (!src) {
+    for (i = 0; i < shs.length; i++) {
+      if (sheetProtected_(shs[i].getName())) continue;
+      d = dateFromTabName(shs[i].getName());
+      if (!d || d >= iso) continue;
+      if (d > bestD) { bestD = d; src = shs[i]; }
+    }
+  }
+  var name = adminTabNameFor_(iso);
+  if (ss.getSheetByName(name)) name = name + ' (' + iso + ')';
+  var idx = dispatchInsertIndex_(ss, iso), ns, cleared = 0, doneTitle = false;
+  if (src) {
+    try {
+      ns = src.copyTo(ss);
+      ns.setName(name);
+      try { ss.setActiveSheet(ns); ss.moveActiveSheet(idx + 1); } catch (errM) { /* 자리 못 옮겨도 만든다 */ }
+      var grid = ns.getDataRange().getDisplayValues(), hv = gridVehHeader(grid);
+      if (hv) cleared = clearDispatchValues_(ns, hv.row + 1);
+      /* 제목('12월 14일 (월)')을 새 날짜로 — 첫 8행에서 찾는다 */
+      var p = String(iso).split('-'), y = parseInt(p[0], 10), mo = parseInt(p[1], 10), dd = parseInt(p[2], 10);
+      var dow = new Date(Date.UTC(y, mo - 1, dd)).getUTCDay();
+      var title = mo + '월  ' + dd + '일  (' + '일월화수목금토'.charAt(dow) + ')';
+      var r2, c2, v2, tRe = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/;
+      for (r2 = 0; r2 < Math.min(8, grid.length) && !doneTitle; r2++) {
+        for (c2 = 0; c2 < (grid[r2] || []).length; c2++) {
+          v2 = normText(grid[r2][c2]);
+          if (tRe.test(v2) && v2.indexOf('현황') < 0) {
+            writeCell(ns, r2 + 1, c2 + 1, title);
+            doneTitle = true;
+            break;
+          }
+        }
+      }
+      SpreadsheetApp.flush();
+      appendLog(ss, normText(b.actor), '시트 추가', name, src.getName() + ' 복사 · ' + iso);
+      return { ok: true, op: 'sheet_add', created: true, tab: name, date: iso, source: src.getName(),
+        cleared: cleared, hidden: false };
+    } catch (err) {
+      if (ns) { try { ss.deleteSheet(ns); } catch (err2) { /* 그대로 */ } }
+      return { ok: false, error: 'copy_failed: ' + String(err) };
+    }
+  }
+  try {
+    ns = ss.insertSheet(name, idx);
+    var built = buildDispatchSheet_(ns, iso, vehs);
+    SpreadsheetApp.flush();
+    appendLog(ss, normText(b.actor), '시트 추가', name, '표준 뼈대 · ' + iso);
+    return { ok: true, op: 'sheet_add', created: true, tab: name, date: iso, template: true, built: built };
+  } catch (err3) {
+    if (ns) { try { ss.deleteSheet(ns); } catch (err4) { /* 그대로 */ } }
+    return { ok: false, error: 'create_failed: ' + String(err3) };
+  }
+}
+
+/* 날짜 탭 삭제 — 이름을 그대로 확인(confirm)해야 지운다. 지우기 전에 스냅샷을 남긴다. */
+function sheetDel(b) {
+  var nm = normText(b && b.tab);
+  if (!nm) return { ok: false, error: 'tab' };
+  if (sheetProtected_(nm) || !dateFromTabName(nm)) return { ok: false, error: 'protected' };
+  if (normText(b && b.confirm) !== nm) return { ok: false, error: 'confirm' };
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = findSheet(ss, nm);
+  if (!sh) return { ok: false, error: 'tab not found: ' + nm };
+  var snaps = false;
+  try {
+    var grid = sh.getDataRange().getDisplayValues();
+    if (gridVehHeader(grid)) { statMaybeSave(nm, grid); snaps = true; }
+  } catch (err) { /* 스냅샷 없이도 지운다(관리자가 확인한 삭제) */ }
+  try {
+    ss.deleteSheet(sh);
+  } catch (err2) { return { ok: false, error: 'delete_failed: ' + String(err2) }; }
+  appendLog(ss, normText(b.actor), '시트 삭제', nm, '스냅샷 ' + (snaps ? '저장' : '없음') + ' · 관리자 삭제');
+  return { ok: true, op: 'sheet_del', deleted: nm, snapshot: snaps };
+}
+
+/* 빈 달력 탭 정리 — 관리자만. 날짜 숫자·수식 말고 적힌 일정이 하나도 없을 때만 지운다.
+   (테스트로 만든 달을 되돌리거나, 잘못 만든 빈 달을 정리할 때 쓴다.) */
+function calDelTab(b) {
+  var nm = normText(b && b.tab);
+  if (!nm) return { ok: false, error: 'tab' };
+  if (normText(b && b.confirm) !== nm) return { ok: false, error: 'confirm' };
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = findSheet(ss, nm);
+  if (!sh) return { ok: false, error: 'tab not found: ' + nm };
+  var ym = calTabYearMonth_(sh);
+  if (!ym) return { ok: false, error: 'not_calendar' };
+  var grid = sh.getDataRange().getDisplayValues(), hdr = findCalHeader(grid), i, j, v, used = 0, nums, isDateRow;
+  if (hdr < 0) return { ok: false, error: 'not_calendar' };
+  for (i = hdr + 1; i < grid.length; i++) {
+    nums = 0;
+    for (j = 1; j < 8; j++) {
+      v = normText(grid[i][j]);
+      if (/^\d{1,2}(\s.*)?$/.test(v) || v.charAt(0) === '=') nums++;   /* 날짜 숫자 또는 아직 계산 전인 수식 */
+    }
+    isDateRow = nums >= 3;
+    if (isDateRow) continue;                     /* 날짜 숫자 줄은 일정이 아니다 */
+    for (j = 1; j < grid[i].length; j++) {
+      v = normText(grid[i][j]);
+      if (!v || v.charAt(0) === '=') continue;   /* 빈칸·수식은 일정이 아니다 */
+      used++;
+      break;
+    }
+  }
+  if (used > 0) return { ok: false, error: 'not_empty', used: used };
+  try { ss.deleteSheet(sh); } catch (err) { return { ok: false, error: 'delete_failed: ' + String(err) }; }
+  appendLog(ss, normText(b.actor), '달력 시트 삭제', nm, ym.y + '년 ' + ym.m + '월 (빈 달력)');
+  return { ok: true, op: 'cal_del', deleted: nm, year: ym.y, month: ym.m };
+}
+
+/* 관리자 [날짜 시트] 화면 자료 — 탭마다 숨김·날짜·배차 수 */
+function adminSheets() {
+  var ss = SpreadsheetApp.openById(SHEET_ID), shs = ss.getSheets(), out = [], i;
+  var today = kstToday();
+  for (i = 0; i < shs.length; i++) {
+    var sh = shs[i], nm = sh.getName(), hid = false, d = dateFromTabName(nm), disp = false, runs = 0;
+    try { hid = (typeof sh.isSheetHidden === 'function') ? !!sh.isSheetHidden() : false; } catch (err) { hid = false; }
+    var prot = sheetProtected_(nm);
+    if (d && !prot) {
+      try {
+        var g = sh.getDataRange().getDisplayValues();
+        if (gridVehHeader(g)) { disp = true; var s = statSnapFromGrid(nm, g); runs = s ? s.n : 0; }
+      } catch (err2) { disp = false; }
+    }
+    out.push({ name: nm, hidden: hid, date: d, dispatch: disp, runs: runs, protected: prot, past: !!(d && d < today) });
+  }
+  return { ok: true, today: today, sheets: out, vehicles: vehiclesLoad() };
+}
+
+/* ═══════════ 과거 전체 배차 검색 (admin_search) — 관리자만 ═══════════
+   모든 날짜 스냅샷(stats.snap.v1.*)과 지금 열려 있는 날짜 탭을 이름·구간(목적지)으로 찾는다.
+   13:05 김금숙 복지관 - 해남 평동 처럼 [날짜, 차량, 시간, 이름, 구간, 출처] 를 최신순으로 돌려준다. */
+function adminSearch(q, opt) {
+  var query = normText(q);
+  if (!query) return { ok: false, error: 'query_empty' };
+  var key = normKey(query), low = query.toLowerCase();
+  var max = parseInt(opt && opt.limit, 10) || 200;
+  if (max < 1) max = 1;
+  if (max > 500) max = 500;
+  var rows = [], seen = {}, i, k, r, runs, nm, rt, d, src;
+  var dates = statIndexLoad().dates.slice().reverse();   /* 최신 날짜부터 */
+  for (i = 0; i < dates.length; i++) {
+    d = dates[i];
+    var snap = statSnapLoad(d);
+    if (!snap || !snap.v) continue;
+    for (k in snap.v) {
+      if (!snap.v.hasOwnProperty(k)) continue;
+      runs = snap.v[k] || [];
+      for (r = 0; r < runs.length; r++) {
+        nm = normText(runs[r] && runs[r][1]);
+        rt = normText(runs[r] && runs[r][2]);
+        if ((key && normKey(nm).indexOf(key) >= 0) || (low && rt.toLowerCase().indexOf(low) >= 0)) {
+          pushSearchRow(rows, seen, d, k, normTime(runs[r][0]), nm, rt, 'snap');
+        }
+      }
+    }
+  }
+  /* 지금 열려 있는 날짜 탭 — 스냅샷보다 최신일 수 있다 */
+  var names = tabNames();
+  for (i = 0; i < names.length; i++) {
+    var tn = names[i];
+    if (sheetProtected_(tn)) continue;
+    d = dateFromTabName(tn);
+    if (!d) continue;
+    var grid = null;
+    try { grid = tabGrid(tn); } catch (err) { grid = null; }
+    if (!grid) continue;
+    var s2 = statSnapFromGrid(tn, grid);
+    if (!s2 || !s2.v) continue;
+    for (k in s2.v) {
+      if (!s2.v.hasOwnProperty(k)) continue;
+      runs = s2.v[k] || [];
+      for (r = 0; r < runs.length; r++) {
+        nm = normText(runs[r] && runs[r][1]);
+        rt = normText(runs[r] && runs[r][2]);
+        if ((key && normKey(nm).indexOf(key) >= 0) || (low && rt.toLowerCase().indexOf(low) >= 0)) {
+          pushSearchRow(rows, seen, d, k, normTime(runs[r][0]), nm, rt, 'live');
+        }
+      }
+    }
+  }
+  rows.sort(function (a, b) {
+    if (a[0] !== b[0]) return a[0] < b[0] ? 1 : -1;          /* 날짜 최신순 */
+    var ta = normTime(a[2]), tb = normTime(b[2]);
+    if (ta !== tb) return ta < tb ? -1 : 1;                    /* 같은 날은 시간순 */
+    return a[4] < b[4] ? -1 : (a[4] > b[4] ? 1 : 0);
+  });
+  var total = rows.length;
+  if (rows.length > max) rows = rows.slice(0, max);
+  return { ok: true, q: query, total: total, shown: rows.length, items: rows, dates: dates.length };
+}
+
+function pushSearchRow(rows, seen, d, veh, time, name, route, src) {
+  var k = d + '|' + veh + '|' + time + '|' + normKey(name);
+  if (seen[k]) return;
+  seen[k] = 1;
+  rows.push([d, veh, time, name, route, src]);
+}
+
+/* 관리자 전용 추가 op — 계정 관리(adminAccount) 밖의 관리자 기능 */
+function adminExtra(b) {
+  var op = normText(b && b.op);
+  if (op === 'restore_trash') return restoreTrash(b);
+  if (op === 'sheet_add') return sheetAdd(b);
+  if (op === 'sheet_del') return sheetDel(b);
+  if (op === 'hide_past') return hidePastDateTabs_(true);
+  if (op === 'cal_del') return calDelTab(b);
+  if (op === 'vehicles_add' || op === 'vehicles_update' || op === 'vehicles_del') return vehicleAdmin(b);
+  return { ok: false, error: 'op' };
 }
 
 /* ═══════════ 달력(연차·행사) 쓰기 ═══════════
@@ -1365,7 +1893,25 @@ function coveredIn(sh, r1, r2, col1) {
 function applyCalendar(b) {
   var ss = SpreadsheetApp.openById(SHEET_ID);
   var sh = findSheet(ss, b.tab);
-  if (!sh) return { ok: false, error: 'tab not found: ' + b.tab };
+  var madeTab = '', made = false;
+  if (!sh) {
+    /* 아직 달력 탭이 없는 달(예: 2027년 7월)에 일정을 넣으면 오류 대신
+       표준 규격 달력 탭(ensureCalendarSheet)을 먼저 만들고 그 칸에 바로 저장한다. */
+    var ym = calYearMonthFromName_(b && b.tab);
+    var yy = parseInt(b && b.year, 10), mm = parseInt(b && b.month, 10);
+    if (!(yy >= 2000 && yy <= 2100) || !(mm >= 1 && mm <= 12)) {
+      if (ym) { yy = ym.y; mm = ym.m; }
+    }
+    if (!(yy >= 2000 && yy <= 2100) || !(mm >= 1 && mm <= 12)) {
+      return { ok: false, error: 'tab not found: ' + b.tab + ' (연도·월을 알 수 없음)' };
+    }
+    var ens = ensureCalendarSheet(yy, mm);
+    if (!ens || ens.ok === false) return { ok: false, error: 'calendar create failed: ' + ((ens && ens.error) || '') };
+    madeTab = ens.tab; made = true;
+    b.tab = ens.tab;
+    sh = findSheet(ss, ens.tab);
+    if (!sh) return { ok: false, error: 'tab not found: ' + ens.tab };
+  }
   var day = parseInt(b.day, 10);
   if (!(day >= 1 && day <= 31)) return { ok: false, error: 'day' };
   var text = normText(b.text);
@@ -1377,8 +1923,27 @@ function applyCalendar(b) {
 
   var grid = sh.getDataRange().getDisplayValues();
   var hdr = findCalHeader(grid);
+  var loc = (hdr >= 0) ? findCalDay(grid, hdr, day) : null;
+  if (!loc && made) {
+    /* 방금 만든 탭은 날짜 칸 수식이 아직 계산 전이라 '20' 대신 수식 글자로 보일 수 있다.
+       그때는 주차 계산(calWeeksFromYM_)으로 그 날의 자리를 잡는다. */
+    try { SpreadsheetApp.flush(); } catch (errF) { /* 아래 계산으로 */ }
+    grid = sh.getDataRange().getDisplayValues();
+    hdr = findCalHeader(grid);
+    if (hdr < 0) hdr = 4;                        /* 표준 달력의 요일 머리말(5행, 1-based 5) */
+    var fDow = new Date(Date.UTC(yy, mm - 1, 1)).getUTCDay();
+    var fDays = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+    var fw = calWeeksFromYM_(hdr, fDow, fDays, 6), fi, fj;
+    for (fi = 0; fi < fw.length && !loc; fi++) {
+      for (fj = 0; fj < fw[fi].nums.length; fj++) {
+        if (fw[fi].nums[fj].day !== day) continue;
+        loc = { row: fw[fi].nums[fj].row, col: fw[fi].nums[fj].col, start: fw[fi].row + 1,
+          end: (fi + 1 < fw.length) ? fw[fi + 1].row - 1 : Math.max(grid.length - 1, fw[fi].row + 5) };
+        break;
+      }
+    }
+  }
   if (hdr < 0) return { ok: false, error: 'calendar header not found (일~토 없음)' };
-  var loc = findCalDay(grid, hdr, day);
   if (!loc) return { ok: false, error: 'calendar day not found: ' + day + '일' };
   if (loc.start > loc.end) return { ok: false, error: 'calendar day has no room: ' + day + '일' };
 
@@ -1414,7 +1979,7 @@ function applyCalendar(b) {
   }
 
   if (b.op === 'del') {
-    if (found < 0) return { ok: true, op: 'del', note: 'entry not found (already gone)' };
+    if (found < 0) return { ok: true, op: 'del', tab: b.tab, created: made, note: 'entry not found (already gone)' };
     var old = normText(grid[found - 1][loc.col]);
     var og = owners[keyFor(match)] || owners[keyFor(old)] || '';
     if (og && !isAdm && writer !== og) return { ok: false, error: 'not_owner', owner: og };
@@ -1424,7 +1989,7 @@ function applyCalendar(b) {
     delete owners[keyFor(old)];
     calOwnersSave(owners);
     var dl = appendLog(ss, actor, '일정 삭제', where, old);
-    return { ok: true, op: 'del', row: found, logged: dl };
+    return { ok: true, op: 'del', tab: b.tab, created: made, row: found, logged: dl };
   }
 
   if (b.op === 'edit') {
@@ -1439,13 +2004,13 @@ function applyCalendar(b) {
     owners[keyFor(text)] = eg || writer;
     calOwnersSave(owners);
     var el = appendLog(ss, actor, '일정 수정', where, was + ' → ' + text);
-    return { ok: true, op: 'edit', row: found, logged: el };
+    return { ok: true, op: 'edit', tab: b.tab, created: made, row: found, logged: el };
   }
 
   /* add: 같은 내용이 그 날짜 칸에 이미 있으면 한 번 더 넣지 않는다 */
   for (r = r1; r <= r2; r++) {
     if (normText(grid[r - 1][loc.col]) === text) {
-      return { ok: true, op: 'add', row: r, note: 'already exists' };
+      return { ok: true, op: 'add', tab: b.tab, created: made, row: r, note: 'already exists' };
     }
   }
   for (r = r1; r <= r2; r++) {
@@ -1456,7 +2021,7 @@ function applyCalendar(b) {
     owners[keyFor(text)] = writer;
     calOwnersSave(owners);
     var al = appendLog(ss, actor, '일정 추가', where, text);
-    return { ok: true, op: 'add', row: r, logged: al };
+    return { ok: true, op: 'add', tab: b.tab, created: made, row: r, logged: al };
   }
   return { ok: false, error: 'calendar cell full: ' + day + '일 (' + (r2 - r1 + 1) + '줄 모두 찼음)' };
 }
@@ -1494,8 +2059,8 @@ function noticeSave(text, by) {
    쓰기는 읽기 전용 계정만 막는다(doPost 에서 먼저 거른다). */
 
 function vnoteLoad() {
-  var out = {}, i, k;
-  for (i = 0; i < VNOTE_VEHS.length; i++) out[VNOTE_VEHS[i]] = { text: '', by: '', updatedAt: '' };
+  var out = {}, i, k, vehs = vehicleNumbers();
+  for (i = 0; i < vehs.length; i++) out[vehs[i]] = { text: '', by: '', updatedAt: '' };
   try {
     var raw = PropertiesService.getScriptProperties().getProperty(VNOTE_PROP);
     if (!raw) return out;
@@ -1509,6 +2074,103 @@ function vnoteLoad() {
   } catch (err) { /* 빈 메모로 시작 */ }
   return out;
 }
+
+/* ═══════════ 차량 목록 (vehicles.v1) — 관리자 화면에서 번호·색·추가·삭제 ═══════════
+   {"v":1,"list":[{"no":"3329","color":1}, …],"updatedAt":"…"}
+   · 처음(속성이 없을 때)는 예전 고정 목록 3329(파랑)·5988(주황)·3439(초록) 그대로다(하위 호환).
+   · 색은 앱의 차량 점 색 번호(1 파랑 · 2 주황 · 3 초록 · 4 보라)와 같다.
+   · 이 목록을 앱 로그인·배차 탭·통계·TV 관제가 함께 본다. */
+var VEH_DEFAULT = [{ no: '3329', color: 1 }, { no: '5988', color: 2 }, { no: '3439', color: 3 }];
+
+function vehNo_(v) {
+  var s = normText(v).replace(/\s+/g, '');
+  return /^\d{4}$/.test(s) ? s : '';
+}
+
+function vehColor_(v) {
+  var n = parseInt(v, 10);
+  return (n >= 1 && n <= 4) ? n : 1;
+}
+
+function vehiclesLoad() {
+  var out = [], i, o, list;
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(VEH_PROP);
+    if (raw) {
+      o = JSON.parse(raw);
+      list = (o && o.list) || [];
+      for (i = 0; i < list.length; i++) {
+        var no = vehNo_(list[i] && list[i].no);
+        if (!no) continue;
+        var dup = false, j;
+        for (j = 0; j < out.length; j++) if (out[j].no === no) dup = true;
+        if (dup) continue;
+        out.push({ no: no, color: vehColor_(list[i] && list[i].color) });
+      }
+    }
+  } catch (err) { out = []; }
+  if (!out.length) {
+    out = [];
+    for (i = 0; i < VEH_DEFAULT.length; i++) out.push({ no: VEH_DEFAULT[i].no, color: VEH_DEFAULT[i].color });
+  }
+  return out;
+}
+
+function vehiclesSave(list) {
+  try {
+    PropertiesService.getScriptProperties().setProperty(VEH_PROP,
+      JSON.stringify({ v: 1, list: list, updatedAt: stampNow() }));
+    return true;
+  } catch (err) { return false; }
+}
+
+/* 차량 번호만 — 메모·통계가 쓰는 순서 */
+function vehicleNumbers() {
+  var list = vehiclesLoad(), out = [], i;
+  for (i = 0; i < list.length; i++) out.push(list[i].no);
+  return out;
+}
+
+function vehicleAdmin(b) {
+  var op = normText(b && b.op), list = vehiclesLoad(), i, j;
+  var actor = normText(b && b.actor);
+  if (op === 'vehicles_add') {
+    var no = vehNo_(b.no);
+    if (!no) return { ok: false, error: 'vehicle_number' };
+    for (i = 0; i < list.length; i++) if (list[i].no === no) return { ok: false, error: 'vehicle_duplicate' };
+    if (list.length >= 8) return { ok: false, error: 'vehicle_limit' };
+    list.push({ no: no, color: vehColor_(b.color) });
+    if (!vehiclesSave(list)) return { ok: false, error: 'save_failed' };
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '차량 추가', no, '차량 목록에 추가');
+    return { ok: true, op: op, vehicles: list, no: no };
+  }
+  if (op === 'vehicles_update') {
+    var old = vehNo_(b.oldNo || b.no), nn = vehNo_(b.no), idx = -1;
+    for (i = 0; i < list.length; i++) if (list[i].no === old) idx = i;
+    if (idx < 0) return { ok: false, error: 'not_found' };
+    if (!nn) return { ok: false, error: 'vehicle_number' };
+    if (nn !== old) {
+      for (j = 0; j < list.length; j++) if (list[j].no === nn) return { ok: false, error: 'vehicle_duplicate' };
+      /* 번호를 바꾸면 시트 헤더도 바뀌어야 배차가 이어진다 — 자동으로 고치지 않고 알린다 */
+    }
+    list[idx] = { no: nn, color: vehColor_(b.color != null ? b.color : list[idx].color) };
+    if (!vehiclesSave(list)) return { ok: false, error: 'save_failed' };
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '차량 변경', old, (nn !== old ? (old + ' → ' + nn) : '색 변경'));
+    return { ok: true, op: op, vehicles: list, no: nn, was: old };
+  }
+  if (op === 'vehicles_del') {
+    var del = vehNo_(b.no), k = -1;
+    for (i = 0; i < list.length; i++) if (list[i].no === del) k = i;
+    if (k < 0) return { ok: false, error: 'not_found' };
+    if (list.length <= 1) return { ok: false, error: 'vehicle_last' };
+    list.splice(k, 1);
+    if (!vehiclesSave(list)) return { ok: false, error: 'save_failed' };
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '차량 삭제', del, '차량 목록에서 삭제');
+    return { ok: true, op: op, vehicles: list, no: del };
+  }
+  return { ok: false, error: 'op' };
+}
+
 
 function vehicleNoteSet(b) {
   var veh = normText(b && b.veh).replace(/\s+/g, '');
@@ -1916,7 +2578,7 @@ function leaveNames(text) {
      차량 3대(3329·5988·3439)는 0이어도 칸을 늘 만들어 내려준다(내려받는 CSV 열이 흔들리지 않게). */
 /* 사람별 차량 횟수 칸 — 차량 3대는 0이어도 늘 넣는다(내려받는 CSV 열이 흔들리지 않게) */
 function statVehSlots(obj) {
-  var out = {}, order = ['3329', '5988', '3439'], i, k;
+  var out = {}, order = vehicleNumbers(), i, k;
   for (i = 0; i < order.length; i++) out[order[i]] = parseInt(obj && obj[order[i]], 10) || 0;
   for (k in obj) {
     if (obj.hasOwnProperty(k) && !out.hasOwnProperty(k)) out[k] = parseInt(obj[k], 10) || 0;
@@ -1977,7 +2639,7 @@ function adminStats(p) {
     if (b[1] !== a[1]) return b[1] - a[1];
     return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0);
   });
-  res.veh = veh;
+  res.veh = statVehSlots(veh);   /* 모든 차량을 0건이라도 칸으로 — 앱 차량 탭과 같은 순서 */
   res.total = total;
   res.days = days;
   res.people = pl;
@@ -2094,6 +2756,17 @@ function calTabName_(year, month) {
 }
 
 /* 탭 하나의 연·월 — 달력 탭이 아니면 null ('사본' 탭은 제외) */
+/* 탭 이름만으로 연·월 — '27년 07월' → {y:2027, m:7}. 달력 탭 이름 규칙이 아니면 null. */
+function calYearMonthFromName_(nm) {
+  var s = normText(nm), m;
+  if (!s || s.indexOf('사본') >= 0) return null;
+  m = /(\d{4})\s*년\s*(\d{1,2})\s*월/.exec(s);
+  if (m) return { y: parseInt(m[1], 10), m: parseInt(m[2], 10) };
+  m = /^(\d{2})\s*년\s*(\d{1,2})\s*월/.exec(s);
+  if (m) return { y: 2000 + parseInt(m[1], 10), m: parseInt(m[2], 10) };
+  return null;
+}
+
 function calTabYearMonth_(sh) {
   var nm = sh.getName(), monthly, grid, t;
   if (nm.indexOf('사본') >= 0) return null;
@@ -2168,8 +2841,12 @@ function buildCalendarSheet_(sh, year, month) {
     sh.getRange(t1, 1, 6, 1).merge();
     sh.getRange(t1 + 1, 2, 5, 1).merge();
     sh.getRange(t1 + 1, 8, 5, 1).merge();
-    sh.getRange(t1 + 1, 3, 2, 5).merge();
-    sh.getRange(t1 + 3, 3, 2, 5).merge();
+    /* 월~금은 날짜마다 자기 열을 쓴다(2줄+2줄 병합) — 화요일에 적은 일정이 월요일 칸에 보이지 않게.
+       실제 12월달력·27년 01월 탭과 같은 모양이다. */
+    for (c = 3; c <= 7; c++) {
+      sh.getRange(t1 + 1, c, 2, 1).merge();
+      sh.getRange(t1 + 3, c, 2, 1).merge();
+    }
     sh.getRange(t1 + 1, 10, 5, 4).merge();
     sh.getRange(t1 + 1, 14, 5, 4).merge();
     sh.getRange(t1 + 1, 18, 5, 4).merge();
