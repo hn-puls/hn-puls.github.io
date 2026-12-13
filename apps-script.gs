@@ -126,9 +126,10 @@ var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v12';
-var BUILD = 'v12-2026-12-13d';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v13';
+var BUILD = 'v13-2026-12-13e';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
+var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
 
 /* ═══════════ 서버 인증 (auth) — 계정(accounts.v1)이 유일한 기준 ═══════════
@@ -791,8 +792,10 @@ function adminLogs(limit, tok) {
   if (n > 1000) n = 1000;
   var activity = [];
   try {
-    var ss = SpreadsheetApp.openById(SHEET_ID);
-    var sh = findSheet(ss, LOG_TAB);
+    var sh = null;
+    var bk = activityBook();
+    if (bk) { try { sh = bk.getSheetByName(LOG_TAB); } catch (errB) { sh = null; } }
+    if (!sh) sh = findSheet(SpreadsheetApp.openById(SHEET_ID), LOG_TAB);
     if (sh) {
       var vals = sh.getDataRange().getDisplayValues();
       var start = Math.max(1, vals.length - n);      /* 0행은 머리말 */
@@ -964,7 +967,7 @@ function logText(v) {
 
 function appendLog(ss, actor, kind, where, detail) {
   try {
-    var sh = logSheet(ss);
+    var sh = activityTab();
     var row = [stampNow(), normText(actor) || '알 수 없음', kind, logText(where || ''), logText(detail || '')];
     var last = 1;
     try { last = Math.max(2, sh.getLastRow() + 1); } catch (err) { last = 2; }
@@ -972,9 +975,115 @@ function appendLog(ss, actor, kind, where, detail) {
     for (i = 0; i < row.length; i++) writeCell(sh, last, i + 1, row[i]);
     return true;
   } catch (err) {
-    try { logSheet(ss).appendRow([stampNow(), normText(actor) || '알 수 없음', kind, logText(where || ''), logText(detail || '')]); return true; }
+    try { activityTab().appendRow([stampNow(), normText(actor) || '알 수 없음', kind, logText(where || ''), logText(detail || '')]); return true; }
     catch (err2) { return false; }
   }
+}
+
+/* ═══════════ 활동기록을 담는 비공개 스프레드시트 ═══════════
+   공유 시트(1266UL…)에 있던 활동기록 탭을 **소유자만 여는 새 시트**로 옮겼다.
+   · 새 시트 ID 는 스크립트 속성 `activity.sheet.v1` 에만 있다(공개 저장소·앱에는 없다).
+   · 모든 기록(appendLog)과 관리자 화면의 읽기(adminLogs)가 이 시트를 쓴다.
+   · 속성이 비어 있으면(아직 옮기기 전) 예전처럼 공유 시트의 활동기록 탭을 쓴다. */
+
+function activityId() {
+  return normText(PropertiesService.getScriptProperties().getProperty(ACT_PROP));
+}
+
+function activityBook() {
+  var id = activityId();
+  if (!id) return null;
+  try { return SpreadsheetApp.openById(id); } catch (err) { return null; }
+}
+
+/* 활동기록 탭 — 비공개 시트가 있으면 그곳, 없으면 공유 시트(예전 방식) */
+function activityTab() {
+  var bk = activityBook();
+  if (bk) {
+    var sh = null;
+    try { sh = bk.getSheetByName(LOG_TAB); } catch (err) { sh = null; }
+    if (!sh) { sh = bk.insertSheet(LOG_TAB); sh.appendRow(LOG_HEAD); }
+    else {
+      var empty = false;
+      try { empty = (sh.getLastRow() === 0); } catch (err2) { empty = false; }
+      if (empty) sh.appendRow(LOG_HEAD);
+    }
+    return sh;
+  }
+  return logSheet(SpreadsheetApp.openById(SHEET_ID));
+}
+
+/* 편집기에서 한 번 — 비공개 시트를 만들고 기존 활동기록을 그대로 옮긴다.
+   이미 있으면 새로 만들지 않고 빠진 행만 채운다. 만들어진 시트는 기본이 '제한됨'이다. */
+function setupActivitySheet() {
+  var props = PropertiesService.getScriptProperties();
+  var id = activityId(), bk = null, created = false;
+  if (id) { try { bk = SpreadsheetApp.openById(id); } catch (err) { bk = null; } }
+  if (!bk) {
+    bk = SpreadsheetApp.create('hn-puls 활동기록 (관리자 전용 비공개)');
+    id = bk.getId();
+    created = true;
+  }
+  var dst = bk.getSheetByName(LOG_TAB);
+  if (!dst) { dst = bk.insertSheet(LOG_TAB); }
+  var emptyDst = false;
+  try { emptyDst = (dst.getLastRow() === 0); } catch (errE) { emptyDst = false; }
+  if (emptyDst) dst.appendRow(LOG_HEAD);          /* 머리말을 먼저 */
+  var src = null;
+  try { src = SpreadsheetApp.openById(SHEET_ID).getSheetByName(LOG_TAB); } catch (err2) { src = null; }
+  var srcRows = 0, have = 0, copied = 0;
+  if (src) {
+    var vals = src.getDataRange().getDisplayValues();
+    srcRows = vals.length;
+    have = Math.max(0, dst.getLastRow() - 1);
+    if (have < (srcRows - 1)) {
+      /* 머리말 + 남은 줄 — = + - @ 로 시작하는 글은 전각으로 바꿔 수식이 되지 않게 */
+      var start = have + 1, r, c, row;
+      for (r = start; r < srcRows; r++) {
+        row = vals[r] || [];
+        var outRow = [];
+        for (c = 0; c < LOG_HEAD.length; c++) outRow.push(logText(row[c] == null ? '' : row[c]));
+        dst.appendRow(outRow);
+        copied++;
+      }
+    }
+  }
+  props.setProperty(ACT_PROP, id);
+  return { ok: true, id: id, url: bk.getUrl(), created: created, copied: copied,
+    srcRows: srcRows, rows: Math.max(0, dst.getLastRow() - 1) };
+}
+
+/* 편집기에서 한 번 — 옮긴 뒤 공유 시트의 활동기록 탭을 지운다(비공개 시트가 더 많이 갖고 있을 때만) */
+function removeOldLogTab() {
+  var bk = activityBook();
+  if (!bk) return { ok: false, error: 'activity.sheet.v1 이 없습니다 — setupActivitySheet() 먼저' };
+  var dst = null;
+  try { dst = bk.getSheetByName(LOG_TAB); } catch (err) { dst = null; }
+  var have = dst ? Math.max(0, dst.getLastRow() - 1) : 0;
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var src = null;
+  try { src = ss.getSheetByName(LOG_TAB); } catch (err2) { src = null; }
+  if (!src) return { ok: true, note: '이미 없음', have: have };
+  var srcRows = Math.max(0, src.getLastRow() - 1);
+  if (have < srcRows) return { ok: false, error: '비공개 시트 행이 부족합니다', have: have, srcRows: srcRows };
+  ss.deleteSheet(src);
+  return { ok: true, deleted: true, have: have, srcRows: srcRows, id: activityId(), url: bk.getUrl() };
+}
+
+/* 편집기용 확인 — 비공개 시트 상태·행 수·공유 시트에 옛 탭이 남았는지 */
+function checkActivitySheet() {
+  var bk = activityBook();
+  var out = { ok: !!bk, id: activityId(), url: bk ? bk.getUrl() : '',
+    rows: 0, hasOldTab: false, owner: '', editors: 0 };
+  if (bk) {
+    var sh = null;
+    try { sh = bk.getSheetByName(LOG_TAB); } catch (err) { sh = null; }
+    out.rows = sh ? Math.max(0, sh.getLastRow() - 1) : 0;
+    try { out.owner = bk.getOwner().getEmail(); } catch (err2) {}
+    try { out.editors = (bk.getEditors() || []).length; } catch (err3) {}
+  }
+  try { out.hasOldTab = !!SpreadsheetApp.openById(SHEET_ID).getSheetByName(LOG_TAB); } catch (err4) {}
+  return out;
 }
 
 /* '3329 · 09:05 김금숙 · 구교 주공 - 우리병원' */
@@ -1872,56 +1981,4 @@ function adminStats(p) {
   });
   res.leave = ll;
   return res;
-}
-
-/* ═══════════ 활동기록 탭 숨김 + 보호 (편집기에서 한 번 실행) ═══════════
-   누가 무엇을 했는지 남는 감사 기록을 직원이 직접 열어 보거나 고치지 못하게 한다.
-   · hideSheet() — 탭 목록에서 감춘다(스크립트는 소유자 권한으로 계속 읽고 쓴다)
-   · protect() — 소유자(chan19850228@gmail.com)만 편집. 다른 편집자·도메인 편집을 모두 뺀다
-   숨겨도 appendLog / adminLogs 는 getSheetByName 으로 그대로 동작한다.
-   나중에 다시 보이게 하려면 showLogSheet() 를 실행한다. */
-var LOG_OWNER_EMAIL = 'chan19850228@gmail.com';
-
-function lockLogSheet() {
-  var ss = SpreadsheetApp.openById(SHEET_ID);
-  var sh = ss.getSheetByName(LOG_TAB);
-  if (!sh) return { ok: false, error: '활동기록 탭이 없습니다' };
-  var was = [];
-  try { was = sh.isSheetHidden(); } catch (err) { was = false; }
-  try { if (!was) sh.hideSheet(); } catch (err2) { /* 이미 숨김 */ }
-  var prot = null, editors = [];
-  try {
-    var ps = sh.getProtections(SpreadsheetApp.ProtectionType.SHEET);
-    prot = (ps && ps.length) ? ps[0] : sh.protect();
-    editors = prot.getEditors();
-    if (editors && editors.length) prot.removeEditors(editors);
-    if (prot.canDomainEdit && prot.canDomainEdit()) prot.setDomainEdit(false);
-    try { prot.setDescription('hn-puls 활동기록 — 소유자만 열람·편집(앱이 기록)'); } catch (errD) {}
-  } catch (err3) {
-    return { ok: false, error: String(err3), hidden: true };
-  }
-  var left = [];
-  try { left = prot.getEditors(); } catch (err4) { left = []; }
-  return { ok: true, tab: LOG_TAB, hidden: true, protected: !!(prot && prot.isProtected ? prot.isProtected() : prot),
-    removed: editors.length, editorsLeft: left.length, owner: LOG_OWNER_EMAIL };
-}
-
-function showLogSheet() {
-  var ss = SpreadsheetApp.openById(SHEET_ID);
-  var sh = ss.getSheetByName(LOG_TAB);
-  if (!sh) return { ok: false, error: '활동기록 탭이 없습니다' };
-  try { sh.showSheet(); } catch (err) {}
-  return { ok: true, tab: LOG_TAB, hidden: false };
-}
-
-/* 편집기용 확인 — 숨김·보호 상태와 방금 읽은 기록 수 */
-function checkLogSheet() {
-  var ss = SpreadsheetApp.openById(SHEET_ID);
-  var sh = ss.getSheetByName(LOG_TAB);
-  if (!sh) return { ok: false, error: '활동기록 탭이 없습니다' };
-  var rows = 0;
-  try { rows = sh.getLastRow(); } catch (err) {}
-  var prot = 0;
-  try { prot = (sh.getProtections(SpreadsheetApp.ProtectionType.SHEET) || []).length; } catch (err2) {}
-  return { ok: true, hidden: sh.isSheetHidden(), protections: prot, lastRow: rows };
 }
