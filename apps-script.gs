@@ -135,8 +135,8 @@ var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v16';
-var BUILD = 'v16-2026-12-14a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v17';
+var BUILD = 'v17-2026-12-14a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -546,7 +546,12 @@ function doGet(e) {
       if (!adminOk(p.auth, p.ver) && !isServiceTok_(p.auth)) return out({ ok: false, error: 'forbidden' });
       return out(calEnsure({ year: p.year, month: p.month }));
     }
-    if (p.action === 'tabs') { calAutoEnsure_(); try { hidePastDateTabs_(false); } catch (errT) { /* 숨김 실패해도 목록은 준다 */ } return out({ ok: true, tabs: tabNames() }); }
+    if (p.action === 'tabs') {
+      calAutoEnsure_();
+      try { reserveEnsureOnce_(); } catch (errR) { /* 예약현황을 못 만들어도 목록은 준다 */ }
+      try { hidePastDateTabs_(false); } catch (errT) { /* 숨김 실패해도 목록은 준다 */ }
+      return out({ ok: true, tabs: tabNames() });
+    }
     if (p.action === 'vehicles') return out({ ok: true, vehicles: vehiclesLoad() });
     if (p.action === 'read') {
       var grid = tabGrid(p.tab);
@@ -554,7 +559,7 @@ function doGet(e) {
       statMaybeSave(p.tab, grid);            /* 읽을 때마다 그 날짜 스냅샷을 최신으로 (지워진 탭 대비) */
       return ContentService.createTextOutput(csvFromGrid(grid)).setMimeType(ContentService.MimeType.CSV);
     }
-    if (p.action === 'presence') return out(presencePing(p.nick, p.auth, p.ver));
+    if (p.action === 'presence') return out(presencePing(p.nick, p.auth, p.ver, p.editing));
     if (p.action === 'access') return out(accessPing(p.role, p.auth));
     if (p.action === 'notice') return out({ ok: true, notice: noticeLoad() });
     if (p.action === 'vnotes') return out({ ok: true, notes: vnoteLoad() });
@@ -562,6 +567,15 @@ function doGet(e) {
     if (p.action === 'admin_logs') {
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
       return out(adminLogs(p.limit, p.auth));
+    }
+    if (p.action === 'reserve') return out(reserveLoad());
+    if (p.action === 'admin_month') {
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
+      return out(adminMonth(p));
+    }
+    if (p.action === 'admin_year') {
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
+      return out(adminYear(p));
     }
     if (p.action === 'admin_stats') {
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
@@ -586,8 +600,8 @@ function doGet(e) {
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
       auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
         'vehicles', 'cal_ensure', 'admin_logs', 'admin_stats', 'admin_trash', 'admin_search', 'admin_sheets',
-        'admin_hidepast'],
-      writes: ['dispatch', 'calendar', 'vehicle', 'admin'], log: LOG_TAB });
+        'admin_hidepast', 'reserve', 'admin_month', 'admin_year'],
+      writes: ['dispatch', 'calendar', 'vehicle', 'admin', 'reserve', 'contact'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -608,6 +622,7 @@ var PRES_KEEP = 60;         /* 초 — 이 시간 안에 두드린 닉네임을 
 var PRES_CACHE_SEC = 900;   /* 캐시 키 수명(초). 아무도 없으면 저절로 사라진다(최대 6시간) */
 var PRES_MAX = 40;          /* 한 번에 돌려줄 닉네임 수(화면이 넘치지 않게) */
 var PRES_NICK_MAX = 12;     /* 앱과 같은 닉네임 길이 */
+var PRES_EDIT_KEEP = 30;    /* 초 — 이 시간 안에 editing 두드림이 온 닉네임을 '입력 중'으로 본다(앱 5초 폴링) */
 
 /* 앱과 같은 규칙으로 닉네임을 다듬는다(보이지 않는 문자·연속 공백 정리, 12자) */
 function presenceNick(v) {
@@ -637,31 +652,54 @@ function presenceSortKo(a, b) {
   return a < b ? -1 : (a > b ? 1 : 0);
 }
 
+/* 접속 기록 한 칸 — 옛 모양(숫자 = 시각)과 새 모양({t:시각, e:입력 중 시각}) 둘 다 읽는다 */
+function presEntry_(v) {
+  if (v && typeof v === 'object') return { t: Number(v.t) || 0, e: Number(v.e) || 0 };
+  return { t: Number(v) || 0, e: 0 };
+}
+
 /* 지금 접속 중인 닉네임 목록(갱신 없이) — 관리자에게 보여 줄 목록에도 쓴다 */
 function presenceList() {
   var now = Date.now(), windowMs = PRES_KEEP * 1000;
-  var map = presenceLoad(), list = [], k, t;
+  var map = presenceLoad(), list = [], k, e;
   for (k in map) {
     if (!map.hasOwnProperty(k)) continue;
-    t = Number(map[k]);
-    if (!isNaN(t) && now - t <= windowMs && now - t > -windowMs) list.push(k);
+    e = presEntry_(map[k]);
+    if (e.t && now - e.t <= windowMs && now - e.t > -windowMs) list.push(k);
+  }
+  list.sort(presenceSortKo);
+  return list;
+}
+
+/* 지금 배차를 입력·수정 중인 닉네임 — 관리자는 절대 들어가지 않는다 */
+function presenceEditing() {
+  var now = Date.now(), map = presenceLoad(), list = [], k, e;
+  for (k in map) {
+    if (!map.hasOwnProperty(k)) continue;
+    if (k === '관리자') continue;
+    e = presEntry_(map[k]);
+    if (e.e && now - e.e <= PRES_EDIT_KEEP * 1000 && now - e.e > -PRES_EDIT_KEEP * 1000) list.push(k);
   }
   list.sort(presenceSortKo);
   return list;
 }
 
 /* 지금 접속 중인 닉네임 목록. nick 이 있으면 그 사람의 시각도 지금으로 갱신한다. */
-function presenceUpdate(nick) {
+function presenceUpdate(nick, editing) {
   var now = Date.now(), windowMs = PRES_KEEP * 1000;
-  var map = presenceLoad(), keep = {}, list = [], k, t, me;
+  var map = presenceLoad(), keep = {}, list = [], k, t, me, ed = false;
   for (k in map) {
     if (!map.hasOwnProperty(k)) continue;
-    t = Number(map[k]);
-    if (!isNaN(t) && now - t <= windowMs && now - t > -windowMs) keep[k] = t;
+    var ce = presEntry_(map[k]);
+    if (ce.t && now - ce.t <= windowMs && now - ce.t > -windowMs) keep[k] = { t: ce.t, e: ce.e };
   }
   me = presenceNick(nick);
   if (me === '관리자') me = '';        /* 관리자는 '접속 중'에 절대 뜨지 않는다(스텔스) */
-  if (me) keep[me] = now;
+  ed = (normText(editing) === '1' || normText(editing) === 'true');
+  if (me) {
+    var prev = keep[me] || { t: 0, e: 0 };
+    keep[me] = { t: now, e: ed ? now : (prev.e && now - prev.e <= PRES_EDIT_KEEP * 1000 ? prev.e : 0) };
+  }
   var saved = presenceStore(keep);
   for (k in keep) if (keep.hasOwnProperty(k)) list.push(k);
   list.sort(presenceSortKo);
@@ -669,27 +707,27 @@ function presenceUpdate(nick) {
     list = list.slice(0, PRES_MAX);
     if (me && list.indexOf(me) < 0) list[PRES_MAX - 1] = me;
   }
-  return { ok: true, online: list, me: me, keep: PRES_KEEP, now: now, saved: saved };
+  return { ok: true, online: list, editing: presenceEditing(), me: me, keep: PRES_KEEP, now: now, saved: saved };
 }
 
 /* 짧은 잠금으로 감싼 갱신 — 잠금을 못 잡아도 그냥 진행한다.
    관리자 토큰이면 목록에 아무것도 더하지 않고 지금 목록만 돌려준다(관리자는 보이지 않는다).
    응답에는 늘 `notice`(긴급 공지)와 `ro`(그 계정의 읽기 전용)를 실어, 앱이 5초마다 새 공지·
    바뀐 읽기 전용 상태를 받는다. 직원 토큰이면 `role`·`ver` 도 함께 실어 세대가 바뀐 기기를 앱이 안다. */
-function presencePing(nick, tok, ver) {
+function presencePing(nick, tok, ver, editing) {
   var acc = accountByAuth(normText(tok).toLowerCase());
   var extra = { notice: noticeLoad() };
   if (acc) { extra.ro = !!(acc.ro && !acc.isAdmin); extra.role = acc.role;
     extra.ver = parseInt(acc.ver, 10) || 0; }
   var res;
   if (adminOk(tok, ver)) {
-    res = { ok: true, admin: true, online: presenceList(), keep: PRES_KEEP, now: Date.now() };
+    res = { ok: true, admin: true, online: presenceList(), editing: presenceEditing(), keep: PRES_KEEP, now: Date.now() };
   } else {
     var lock = null;
     try { lock = LockService.getScriptLock(); } catch (err) { lock = null; }
     if (lock) { try { lock.tryLock(300); } catch (err2) { lock = null; } }
     try {
-      res = presenceUpdate(nick);
+      res = presenceUpdate(nick, editing);
     } finally {
       if (lock) { try { lock.releaseLock(); } catch (err3) {} }
     }
@@ -913,7 +951,7 @@ function doPost(e) {
       if (!adminOk(body.auth, body.ver)) return out({ ok: false, error: 'forbidden' });
       if (body.op === 'restore_trash' || body.op === 'sheet_add' || body.op === 'sheet_del' ||
           body.op === 'hide_past' || body.op === 'vehicles_add' || body.op === 'vehicles_update' ||
-          body.op === 'vehicles_del' || body.op === 'cal_del' || body.op === 'trash_clear') {
+          body.op === 'vehicles_del' || body.op === 'vehicles_driver' || body.op === 'cal_del' || body.op === 'trash_clear') {
         return out(adminExtra(body));
       }
       return out(adminAccount(body));
@@ -927,6 +965,8 @@ function doPost(e) {
     }
     if (body.action === 'calendar') return out(applyCalendar(body));
     if (body.action === 'vehicle') return out(vehicleNoteSet(body));
+    if (body.action === 'reserve') return out(reserveApply(body));
+    if (body.action === 'contact') return out(contactApply(body));
     return out({ ok: false, error: 'action' });
   } catch (err) {
     return out({ ok: false, error: String(err) });
@@ -1442,6 +1482,7 @@ function sheetProtected_(name) {
   var s = normText(name);
   if (!s) return true;
   if (s === LOG_TAB || s === HOLIDAY_TAB) return true;
+  if (s === RESERVE_TAB) return true;          /* 예약현황 — 숨김·삭제 대상이 아니다 */
   if (s.indexOf('입력셀') >= 0) return true;   /* 시각회원·이용자 입력셀 */
   if (s.indexOf('사본') >= 0) return true;     /* 스케줄 사본·복사용의 사본 */
   if (s.indexOf('달력') >= 0) return true;     /* 12월달력 */
@@ -1823,7 +1864,8 @@ function adminExtra(b) {
   if (op === 'hide_past') return hidePastDateTabs_(true);
   if (op === 'trash_clear') return trashClear(b);
   if (op === 'cal_del') return calDelTab(b);
-  if (op === 'vehicles_add' || op === 'vehicles_update' || op === 'vehicles_del') return vehicleAdmin(b);
+  if (op === 'vehicles_add' || op === 'vehicles_update' || op === 'vehicles_del' ||
+      op === 'vehicles_driver') return vehicleAdmin(b);
   return { ok: false, error: 'op' };
 }
 
@@ -2089,11 +2131,18 @@ function vnoteLoad() {
    · 처음(속성이 없을 때)는 예전 고정 목록 3329(파랑)·5988(주황)·3439(초록) 그대로다(하위 호환).
    · 색은 앱의 차량 점 색 번호(1 파랑 · 2 주황 · 3 초록 · 4 보라)와 같다.
    · 이 목록을 앱 로그인·배차 탭·통계·TV 관제가 함께 본다. */
-var VEH_DEFAULT = [{ no: '3329', color: 1 }, { no: '5988', color: 2 }, { no: '3439', color: 3 }];
+var VEH_DEFAULT = [{ no: '3329', color: 1, driver: '박대리' }, { no: '5988', color: 2, driver: '김팀장' },
+  { no: '3439', color: 3, driver: '김주임' }];
 
 function vehNo_(v) {
   var s = normText(v).replace(/\s+/g, '');
   return /^\d{4}$/.test(s) ? s : '';
+}
+
+/* 차량 담당(전담 직원) — 3329 박대리 · 5988 김팀장 · 3439 김주임 이 기본. 차량 관리에서 고칠 수 있다 */
+function vehDriver_(v) {
+  var s = normText(v).replace(/\s+/g, ' ');
+  return s.length > 12 ? s.slice(0, 12) : s;
 }
 
 function vehColor_(v) {
@@ -2114,13 +2163,13 @@ function vehiclesLoad() {
         var dup = false, j;
         for (j = 0; j < out.length; j++) if (out[j].no === no) dup = true;
         if (dup) continue;
-        out.push({ no: no, color: vehColor_(list[i] && list[i].color) });
+        out.push({ no: no, color: vehColor_(list[i] && list[i].color), driver: vehDriver_(list[i] && list[i].driver) });
       }
     }
   } catch (err) { out = []; }
   if (!out.length) {
     out = [];
-    for (i = 0; i < VEH_DEFAULT.length; i++) out.push({ no: VEH_DEFAULT[i].no, color: VEH_DEFAULT[i].color });
+    for (i = 0; i < VEH_DEFAULT.length; i++) out.push({ no: VEH_DEFAULT[i].no, color: VEH_DEFAULT[i].color, driver: VEH_DEFAULT[i].driver || '' });
   }
   return out;
 }
@@ -2148,7 +2197,7 @@ function vehicleAdmin(b) {
     if (!no) return { ok: false, error: 'vehicle_number' };
     for (i = 0; i < list.length; i++) if (list[i].no === no) return { ok: false, error: 'vehicle_duplicate' };
     if (list.length >= 8) return { ok: false, error: 'vehicle_limit' };
-    list.push({ no: no, color: vehColor_(b.color) });
+    list.push({ no: no, color: vehColor_(b.color), driver: vehDriver_(b.driver) });
     if (!vehiclesSave(list)) return { ok: false, error: 'save_failed' };
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '차량 추가', no, '차량 목록에 추가');
     return { ok: true, op: op, vehicles: list, no: no };
@@ -2162,10 +2211,20 @@ function vehicleAdmin(b) {
       for (j = 0; j < list.length; j++) if (list[j].no === nn) return { ok: false, error: 'vehicle_duplicate' };
       /* 번호를 바꾸면 시트 헤더도 바뀌어야 배차가 이어진다 — 자동으로 고치지 않고 알린다 */
     }
-    list[idx] = { no: nn, color: vehColor_(b.color != null ? b.color : list[idx].color) };
+    list[idx] = { no: nn, color: vehColor_(b.color != null ? b.color : list[idx].color),
+      driver: (b.driver != null) ? vehDriver_(b.driver) : vehDriver_(list[idx].driver) };
     if (!vehiclesSave(list)) return { ok: false, error: 'save_failed' };
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '차량 변경', old, (nn !== old ? (old + ' → ' + nn) : '색 변경'));
     return { ok: true, op: op, vehicles: list, no: nn, was: old };
+  }
+  if (op === 'vehicles_driver') {
+    var dv = vehNo_(b.no), di = -1;
+    for (i = 0; i < list.length; i++) if (list[i].no === dv) di = i;
+    if (di < 0) return { ok: false, error: 'not_found' };
+    list[di].driver = vehDriver_(b.driver);
+    if (!vehiclesSave(list)) return { ok: false, error: 'save_failed' };
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '차량 담당', dv, list[di].driver || '지움');
+    return { ok: true, op: op, vehicles: list, no: dv, driver: list[di].driver };
   }
   if (op === 'vehicles_del') {
     var del = vehNo_(b.no), k = -1;
@@ -2195,6 +2254,462 @@ function vehicleNoteSet(b) {
       text ? text : '메모 지움');
   } catch (err2) { /* 기록 때문에 저장이 실패하지 않게 */ }
   return { ok: true, op: 'set', veh: veh, notes: notes };
+}
+
+
+/* ═══════════ 예약현황 (예약현황 탭) — 예약 탭의 양방향 저장소 ═══════════
+   열: 날짜 | 구분(관내/장거리) | 시간 | 이용자 | 출발 | 도착 | 차량 | 비고 | 상태
+   · 탭이 없으면 만들고, 처음 만들 때만 지금 날짜 탭들의 전달사항에서 '12/16 김광준' 처럼
+     날짜가 박힌 앞으로의 예약을 옮겨 담는다(원래 전달사항 글은 지우지 않는다 — 그대로 보존).
+   · 읽기 GET ?action=reserve → {ok, tab, rows:[{row,date,kind,time,name,from,to,veh,memo,status}]}
+   · 쓰기 POST {action:'reserve', op:'add'|'edit'|'del'|'dispatch', …}
+       dispatch — 그 날짜 배차 탭(없으면 sheet_add 로 새로 만든다)에 배차를 넣고 이 예약 줄에 차량·상태를 적는다.
+   · 관외 지명(목포·광주·영암…)이 출발/도착에 있으면 자동으로 '장거리', 아니면 '관내'.
+     사람이 고른 구분(b.kind)이 있으면 그것을 먼저 믿는다. */
+
+var RESERVE_TAB = '예약현황';
+var RESERVE_HEAD = ['날짜', '구분', '시간', '이용자', '출발', '도착', '차량', '비고', '상태'];
+var RESERVE_STATUS = ['예약', '배차완료', '취소'];
+/* 관외 지명 — 이 가운데 하나라도 출발/도착에 있으면 장거리. 해남·해남군은 관내라 넣지 않는다. */
+var LONG_PLACES = ['목포', '광주', '영암', '강진', '완도', '진도', '화순', '나주', '순천', '여수', '담양',
+  '장흥', '보성', '무안', '함평', '신안', '장성', '곡성', '구례', '고흥', '광양', '전주', '남원', '순창',
+  '부산', '서울', '대구', '대전', '울산', '제주', '창원', '진주', '김해', '익산', '군산', '정읍', '보령'];
+
+function longPlaceHit_(text) {
+  var s = normText(text).replace(/\s+/g, '');
+  if (!s) return '';
+  for (var i = 0; i < LONG_PLACES.length; i++) if (s.indexOf(LONG_PLACES[i]) >= 0) return LONG_PLACES[i];
+  return '';
+}
+
+/* 출발·도착(또는 구간 글)을 보고 관내/장거리를 정한다 — 사람이 고른 값이 있으면 그대로 */
+function reserveKind_(kind, from, to) {
+  var k = normText(kind);
+  if (k === '장거리' || k === '관내') return k;
+  return longPlaceHit_(from) || longPlaceHit_(to) ? '장거리' : '관내';
+}
+
+/* '11시', '11시 30분', '9:05', '오후 3시' → 'HH:MM' */
+function reserveTime_(s) {
+  var t = normText(s);
+  if (!t) return '';
+  var pm = /오후/.test(t), am = /오전/.test(t);
+  var m = /(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/.exec(t);
+  if (m) {
+    var h = parseInt(m[1], 10), mi = m[2] ? parseInt(m[2], 10) : 0;
+    if (!(h >= 0 && h <= 23) || !(mi >= 0 && mi <= 59)) return '';
+    if (pm && h < 12) h += 12;
+    if (am && h === 12) h = 0;
+    return (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi;
+  }
+  return normTime(t);
+}
+
+/* 예약현황 탭 (없으면 만든다) */
+function reserveSheet_() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(RESERVE_TAB);
+  if (sh) return sh;
+  sh = ss.insertSheet(RESERVE_TAB, ss.getSheets().length);
+  sh.getRange(1, 1, 1, RESERVE_HEAD.length).setValues([RESERVE_HEAD])
+    .setFontWeight('bold').setBackground('#EDF3FF').setFontFamily('Malgun Gothic')
+    .setHorizontalAlignment('center');
+  var widths = [96, 64, 56, 96, 132, 132, 64, 180, 76];
+  for (var i = 0; i < widths.length; i++) sh.setColumnWidth(i + 1, widths[i]);
+  sh.setFrozenRows(1);
+  sh.setRowHeight(1, 26);
+  var rows = reserveSeed_(), r;
+  if (rows.length) {
+    sh.getRange(2, 1, rows.length, RESERVE_HEAD.length).setValues(rows)
+      .setFontFamily('Malgun Gothic').setVerticalAlignment('middle');
+    try { sh.getRange(2, 1, rows.length, 1).setNumberFormat('@'); } catch (err) { /* 글자 그대로 */ }
+  }
+  SpreadsheetApp.flush();
+  appendLog(ss, '시스템', '예약현황 생성', RESERVE_TAB, rows.length ? ('전달사항에서 ' + rows.length + '건 옮김') : '새 탭');
+  return sh;
+}
+
+/* 처음 만들 때만 — 날짜 탭들의 글에서 '12/16 김광준' 처럼 날짜가 박힌 앞으로의 예약을 모은다.
+   고정 운행((월,수,금) …)과 지난 날짜는 뺀다. 원래 글은 지우지 않는다. */
+function reserveSeed_() {
+  var today = kstToday(), out = [], seen = {}, shs, i, j, k, sh, grid, row, v, m, iso, rest, time, name, from, to, memo, kind;
+  try { shs = SpreadsheetApp.openById(SHEET_ID).getSheets(); } catch (err) { return out; }
+  for (i = 0; i < shs.length; i++) {
+    sh = shs[i];
+    if (sheetProtected_(sh.getName()) || !dateFromTabName(sh.getName())) continue;
+    try { grid = sh.getDataRange().getDisplayValues(); } catch (err2) { continue; }
+    for (j = 0; j < grid.length; j++) {
+      row = grid[j] || [];
+      for (k = 0; k < row.length; k++) {
+        v = normText(row[k]);
+        if (!v || v.length > 60) continue;
+        m = /^(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s+(.+)$/.exec(v);
+        if (!m) continue;
+        if (/^\(\s*(?:매일|[월화수목금토일])/.test(v)) continue;
+        iso = adminDateIso_(m[1] + '/' + m[2]);
+        if (!iso || iso < today) continue;
+        rest = normText(m[3]);
+        time = '';
+        var tm = /(\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}\s*[:：]\s*\d{2})/.exec(rest);
+        if (tm) { time = reserveTime_(tm[1]); rest = normText(rest.replace(tm[1], ' ')); }
+        var bits = rest.split(/\s*[-–~→]\s*/);
+        name = normText(bits[0]).split(/\s+/)[0] || '';
+        if (!name) continue;
+        from = bits.length > 1 ? normText(bits[0]).slice(name.length).replace(/^[\s,]+/, '') : '';
+        to = bits.length > 1 ? normText(bits[1]) : '';
+        memo = bits.length > 2 ? normText(bits.slice(2).join(' ')) : (from ? '' : normText(rest).slice(name.length).replace(/^[\s,]+/, ''));
+        if (!to && !from && memo) { to = memo; memo = ''; }
+        kind = reserveKind_('', from, to);
+        var key = iso + '|' + name + '|' + time;
+        if (seen[key]) continue;
+        seen[key] = 1;
+        out.push([iso, kind, time, name, from, to, '미정', memo, '예약']);
+        if (out.length >= 40) return out;
+      }
+    }
+  }
+  return out;
+}
+
+function reserveRows_(sh) {
+  var grid = sh.getDataRange().getDisplayValues(), out = [], r, row, o;
+  for (r = 1; r < grid.length; r++) {
+    row = grid[r] || [];
+    o = {
+      row: r + 1,
+      date: adminDateIso_(row[0]) || normText(row[0]),
+      kind: reserveKind_(row[1], row[4], row[5]),
+      time: reserveTime_(row[2]) || normText(row[2]),
+      name: normText(row[3]), from: normText(row[4]), to: normText(row[5]),
+      veh: normText(row[6]) || '미정', memo: normText(row[7]), status: normText(row[8]) || '예약'
+    };
+    if (!o.date && !o.name) continue;
+    out.push(o);
+  }
+  return out;
+}
+
+/* 탭 목록을 읽을 때 하루 한 번 — 예약현황 탭이 없으면 만든다(앱이 다른 탭처럼 읽을 수 있도록) */
+var RESERVE_ENSURE_CACHE = 'reserve.ensure.v1';
+function reserveEnsureOnce_() {
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (err) { cache = null; }
+  if (cache && cache.get(RESERVE_ENSURE_CACHE)) return false;
+  var sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(RESERVE_TAB);
+  if (!sh) reserveSheet_();
+  if (cache) { try { cache.put(RESERVE_ENSURE_CACHE, '1', 21600); } catch (err2) {} }
+  return !sh;
+}
+
+function reserveLoad() {
+  var sh = reserveSheet_();
+  var rows = reserveRows_(sh);
+  try { SpreadsheetApp.flush(); } catch (err) { /* 그대로 */ }
+  return { ok: true, tab: RESERVE_TAB, rows: rows };
+}
+
+/* 예약 줄 찾기 — row(1부터)가 있으면 그 줄, 없으면 (날짜·시간·이용자)로 */
+function reserveFind_(rows, b) {
+  var rowNo = parseInt(b && b.row, 10) || 0, i;
+  if (rowNo >= 2) {
+    for (i = 0; i < rows.length; i++) if (rows[i].row === rowNo) return rows[i];
+  }
+  var md = adminDateIso_(b && b.matchDate) || adminDateIso_(b && b.date) || normText(b && b.matchDate),
+      mt = reserveTime_(b && b.matchTime) || normText(b && b.matchTime),
+      mn = normKey(b && b.matchName) || normKey(b && b.name);
+  for (i = 0; i < rows.length; i++) {
+    if (md && rows[i].date !== md) continue;
+    if (mt && rows[i].time !== mt) continue;
+    if (mn && normKey(rows[i].name) !== mn) continue;
+    if (md || mt || mn) return rows[i];
+  }
+  return null;
+}
+
+function reserveValues_(b, old) {
+  var date = adminDateIso_(b && b.date) || (old ? old.date : '');
+  var from = normText(b && b.from), to = normText(b && b.to);
+  var kind = reserveKind_(b && b.kind, from || (old ? old.from : ''), to || (old ? old.to : ''));
+  return [
+    date, kind, reserveTime_(b && b.time) || normText(b && b.time),
+    normText(b && b.name) || (old ? old.name : ''), from, to,
+    normText(b && b.veh) || (b && b.veh === '' ? '미정' : (old ? old.veh : '미정')),
+    normText(b && b.memo), normText(b && b.status) || (old ? old.status : '예약')
+  ];
+}
+
+function reserveApply(b) {
+  var op = normText(b && b.op), sh, rows, hit, actor = normText(b && b.actor);
+  if (op === 'add') {
+    var date = adminDateIso_(b && b.date);
+    if (!date) return { ok: false, error: 'date' };
+    if (!normText(b && b.name)) return { ok: false, error: 'name' };
+    sh = reserveSheet_();
+    rows = reserveRows_(sh);
+    var dup = null, i;
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i].date === date && normKey(rows[i].name) === normKey(b && b.name) &&
+          rows[i].time === (reserveTime_(b && b.time) || '')) dup = rows[i];
+    }
+    if (dup) return { ok: true, op: op, exists: true, row: dup.row, rows: reserveRows_(sh) };
+    var vals = reserveValues_(b, null);
+    sh.appendRow(vals);
+    SpreadsheetApp.flush();
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '예약 추가', date, reserveLine_(vals));
+    return { ok: true, op: op, row: sh.getLastRow(), vals: vals, rows: reserveRows_(sh) };
+  }
+  if (op === 'edit') {
+    sh = reserveSheet_();
+    rows = reserveRows_(sh);
+    hit = reserveFind_(rows, b);
+    if (!hit) return { ok: false, error: 'row not found (edit)' };
+    var nv = reserveValues_(b, hit);
+    sh.getRange(hit.row, 1, 1, RESERVE_HEAD.length).setValues([nv]);
+    SpreadsheetApp.flush();
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '예약 수정', nv[0], reserveLine_(nv));
+    return { ok: true, op: op, row: hit.row, vals: nv, rows: reserveRows_(sh) };
+  }
+  if (op === 'del') {
+    sh = reserveSheet_();
+    rows = reserveRows_(sh);
+    hit = reserveFind_(rows, b);
+    if (!hit) return { ok: true, op: op, note: 'row not found (already gone)', rows: rows };
+    var old = [hit.date, hit.kind, hit.time, hit.name, hit.from, hit.to, hit.veh, hit.memo, hit.status];
+    sh.deleteRow(hit.row);
+    SpreadsheetApp.flush();
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '예약 삭제', hit.date, reserveLine_(old));
+    return { ok: true, op: op, row: hit.row, deleted: old, rows: reserveRows_(sh) };
+  }
+  if (op === 'dispatch') {
+    sh = reserveSheet_();
+    rows = reserveRows_(sh);
+    hit = reserveFind_(rows, b);
+    if (!hit) return { ok: false, error: 'row not found (dispatch)' };
+    var veh = normText(b && b.veh).replace(/\s+/g, '');
+    if (!/^\d{4}$/.test(veh)) return { ok: false, error: 'vehicle' };
+    var iso = hit.date;
+    if (!iso) return { ok: false, error: 'date' };
+    var add = sheetAdd({ date: iso, actor: actor });
+    if (!add || !add.ok) return { ok: false, error: (add && add.error) || 'sheet_add' };
+    var route = [hit.from, hit.to].filter(function (x) { return !!x; }).join(' - ');
+    var res = applyDispatch({ op: 'add', tab: add.tab, veh: veh, name: hit.name, time: hit.time, route: route, actor: actor });
+    if (!res || !res.ok) return { ok: false, error: (res && res.error) || 'dispatch' };
+    var upd = [hit.date, hit.kind, hit.time, hit.name, hit.from, hit.to, veh, hit.memo, '배차완료'];
+    sh.getRange(hit.row, 1, 1, RESERVE_HEAD.length).setValues([upd]);
+    SpreadsheetApp.flush();
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '예약→배차', add.tab, reserveLine_(upd));
+    return { ok: true, op: op, row: hit.row, tab: add.tab, created: !!add.created, dispatch: res,
+      note: res.note || '', vals: upd, rows: reserveRows_(sh) };
+  }
+  return { ok: false, error: 'op' };
+}
+
+function reserveLine_(vals) {
+  var parts = [];
+  for (var i = 0; i < vals.length; i++) if (normText(vals[i])) parts.push(normText(vals[i]));
+  return parts.join(' · ');
+}
+
+/* ═══════════ 이용자 연락처 쓰기 (시각회원 입력셀 · 이용자 입력셀) ═══════════
+   앱의 연락처 화면에서 이용자를 추가·수정·삭제한다.
+   두 탭 모두 A=성명 B=전화번호 C=주소 로 같다. 보호자 번호는 B 칸에 둘째 줄
+   `010-1234-5678(보호자)` 로 적는다(시트에 원래 쓰던 표기 그대로 — 열을 새로 만들지 않는다).
+   · 시트를 읽어 사람 줄을 찾아 고치므로, 탭에 사람이 늘거나 줄어도 그대로 따라간다. */
+
+var CONTACT_DEFAULT_TAB = '시각회원 입력셀';
+
+function contactSheet_(tabName) {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var nm = normText(tabName);
+  var sh = nm ? ss.getSheetByName(nm) : null;
+  if (!sh) sh = ss.getSheetByName(CONTACT_DEFAULT_TAB);
+  if (!sh) {
+    var shs = ss.getSheets(), i;
+    for (i = 0; i < shs.length; i++) if (shs[i].getName().indexOf('입력셀') >= 0) { sh = shs[i]; break; }
+  }
+  return sh;
+}
+
+function contactPhoneCell_(own, guardian) {
+  var o = normText(own), g = normText(guardian);
+  if (!g) return o;
+  return (o ? o + '\n' : '') + g + '(보호자)';
+}
+
+function contactFind_(grid, name) {
+  var want = normKey(name), r, nm;
+  for (r = 0; r < grid.length; r++) {
+    nm = normText((grid[r] || [])[0]);
+    if (!nm || nm.indexOf('성명') === 0) continue;
+    if (normKey(nm) === want) return r;
+  }
+  return -1;
+}
+
+function contactApply(b) {
+  var op = normText(b && b.op), actor = normText(b && b.actor);
+  var sh = contactSheet_(b && b.tab);
+  if (!sh) return { ok: false, error: 'sheet not found' };
+  var grid = sh.getDataRange().getDisplayValues();
+  var name = normText(b && b.name), was = normText(b && b.matchName) || name;
+  if (!name) return { ok: false, error: 'name' };
+
+  if (op === 'add') {
+    if (contactFind_(grid, name) >= 0) return { ok: false, error: 'already exists' };
+    var last = 1, r;
+    for (r = 0; r < grid.length; r++) {
+      if (normText((grid[r] || [])[0]) && normText((grid[r] || [])[0]).indexOf('성명') !== 0) last = r + 1;
+    }
+    var row1 = Math.max(last + 1, 2);
+    var addr = normText(b && b.addr);
+    sh.getRange(row1, 1, 1, 3).setValues([[name, contactPhoneCell_(b && b.phone, b && b.guardian), addr]]);
+    if (normText(b && b.area)) sh.getRange(row1, 4).setValue(normText(b && b.area));
+    SpreadsheetApp.flush();
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '연락처 추가', sh.getName(), name + (addr ? ' · ' + addr : ''));
+    return { ok: true, op: op, tab: sh.getName(), row: row1, name: name };
+  }
+  var at = contactFind_(grid, was);
+  if (at < 0) return { ok: false, error: 'row not found (' + op + ')' };
+  if (op === 'edit') {
+    var cur = grid[at] || [];
+    var phone = (b && b.phone != null && normText(b.phone) !== '') ? b.phone : normText(cur[1]).split('\n')[0];
+    var guard = (b && b.guardian != null) ? b.guardian : '';
+    var addr2 = (b && b.addr != null && normText(b.addr) !== '') ? b.addr : normText(cur[2]);
+    sh.getRange(at + 1, 1, 1, 3).setValues([[name, contactPhoneCell_(phone, guard), addr2]]);
+    SpreadsheetApp.flush();
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '연락처 수정', sh.getName(), was + (was !== name ? ' → ' + name : ''));
+    return { ok: true, op: op, tab: sh.getName(), row: at + 1, name: name };
+  }
+  if (op === 'del') {
+    sh.deleteRow(at + 1);
+    SpreadsheetApp.flush();
+    appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '연락처 삭제', sh.getName(), was);
+    return { ok: true, op: op, tab: sh.getName(), deleted: was };
+  }
+  return { ok: false, error: 'op' };
+}
+
+/* ═══════════ 관리자 월별·연간 보고 (?action=admin_month / ?action=admin_year) ═══════════
+   · admin_month&month=YYYY-MM — 그 달의 모든 배차 줄(날짜·차량·시간·이름·구간), 차량별·이용자별 건수,
+     관내/장거리 비율, 전월 대비, 달력의 연차·행사, 활동기록(그 달)을 한 번에. 감사 증빙 .xlsx 도 이 자료로 만든다.
+   · admin_year&year=YYYY — 1~12월 월별 총 건수·차량별 건수. 2026년 12월은 수집 시작 달이라
+     2027년부터 본격 결산으로 안내한다(응답에 startYear:2027). */
+
+function monthRuns_(month) {
+  var idx = statIndexLoad(), dates = idx.dates, i, k, r, out = [], snap, runs;
+  for (i = 0; i < dates.length; i++) {
+    if (String(dates[i]).slice(0, 7) !== month) continue;
+    snap = statSnapLoad(dates[i]);
+    if (!snap) continue;
+    var vv = snap.v || {};
+    for (k in vv) {
+      if (!vv.hasOwnProperty(k)) continue;
+      runs = vv[k] || [];
+      for (r = 0; r < runs.length; r++) {
+        out.push({ date: dates[i], veh: k, time: normTime(runs[r] && runs[r][0]) || normText(runs[r] && runs[r][0]),
+          name: normText(runs[r] && runs[r][1]), route: normText(runs[r] && runs[r][2]) });
+      }
+    }
+  }
+  out.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    if (a.veh !== b.veh) return a.veh < b.veh ? -1 : 1;
+    return a.time < b.time ? -1 : (a.time > b.time ? 1 : 0);
+  });
+  return out;
+}
+
+function monthTotal_(month) {
+  var runs = monthRuns_(month);
+  return runs.length;
+}
+
+function adminMonth(p) {
+  var month = normText(p && p.month);
+  if (!/^\d{4}-\d{2}$/.test(month)) month = kstToday().slice(0, 7);
+  var runs = monthRuns_(month), i, veh = {}, people = {}, order = [], po = [], inN = 0, outN = 0, r;
+  for (i = 0; i < runs.length; i++) {
+    r = runs[i];
+    veh[r.veh] = (veh[r.veh] || 0) + 1;
+    if (longPlaceHit_(r.route)) outN++; else inN++;
+    var nm = normKey(r.name);
+    if (!nm) continue;
+    if (!people.hasOwnProperty(nm)) { people[nm] = { n: 0, v: {} }; order.push(nm); }
+    people[nm].n += 1;
+    people[nm].v[r.veh] = (people[nm].v[r.veh] || 0) + 1;
+  }
+  for (i = 0; i < order.length; i++) po.push([order[i], people[order[i]].n, statVehSlots(people[order[i]].v)]);
+  po.sort(function (a, b) { return b[1] !== a[1] ? b[1] - a[1] : (a[0] < b[0] ? -1 : 1); });
+
+  /* 그 달의 달력 일정 (연차·행사·출장) */
+  var y = parseInt(month.slice(0, 4), 10), mo = parseInt(month.slice(5, 7), 10);
+  var cal = [], calTab = '';
+  var cs = calTabForMonth(y, mo);
+  if (cs) {
+    calTab = cs.tab;
+    var ent = calDayEntries(cs.grid), dk = [], kk, j, list;
+    for (kk in ent) if (ent.hasOwnProperty(kk)) dk.push(parseInt(kk, 10));
+    dk.sort(function (a, b) { return a - b; });
+    for (i = 0; i < dk.length; i++) {
+      list = ent[dk[i]] || [];
+      for (j = 0; j < list.length; j++) cal.push({ date: isoOfDate(y, mo, dk[i]), text: list[j] });
+    }
+  }
+
+  /* 활동기록 — 그 달의 시트 활동기록 */
+  var act = [];
+  try {
+    var lg = SpreadsheetApp.openById(SHEET_ID).getSheetByName(LOG_TAB);
+    if (lg) {
+      var g = lg.getDataRange().getDisplayValues();
+      for (i = Math.max(1, g.length - 500); i < g.length; i++) {
+        var row = g[i] || [];
+        if (String(normText(row[0])).slice(0, 7) !== month) continue;
+        act.push({ t: normText(row[0]), who: normText(row[1]), kind: normText(row[2]), where: normText(row[3]), detail: normText(row[4]) });
+      }
+      act.reverse();
+    }
+  } catch (errA) { /* 기록을 못 읽어도 보고서는 준다 */ }
+
+  var prev = month.slice(0, 7);
+  var py = y, pm = mo - 1;
+  if (pm < 1) { pm = 12; py -= 1; }
+  prev = py + '-' + isoPad2(pm);
+
+  var idx = statIndexLoad();
+  return { ok: true, month: month, total: runs.length, veh: statVehSlots(veh), people: po,
+    inout: { in: inN, out: outN }, prevMonth: prev, prevTotal: monthTotal_(prev),
+    runs: runs, calendar: cal, calTab: calTab, activity: act,
+    source: { dates: idx.dates.length, latest: idx.dates.length ? idx.dates[idx.dates.length - 1] : '' } };
+}
+
+function adminYear(p) {
+  var year = parseInt(normText(p && p.year), 10);
+  if (!(year >= 2020 && year <= 2100)) year = parseInt(kstToday().slice(0, 4), 10);
+  var idx = statIndexLoad(), dates = idx.dates, i, months = [], m, veh, k, snap, vv, no, runs, r;
+  for (m = 1; m <= 12; m++) months.push({ m: m, month: year + '-' + isoPad2(m), total: 0, veh: {} });
+  for (i = 0; i < dates.length; i++) {
+    if (String(dates[i]).slice(0, 4) !== String(year)) continue;
+    m = parseInt(String(dates[i]).slice(5, 7), 10);
+    if (!(m >= 1 && m <= 12)) continue;
+    snap = statSnapLoad(dates[i]);
+    if (!snap) continue;
+    vv = snap.v || {};
+    for (k in vv) {
+      if (!vv.hasOwnProperty(k)) continue;
+      runs = vv[k] || [];
+      months[m - 1].veh[k] = (months[m - 1].veh[k] || 0) + runs.length;
+      months[m - 1].total += runs.length;
+    }
+  }
+  var order = vehicleNumbers(), total = 0, has = false;
+  for (i = 0; i < months.length; i++) {
+    months[i].veh = statVehSlots(months[i].veh);
+    total += months[i].total;
+    if (months[i].total) has = true;
+  }
+  return { ok: true, year: year, startYear: 2027, note: '2026년 12월은 수집 시작 달입니다 — 2027년부터 1~12월 결산이 쌓입니다.',
+    months: months, total: total, vehicles: order, has: has, source: { dates: dates.length } };
 }
 
 /* ═══════════ 배차 스냅샷 (stats.snap.v1.<날짜>) ═══════════
