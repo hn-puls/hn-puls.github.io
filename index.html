@@ -496,7 +496,7 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 .vehrow .chip{flex:0 0 auto;height:1.7rem;font-size:.74rem;background:var(--fill);padding:0 .46rem}
 .vehrow .chip.danger{background:rgba(240,68,82,.09);color:var(--warn)}
 .dvin{flex:0 0 auto;width:4.5rem;text-align:center;font-weight:750;font-variant-numeric:tabular-nums;background:var(--fill);border:1px solid var(--ln);border-radius:.55rem;padding:.32rem .28rem;font-size:.86rem;color:var(--t1);letter-spacing:-.01em}
-#vn_new{width:6.4rem;text-align:left;padding-left:.5rem;font-weight:650}
+#vn_new{width:7.6rem;text-align:left;padding-left:.5rem;font-weight:650;font-size:.8rem}
 .cchips{display:flex;gap:.16rem;flex:0 0 auto}
 .cchip{width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid transparent;box-shadow:0 0 0 1px var(--ln2) inset}
 .cchip.v1{background:var(--v1)} .cchip.v2{background:var(--v2)} .cchip.v3{background:var(--v3)} .cchip.v4{background:var(--v4)}
@@ -3497,7 +3497,7 @@ function trashAdmHtml() {
       '<span class="dot v' + vcolor(e.veh) + '"></span><b class="sv">' + esc(e.veh) + '</b>' +
       '<span class="stm">' + esc(e.time) + '</span><b class="snm">' + esc(e.name || '(이름 없음)') + '</b>' +
       '<i class="srt">' + esc(e.route || '') + '</i></div>' +
-      '<div class="trft"><span class="trwh">' + (p ? (p.m + '/' + p.d + ' ') : '') + esc(e.tab || '') + ' · ' +
+      '<div class="trft"><span class="trwh">' + esc(e.tab || '') + ' · ' +
         esc(String(e.at || '').slice(5, 16)) + ' ' + esc(e.by || '') + '</span>' +
       (e.restoredAt ? '<span class="trdone">복구됨</span>' :
         '<button class="chip" data-act="trres" data-id="' + esc(e.id) + '">복구</button>') + '</div></div>');
@@ -3556,9 +3556,13 @@ function sheetsAdmHtml() {
   if (SHT.err) out.push('<div class="admnote bad">시트 목록을 불러오지 못했습니다 (' + esc(SHT.err) + ')</div>');
   if (!SHT.ok) { out.push('<div class="acnone">' + (SHT.busy ? '불러오는 중…' : '아직 불러오지 않았습니다.') + '</div>'); return out.join(''); }
   out.push('<div class="gcard">');
+  var anyDate = false;
   for (i = 0; i < SHT.rows.length; i++) {
     r = SHT.rows[i];
     iso = r.date || '';
+    /* 배차 날짜 탭만 보여 준다 — 달력·명부·사본 탭은 목록을 어지럽히기만 한다 */
+    if (!(r.dispatch || r.past || r.hidden)) continue;
+    anyDate = true;
     out.push('<div class="shrow"><b class="shn">' + esc(r.name) + '</b>' +
       '<span class="shd">' + (iso ? (iso.slice(5, 7) + '/' + iso.slice(8, 10)) : '') +
         (r.dispatch ? ' · ' + r.runs + '건' : '') + '</span>' +
@@ -3566,6 +3570,7 @@ function sheetsAdmHtml() {
       (r.dispatch || r.past ? '<button class="chip danger' + (SHT.arm === r.name ? ' on' : '') + '" data-act="shdel" data-t="' + esc(r.name) + '">' +
         (SHT.arm === r.name ? '한 번 더' : '삭제') + '</button>' : '') + '</div>');
   }
+  if (!anyDate) out.push('<div class="acnone">배차 날짜 탭이 없습니다. 위에서 새 날짜 시트를 만들어 주세요.</div>');
   out.push('</div>');
   out.push('<div class="adminacct"><div class="lb">TV 관제 화면</div>' +
     '<div class="am">사무실 TV·대형 모니터에서 오늘 배차를 크게 보는 화면입니다. 첫 진입에 한 번만 비밀번호를 넣으면 이어집니다.</div>' +
@@ -3682,7 +3687,7 @@ function vehAdmHtml() {
       (VADM.arm === v.no ? '한 번 더' : '삭제') + '</button></div>');
   }
   out.push('</div>');
-  out.push('<div class="strow"><input class="dvin" id="vn_new" placeholder="새 차량 번호 4자리" inputmode="numeric" maxlength="4">' +
+  out.push('<div class="strow"><input class="dvin" id="vn_new" placeholder="새 번호 4자리" inputmode="numeric" maxlength="4">' +
     '<span class="cchips">');
   for (c = 1; c <= 4; c++) {
     out.push('<button class="cchip v' + c + ((VADM.color || 1) === c ? ' on' : '') + '" data-act="vncol" data-c="' + c + '" aria-label="새 차량 색 ' + c + '"></button>');
