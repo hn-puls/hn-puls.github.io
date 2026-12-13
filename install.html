@@ -309,7 +309,7 @@ b,strong{font-weight:700}
   'use strict';
   var ua = navigator.userAgent || '';
   var q = location.search;
-  var override = (/[?&]ua=(kakao|kakao-ios|ios|android)/.exec(q) || [])[1];   /* 확인용 미리보기 */
+  var override = (/[?&]ua=(kakao-ios|kakao|ios|android)/.exec(q) || [])[1];   /* 확인용 미리보기 */
 
   function detect() {
     if (override) return override;
