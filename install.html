@@ -254,7 +254,7 @@ b,strong{font-weight:700}
   </section>
 
   <!-- 설치 3단계 -->
-  <section class="card">
+  <section class="card" id="box-steps">
     <h2 class="cardtitle">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h11"/><path d="M8 12h11"/><path d="M8 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg>
       설치 방법 3단계
@@ -323,6 +323,7 @@ b,strong{font-weight:700}
   var boxKakaoIOS = document.getElementById('box-kakao-ios');
   var boxIos = document.getElementById('box-ios');
   var boxDl = document.getElementById('box-download');
+  var boxSteps = document.getElementById('box-steps');
 
   if (kind === 'kakao') {
     boxKakao.hidden = false;
@@ -330,6 +331,7 @@ b,strong{font-weight:700}
     if (kind === 'kakao-ios') boxKakaoIOS.hidden = false;
     boxIos.hidden = false;
     boxDl.hidden = true;                 /* 아이폰은 설치 파일 대신 홈 화면 추가 */
+    boxSteps.hidden = true;              /* 안드로이드 설치 단계도 해당 없음 */
   } else {
     boxDl.hidden = false;
   }
