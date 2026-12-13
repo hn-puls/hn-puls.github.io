@@ -6228,7 +6228,7 @@ function resLeavePaint(kEl) {
   if (warn) {
     if (block) {
       warn.innerHTML = '<span class="lvk">장거리 불가</span><span>' + esc(txt) +
-        ' 연차가 있어 장거리 예약을 넣을 수 없습니다. 이 날은 관내만 가능합니다.</span>';
+        '인 날입니다 · 장거리 예약은 넣을 수 없어요(관내만 가능)</span>';
       show(warn, true);
     } else { warn.innerHTML = ''; show(warn, false); }
   }
@@ -6298,7 +6298,7 @@ function resSave() {
   var lvTxt = drvLeaveText(v.date);
   if (lvTxt && kindEff === '장거리') {
     resLeavePaint('장거리');
-    resMsg('이 날짜에 ' + lvTxt + ' 연차가 있어 장거리 예약이 불가능합니다 · 관내로만 넣을 수 있어요', true);
+    resMsg('이 날짜는 ' + lvTxt + '인 날입니다 · 장거리 예약은 넣을 수 없어요(관내만 가능)', true);
     return;
   }
   var old = RES.edit;
