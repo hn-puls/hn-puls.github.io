@@ -1,5 +1,5 @@
 /**
- * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v7 통합본
+ * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v8 통합본
  * ────────────────────────────────────────────────────────────
  * 이 파일 하나로 앱과 시트가 양쪽으로 연동된다.
  *   · 모든 요청(GET·POST)은 로그인 토큰 `auth` 를 실어야 한다(authOk). 없거나 틀리면
@@ -10,6 +10,8 @@
  *                  ?action=read&tab=12-15  → 그 탭 내용을 CSV 로 (gviz 의 1분 캐시를 건너뛴다)
  *                  ?action=presence&nick=김기사 → {"ok":true,"online":["김기사","박대리"]}
  *                    (맨 위 '접속 중' 표시 — 최근 60초 안에 두드린 닉네임. 시트는 안 건드린다)
+ *                  ?action=access&role=대리  → {"ok":true,"logged":true} (직원 시간별 접속 기록)
+ *                  ?action=admin_logs       → 관리자 토큰만: {activity:[…], access:[…]}
  *   · 쓰기(doPost)  {secret, action:'dispatch', op:'add'|'edit'|'del', tab, veh, name, time,
  *                   route, matchTime, matchName, actor}
  *                  {secret, action:'calendar', op:'add'|'edit'|'del', tab, day, month,
@@ -23,6 +25,17 @@
  *     · 다음 사용자로 실행: 나 · 액세스 권한: 모든 사용자
  *     → 주소(.../exec)는 그대로 유지된다. 주소가 바뀌었다면 앱 → ⚙ 설정 → 시트 자동 연동에 붙여넣기
  *  4) 확인: 브라우저에서 <주소>?action=tabs 를 열면 탭 목록 JSON 이 보인다.
+ *
+ * v8 에서 달라진 점 (관리자 계정 · 접속 기록)
+ *  · 관리자 토큰을 스크립트 속성 `admin.v1`({"tokens":[…]})에 따로 둔다. 관리자 토큰은
+ *    `auth.v1` 에도 들어 있어 읽기·쓰기는 그대로 되지만,
+ *      – `?action=presence` 는 목록에 관리자를 넣지 않고(스텔스),
+ *      – `?action=access` 는 아무것도 기록하지 않으며,
+ *      – `?action=admin_logs` 만 열린다(직원 토큰이면 {"ok":false,"error":"forbidden"}).
+ *  · 직원 앱이 로그인·포그라운드 복귀 때 `?action=access&role=<직책>` 을 한 번 보낸다.
+ *    서버는 같은 직책이 3분 안에 또 오면 기록하지 않고(디바운스), 스크립트 속성
+ *    `access.log.v1.*` 에 {t(epoch ms), role} 로 최근 1,000건을 남긴다(시트는 건드리지 않는다).
+ *  · `admin_logs` 는 시트 `활동기록`(최근 400줄)과 위 접속 기록을 함께 돌려준다.
  *
  * v7 에서 달라진 점 (검색엔진 차단 · 서버 인증)
  *  · 모든 GET·POST 가 `auth` 토큰을 요구한다(위 설명). 토큰은 스크립트 속성에만 있고, 이 파일은 없다.
@@ -56,8 +69,15 @@ var SHEET_ID = '1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k';
 var SECRET = 'pickle-bus-2026';
 var AUTH_SALT = ':hn-puls-auth-2026';   /* 앱(src/app.js AUTH_SALT)과 같은 글자 — 이 파일에 토큰 목록은 없다 */
 var AUTH_PROP = 'auth.v1';             /* 스크립트 속성 키 — {"tokens":["<64 hex>",…]} */
-var VERSION = 'v7';
-var BUILD = 'v7-2026-12-13a';      /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var ADMIN_PROP = 'admin.v1';           /* 관리자 토큰만 — {"tokens":["<64 hex>",…]} (auth.v1 에도 들어 있다) */
+var ACCESS_PROP = 'access.log.v1';     /* 직원 접속 기록 — 조각(.0 .1 …)으로 나눠 담는다 */
+var ACCESS_META = 'access.log.v1.meta';   /* {"n":조각 수} */
+var ACCESS_CHUNK = 6000;               /* 한 조각(속성 하나)에 담는 글자 수 — 속성 값 한도(9KB)보다 작게 */
+var ACCESS_KEEP = 1000;                /* 최근 1,000건만 유지 */
+var ACCESS_GAP_MS = 180000;            /* 같은 직책은 3분 안에 또 와도 1건만 */
+var ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 앱과 같은 직책 이름 */
+var VERSION = 'v8';
+var BUILD = 'v8-2026-12-13a';      /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
 
@@ -96,6 +116,45 @@ function unauthorized() {
   return out({ ok: false, error: 'unauthorized' });
 }
 
+/* ═══════════ 관리자 토큰 (admin.v1) ═══════════
+   관리자 계정 하나만 들어 있다. 관리자 토큰은 auth.v1 에도 함께 넣어 두므로 읽기·쓰기는 그대로 되고,
+   접속 표시(presence)·접속 기록(access)에서는 빠지며, 관리자 화면(admin_logs)만 이 토큰으로 열린다.
+   목록은 스크립트 속성에만 있고 이 파일(공개 저장소에 올라간다)에는 없다. */
+function adminTokens() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_PROP);
+    if (!raw) return [];
+    var o = JSON.parse(raw);
+    var list = (o && o.tokens) ? o.tokens : [];
+    var out = [], i, t;
+    for (i = 0; i < list.length; i++) {
+      t = normText(list[i]).toLowerCase();
+      if (t) out.push(t);
+    }
+    return out;
+  } catch (err) { return []; }
+}
+
+function adminOk(v) {
+  var tok = normText(v).toLowerCase();
+  if (!tok) return false;
+  var list = adminTokens(), i;
+  for (i = 0; i < list.length; i++) if (list[i] === tok) return true;
+  return false;
+}
+
+/* 편집기 전용 — 관리자 토큰 목록을 심고, 지금 목록을 돌려준다 */
+function setAdminTokens(list) {
+  var keep = [], i, t;
+  list = list || [];
+  for (i = 0; i < list.length; i++) {
+    t = normText(list[i]).toLowerCase();
+    if (t) keep.push(t);
+  }
+  PropertiesService.getScriptProperties().setProperty(ADMIN_PROP, JSON.stringify({ tokens: keep }));
+  return adminTokens();
+}
+
 /* 편집기 전용(웹 앱에서는 안 닿는다) — 토큰 목록을 새로 심고, 지금 목록을 돌려준다 */
 function setAuthTokens(list) {
   var keep = [], i, t;
@@ -120,9 +179,15 @@ function doGet(e) {
       if (csv === null) return out({ ok: false, error: 'tab not found: ' + p.tab });
       return ContentService.createTextOutput(csv).setMimeType(ContentService.MimeType.CSV);
     }
-    if (p.action === 'presence') return out(presencePing(p.nick));
+    if (p.action === 'presence') return out(presencePing(p.nick, p.auth));
+    if (p.action === 'access') return out(accessPing(p.role, p.auth));
+    if (p.action === 'admin_logs') {
+      if (!adminOk(p.auth)) return out({ ok: false, error: 'forbidden' });
+      return out(adminLogs(p.limit));
+    }
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
-      auth: true, actions: ['tabs', 'read', 'presence'], writes: ['dispatch', 'calendar'], log: LOG_TAB });
+      auth: true, actions: ['tabs', 'read', 'presence', 'access', 'admin_logs'],
+      writes: ['dispatch', 'calendar'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -172,6 +237,19 @@ function presenceSortKo(a, b) {
   return a < b ? -1 : (a > b ? 1 : 0);
 }
 
+/* 지금 접속 중인 닉네임 목록(갱신 없이) — 관리자에게 보여 줄 목록에도 쓴다 */
+function presenceList() {
+  var now = Date.now(), windowMs = PRES_KEEP * 1000;
+  var map = presenceLoad(), list = [], k, t;
+  for (k in map) {
+    if (!map.hasOwnProperty(k)) continue;
+    t = Number(map[k]);
+    if (!isNaN(t) && now - t <= windowMs && now - t > -windowMs) list.push(k);
+  }
+  list.sort(presenceSortKo);
+  return list;
+}
+
 /* 지금 접속 중인 닉네임 목록. nick 이 있으면 그 사람의 시각도 지금으로 갱신한다. */
 function presenceUpdate(nick) {
   var now = Date.now(), windowMs = PRES_KEEP * 1000;
@@ -182,6 +260,7 @@ function presenceUpdate(nick) {
     if (!isNaN(t) && now - t <= windowMs && now - t > -windowMs) keep[k] = t;
   }
   me = presenceNick(nick);
+  if (me === '관리자') me = '';        /* 관리자는 '접속 중'에 절대 뜨지 않는다(스텔스) */
   if (me) keep[me] = now;
   var saved = presenceStore(keep);
   for (k in keep) if (keep.hasOwnProperty(k)) list.push(k);
@@ -193,8 +272,12 @@ function presenceUpdate(nick) {
   return { ok: true, online: list, me: me, keep: PRES_KEEP, now: now, saved: saved };
 }
 
-/* 짧은 잠금으로 감싼 갱신 — 잠금을 못 잡아도 그냥 진행한다 */
-function presencePing(nick) {
+/* 짧은 잠금으로 감싼 갱신 — 잠금을 못 잡아도 그냥 진행한다.
+   관리자 토큰이면 목록에 아무것도 더하지 않고 지금 목록만 돌려준다(관리자는 보이지 않는다). */
+function presencePing(nick, tok) {
+  if (adminOk(tok)) {
+    return { ok: true, admin: true, online: presenceList(), keep: PRES_KEEP, now: Date.now() };
+  }
   var lock = null, res;
   try { lock = LockService.getScriptLock(); } catch (err) { lock = null; }
   if (lock) { try { lock.tryLock(300); } catch (err2) { lock = null; } }
@@ -204,6 +287,147 @@ function presencePing(nick) {
     if (lock) { try { lock.releaseLock(); } catch (err3) {} }
   }
   return res;
+}
+
+/* ═══════════ 직원 접속 기록 (access) — 시트가 아니라 스크립트 속성에 ═══════════
+   앱은 로그인 직후와 화면으로 돌아올 때  ?action=access&role=<직책>  을 한 번 보낸다.
+   · 같은 직책이 3분(ACCESS_GAP_MS) 안에 또 두드리면 새 줄을 만들지 않는다(5초 폴링과 구분).
+   · 최근 ACCESS_KEEP(1,000)건만 남기고, 스크립트 속성 한 값의 크기 한도(9KB)를 넘지 않도록
+     조각(`access.log.v1.0`, `.1`, …)으로 나눠 담는다(각 조각은 JSON [[t,역할번호],…]).
+   · 관리자 토큰은 기록하지 않는다 — 관리자 접속은 어디에도 남지 않는다.
+   · 시트에는 아무 탭도 만들지 않는다. */
+
+function roleIndex(role) {
+  var r = normText(role), i;
+  for (i = 0; i < ROLES.length; i++) if (ROLES[i] === r) return i;
+  return -1;
+}
+
+function accessDecode(chunk) {
+  var out = [], rows, i;
+  try { rows = JSON.parse(chunk); } catch (err) { return out; }
+  if (Object.prototype.toString.call(rows) !== '[object Array]') return out;
+  for (i = 0; i < rows.length; i++) {
+    if (!rows[i] || rows[i].length < 2) continue;
+    out.push({ t: Number(rows[i][0]) || 0, role: ROLES[rows[i][1]] || '' });
+  }
+  return out;
+}
+
+/* 기록 읽기 — 오래된 것부터(배열 끝이 최신). 조각이 없으면 예전 한 덩어리 JSON 도 읽는다. */
+function accessRead() {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var metaRaw = props.getProperty(ACCESS_META);
+    if (metaRaw) {
+      var meta = JSON.parse(metaRaw), n = parseInt(meta && meta.n, 10) || 0;
+      var list = [], i, raw;
+      for (i = 0; i < n; i++) {
+        raw = props.getProperty(ACCESS_PROP + '.' + i);
+        if (raw) list = list.concat(accessDecode(raw));
+      }
+      return list;
+    }
+    var one = props.getProperty(ACCESS_PROP);
+    if (one) {
+      var arr = JSON.parse(one);
+      if (Object.prototype.toString.call(arr) === '[object Array]') {
+        var out = [], j;
+        for (j = 0; j < arr.length; j++) {
+          if (!arr[j]) continue;
+          out.push({ t: Number(arr[j].t) || 0, role: normText(arr[j].role) });
+        }
+        return out;
+      }
+    }
+  } catch (err) { /* 아래 빈 목록 */ }
+  return [];
+}
+
+/* 조각으로 나눠 쓰기 — 줄어든 예전 조각은 지운다 */
+function accessWrite(list) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var parts = [], buf = [], size = 2, i, s, role;
+    var oldN = 0;
+    try {
+      var meta = JSON.parse(props.getProperty(ACCESS_META) || '{}');
+      oldN = parseInt(meta && meta.n, 10) || 0;
+    } catch (err2) { oldN = 0; }
+    for (i = 0; i < list.length; i++) {
+      role = roleIndex(list[i].role);
+      if (role < 0) continue;
+      s = '[' + (Number(list[i].t) || 0) + ',' + role + ']';
+      if (buf.length && size + s.length + 1 > ACCESS_CHUNK) {
+        parts.push('[' + buf.join(',') + ']');
+        buf = []; size = 2;
+      }
+      buf.push(s);
+      size += s.length + 1;
+    }
+    if (buf.length) parts.push('[' + buf.join(',') + ']');
+    for (i = 0; i < parts.length; i++) props.setProperty(ACCESS_PROP + '.' + i, parts[i]);
+    for (i = parts.length; i < oldN; i++) props.deleteProperty(ACCESS_PROP + '.' + i);
+    props.setProperty(ACCESS_META, JSON.stringify({ n: parts.length }));
+    props.deleteProperty(ACCESS_PROP);      /* 예전 한 덩어리 키가 있으면 정리 */
+    return true;
+  } catch (err3) { return false; }
+}
+
+/* 접속 한 번 기록. 반환: {ok, logged, debounced?, admin?, at, role, count} */
+function accessPing(role, tok) {
+  if (adminOk(tok)) return { ok: true, admin: true, logged: false };   /* 관리자는 남기지 않는다 */
+  var r = normText(role);
+  if (roleIndex(r) < 0) return { ok: true, logged: false, reason: 'role' };
+  var now = Date.now(), lock = null, res = null;
+  try { lock = LockService.getScriptLock(); } catch (err) { lock = null; }
+  if (lock) { try { lock.tryLock(500); } catch (err2) { lock = null; } }
+  try {
+    var list = accessRead(), i, last = null;
+    for (i = list.length - 1; i >= 0; i--) {
+      if (list[i].role === r) { last = list[i]; break; }
+    }
+    if (last && Math.abs(now - last.t) < ACCESS_GAP_MS) {
+      res = { ok: true, logged: false, debounced: true, at: last.t, role: r, count: list.length };
+    } else {
+      list.push({ t: now, role: r });
+      if (list.length > ACCESS_KEEP) list = list.slice(list.length - ACCESS_KEEP);
+      var saved = accessWrite(list);
+      res = { ok: true, logged: saved, at: now, role: r, count: list.length, saved: saved };
+    }
+  } catch (err3) {
+    res = { ok: false, error: String(err3) };
+  } finally {
+    if (lock) { try { lock.releaseLock(); } catch (err4) {} }
+  }
+  return res;
+}
+
+/* ═══════════ 관리자 전용: 작업 이력(시트 활동기록) + 접속 기록 ═══════════ */
+function adminLogs(limit) {
+  var n = parseInt(limit, 10);
+  if (!(n >= 1)) n = 400;
+  if (n > 1000) n = 1000;
+  var activity = [];
+  try {
+    var ss = SpreadsheetApp.openById(SHEET_ID);
+    var sh = findSheet(ss, LOG_TAB);
+    if (sh) {
+      var vals = sh.getDataRange().getDisplayValues();
+      var start = Math.max(1, vals.length - n);      /* 0행은 머리말 */
+      var r, row;
+      for (r = vals.length - 1; r >= start; r--) {
+        row = vals[r];
+        if (!row || !normText(row[0])) continue;
+        activity.push({ t: normText(row[0]), actor: normText(row[1]), kind: normText(row[2]),
+          where: normText(row[3]), detail: normText(row[4]) });
+      }
+    }
+  } catch (err) { /* 이력이 없어도 접속 기록은 돌려준다 */ }
+  var access = accessRead(), out = [], i;
+  for (i = access.length - 1; i >= 0; i--) out.push({ t: access[i].t, role: access[i].role });
+  return { ok: true, activity: activity, access: out, roles: ROLES.slice(),
+    keep: ACCESS_KEEP, gap: ACCESS_GAP_MS, now: Date.now() };
 }
 
 function tabNames() {

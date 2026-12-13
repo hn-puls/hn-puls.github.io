@@ -97,6 +97,9 @@ html[data-theme="dark"] .pres .pdot{box-shadow:0 0 0 2.5px rgba(57,217,138,.18)}
 .pchip{flex:0 0 auto;font-size:.72rem;font-weight:600;line-height:1;color:var(--t2);background:var(--fill);border-radius:.44rem;padding:.26rem .36rem;letter-spacing:-.01em}
 .pchip.me{color:var(--acc);background:var(--acc-weak);font-weight:700}
 .pchip.me i{font-style:normal;font-size:.62rem;font-weight:600;opacity:.72;margin-left:.1rem}
+/* 관리자 상단 표시 — 관리자에게만 보이는 '관리자 모드' (직원 화면에는 관리자가 뜨지 않는다) */
+.pres .pdot.adm{background:var(--v4);box-shadow:0 0 0 2.5px rgba(122,90,248,.16)}
+.pchip.admin{color:#fff;background:linear-gradient(180deg,#8B6CFF,#6B4BE0);font-weight:700;padding:.28rem .5rem;box-shadow:0 3px 10px rgba(107,75,224,.26)}
 .hd-l{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:.4rem;overflow:hidden}
 .ttl{margin:0;font-size:clamp(.92rem,4.1vw,1.24rem);font-weight:700;letter-spacing:-.032em;line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .ttl .yr{font-size:.76em;font-weight:600;color:var(--t3);margin-right:.12rem;letter-spacing:-.02em}
@@ -372,6 +375,45 @@ html[data-theme="dark"] .chip.on{box-shadow:0 1px 2px rgba(0,0,0,.4)}
 .chip.danger{color:var(--warn)}
 .chip.danger.on{background:var(--warn);color:#fff;box-shadow:0 3px 10px rgba(240,68,82,.26)}
 .setrow .chip[disabled]{opacity:.55;pointer-events:none}
+/* ── 관리자 화면 (관리자에게만) ── */
+.adminbar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin:.8rem 0 0}
+.adminmask{font-size:.7rem;font-weight:750;color:var(--v4);background:rgba(122,90,248,.11);padding:.3rem .52rem;border-radius:.5rem;letter-spacing:.01em}
+.admnote{font-size:.78rem;color:var(--t3);margin:.55rem 0 0;line-height:1.5;letter-spacing:-.01em}
+.admnote b{color:var(--t2);font-weight:700;font-variant-numeric:tabular-nums}
+.admnote.bad{color:var(--warn)}
+.seg.admseg{margin:.7rem 0 0}
+.fchips{display:flex;gap:.3rem;margin:.7rem -.75rem .1rem;padding:0 .75rem;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.fchips::-webkit-scrollbar{display:none}
+.fchips .chip{flex:0 0 auto;height:1.9rem;background:var(--fill);border-radius:.62rem;font-variant-numeric:tabular-nums}
+.fchips .chip.on{background:var(--acc);color:#fff;box-shadow:0 3px 10px rgba(49,130,246,.24)}
+.arow{background:var(--card);border:1px solid var(--ln);border-radius:.85rem;padding:.62rem .72rem;margin-top:.4rem;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+.arhd{display:flex;align-items:center;gap:.4rem;min-width:0}
+.abadge{flex:0 0 auto;font-size:.66rem;font-weight:750;letter-spacing:-.01em;padding:.22rem .42rem;border-radius:.45rem;color:var(--t2);background:var(--fill);white-space:nowrap}
+.abadge.add{color:#0E9F6E;background:rgba(18,183,106,.12)}
+.abadge.edit{color:var(--acc);background:var(--acc-weak)}
+.abadge.del{color:var(--warn);background:rgba(240,68,82,.11)}
+html[data-theme="dark"] .abadge.add{color:#39D98A;background:rgba(57,217,138,.14)}
+html[data-theme="dark"] .abadge.del{color:#FF8A90;background:rgba(255,107,115,.14)}
+.arhd b{font-size:.86rem;font-weight:700;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arhd .at{margin-left:auto;flex:0 0 auto;font-size:.7rem;color:var(--t3);font-variant-numeric:tabular-nums}
+.aw{font-size:.73rem;color:var(--t3);margin-top:.3rem;letter-spacing:-.01em}
+.ad{font-size:.86rem;color:var(--t1);margin-top:.12rem;letter-spacing:-.015em;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+.acard{display:flex;align-items:center;gap:.55rem;width:100%;text-align:left;background:var(--card);border:1px solid var(--ln);border-radius:.85rem;padding:.72rem .78rem;margin-top:.4rem;box-shadow:0 1px 1px rgba(15,23,42,.03);transition:background .15s ease,border-color .15s ease}
+.acard:active{background:var(--fill)}
+.acard.on{border-color:rgba(122,90,248,.5);background:rgba(122,90,248,.06)}
+html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
+.acard .an{flex:0 0 3.2rem;font-size:.93rem;font-weight:750;letter-spacing:-.025em}
+.acard .am{flex:1 1 auto;min-width:0;font-size:.76rem;color:var(--t2);font-variant-numeric:tabular-nums;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acard .ax{flex:0 0 auto;display:flex;color:var(--t3);transition:transform .18s ease,color .18s ease}
+.acard.on .ax{transform:rotate(90deg);color:var(--acc)}
+.acard .ax svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.atimes{margin:.15rem 0 .15rem .6rem;padding:.1rem .3rem .3rem 1rem;border-left:2px solid rgba(122,90,248,.25)}
+.atime{display:flex;align-items:baseline;gap:.5rem;padding:.32rem 0;border-bottom:1px solid var(--ln);font-variant-numeric:tabular-nums}
+.atime:last-child{border-bottom:0}
+.atime b{flex:0 0 3rem;font-size:.74rem;font-weight:700;color:var(--t2)}
+.atime span{font-size:.82rem;color:var(--t1);letter-spacing:-.01em}
+.acnone{font-size:.8rem;color:var(--t3);padding:.6rem 0;line-height:1.5}
+
 /* ── 하단 탭바 (글래스) ── */
 .tabbar{
   position:fixed;left:0;right:0;bottom:0;z-index:35;display:flex;
@@ -469,7 +511,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <div class="lock-eb">해남군시각장애인플러스지원센터</div>
     <h1 class="lock-ttl">배차 일정표</h1>
     <p class="lock-sub" id="lk_sub">직책 비밀번호를 넣으면 바로 열립니다.</p>
-    <input class="lock-in" id="lk" type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="비밀번호">
+    <input class="lock-in" id="lk" type="password" inputmode="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="비밀번호">
     <button class="lock-btn" data-act="unlock">들어가기</button>
     <div class="lock-msg" id="lk_msg"></div>
     <div class="lock-note" id="lk_note">넣은 번호에 따라 <b>센터장 · 국장 · 팀장 · 대리 · 김주임 · 위주임</b> 중 하나로 열립니다.<br>적은 내용은 시트 <b>활동기록</b>에 그 직책 이름으로 남습니다. 이 기기에서는 한 번만 넣으면 다음부터 자동으로 열립니다.</div>
@@ -480,8 +522,8 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
 
 <header class="hd">
   <div class="pres" id="pres" hidden aria-label="지금 접속 중인 사람">
-    <span class="pdot" aria-hidden="true"></span>
-    <span class="plb">접속 중 <b id="presN">0</b></span>
+    <span class="pdot" id="presDot" aria-hidden="true"></span>
+    <span class="plb" id="presLb">접속 중 <b id="presN">0</b></span>
     <span class="plist" id="presList"></span>
   </div>
   <div class="hdrow">
@@ -516,6 +558,8 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   </section>
 
   <section id="pCal" class="page" hidden></section>
+
+  <section id="pAdmin" class="page" hidden></section>
 </main>
 
 <nav class="tabbar" id="tabbar">
@@ -525,6 +569,8 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
     <svg viewBox="0 0 24 24"><path d="M6.6 4.4h2.9l1.4 3.8-1.9 1.5a10.6 10.6 0 004.9 4.9l1.5-1.9 3.8 1.4v2.9c0 1-.8 1.8-1.8 1.7C11.5 19.3 4.7 12.5 4.9 6.2c0-1 .8-1.8 1.7-1.8z"/></svg>연락처</button>
   <button data-act="tab" data-t="cal">
     <svg viewBox="0 0 24 24"><rect x="4.4" y="5.2" width="15.2" height="14.2" rx="3"/><path d="M4.4 9.8h15.2M8.6 3.4v3.6M15.4 3.4v3.6"/></svg>달력</button>
+  <button data-act="tab" data-t="admin" id="tabAdmin" hidden>
+    <svg viewBox="0 0 24 24"><path d="M12 3.6 5.4 6.2v5.1c0 4 2.8 7.4 6.6 8.9 3.8-1.5 6.6-4.9 6.6-8.9V6.2z"/><path d="m9.4 11.8 1.9 1.9 3.6-3.8"/></svg>관리자</button>
 </nav>
 
 <div class="veil" id="veil" hidden></div>
@@ -1396,8 +1442,15 @@ var PASS_ROLES = {
   '6f4d4c3ab2d0ca9c08bf31ae7880891773df60f6d7a230d1d39368f6687547d9': '팀장',
   '184e0c7b3bc85a88686f625cf499935fad55ff3ad63f1b9c7a4cb36f0be689c3': '대리',
   '6b5bec32c9f56185ced01022e09d6b165878544092df1df13a1a69d64227510a': '김주임',
-  '5da7e62d0dd2939e59067fc5a2ef3a2f22e0b25a6749570f399232718cb65712': '위주임'
+  '5da7e62d0dd2939e59067fc5a2ef3a2f22e0b25a6749570f399232718cb65712': '위주임',
+  '98eb85cf0be55ae5eba8ecc1acf27b88802f26a4068bca33f38708e50234e817': '관리자'
 };
+/* '관리자' 는 직원 화면에 절대 드러나지 않는 계정이다 —
+   · 하단 탭바에 '관리자' 탭이 생기고(직원에게는 없음)
+   · 상단 '접속 중' 에 자기 이름을 올리지 않고(presence 를 보내지 않는다)
+   · 서버도 관리자 토큰으로는 접속 기록을 남기지 않는다(스텔스). */
+var ADMIN_ROLE = '관리자';
+var ADMIN_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 관리자 화면의 아이디 목록 */
 /* 서버(Apps Script) 인증 토큰의 재료 — 넣은 비밀번호 원문에 이 글자를 붙여 SHA-256 한 값을
    모든 Apps Script 요청에 auth 로 싣는다. 서버는 그 값을 스크립트 속성에 둔 목록과 맞춰 보고,
    맞지 않으면 {ok:false, error:'unauthorized'} 로 거절한다. 이 글자가 공개돼도 비밀번호는 드러나지 않는다. */
@@ -1422,6 +1475,9 @@ var CAL = { date: '', mode: 'add', match: '', arm: '', busy: false };   /* 달�
 var CALL = { key: '' };                                                 /* 전화 걸기 확인 상태 */
 var PENDING_RENDER = false;      /* 시트가 열려 있어 미룬 다시 그리기 */
 var PRES = { online: [], ok: false, busy: false, at: 0, timer: null };   /* 맨 위 접속 중 닉네임 */
+var ACC = { last: 0, busy: false };                                      /* 직원 접속 기록 전송(3분 간격) */
+var ADM = { seg: 'log', fil: 'all', open: '', busy: false, ok: false, err: '', at: 0,
+  activity: [], access: [], roles: ADMIN_ROLES.slice() };               /* 관리자 화면 상태 */
 var POLL = { timer: null, busy: false, n: 0, since: 0 };
 var OPEN = { kind: '', key: '', cid: '' };
 var PROBED = {};
@@ -2526,6 +2582,7 @@ function presenceUrl() {
 function presenceTick() {
   if (!STARTED || !SCRIPT_URL) return;
   if (!authToken()) return;
+  if (isAdmin()) return;                 /* 관리자는 '접속 중'에 아무것도 보내지 않는다(스텔스) */
   if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
   var me = nick();
   if (!me || PRES.busy) return;
@@ -2549,10 +2606,20 @@ function setPresence(list) {
   PRES.at = Date.now();
   renderPresence();
 }
+/* 상단 줄: 직원은 '접속 중 · 이름들', 관리자는 '🛡 관리자' 한 칩만(직원에게는 이 화면이 보이지 않는다) */
 function renderPresence() {
-  var bar = byId('pres'), box = byId('presList'), cnt = byId('presN');
+  var bar = byId('pres'), box = byId('presList'), lb = byId('presLb'), dot = byId('presDot');
   if (!bar || !box) return;
-  var me = nick(), list = PRES.online || [], out = [], i, nm;
+  if (isAdmin()) {
+    if (lb) lb.innerHTML = '관리자 모드';
+    if (dot) dot.className = 'pdot adm';
+    box.innerHTML = '<span class="pchip admin">🛡 관리자</span>';
+    show(bar, true);
+    return;
+  }
+  if (lb) lb.innerHTML = '접속 중 <b id="presN">0</b>';
+  if (dot) dot.className = 'pdot';
+  var cnt = byId('presN'), me = nick(), list = PRES.online || [], out = [], i, nm;
   if (!list.length && me) list = [me];             /* 아직 서버 응답 전에도 내 이름은 보이게 */
   for (i = 0; i < list.length; i++) {
     nm = list[i];
@@ -2562,6 +2629,152 @@ function renderPresence() {
   box.innerHTML = out.join('');
   if (cnt) cnt.textContent = String(list.length);
   show(bar, out.length > 0);
+}
+
+/* ═══ 직원 시간별 접속 기록 보내기 (access) ══════════════════
+   로그인 직후와 앱으로 돌아올 때 한 번씩 <주소>?action=access&role=<직책> 을 보낸다.
+   서버가 같은 직책은 3분 안에 한 번만 기록하므로, 여기서도 3분에 한 번만 나간다.
+   관리자는 보내지 않는다 — 관리자 접속은 기록에 남지 않는다. */
+var ACC_GAP_MS = 170000;
+function accessPing(force) {
+  if (!STARTED || !SCRIPT_URL || !authToken()) return;
+  if (isAdmin()) return;
+  var me = nick();
+  if (!me || ACC.busy) return;
+  var now = Date.now();
+  if (!force && ACC.last && now - ACC.last < ACC_GAP_MS) return;
+  ACC.last = now;
+  ACC.busy = true;
+  xhrText(SCRIPT_URL + '?action=access&role=' + encodeURIComponent(me) +
+    '&auth=' + encodeURIComponent(authToken()) + '&_=' + now, function () {
+      ACC.busy = false;                 /* 응답 내용은 화면에 쓰지 않는다(실패해도 조용히) */
+    });
+}
+
+/* ═══ 관리자 화면 (관리자로 로그인했을 때만) ══════════════════
+   두 구역: ① 작업 이력(시트 활동기록) ② 아이디 목록 & 시간별 접속 로그.
+   자료는 서버 ?action=admin_logs 에서 관리자 토큰으로만 받아 온다(직원 토큰은 forbidden). */
+function admPad(n) { return (n < 10 ? '0' : '') + n; }
+/* epoch(ms) → 'MM-DD' · 'HH:MM' · 'HH:MM:SS' (한국 시간) */
+function admDay(ts) {
+  var d = new Date(Number(ts) + 9 * 3600000);
+  return admPad(d.getUTCMonth() + 1) + '-' + admPad(d.getUTCDate());
+}
+function admClock(ts) {
+  var d = new Date(Number(ts) + 9 * 3600000);
+  return admPad(d.getUTCHours()) + ':' + admPad(d.getUTCMinutes()) + ':' + admPad(d.getUTCSeconds());
+}
+function admShort(ts) { return admDay(ts) + ' ' + admClock(ts).slice(0, 5); }
+/* 시트 활동기록의 '2026-12-13 12:41:07' → '12-13 12:41'(목록) · '12-13 12:41:07'(펼친 기록) */
+function admStamp(s, sec) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(String(s == null ? '' : s));
+  if (!m) return String(s == null ? '' : s);
+  var out = m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5];
+  return sec && m[6] ? out + ':' + m[6] : out;
+}
+function admKind(k) {
+  var s = String(k == null ? '' : k);
+  if (s.indexOf('삭제') >= 0) return 'del';
+  if (s.indexOf('수정') >= 0) return 'edit';
+  if (s.indexOf('추가') >= 0) return 'add';
+  return 'etc';
+}
+function admEntries(role) {
+  var out = [], i, a = ADM.access || [];
+  for (i = 0; i < a.length; i++) if (String(a[i].role || '') === role) out.push(a[i]);
+  return out;                         /* 서버가 최신순으로 준다 */
+}
+
+function renderAdmin() {
+  var el = byId('pAdmin');
+  if (!el) return;
+  if (!isAdmin()) { el.innerHTML = ''; return; }
+  var out = [], i, rows, a;
+  out.push('<div class="adminbar"><span class="adminmask">관리자 전용</span>' +
+    '<button class="chip" data-act="arefr">' + (ADM.busy ? '불러오는 중' : '새로고침') + '</button></div>');
+  if (ADM.err) {
+    out.push('<div class="admnote bad">작업 이력·접속 로그를 불러오지 못했습니다 (' + esc(ADM.err) + ')</div>');
+  } else if (!ADM.ok) {
+    out.push('<div class="admnote">' + (ADM.busy ? '불러오는 중…' : '아직 불러오지 않았습니다. 새로고침을 눌러 주세요.') + '</div>');
+  } else {
+    out.push('<div class="admnote">마지막 ' + esc(admShort(ADM.at)) + ' 기준</div>');
+  }
+  out.push('<div class="seg admseg">' +
+    '<button data-act="aseg" data-v="log" class="' + (ADM.seg === 'log' ? 'on' : '') + '">작업 이력' +
+      '<span class="vc">' + (ADM.activity ? ADM.activity.length : 0) + '</span></button>' +
+    '<button data-act="aseg" data-v="acc" class="' + (ADM.seg === 'acc' ? 'on' : '') + '">접속 로그' +
+      '<span class="vc">' + (ADM.access ? ADM.access.length : 0) + '</span></button>' +
+    '</div>');
+
+  if (ADM.seg === 'acc') {
+    /* ② 아이디 목록 — 누르면 그 직책의 시간별 접속 기록이 펼쳐진다 */
+    out.push('<div class="admnote">최근 접속 <b>' + (ADM.access ? ADM.access.length : 0) + '</b>건 · 같은 직책은 3분 안에 한 번만 기록됩니다.</div>');
+    for (i = 0; i < ADMIN_ROLES.length; i++) {
+      var role = ADMIN_ROLES[i], list = admEntries(role), last = list.length ? list[0] : null;
+      var open = ADM.open === role;
+      out.push('<button class="acard' + (open ? ' on' : '') + '" data-act="arole" data-r="' + esc(role) + '">' +
+        '<span class="an">' + esc(role) + '</span>' +
+        '<span class="am">' + (last ? '최근 ' + esc(admShort(last.t)) + ' · 총 ' + list.length + '회' : '접속 기록 없음') + '</span>' +
+        '<span class="ax"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></span></button>');
+      if (!open) continue;
+      if (!list.length) {
+        out.push('<div class="atimes"><div class="acnone">아직 기록이 없습니다. 이 직책으로 앱에 들어오면 여기에 시각이 쌓입니다.</div></div>');
+        continue;
+      }
+      out.push('<div class="atimes">');
+      for (var j = 0; j < list.length && j < 60; j++) {
+        out.push('<div class="atime"><b>' + esc(admDay(list[j].t)) + '</b><span>' + esc(admClock(list[j].t)) + '</span></div>');
+      }
+      if (list.length > 60) out.push('<div class="acnone">최근 60건만 보입니다(총 ' + list.length + '건).</div>');
+      out.push('</div>');
+    }
+    el.innerHTML = out.join('');
+    return;
+  }
+
+  /* ① 작업 이력 — 전체 / 직책별 필터 */
+  out.push('<div class="fchips">');
+  out.push('<button class="chip' + (ADM.fil === 'all' ? ' on' : '') + '" data-act="afil" data-r="all">전체</button>');
+  for (i = 0; i < ADMIN_ROLES.length; i++) {
+    out.push('<button class="chip' + (ADM.fil === ADMIN_ROLES[i] ? ' on' : '') + '" data-act="afil" data-r="' + esc(ADMIN_ROLES[i]) + '">' + esc(ADMIN_ROLES[i]) + '</button>');
+  }
+  out.push('</div>');
+  rows = ADM.activity || [];
+  var shown = 0;
+  for (i = 0; i < rows.length; i++) {
+    a = rows[i];
+    if (ADM.fil !== 'all' && String(a.actor || '') !== ADM.fil) continue;
+    shown++;
+    out.push('<div class="arow"><div class="arhd"><span class="abadge ' + admKind(a.kind) + '">' + esc(a.kind || '기록') + '</span>' +
+      '<b>' + esc(a.actor || '—') + '</b><span class="at">' + esc(admStamp(a.t)) + '</span></div>' +
+      (a.where ? '<div class="aw">' + esc(a.where) + '</div>' : '') +
+      (a.detail ? '<div class="ad">' + esc(a.detail) + '</div>' : '') + '</div>');
+  }
+  if (!shown) out.push('<div class="acnone">' + (ADM.ok ? '기록이 없습니다.' : '아직 불러오지 않았습니다.') + '</div>');
+  el.innerHTML = out.join('');
+}
+
+/* 관리자 자료 불러오기 — 관리자 토큰일 때만 서버가 응답한다 */
+function loadAdmin() {
+  if (!isAdmin() || !SCRIPT_URL || !authToken() || ADM.busy) return;
+  ADM.busy = true;
+  renderAdmin();
+  xhrText(SCRIPT_URL + '?action=admin_logs&auth=' + encodeURIComponent(authToken()) +
+    '&_=' + (Date.now ? Date.now() : 0), function (text) {
+    ADM.busy = false;
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (j && j.ok) {
+      ADM.ok = true; ADM.err = ''; ADM.at = Date.now();
+      ADM.activity = j.activity || [];
+      ADM.access = j.access || [];
+      if (j.roles && j.roles.length) ADM.roles = j.roles;
+    } else {
+      ADM.ok = false;
+      ADM.err = (j && j.error) ? String(j.error) : '응답 없음';
+    }
+    renderAdmin();
+  });
 }
 
 /* ═══ 직책 비밀번호 로그인 (SHA-256) ═════════════════════════
@@ -2605,6 +2818,8 @@ function authRecord() {
 /* 지금 로그인한 직책 — 저장된 닉네임이 아니라 **해시에서 다시 계산**한다(화면과 기록이 어긋나지 않게) */
 function roleNow() { return roleOf(authRecord().hash); }
 function nick() { return roleNow(); }
+/* 관리자 계정인가 — 관리자에게만 보이는 탭·화면이 있다 */
+function isAdmin() { return roleNow() === ADMIN_ROLE; }
 /* 서버 인증 토큰(SHA-256(비밀번호 + AUTH_SALT)). 로그인 전(=이 버전의 기록이 없음)이면 '' */
 function authToken() {
   var a = authRecord();
@@ -2670,12 +2885,19 @@ function tryUnlock() {
 function renderNick() {
   var d = byId('set_nick');
   var r = roleNow();
-  if (d) d.textContent = r ? (r + ' · 이 이름으로 활동기록에 남습니다') : '로그인 안 됨';
+  if (d) d.textContent = isAdmin() ? '관리자 · 이 화면은 직원에게 보이지 않습니다'
+    : (r ? (r + ' · 이 이름으로 활동기록에 남습니다') : '로그인 안 됨');
 }
 function logoutTap() {
   lsDel(LS_AUTH);
   AUTH_LOST = false;
   closeSheets();
+  if (S.tab === 'admin') S.tab = 'bus';
+  ADM = { seg: 'log', fil: 'all', open: '', busy: false, ok: false, err: '', at: 0,
+    activity: [], access: [], roles: ADMIN_ROLES.slice() };
+  renderAdmin();
+  renderTabs();
+  show(byId('pAdmin'), false);
   try { if (POLL.timer && typeof clearInterval === 'function') clearInterval(POLL.timer); } catch (e) {}
   try { if (PRES.timer && typeof clearInterval === 'function') clearInterval(PRES.timer); } catch (e) {}
   POLL.timer = null;
@@ -2696,6 +2918,12 @@ function authLost() {
   AUTH_LOST = true;
   try { lsDel(LS_AUTH); } catch (e) {}
   closeSheets();
+  if (S.tab === 'admin') S.tab = 'bus';
+  ADM = { seg: 'log', fil: 'all', open: '', busy: false, ok: false, err: '', at: 0,
+    activity: [], access: [], roles: ADMIN_ROLES.slice() };
+  renderAdmin();
+  renderTabs();
+  show(byId('pAdmin'), false);
   try { if (POLL.timer && typeof clearInterval === 'function') clearInterval(POLL.timer); } catch (e2) {}
   try { if (PRES.timer && typeof clearInterval === 'function') clearInterval(PRES.timer); } catch (e3) {}
   POLL.timer = null;
@@ -2797,11 +3025,13 @@ function renderAll() {
   renderCal();
   renderTabs();
   renderPresence();
+  renderAdmin();
   show(byId('seg'), S.tab === 'bus');
   show(byId('bMemo'), S.tab === 'bus');
   show(byId('pBus'), S.tab === 'bus');
   show(byId('pTel'), S.tab === 'tel');
   show(byId('pCal'), S.tab === 'cal');
+  show(byId('pAdmin'), S.tab === 'admin' && isAdmin());
   var at = byId('set_at');
   if (at) at.textContent = M.newest ? ('마지막 읽기 ' + stampOf(M.newest)) : '아직 읽지 않음';
   var fsb = byId('fsBtns'), thb = byId('thBtns');
@@ -2838,6 +3068,11 @@ function renderHeader() {
   }
   if (S.tab === 'cal') {
     el.textContent = '달력'; wd.textContent = ''; if (yr) yr.textContent = ''; now.textContent = '';
+    show(prev, false); show(next, false); show(memo, false); show(add, false);
+    return;
+  }
+  if (S.tab === 'admin') {
+    el.textContent = '관리자'; wd.textContent = ''; if (yr) yr.textContent = ''; now.textContent = '';
     show(prev, false); show(next, false); show(memo, false); show(add, false);
     return;
   }
@@ -3126,6 +3361,8 @@ function renderTabs() {
     var t = bs[i].getAttribute ? bs[i].getAttribute('data-t') : '';
     bs[i].className = (t === S.tab) ? 'on' : '';
   }
+  var admBtn = byId('tabAdmin');
+  if (admBtn) admBtn.hidden = !isAdmin();          /* 관리자 탭은 관리자에게만 */
 }
 
 /* ── 시트 열기/닫기 ── */
@@ -3556,6 +3793,7 @@ function probeDate(iso) {
 }
 
 function setTab(t) {
+  if (t === 'admin' && !isAdmin()) t = 'bus';       /* 직원은 관리자 화면으로 못 들어간다 */
   S.tab = t;
   if (t === 'cal') {
     var p = dateParts(S.date || (M.today || todayISO()));
@@ -3564,6 +3802,7 @@ function setTab(t) {
   }
   closeSheets();
   renderAll();
+  if (t === 'admin') loadAdmin();
 }
 
 function onAction(act, el) {
@@ -3596,6 +3835,14 @@ function onAction(act, el) {
   else if (act === 'fs') { S.fs = el.getAttribute('data-v'); applyFs(); markChips(byId('fsBtns'), 'fs', S.fs); savePrefs(); }
   else if (act === 'theme') { S.theme = el.getAttribute('data-v'); applyTheme(); markChips(byId('thBtns'), 'theme', S.theme); savePrefs(); }
   else if (act === 'tab') setTab(el.getAttribute('data-t'));
+  else if (act === 'aseg') { ADM.seg = (el.getAttribute('data-v') === 'acc') ? 'acc' : 'log'; ADM.open = ''; renderAdmin(); }
+  else if (act === 'afil') { ADM.fil = el.getAttribute('data-r') || 'all'; renderAdmin(); }
+  else if (act === 'arole') {
+    v = el.getAttribute('data-r') || '';
+    ADM.open = (ADM.open === v) ? '' : v;
+    renderAdmin();
+  }
+  else if (act === 'arefr') loadAdmin();
   else if (act === 'focusq') { var q = byId('cq'); if (q && q.focus) { try { q.focus(); } catch (e) {} } }
   else if (act === 'clearq') { S.q = ''; var qq = byId('cq'); if (qq) qq.value = ''; renderTel(); }
   else if (act === 'more') { S.telCap += 40; renderTel(); }
@@ -3658,6 +3905,8 @@ function bindEvents() {
     if (!STARTED) return;
     if (Date.now() - LAST_LOAD < 3000) return;
     loadAll(true);
+    accessPing(false);                 /* 돌아온 것도 접속 한 번으로 남긴다(3분 디바운스) */
+    if (isAdmin() && S.tab === 'admin') loadAdmin();
   }, false);
 
   try {
@@ -3681,7 +3930,8 @@ function startApp() {
   loadAll(true);
   startPoll();
   renderPresence();
-  presenceTick();                     /* 열자마자 한 번 알리고, 그 뒤로는 5초마다 */
+  presenceTick();                     /* 열자마자 한 번 알리고, 그 뒤로는 5초마다(관리자는 안 보낸다) */
+  accessPing(true);                   /* 로그인 직후 접속 한 번 기록(관리자는 기록하지 않음) */
   try {
     if ('serviceWorker' in navigator && location && location.protocol === 'https:') {
       navigator.serviceWorker.register('sw.js');
