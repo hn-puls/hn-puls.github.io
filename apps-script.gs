@@ -1,26 +1,42 @@
 /**
- * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v8 통합본
+ * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v9 통합본
  * ────────────────────────────────────────────────────────────
  * 이 파일 하나로 앱과 시트가 양쪽으로 연동된다.
  *   · 모든 요청(GET·POST)은 로그인 토큰 `auth` 를 실어야 한다(authOk). 없거나 틀리면
  *     {"ok":false,"error":"unauthorized"} 만 돌려주고 시트는 열지 않는다.
  *     auth = SHA-256(직책 비밀번호 원문 + ':hn-puls-auth-2026') — 앱이 로그인할 때 만든다.
  *     허용 목록은 **스크립트 속성**(`auth.v1`, {"tokens":[…]})에만 있고 이 파일에는 없다(공개 저장소에 올라간다).
+ *   · 로그인       ?action=login&auth=…   → {"ok":true,"role":"대리","isAdmin":false} | {"ok":false,"error":"invalid_password"}
  *   · 읽기(doGet)  ?action=tabs            → {"ok":true,"tabs":["12-14","12-15",…]}
  *                  ?action=read&tab=12-15  → 그 탭 내용을 CSV 로 (gviz 의 1분 캐시를 건너뛴다)
  *                  ?action=presence&nick=김기사 → {"ok":true,"online":["김기사","박대리"]}
  *                    (맨 위 '접속 중' 표시 — 최근 60초 안에 두드린 닉네임. 시트는 안 건드린다)
  *                  ?action=access&role=대리  → {"ok":true,"logged":true} (직원 시간별 접속 기록)
- *                  ?action=admin_logs       → 관리자 토큰만: {activity:[…], access:[…]}
+ *                  ?action=admin_logs       → 관리자 토큰만: {activity:[…], access:[…], roles:[…], accounts:[…]}
  *   · 쓰기(doPost)  {secret, action:'dispatch', op:'add'|'edit'|'del', tab, veh, name, time,
  *                   route, matchTime, matchName, actor}
  *                  {secret, action:'calendar', op:'add'|'edit'|'del', tab, day, month,
  *                   text, matchText, actor}
+ *                  {secret, action:'admin', op:'admin_account_add'|'admin_account_rename'|
+ *                   'admin_account_password'|'admin_account_delete', id, role, newAuth, hash}
  *                  → {"ok":true,"op":…,"row":…,"logged":true}
+ *
+ * v9 에서 달라진 점 (관리자 동적 계정 관리)
+ *  · 계정(직책 이름·비밀번호)을 스크립트 속성 `accounts.v1` 에서 관리한다. 앱은 더 이상 직책·비밀번호
+ *    해시 표를 갖지 않고, 로그인할 때 `?action=login&auth=<SHA-256(비밀번호+AUTH_SALT)>` 한 번으로
+ *    서버에서 직책을 받는다(맞지 않으면 {ok:false, error:'invalid_password'}).
+ *  · 관리자 화면의 '계정 관리' 가 POST `{action:'admin', op:'admin_account_add'|'admin_account_rename'|
+ *    'admin_account_password'|'admin_account_delete'}` 로 계정을 수여·변경·삭제한다(관리자 토큰만).
+ *    → 비밀번호를 바꾸면 그 직책의 옛 토큰이 사라져 그 기기는 다음 요청에서 잠금 화면으로 돌아간다.
+ *  · `?action=admin_logs` 가 `roles`(현재 직책 목록)와 `accounts`({id, role, isAdmin, updatedAt})를
+ *    함께 돌려준다. 해시·토큰은 절대 내려보내지 않는다.
+ *  · 피클 미니앱 백엔드가 쓰는 **서비스 토큰**(`service.v1`)은 읽기·쓰기를 그대로 하고 관리자 기능은 못 쓴다.
+ *    직원 비밀번호를 모두 바꿔도 미니앱이 끊기지 않는다.
  *
  * 붙이는 방법 (한 번만)
  *  1) 구글 시트(1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k) → 확장 프로그램 → Apps Script
  *  2) 편집기의 기존 코드를 모두 지우고 이 파일 내용을 통째로 붙여넣고 저장
+ *     · 처음 한 번 `setupAccounts()` 를 실행해 기존 6직책 + 관리자 계정을 accounts.v1 에 심는다(이미 있으면 그대로 둔다).
  *  3) 배포 → 배포 관리 → (연필) 편집 → 버전 '새 버전' → 배포
  *     · 다음 사용자로 실행: 나 · 액세스 권한: 모든 사용자
  *     → 주소(.../exec)는 그대로 유지된다. 주소가 바뀌었다면 앱 → ⚙ 설정 → 시트 자동 연동에 붙여넣기
@@ -75,23 +91,39 @@ var ACCESS_META = 'access.log.v1.meta';   /* {"n":조각 수} */
 var ACCESS_CHUNK = 6000;               /* 한 조각(속성 하나)에 담는 글자 수 — 속성 값 한도(9KB)보다 작게 */
 var ACCESS_KEEP = 1000;                /* 최근 1,000건만 유지 */
 var ACCESS_GAP_MS = 180000;            /* 같은 직책은 3분 안에 또 와도 1건만 */
-var ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 앱과 같은 직책 이름 */
-var VERSION = 'v8';
-var BUILD = 'v8-2026-12-13a';      /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var ACCT_PROP = 'accounts.v1';         /* 계정 목록 — {"seq":n,"list":[{id,role,hash,auth,isAdmin,updatedAt}]} */
+var SERVICE_PROP = 'service.v1';       /* 서비스 토큰(피클 미니앱 백엔드) — {"tokens":[…]}. 관리자 기능은 못 쓴다 */
+var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(직원에게는 보이지 않는다) */
+var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
+var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
+var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
+var VERSION = 'v9';
+var BUILD = 'v9-2026-12-13a';      /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
 
-/* ═══════════ 서버 인증 (auth) ═══════════
-   앱은 로그인할 때 넣은 비밀번호 원문으로  auth = SHA-256(비밀번호 + AUTH_SALT)  를 만들어
-   모든 요청(GET 쿼리 · POST 본문)에 싣는다. 이 스크립트는 스크립트 속성에 둔 토큰 목록과
-   맞춰 보고, 없거나 틀리면 시트를 열지 않고 {ok:false, error:'unauthorized'} 만 돌려준다.
-   → 공개 저장소(app.js)에는 1차 해시(PASS_ROLES, 비밀번호→직책)만 있고,
-     서버 검증용 토큰 목록은 여기(스크립트 속성)에만 있다.
-   토큰을 새로 심거나 확인할 때는 편집기에서 setAuthTokens([…]) / authTokens() 를 한 번 실행한다
-   (웹 앱 주소로는 부를 수 없다 — 허용 목록을 HTTP 로 바꾸는 문은 두지 않는다). */
-function authTokens() {
+/* ═══════════ 서버 인증 (auth) — 계정(accounts.v1)이 유일한 기준 ═══════════
+   앱은 로그인할 때 넣은 비밀번호 원문에서
+     hash = SHA-256(비밀번호)                 — 새 계정을 만들 때 서버에 함께 둔다(로그인에는 쓰지 않는다)
+     auth = SHA-256(비밀번호 + AUTH_SALT)     — 모든 요청에 싣는 토큰
+   를 만들어 `?action=login&auth=…` 로 직책을 받고, 그 뒤 모든 요청에 auth 를 싣는다.
+   이 스크립트는 accounts.v1 의 auth 와 대조해, 맞지 않으면 시트를 열지 않고
+   {ok:false, error:'unauthorized'} 만 돌려준다.
+   → 공개 저장소(app.js·index.html)에는 직책 목록도, 비밀번호 해시도, 토큰도 없다.
+   계정 목록은 관리자 화면의 '계정 관리'(admin_account_*)로만 바뀐다. 편집기에서는
+   setupAccounts() / accountsPublic() / resetAccounts() 를 한 번씩 실행해 확인·복구할 수 있다.
+
+   한 계정: {id, role, hash, auth, isAdmin, updatedAt}
+     · role      직책 이름 — 로그인하면 이 이름으로 열린다. '관리자' 는 특별 계정(하나뿐)
+     · hash      SHA-256(비밀번호)
+     · auth      SHA-256(비밀번호 + AUTH_SALT) — 요청마다 대조하는 토큰
+     · isAdmin   관리자 계정인가 — 관리자 계정은 이름을 바꾸거나 지울 수 없다
+   비밀번호를 바꾸면 그 계정의 옛 auth 가 목록에서 사라지므로, 그 직책으로 로그인해 둔 기기는
+   다음 폴링·요청에서 unauthorized 가 되어 곧바로 잠금 화면으로 돌아간다. */
+
+function readTokenList(prop) {
   try {
-    var raw = PropertiesService.getScriptProperties().getProperty(AUTH_PROP);
+    var raw = PropertiesService.getScriptProperties().getProperty(prop);
     if (!raw) return [];
     var o = JSON.parse(raw);
     var list = (o && o.tokens) ? o.tokens : [];
@@ -104,11 +136,125 @@ function authTokens() {
   } catch (err) { return []; }
 }
 
+/* 옛 방식(스크립트 속성의 토큰 목록) — 계정 이전·복구용으로만 남긴다 */
+function authTokens() { return readTokenList(AUTH_PROP); }
+function adminTokens() { return readTokenList(ADMIN_PROP); }
+function serviceTokens() { return readTokenList(SERVICE_PROP); }
+
+/* 편집기 전용 — 속성에 토큰 목록을 심고 지금 목록을 돌려준다(웹 앱에서는 안 닿는다) */
+function setTokenList(prop, list) {
+  var keep = [], i, t;
+  list = list || [];
+  for (i = 0; i < list.length; i++) {
+    t = normText(list[i]).toLowerCase();
+    if (t) keep.push(t);
+  }
+  PropertiesService.getScriptProperties().setProperty(prop, JSON.stringify({ tokens: keep }));
+  return readTokenList(prop);
+}
+function setAuthTokens(list) { return setTokenList(AUTH_PROP, list); }
+function setAdminTokens(list) { return setTokenList(ADMIN_PROP, list); }
+function setServiceTokens(list) { return setTokenList(SERVICE_PROP, list); }
+
+/* 계정 읽기·쓰기 — 모양이 틀려도 빈 목록으로 시작한다(웹 앱이 죽지 않게) */
+function accountsLoad() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(ACCT_PROP);
+    if (!raw) return { seq: 0, list: [] };
+    var o = JSON.parse(raw);
+    var list = [], i, a;
+    if (Object.prototype.toString.call(o) === '[object Array]') {
+      for (i = 0; i < o.length; i++) if (o[i] && normText(o[i].role)) list.push(o[i]);
+      return { seq: list.length, list: list };
+    }
+    var src = (o && o.list) ? o.list : [];
+    for (i = 0; i < src.length; i++) {
+      a = src[i];
+      if (!a || !normText(a.role)) continue;
+      list.push({ id: normText(a.id), role: normText(a.role), hash: normText(a.hash).toLowerCase(),
+        auth: normText(a.auth).toLowerCase(), isAdmin: !!a.isAdmin, updatedAt: normText(a.updatedAt) });
+    }
+    return { seq: parseInt(o && o.seq, 10) || list.length, list: list };
+  } catch (err) { return { seq: 0, list: [] }; }
+}
+
+function accountsSave(st) {
+  var src = (st && st.list) ? st.list : [], list = [], i, a;
+  for (i = 0; i < src.length; i++) {
+    a = src[i];
+    if (!a || !normText(a.role)) continue;
+    if (!normText(a.id)) a.id = 'a' + (i + 1);
+    a.role = normText(a.role);
+    a.hash = normText(a.hash).toLowerCase();
+    a.auth = normText(a.auth).toLowerCase();
+    a.updatedAt = normText(a.updatedAt);
+    list.push(a);
+  }
+  var seq = parseInt(st && st.seq, 10) || 0;
+  if (seq < list.length) seq = list.length;
+  PropertiesService.getScriptProperties().setProperty(ACCT_PROP,
+    JSON.stringify({ seq: seq, list: list }));
+  return list;
+}
+
+/* 관리자 화면에 내려보내는 계정 목록 — 해시·토큰은 절대 넣지 않는다 */
+function accountsPublic() {
+  var list = accountsLoad().list, out = [], i;
+  for (i = 0; i < list.length; i++) {
+    out.push({ id: list[i].id, role: list[i].role, isAdmin: !!list[i].isAdmin,
+      updatedAt: list[i].updatedAt });
+  }
+  return out;
+}
+
+/* 직원 직책 목록(관리자 제외) — 작업 이력 필터·접속 로그 카드·계정 관리가 함께 쓴다 */
+function roleNames() {
+  var list = accountsLoad().list, out = [], i;
+  for (i = 0; i < list.length; i++) {
+    if (!list[i].isAdmin && list[i].role) out.push(list[i].role);
+  }
+  return out;
+}
+
+function accountByAuth(tok) {
+  var t = normText(tok).toLowerCase(), list = accountsLoad().list, i;
+  if (!t) return null;
+  for (i = 0; i < list.length; i++) if (list[i].auth === t) return list[i];
+  return null;
+}
+
+function accountById(id) {
+  return accountInList(accountsLoad().list, id);
+}
+
+/* 이미 읽어 둔 목록에서 찾기 — adminAccount 처럼 '읽고 → 고치고 → 저장' 하는 곳은
+   반드시 같은 목록 안에서 찾아야 한다(다시 읽으면 다른 객체를 고쳐 저장이 안 된다). */
+function accountInList(list, id) {
+  var k = normText(id), i;
+  for (i = 0; i < (list || []).length; i++) if (list[i].id === k) return list[i];
+  return null;
+}
+
+/* 이 토큰을 이미 쓰는 다른 계정(exceptId 제외)이 있는가 — 같은 비밀번호를 두 직책에 두지 않는다 */
+function authTaken(tok, exceptId) {
+  var t = normText(tok).toLowerCase(), list = accountsLoad().list, i;
+  if (!t) return true;
+  if (serviceTokens().indexOf(t) >= 0) return true;
+  for (i = 0; i < list.length; i++) {
+    if (exceptId && list[i].id === exceptId) continue;
+    if (list[i].auth === t) return true;
+  }
+  return false;
+}
+
+/* 읽기·쓰기 허용 — 계정의 auth 또는 서비스 토큰(피클 미니앱 백엔드).
+   계정이 아직 하나도 없으면(이 파일을 붙인 직후, setupAccounts 전)에만 옛 auth.v1 로 넘어간다. */
 function authOk(v) {
   var tok = normText(v).toLowerCase();
   if (!tok) return false;
-  var list = authTokens(), i;
-  for (i = 0; i < list.length; i++) if (list[i] === tok) return true;
+  if (accountByAuth(tok)) return true;
+  if (serviceTokens().indexOf(tok) >= 0) return true;
+  if (accountsLoad().list.length === 0) return authTokens().indexOf(tok) >= 0;
   return false;
 }
 
@@ -116,62 +262,159 @@ function unauthorized() {
   return out({ ok: false, error: 'unauthorized' });
 }
 
-/* ═══════════ 관리자 토큰 (admin.v1) ═══════════
-   관리자 계정 하나만 들어 있다. 관리자 토큰은 auth.v1 에도 함께 넣어 두므로 읽기·쓰기는 그대로 되고,
-   접속 표시(presence)·접속 기록(access)에서는 빠지며, 관리자 화면(admin_logs)만 이 토큰으로 열린다.
-   목록은 스크립트 속성에만 있고 이 파일(공개 저장소에 올라간다)에는 없다. */
-function adminTokens() {
-  try {
-    var raw = PropertiesService.getScriptProperties().getProperty(ADMIN_PROP);
-    if (!raw) return [];
-    var o = JSON.parse(raw);
-    var list = (o && o.tokens) ? o.tokens : [];
-    var out = [], i, t;
-    for (i = 0; i < list.length; i++) {
-      t = normText(list[i]).toLowerCase();
-      if (t) out.push(t);
-    }
-    return out;
-  } catch (err) { return []; }
-}
-
+/* ═══════════ 관리자 권한 (관리자 계정의 토큰만) ═══════════
+   관리자 계정은 accounts.v1 안에 하나(isAdmin). 관리자 토큰이라도 접속 표시(presence)·접속 기록(access)에는
+   흔적을 남기지 않는다(스텔스). 서비스 토큰은 관리자 기능을 쓸 수 없다.
+   관리자 계정이 하나도 없을 때만 옛 admin.v1 목록으로 넘어간다(계정 이전 직후의 잠금 방지). */
 function adminOk(v) {
   var tok = normText(v).toLowerCase();
   if (!tok) return false;
-  var list = adminTokens(), i;
-  for (i = 0; i < list.length; i++) if (list[i] === tok) return true;
+  var list = accountsLoad().list, i, admins = 0;
+  for (i = 0; i < list.length; i++) {
+    if (!list[i].isAdmin) continue;
+    admins++;
+    if (list[i].auth === tok) return true;
+  }
+  if (!admins) return adminTokens().indexOf(tok) >= 0;
   return false;
 }
 
-/* 편집기 전용 — 관리자 토큰 목록을 심고, 지금 목록을 돌려준다 */
-function setAdminTokens(list) {
-  var keep = [], i, t;
-  list = list || [];
-  for (i = 0; i < list.length; i++) {
-    t = normText(list[i]).toLowerCase();
-    if (t) keep.push(t);
-  }
-  PropertiesService.getScriptProperties().setProperty(ADMIN_PROP, JSON.stringify({ tokens: keep }));
-  return adminTokens();
+/* ═══════════ 로그인 (?action=login) — 비밀번호 토큰 하나로 직책을 돌려준다 ═══════════ */
+function loginRole(tok) {
+  var a = accountByAuth(tok);
+  if (!a) return { ok: false, error: 'invalid_password' };
+  return { ok: true, role: a.role, isAdmin: !!a.isAdmin, at: Date.now() };
 }
 
-/* 편집기 전용(웹 앱에서는 안 닿는다) — 토큰 목록을 새로 심고, 지금 목록을 돌려준다 */
-function setAuthTokens(list) {
-  var keep = [], i, t;
-  list = list || [];
-  for (i = 0; i < list.length; i++) {
-    t = normText(list[i]).toLowerCase();
-    if (t) keep.push(t);
-  }
-  PropertiesService.getScriptProperties().setProperty(AUTH_PROP, JSON.stringify({ tokens: keep }));
-  return authTokens();
+/* 토큰 → 직책 이름(없으면 '') */
+function roleOfToken(tok) {
+  var a = accountByAuth(tok);
+  return a ? a.role : '';
 }
+
+/* 직책 이름 다듬기 — 앞뒤·연속 공백 정리, 12자 제한 */
+function cleanRoleName(v) {
+  var s = normText(v).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ');
+  s = s.replace(/^\s+|\s+$/g, '');
+  return s.length > ROLE_MAX ? s.slice(0, ROLE_MAX) : s;
+}
+
+/* 비밀번호 토큰 모양 검사 — 앱이 만든 64자리 hex 만 받는다 */
+function isToken(v) {
+  var t = normText(v).toLowerCase();
+  return /^[0-9a-f]{64}$/.test(t) ? t : '';
+}
+
+/* ═══════════ 관리자 계정 관리 (POST action:'admin') ═══════════
+   op: admin_account_add      {role, newAuth, hash} 새 직원 직책 계정
+       admin_account_rename   {id, role}            직책 이름 변경(직원만)
+       admin_account_password {id, newAuth, hash}   비밀번호 변경(직원·관리자 본인)
+       admin_account_delete   {id}                  직원 계정 삭제(관리자는 못 지운다)
+   모든 변경은 시트 '활동기록' 에 관리자 이름으로 한 줄 남긴다(감사용, 12-14 같은 배차 탭은 건드리지 않는다). */
+function adminAccount(b) {
+  var op = normText(b && b.op);
+  var st = accountsLoad(), list = st.list, i;
+  var now = stampNow();
+  var res = null, logKind = '', logWhere = '', logDetail = '';
+
+  if (op === 'admin_account_add') {
+    var role = cleanRoleName(b.role);
+    var auth = isToken(b.newAuth);      /* 새 비밀번호의 2차 해시 — 요청 자신의 auth(세션 토큰)와 다른 값 */
+    var hash = normText(b.hash).toLowerCase();
+    if (!role) return { ok: false, error: 'role_empty' };
+    if (role === ADMIN_ROLE) return { ok: false, error: 'role_admin' };
+    for (i = 0; i < list.length; i++) if (list[i].role === role) return { ok: false, error: 'role_duplicate' };
+    if (!auth) return { ok: false, error: 'password_empty' };
+    if (authTaken(auth, '')) return { ok: false, error: 'password_duplicate' };
+    st.seq = (parseInt(st.seq, 10) || list.length) + 1;
+    var acct = { id: 'a' + st.seq, role: role, hash: hash, auth: auth, isAdmin: false, updatedAt: now };
+    list.push(acct);
+    res = { ok: true, op: op, id: acct.id, role: role };
+    logKind = '계정 추가'; logWhere = role; logDetail = '새 직책 비밀번호 수여';
+  } else if (op === 'admin_account_rename') {
+    var a2 = accountInList(list, b.id);
+    if (!a2) return { ok: false, error: 'not_found' };
+    if (a2.isAdmin) return { ok: false, error: 'admin_locked' };
+    var nr = cleanRoleName(b.role);
+    if (!nr) return { ok: false, error: 'role_empty' };
+    if (nr === ADMIN_ROLE) return { ok: false, error: 'role_admin' };
+    for (i = 0; i < list.length; i++) {
+      if (list[i].id !== a2.id && list[i].role === nr) return { ok: false, error: 'role_duplicate' };
+    }
+    var oldRole = a2.role;
+    a2.role = nr; a2.updatedAt = now;
+    res = { ok: true, op: op, id: a2.id, role: nr, was: oldRole };
+    logKind = '계정 변경'; logWhere = oldRole + ' → ' + nr; logDetail = '직책 이름 변경';
+  } else if (op === 'admin_account_password') {
+    var a3 = accountInList(list, b.id);
+    if (!a3) return { ok: false, error: 'not_found' };
+    var na = isToken(b.newAuth);
+    var nh = normText(b.hash).toLowerCase();
+    if (!na) return { ok: false, error: 'password_empty' };
+    if (authTaken(na, a3.id)) return { ok: false, error: 'password_duplicate' };
+    a3.auth = na;
+    if (nh) a3.hash = nh;
+    a3.updatedAt = now;
+    res = { ok: true, op: op, id: a3.id, role: a3.role, isAdmin: !!a3.isAdmin, relogin: true };
+    logKind = '계정 변경'; logWhere = a3.role; logDetail = '비밀번호 변경(그 직책 기기는 다시 로그인)';
+  } else if (op === 'admin_account_delete') {
+    var a4 = accountInList(list, b.id);
+    if (!a4) return { ok: false, error: 'not_found' };
+    if (a4.isAdmin) return { ok: false, error: 'admin_locked' };
+    var keep = [], gone = a4.role;
+    for (i = 0; i < list.length; i++) if (list[i].id !== a4.id) keep.push(list[i]);
+    st.list = keep;
+    res = { ok: true, op: op, id: a4.id, role: gone };
+    logKind = '계정 삭제'; logWhere = gone; logDetail = '직책 계정 삭제(그 비밀번호는 더 이상 열리지 않음)';
+  } else {
+    return { ok: false, error: 'op' };
+  }
+
+  var saved = accountsSave(st);
+  if (res.ok) {
+    try { appendLog(SpreadsheetApp.openById(SHEET_ID), ADMIN_ROLE, logKind, logWhere, logDetail); } catch (err) {}
+    res.roles = roleNames();
+    res.accounts = accountsPublic();
+    res.count = saved.length;
+  }
+  return res;
+}
+
+/* ═══════════ 편집기 전용 — 처음 계정 심기 / 전체 초기화 ═══════════
+   setupAccounts() 는 accounts.v1 이 비어 있을 때만 심는다(이미 있으면 손대지 않는다).
+   심는 값: 지금 auth.v1 에 있는 6직책 토큰 + admin.v1 의 관리자 토큰. 토큰과 직책의 짝은
+   편집기에서 한 번만 넘긴다(공개 저장소에는 없다). */
+function setupAccounts(rows) {
+  var st = accountsLoad();
+  if (st.list.length) return { ok: true, skipped: true, accounts: accountsPublic() };
+  rows = rows || [];
+  var list = [], i, t = stampNow();
+  for (i = 0; i < rows.length; i++) {
+    if (!rows[i] || !normText(rows[i][1])) continue;
+    list.push({ id: 'a' + (i + 1), role: normText(rows[i][1]), hash: normText(rows[i][2]).toLowerCase(),
+      auth: normText(rows[i][0]).toLowerCase(),
+      isAdmin: normText(rows[i][1]) === ADMIN_ROLE, updatedAt: t });
+  }
+  accountsSave({ seq: list.length, list: list });
+  return { ok: true, accounts: accountsPublic() };
+}
+
+/* 편집기 전용 — 계정을 통째로 비운다(잘못 심었을 때). 관리자 화면도 함께 잠긴다 */
+function resetAccounts() {
+  PropertiesService.getScriptProperties().deleteProperty(ACCT_PROP);
+  return { ok: true, accounts: accountsPublic() };
+}
+
+/* 편집기 전용 — 지금 계정 목록(해시·토큰 없이) */
+function checkAccounts() { return accountsPublic(); }
 
 /* ═══════════ 읽기 (앱이 시트를 바로 읽어 간다) ═══════════ */
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
   try {
+    /* 로그인은 토큰이 아직 없는 상태에서 부르는 유일한 문이다 — 맞으면 그 직책을 돌려준다 */
+    if (p.action === 'login') return out(loginRole(p.auth));
     if (!authOk(p.auth)) return unauthorized();
     if (p.action === 'tabs') return out({ ok: true, tabs: tabNames() });
     if (p.action === 'read') {
@@ -183,11 +426,11 @@ function doGet(e) {
     if (p.action === 'access') return out(accessPing(p.role, p.auth));
     if (p.action === 'admin_logs') {
       if (!adminOk(p.auth)) return out({ ok: false, error: 'forbidden' });
-      return out(adminLogs(p.limit));
+      return out(adminLogs(p.limit, p.auth));
     }
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
-      auth: true, actions: ['tabs', 'read', 'presence', 'access', 'admin_logs'],
-      writes: ['dispatch', 'calendar'], log: LOG_TAB });
+      auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'admin_logs'],
+      writes: ['dispatch', 'calendar', 'admin'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -297,19 +540,24 @@ function presencePing(nick, tok) {
    · 관리자 토큰은 기록하지 않는다 — 관리자 접속은 어디에도 남지 않는다.
    · 시트에는 아무 탭도 만들지 않는다. */
 
-function roleIndex(role) {
-  var r = normText(role), i;
-  for (i = 0; i < ROLES.length; i++) if (ROLES[i] === r) return i;
-  return -1;
+/* 지금 계정 목록에 있는 '직원' 직책인가 — 관리자·서비스 토큰·지운 직책은 접속 기록에 넣지 않는다 */
+function validRole(role) {
+  var r = normText(role), list = accountsLoad().list, i;
+  if (!r || r === ADMIN_ROLE) return false;
+  for (i = 0; i < list.length; i++) if (!list[i].isAdmin && list[i].role === r) return true;
+  return false;
 }
 
+/* 옛 조각은 [시각, 역할번호], 새 조각은 [시각, '직책이름'] — 둘 다 읽는다 */
 function accessDecode(chunk) {
-  var out = [], rows, i;
+  var out = [], rows, i, who;
   try { rows = JSON.parse(chunk); } catch (err) { return out; }
   if (Object.prototype.toString.call(rows) !== '[object Array]') return out;
   for (i = 0; i < rows.length; i++) {
     if (!rows[i] || rows[i].length < 2) continue;
-    out.push({ t: Number(rows[i][0]) || 0, role: ROLES[rows[i][1]] || '' });
+    who = (typeof rows[i][1] === 'number') ? (LEGACY_ROLES[rows[i][1]] || '') : normText(rows[i][1]);
+    if (!who) continue;
+    out.push({ t: Number(rows[i][0]) || 0, role: who });
   }
   return out;
 }
@@ -355,9 +603,9 @@ function accessWrite(list) {
       oldN = parseInt(meta && meta.n, 10) || 0;
     } catch (err2) { oldN = 0; }
     for (i = 0; i < list.length; i++) {
-      role = roleIndex(list[i].role);
-      if (role < 0) continue;
-      s = '[' + (Number(list[i].t) || 0) + ',' + role + ']';
+      role = normText(list[i].role);
+      if (!role) continue;
+      s = '[' + (Number(list[i].t) || 0) + ',' + JSON.stringify(role) + ']';
       if (buf.length && size + s.length + 1 > ACCESS_CHUNK) {
         parts.push('[' + buf.join(',') + ']');
         buf = []; size = 2;
@@ -374,11 +622,13 @@ function accessWrite(list) {
   } catch (err3) { return false; }
 }
 
-/* 접속 한 번 기록. 반환: {ok, logged, debounced?, admin?, at, role, count} */
+/* 접속 한 번 기록. 반환: {ok, logged, debounced?, admin?, at, role, count}
+   기록하는 직책은 **그 토큰의 계정 직책**과 같아야 한다(남의 직책 이름으로 적지 못하게). */
 function accessPing(role, tok) {
   if (adminOk(tok)) return { ok: true, admin: true, logged: false };   /* 관리자는 남기지 않는다 */
+  var acc = accountByAuth(tok);
   var r = normText(role);
-  if (roleIndex(r) < 0) return { ok: true, logged: false, reason: 'role' };
+  if (!acc || acc.isAdmin || !r || r !== acc.role) return { ok: true, logged: false, reason: 'role' };
   var now = Date.now(), lock = null, res = null;
   try { lock = LockService.getScriptLock(); } catch (err) { lock = null; }
   if (lock) { try { lock.tryLock(500); } catch (err2) { lock = null; } }
@@ -404,7 +654,7 @@ function accessPing(role, tok) {
 }
 
 /* ═══════════ 관리자 전용: 작업 이력(시트 활동기록) + 접속 기록 ═══════════ */
-function adminLogs(limit) {
+function adminLogs(limit, tok) {
   var n = parseInt(limit, 10);
   if (!(n >= 1)) n = 400;
   if (n > 1000) n = 1000;
@@ -426,7 +676,8 @@ function adminLogs(limit) {
   } catch (err) { /* 이력이 없어도 접속 기록은 돌려준다 */ }
   var access = accessRead(), out = [], i;
   for (i = access.length - 1; i >= 0; i--) out.push({ t: access[i].t, role: access[i].role });
-  return { ok: true, activity: activity, access: out, roles: ROLES.slice(),
+  return { ok: true, activity: activity, access: out, roles: roleNames(),
+    accounts: accountsPublic(), me: roleOfToken(tok),
     keep: ACCESS_KEEP, gap: ACCESS_GAP_MS, now: Date.now() };
 }
 
@@ -469,6 +720,11 @@ function doPost(e) {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (!authOk(body.auth)) return unauthorized();
     if (body.secret !== SECRET) return out({ ok: false, error: 'secret' });
+    /* 계정 관리는 관리자 토큰만 — 일반 직원·서비스 토큰이면 forbidden */
+    if (body.action === 'admin') {
+      if (!adminOk(body.auth)) return out({ ok: false, error: 'forbidden' });
+      return out(adminAccount(body));
+    }
     if (body.action === 'dispatch') return out(applyDispatch(body));
     if (body.action === 'calendar') return out(applyCalendar(body));
     return out({ ok: false, error: 'action' });
