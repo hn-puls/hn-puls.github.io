@@ -112,6 +112,8 @@ var ACCT_PROP = 'accounts.v1';         /* 계정 목록 — {"seq":n,"list":[{id
 var SERVICE_PROP = 'service.v1';       /* 서비스 토큰(피클 미니앱 백엔드) — {"tokens":[…]}. 관리자 기능은 못 쓴다 */
 var NOTICE_PROP = 'notice.v1';         /* 긴급 한 줄 공지 — {text, updatedAt, by} (빈 text = 없음) */
 var VNOTE_PROP = 'vehicle.notes.v1';   /* 차량 전달사항 — {"3329":{text,by,updatedAt}, …} */
+var CALOWN_PROP = 'cal.owners.v1';     /* 달력 일정 작성자 — {"YYYY-MM-DD|정규화된 글":"직책"} */
+var CALOWN_MAX = 2000;                 /* 기억하는 달력 일정 수 — 넘으면 오래된 것부터 지운다 */
 var STAT_PROP = 'stats.snap.v1.';      /* 날짜별 배차 스냅샷 — stats.snap.v1.<YYYY-MM-DD> */
 var STAT_IDX = 'stats.index.v1';       /* {"v":2,"dates":[…],"size":{date:bytes},"total":bytes} */
 var STAT_KEEP_DAYS = 400;              /* 스냅샷으로 남기는 최대 날짜 수 */
@@ -124,8 +126,8 @@ var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v10';
-var BUILD = 'v10b-2026-12-13b';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v11';
+var BUILD = 'v11-2026-12-13c';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
 
@@ -535,6 +537,7 @@ function doGet(e) {
     if (p.action === 'access') return out(accessPing(p.role, p.auth));
     if (p.action === 'notice') return out({ ok: true, notice: noticeLoad() });
     if (p.action === 'vnotes') return out({ ok: true, notes: vnoteLoad() });
+    if (p.action === 'cal_owners') return out({ ok: true, owners: calOwnersLoad() });
     if (p.action === 'admin_logs') {
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
       return out(adminLogs(p.limit, p.auth));
@@ -544,7 +547,7 @@ function doGet(e) {
       return out(adminStats(p));
     }
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
-      auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'notice', 'vnotes',
+      auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
         'admin_logs', 'admin_stats'],
       writes: ['dispatch', 'calendar', 'vehicle', 'admin'], log: LOG_TAB });
   } catch (err) {
@@ -1259,6 +1262,17 @@ function applyCalendar(b) {
   var actor = normText(b.actor);
   var found = -1, r, cur;
 
+  /* 작성자 잠금 — 앱에서 적은 일정은 적은 직책(또는 관리자)만 고치고 지운다.
+     시트에 원래 있던(작성자 기록이 없는) 일정은 예전처럼 누구나 고칠 수 있다. */
+  var writer = roleOfToken(b.auth) || actor;
+  var tokenLow = normText(b.auth).toLowerCase();
+  var isSvc = !roleOfToken(b.auth) && serviceTokens().indexOf(tokenLow) >= 0;
+  var isAdm = adminOk(b.auth, b.ver) || isSvc;
+  var owners = calOwnersLoad();
+  var monthN = parseInt(b.month, 10);
+  if (!(monthN >= 1 && monthN <= 12)) { var _ym = titleYearMonth(grid); monthN = _ym ? _ym.m : 0; }
+  var keyFor = function (t) { return calOwnerKey(grid, b.tab, monthN, day, t); };
+
   if (match) {
     for (r = r1; r <= r2; r++) {
       cur = normText(grid[r - 1][loc.col]);
@@ -1275,8 +1289,13 @@ function applyCalendar(b) {
   if (b.op === 'del') {
     if (found < 0) return { ok: true, op: 'del', note: 'entry not found (already gone)' };
     var old = normText(grid[found - 1][loc.col]);
+    var og = owners[keyFor(match)] || owners[keyFor(old)] || '';
+    if (og && !isAdm && writer !== og) return { ok: false, error: 'not_owner', owner: og };
     writeCell(sh, found, col1, '');
     SpreadsheetApp.flush();
+    delete owners[keyFor(match)];
+    delete owners[keyFor(old)];
+    calOwnersSave(owners);
     var dl = appendLog(ss, actor, '일정 삭제', where, old);
     return { ok: true, op: 'del', row: found, logged: dl };
   }
@@ -1284,8 +1303,14 @@ function applyCalendar(b) {
   if (b.op === 'edit') {
     if (found < 0) return { ok: false, error: 'entry not found (edit)' };
     var was = normText(grid[found - 1][loc.col]);
+    var eg = owners[keyFor(match)] || owners[keyFor(was)] || '';
+    if (eg && !isAdm && writer !== eg) return { ok: false, error: 'not_owner', owner: eg };
     writeCell(sh, found, col1, text);
     SpreadsheetApp.flush();
+    delete owners[keyFor(match)];
+    delete owners[keyFor(was)];
+    owners[keyFor(text)] = eg || writer;
+    calOwnersSave(owners);
     var el = appendLog(ss, actor, '일정 수정', where, was + ' → ' + text);
     return { ok: true, op: 'edit', row: found, logged: el };
   }
@@ -1301,6 +1326,8 @@ function applyCalendar(b) {
     if (normText(grid[r - 1][loc.col])) continue;
     writeCell(sh, r, col1, text);
     SpreadsheetApp.flush();
+    owners[keyFor(text)] = writer;
+    calOwnersSave(owners);
     var al = appendLog(ss, actor, '일정 추가', where, text);
     return { ok: true, op: 'add', row: r, logged: al };
   }
@@ -1608,6 +1635,53 @@ function resetStatsSnapshots() {
   }
   try { props.deleteProperty(STAT_IDX); } catch (err2) {}
   return { ok: true, cleared: idx.dates.length };
+}
+
+/* ═══════════ 달력 일정 작성자 (cal.owners.v1) ═══════════
+   시트의 달력 칸에는 글자만 그대로 두고(서식 유지), 누가 적었는지는 스크립트 속성에 따로 남긴다.
+     {"2026-12-16|김주임 연차": "김주임", …}
+   · 앱에서 추가하면 그 직책이 작성자, 수정하면 새 글 키로 작성자를 옮기고, 지우면 키도 지운다.
+   · 작성자가 기록된 일정은 본인(그 직책) 또는 관리자만 수정·삭제할 수 있다(doPost 에서 거부).
+   · 시트에 원래 있던 일정(작성자 없음)은 예전처럼 누구나 고칠 수 있다. */
+
+function calOwnersLoad() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(CALOWN_PROP);
+    if (!raw) return {};
+    var o = JSON.parse(raw);
+    return (o && typeof o === 'object') ? o : {};
+  } catch (err) { return {}; }
+}
+
+function calOwnersSave(map) {
+  try {
+    var keys = [], k, i;
+    for (k in map) if (map.hasOwnProperty(k)) keys.push(k);
+    if (keys.length > CALOWN_MAX) {                /* 너무 많으면 오래된 것부터 지운다 */
+      for (i = 0; i < keys.length - CALOWN_MAX; i++) delete map[keys[i]];
+    }
+    PropertiesService.getScriptProperties().setProperty(CALOWN_PROP, JSON.stringify(map));
+    return true;
+  } catch (err) { return false; }
+}
+
+/* 그 달력 탭의 연도 — 제목의 '2026년', 없으면 탭 이름의 '27년', 그래도 없으면 가장 가까운 해 */
+function calYearOf(grid, tabName, month) {
+  var t = titleYearMonth(grid);
+  if (t && t.y) return t.y;
+  var m = /(\d{2,4})\s*년/.exec(normText(tabName));
+  if (m) {
+    var y = parseInt(m[1], 10);
+    return y < 100 ? 2000 + y : y;
+  }
+  return inferYearNear(month || 1, 15);
+}
+
+/* 작성자 키 — 'YYYY-MM-DD|공백을 뺀 글' (앱도 같은 규칙으로 만든다) */
+function calOwnerKey(grid, tabName, month, day, text) {
+  var mo = parseInt(month, 10);
+  if (!(mo >= 1 && mo <= 12)) { var t = titleYearMonth(grid); mo = t ? t.m : 1; }
+  return isoOfDate(calYearOf(grid, tabName, mo), mo, parseInt(day, 10) || 1) + '|' + normKey(text);
 }
 
 /* ═══════════ 달력 탭 읽기 (연차 집계) ═══════════ */

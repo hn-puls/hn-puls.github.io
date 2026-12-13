@@ -500,6 +500,8 @@ html[data-theme="dark"] .lock{background:radial-gradient(120% 85% at 50% -10%,#1
 .calrow{display:flex;align-items:flex-start;gap:.45rem;padding:.6rem 0;border-bottom:1px solid var(--ln)}
 .calrow:last-child{border-bottom:0}
 .calrow .cx{flex:1 1 auto;min-width:0;font-size:.92rem;font-weight:650;color:var(--t1);letter-spacing:-.02em;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.ownb{display:inline-block;margin-left:.34rem;font-size:.64rem;font-weight:750;color:var(--t3);background:var(--fill);border-radius:.4rem;padding:.14rem .34rem;letter-spacing:-.01em;vertical-align:.06rem;white-space:nowrap}
+.ownb.me{color:var(--acc);background:var(--acc-weak)}
 .calrow .chip{flex:0 0 auto;margin-top:-.1rem}
 .calnote{font-size:.78rem;color:var(--t3);margin:.15rem 0 .55rem;line-height:1.55;letter-spacing:-.01em}
 .calnote b{color:var(--t2);font-weight:700}
@@ -1650,6 +1652,7 @@ var ADM = { seg: 'log', fil: 'all', open: '', busy: false, ok: false, err: '', a
 var ST = { month: '', busy: false, ok: false, err: '', data: null, q: '', sync: false };  /* 관리자 통계 */
 var NOTICE = { text: '', at: '', by: '' };                              /* 긴급 공지(서버 notice.v1) */
 var VN = { notes: {}, ok: false, busy: false, at: 0, edit: '' };        /* 차량 메모(서버 vehicle.notes.v1) */
+var CALOWN = { map: {}, ok: false, busy: false, at: 0 };                /* 달력 일정 작성자(서버 cal.owners.v1) */
 var FOCUS = { fld: 'from' };                                            /* 자주 가는 곳 칩을 넣을 칸 */
 var ACCT = { mode: '', id: '', role: '', busy: false, arm: '' };         /* 계정 관리 시트 상태 */
 var LK = { busy: false };                                               /* 서버에 비밀번호를 확인하는 중 */
@@ -4593,8 +4596,43 @@ function openCalDay(iso) {
   if (inp) { inp.value = ''; }
   var p = dateParts(d);
   S.calY = p.y; S.calM = p.m; S.sel = d;
+  loadCalOwners();
   renderCalSheet();
   openSheet('calSheet');
+}
+
+/* ═══ 달력 일정 작성자 (cal.owners.v1) ═══════════════════
+   시트 달력 칸에는 글자만 있고, 누가 적었는지는 서버 스크립트 속성에 따로 있다.
+   작성자가 기록된 일정은 본인 또는 관리자만 고치고 지울 수 있다(서버가 not_owner 로 거부).
+   시트에 원래 있던(작성자 없는) 일정은 예전처럼 누구나 고칠 수 있다. */
+function calKeyText(s) {
+  return String(s == null ? '' : s).replace(/[\s\u00a0\u200b\u200c\u200d\ufeff]+/g, '');
+}
+function calOwnerKeyOf(iso, text) { return String(iso || '') + '|' + calKeyText(text); }
+function calOwnerOf(iso, text) {
+  var k = calOwnerKeyOf(iso, text);
+  return CALOWN.map && CALOWN.map.hasOwnProperty(k) ? String(CALOWN.map[k] || '') : '';
+}
+function canEditCalEntry(iso, text) {
+  var o = calOwnerOf(iso, text);
+  if (!o) return true;                      /* 시트에 원래 있던 일정 — 누구나 */
+  if (isAdmin()) return true;                /* 관리자는 예외 */
+  return o === nick();
+}
+function loadCalOwners() {
+  if (!SCRIPT_URL || !authToken() || CALOWN.busy) return;
+  CALOWN.busy = true;
+  xhrText(SCRIPT_URL + '?action=cal_owners&auth=' + encodeURIComponent(authToken()) + verParam() +
+    '&_=' + (Date.now ? Date.now() : 0), function (text) {
+    CALOWN.busy = false;
+    if (isUnauthorized(text)) { authLost(); return; }
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (j && j.ok && j.owners && typeof j.owners === 'object') {
+      CALOWN.map = j.owners; CALOWN.ok = true; CALOWN.at = Date.now();
+      if (CAL.date && byId('calSheet') && !byId('calSheet').hidden) renderCalSheet();
+    }
+  });
 }
 function renderCalSheet() {
   var iso = CAL.date;
@@ -4605,8 +4643,12 @@ function renderCalSheet() {
   if (eb) eb.textContent = tab ? (tab + ' · ' + p.m + '/' + p.d) : '달력 탭 없음';
   if (ttl) ttl.textContent = korDay(iso) + ' (' + p.w + ')';
   for (i = 0; i < ent.length; i++) {
-    out.push('<div class="calrow"><span class="cx">' + esc(ent[i]) + '</span>' +
-      (isReadonly() ? '' : '<button class="chip" data-act="caledit" data-i="' + i + '">수정</button>' +
+    var own = calOwnerOf(iso, ent[i]);
+    var mine = !!own && own === nick();
+    var can = canEditCalEntry(iso, ent[i]);
+    out.push('<div class="calrow"><span class="cx">' + esc(ent[i]) +
+      (own ? '<span class="ownb' + (mine ? ' me' : '') + '">작성: ' + esc(own) + '</span>' : '') + '</span>' +
+      ((isReadonly() || !can) ? '' : '<button class="chip" data-act="caledit" data-i="' + i + '">수정</button>' +
       '<button class="chip danger' + (CAL.arm === i ? ' on' : '') + '" data-act="caldel" data-i="' + i + '">' +
       (CAL.arm === i ? '한 번 더' : '삭제') + '</button>') + '</div>');
   }
@@ -4631,6 +4673,7 @@ function calEditInit(i) {
   if (isReadonly()) { toast('읽기 전용 직책입니다 · 일정을 고칠 수 없어요'); return; }
   var ent = calEntries(CAL.date);
   if (!(i >= 0 && i < ent.length)) return;
+  if (!canEditCalEntry(CAL.date, ent[i])) { toast('본인이 적은 일정만 고칠 수 있어요'); return; }
   CAL.mode = 'edit'; CAL.match = ent[i]; CAL.arm = '';
   var inp = byId('cal_in');
   if (inp) { inp.value = ent[i]; try { inp.focus(); } catch (e) {} }
@@ -4644,6 +4687,9 @@ function calCancelEdit() {
 }
 function calArmDel(i) {
   if (isReadonly()) { toast('읽기 전용 직책입니다 · 일정을 지울 수 없어요'); return; }
+  var ent0 = calEntries(CAL.date);
+  if (!(i >= 0 && i < ent0.length)) return;
+  if (!canEditCalEntry(CAL.date, ent0[i])) { toast('본인이 적은 일정만 지울 수 있어요'); return; }
   if (CAL.arm === i) { calDelete(i); return; }
   CAL.arm = i;
   renderCalSheet();
@@ -4710,6 +4756,11 @@ function calSend(op, match, text) {
   postScript(payload, function (state, res) {
     if (state === 'ok' && res && res.ok === false) {
       if (/readonly/i.test(String(res.error || ''))) setRoLocal(true);
+      if (/not_owner/i.test(String(res.error || ''))) {
+        loadCalOwners();
+        refreshCalThen(tab, function () { finish('본인이 적은 일정만 고칠 수 있어요' + (res.owner ? (' (작성: ' + res.owner + ')') : '')); });
+        return;
+      }
       /* 시트가 거부 → 화면에 아무것도 남기지 않고(그대로), 시트 기준으로 다시 읽어 맞춘다 */
       refreshCalThen(tab, function () { finish('시트에 저장하지 못했어요 · ' + shortErr(res.error) + ' (시트 그대로 두었어요)'); });
       return;
@@ -4718,6 +4769,7 @@ function calSend(op, match, text) {
       var note = (res && res.note === 'already exists') ? '시트에 같은 일정이 이미 있어요'
         : (op === 'del' ? '시트에서도 지웠어요' : '시트에 저장했어요');
       backToAdd();
+      loadCalOwners();
       refreshCalThen(tab, function (ok2) { finish(ok2 ? note : (note + ' · 화면을 다시 읽지는 못했어요')); });
       return;
     }
