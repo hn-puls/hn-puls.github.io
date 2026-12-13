@@ -2215,8 +2215,7 @@ function buildCalendarSheet_(sh, year, month) {
   var last = 5 + weeks * 6;
   sh.getRange(6, 2, last - 5, 7).setBorder(true, true, true, true, true, true, '#d9d9d9', SpreadsheetApp.BorderStyle.SOLID);
   sh.getRange(5, 1, last - 4, 8).setBorder(true, true, true, true, false, false, '#5f6368', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
-  sh.setFrozenRows(5);
-  sh.setFrozenColumns(1);
+  sh.setFrozenRows(5);   /* 열 고정은 하지 않는다 — 제목 병합(A1:H1)을 가로지르는 열 고정은 구글이 거부한다 */
   return { ok: true, weeks: weeks, rows: last };
 }
 
