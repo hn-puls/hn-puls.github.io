@@ -435,6 +435,10 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 .adminacct .lb{font-size:.8rem;font-weight:750;color:var(--v4);letter-spacing:-.01em}
 .adminacct .am{font-size:.74rem;color:var(--t2);line-height:1.5;margin:.25rem 0 .6rem;letter-spacing:-.01em;word-break:keep-all}
 .acctmsg{font-size:.78rem;color:var(--t2);line-height:1.5;margin:.2rem 0 .55rem;background:var(--fill);border-radius:.6rem;padding:.5rem .62rem;letter-spacing:-.01em}
+/* 계정 시트 — 라벨은 한 줄로(3.1rem 고정 칸에서 '새 비밀번호' 가 세 줄로 접히던 것), 입력은 왼쪽부터 */
+#acctSheet .fld>span{flex:0 0 auto;min-width:4.4rem;white-space:nowrap}
+#acctSheet .fld input{text-align:left;letter-spacing:0;font-size:.95rem}
+#acctSheet .fld input[type="password"]{letter-spacing:.02em}
 .acctmsg.bad{color:var(--warn);background:rgba(240,68,82,.08)}
 
 /* ── 하단 탭바 (글래스) ── */
@@ -832,7 +836,7 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   <div class="sub" id="acct_sub"></div>
   <div class="frm">
     <label class="fld" id="acct_roleFld"><span>직책 이름</span><input id="acct_role" type="text" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예: 박주임"></label>
-    <label class="fld" id="acct_pw1Fld"><span id="acct_pw1Lb">비밀번호 (6자 이상)</span><input id="acct_pw1" type="password" inputmode="text" autocomplete="new-password" autocapitalize="off" spellcheck="false"></label>
+    <label class="fld" id="acct_pw1Fld"><span id="acct_pw1Lb">비밀번호</span><input id="acct_pw1" type="password" inputmode="text" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="6자 이상"></label>
     <label class="fld" id="acct_pw2Fld" hidden><span>비밀번호 확인</span><input id="acct_pw2" type="password" inputmode="text" autocomplete="new-password" autocapitalize="off" spellcheck="false"></label>
   </div>
   <div class="acctmsg" id="acct_msg" hidden></div>
@@ -2952,7 +2956,7 @@ function renderAcctSheet() {
   show(roleFld, mode === 'add' || mode === 'rename');
   show(pwFld, mode === 'add' || mode === 'pw' || mode === 'adminpw');
   show(pw2Fld, mode === 'pw' || mode === 'adminpw');
-  if (pwLb) pwLb.textContent = mode === 'add' ? '비밀번호 (6자 이상)' : '새 비밀번호 (6자 이상)';
+  if (pwLb) pwLb.textContent = mode === 'add' ? '비밀번호' : '새 비밀번호';
   if (save) {
     save.hidden = mode === 'del';
     save.textContent = mode === 'add' ? '수여' : '변경';
