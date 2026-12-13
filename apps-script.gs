@@ -36,7 +36,8 @@
  * 붙이는 방법 (한 번만)
  *  1) 구글 시트(1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k) → 확장 프로그램 → Apps Script
  *  2) 편집기의 기존 코드를 모두 지우고 이 파일 내용을 통째로 붙여넣고 저장
- *     · 처음 한 번 `setupAccounts()` 를 실행해 기존 6직책 + 관리자 계정을 accounts.v1 에 심는다(이미 있으면 그대로 둔다).
+ *     · 처음 한 번 스크립트 속성 `seed.pw.v1` 에 "직책=비밀번호" 를 적고 `setupFromSeed()` 를 실행해 계정을 심는다
+ *       (심은 뒤 그 속성은 저절로 지워진다). 또는 `setupAccounts([["<auth>","직책","<hash>"], …])` 를 직접 실행한다.
  *  3) 배포 → 배포 관리 → (연필) 편집 → 버전 '새 버전' → 배포
  *     · 다음 사용자로 실행: 나 · 액세스 권한: 모든 사용자
  *     → 주소(.../exec)는 그대로 유지된다. 주소가 바뀌었다면 앱 → ⚙ 설정 → 시트 자동 연동에 붙여넣기
@@ -397,6 +398,41 @@ function setupAccounts(rows) {
   }
   accountsSave({ seq: list.length, list: list });
   return { ok: true, accounts: accountsPublic() };
+}
+
+/* ═══════════ 편집기 전용 — 비밀번호 목록으로 한 번에 심기 ═══════════
+   스크립트 속성 `seed.pw.v1` 에 "직책=비밀번호" 를 줄바꿈(또는 쉼표)으로 적어 두고
+   setupFromSeed() 를 한 번 실행하면 hash·auth 를 여기서 계산해 accounts.v1 에 심고,
+   그 속성은 지운다(평문이 스크립트 속성에 남지 않게). 이미 계정이 있으면 아무 것도 하지 않는다. */
+var SEED_PROP = 'seed.pw.v1';
+
+function hexSha_(s) {
+  var d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8);
+  var out = '', i, b;
+  for (i = 0; i < d.length; i++) {
+    b = d[i] < 0 ? d[i] + 256 : d[i];
+    out += (b < 16 ? '0' : '') + b.toString(16);
+  }
+  return out;
+}
+
+function setupFromSeed() {
+  var raw = PropertiesService.getScriptProperties().getProperty(SEED_PROP);
+  if (!raw) return { ok: false, error: 'no seed (' + SEED_PROP + ')' };
+  if (accountsLoad().list.length) return { ok: true, skipped: true, accounts: accountsPublic() };
+  var lines = String(raw).split(/[\n,]+/), rows = [], i, m, role, pw;
+  for (i = 0; i < lines.length; i++) {
+    m = /^([^=]+)=(.+)$/.exec(normText(lines[i]));
+    if (!m) continue;
+    role = cleanRoleName(m[1]);
+    pw = m[2];
+    if (!role || !pw) continue;
+    rows.push([hexSha_(pw + AUTH_SALT), role, hexSha_(pw)]);
+  }
+  if (!rows.length) return { ok: false, error: 'seed empty' };
+  var res = setupAccounts(rows);
+  try { PropertiesService.getScriptProperties().deleteProperty(SEED_PROP); } catch (err) {}
+  return res;
 }
 
 /* 편집기 전용 — 계정을 통째로 비운다(잘못 심었을 때). 관리자 화면도 함께 잠긴다 */
