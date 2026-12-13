@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>hn-puls 설치 안내 · 해남군시각장애인플러스지원센터</title>
+<meta name="description" content="해남군시각장애인플러스지원센터 배차 일정 앱 hn-puls 설치 안내 — 안드로이드는 설치 파일(.apk)을 내려받아 설치하고, 아이폰은 홈 화면에 추가해 바로 사용할 수 있습니다.">
+<meta name="theme-color" content="#F4F5F7">
+<meta name="color-scheme" content="light">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="hn-puls 설치 안내">
+<meta property="og:description" content="해남군시각장애인플러스지원센터 배차 일정 앱 설치 안내">
+<meta property="og:image" content="https://hn-puls.github.io/icon-512.png">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+[hidden]{display:none!important}
+*,*:before,*:after{box-sizing:border-box}
+:root{
+  --bg:#F4F5F7; --card:#FFFFFF;
+  --t1:#0F172A; --t2:#5A6474; --t3:#8B95A5;
+  --ln:rgba(15,23,42,.07); --ln2:rgba(15,23,42,.12);
+  --fill:rgba(15,23,42,.04);
+  --acc:#3182F6; --acc-d:#2563EB; --acc-weak:rgba(49,130,246,.09);
+  --warn:#F04452; --warn-bg:rgba(240,68,82,.055); --warn-ln:rgba(240,68,82,.16);
+  --amber:#B25E09; --amber-bg:#FFF8EC; --amber-ln:rgba(247,144,9,.22);
+  --sh:0 1px 2px rgba(15,23,42,.04),0 4px 16px rgba(15,23,42,.05);
+  --sh-btn:0 2px 6px rgba(37,99,235,.22),0 8px 20px -6px rgba(37,99,235,.42);
+  --r:18px;
+}
+html{-webkit-text-size-adjust:100%;background:var(--bg);color-scheme:light}
+body{
+  margin:0;background:
+    radial-gradient(120% 42% at 50% 0%,rgba(49,130,246,.10) 0%,rgba(49,130,246,0) 68%),
+    var(--bg);
+  background-repeat:no-repeat;
+  color:var(--t1);
+  font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Helvetica Neue",Arial,sans-serif;
+  font-size:16px;line-height:1.5;letter-spacing:-0.012em;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  padding:0 0 env(safe-area-inset-bottom);
+  min-height:100%;
+}
+a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+svg{display:block;flex:none}
+h1,h2,h3,p,ol{margin:0}
+b,strong{font-weight:700}
+
+.wrap{max-width:480px;margin:0 auto;padding:calc(28px + env(safe-area-inset-top)) 18px 40px}
+
+/* ── 브랜드 ── */
+.hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:6px 0 22px}
+.logo{
+  width:76px;height:76px;border-radius:20px;display:block;
+  box-shadow:0 6px 18px rgba(15,23,42,.13),0 1px 2px rgba(15,23,42,.10);
+  border:1px solid rgba(255,255,255,.7);
+  background:#fff;
+}
+.hero h1{margin-top:14px;font-size:1.5rem;line-height:1.25;font-weight:750;letter-spacing:-0.03em}
+.hero .sub{margin-top:5px;font-size:.9rem;color:var(--t2);font-weight:500;letter-spacing:-0.016em}
+.hero .badge{
+  display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:5px 11px 5px 9px;
+  border-radius:999px;background:var(--acc-weak);color:var(--acc-d);
+  font-size:.75rem;font-weight:650;letter-spacing:-0.01em;
+}
+.hero .badge .dot{width:5px;height:5px;border-radius:50%;background:var(--acc);display:block}
+
+/* ── 카드 ── */
+.card{
+  background:var(--card);border:1px solid var(--ln);border-radius:var(--r);
+  padding:18px;margin-top:12px;                      /* gap between cards */
+  box-shadow:var(--sh);
+}
+.card + .card{margin-top:10px}
+.cardtitle{font-size:.95rem;font-weight:700;letter-spacing:-0.022em;display:flex;align-items:center;gap:7px}
+.cardtitle svg{color:var(--acc)}
+.carddesc{margin-top:6px;font-size:.85rem;color:var(--t2);line-height:1.55}
+
+/* ── 경고 (카카오톡) ── */
+.card.warn{background:var(--amber-bg);border-color:var(--amber-ln);padding:16px}
+.card.warn .cardtitle{color:var(--amber);align-items:flex-start;line-height:1.4}
+.card.warn .cardtitle svg{margin-top:1px;color:var(--amber)}
+.card.warn .carddesc{color:#7A5312}
+
+/* ── 버튼 ── */
+.btn{
+  display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+  min-height:56px;padding:0 16px;border-radius:15px;
+  font-size:1rem;font-weight:700;letter-spacing:-0.022em;
+  transition:transform .12s ease,box-shadow .18s ease,background-color .18s ease;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;cursor:pointer;
+  border:1px solid transparent;
+}
+.btn:active{transform:scale(.985)}
+.btn:focus-visible{outline:3px solid rgba(49,130,246,.35);outline-offset:2px}
+.btn-primary{
+  background:linear-gradient(180deg,#3F8CF8 0%,var(--acc-d) 100%);
+  color:#fff;box-shadow:var(--sh-btn);
+}
+.btn-primary:active{box-shadow:0 1px 3px rgba(37,99,235,.3)}
+.btn-dark{background:#111827;color:#fff;box-shadow:0 2px 8px rgba(17,24,39,.22);min-height:50px;font-size:.92rem;border-radius:13px}
+.btn-ghost{background:#fff;color:var(--t1);border-color:var(--ln2);min-height:50px;font-size:.92rem;font-weight:650;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.btn-ghost:active{background:#F7F8FA}
+.btn svg{width:19px;height:19px}
+.btns{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.btn-note{margin-top:9px;font-size:.76rem;color:var(--t3);text-align:center;letter-spacing:-0.01em}
+.btn-note b{color:var(--t2);font-weight:650}
+.inline-link{color:var(--acc-d);font-weight:650;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+
+/* 다운로드 카드 */
+.dl-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dl-size{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;
+  background:var(--fill);color:var(--t2);font-size:.72rem;font-weight:650;white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.saved{
+  margin-top:12px;display:flex;align-items:flex-start;gap:8px;padding:11px 12px;border-radius:12px;
+  background:rgba(18,183,106,.07);border:1px solid rgba(18,183,106,.16);
+  color:#0A7B48;font-size:.8rem;font-weight:600;line-height:1.5;animation:pop .2s ease;
+}
+.saved svg{color:#12B76A;margin-top:1px}
+@keyframes pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+/* ── 3단계 ── */
+.steps{list-style:none;padding:0;margin:14px 0 0;display:flex;flex-direction:column;gap:2px}
+.steps li{display:flex;gap:12px;padding:11px 0;border-top:1px solid var(--ln)}
+.steps li:first-child{border-top:0;padding-top:2px}
+.steps .num{
+  width:24px;height:24px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+  background:var(--acc-weak);color:var(--acc-d);font-size:.78rem;font-weight:750;
+  font-variant-numeric:tabular-nums;margin-top:1px;
+}
+.steps h3{font-size:.9rem;font-weight:700;letter-spacing:-0.02em;line-height:1.45}
+.steps p{margin-top:3px;font-size:.82rem;color:var(--t2);line-height:1.55;letter-spacing:-0.012em}
+.kw{display:inline-block;padding:1px 5px;border-radius:5px;background:var(--fill);color:var(--t1);font-weight:650;font-size:.95em}
+.kw-amber{background:rgba(247,144,9,.13);color:#96580A}
+
+/* 아이폰 안내 */
+.ios-card .cardtitle{font-size:1rem}
+.ios-card .carddesc strong{color:var(--t1);font-weight:700}
+.share-hint{
+  margin-top:12px;display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;
+  background:var(--fill);font-size:.82rem;color:var(--t2);line-height:1.5;
+}
+.share-hint svg{color:var(--acc-d)}
+.share-hint b{color:var(--t1);font-weight:700}
+
+/* ── 비밀번호 안내 ── */
+.card.info{background:#fff}
+.card.info .row{display:flex;gap:11px}
+.info .lock{
+  width:34px;height:34px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;
+  background:var(--acc-weak);color:var(--acc-d);
+}
+.info h2{font-size:.9rem;font-weight:700;letter-spacing:-0.02em;line-height:1.45}
+.info p{margin-top:4px;font-size:.82rem;color:var(--t2);line-height:1.55}
+
+/* ── 푸터 ── */
+.foot{margin-top:22px;text-align:center;color:var(--t3);font-size:.74rem;line-height:1.7;letter-spacing:-0.008em}
+.foot .org{color:var(--t2);font-weight:600}
+.foot .sep{margin:0 5px;color:var(--ln2)}
+
+/* 아주 작은 화면 */
+@media (max-width:340px){
+  .wrap{padding-left:14px;padding-right:14px}
+  .hero h1{font-size:1.35rem}
+  .btn{font-size:.95rem}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <img class="logo" src="/icon-192.png" srcset="/icon-192.png 1x, /icon-512.png 2x" alt="hn-puls 앱 아이콘" width="76" height="76">
+    <h1>hn-puls</h1>
+    <p class="sub">해남군시각장애인플러스지원센터 배차 일정</p>
+    <span class="badge"><span class="dot"></span>차량 3329 · 5988 · 3439</span>
+  </header>
+
+  <!-- 카카오톡 인앱 브라우저 경고 -->
+  <section class="card warn" id="box-kakao" hidden>
+    <h2 class="cardtitle">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+      카카오톡 안에서는 앱 설치 파일이 받아지지 않을 수 있어요
+    </h2>
+    <p class="carddesc">아래 버튼을 눌러 <b>Chrome</b>으로 연 뒤, 그 화면에서 다시 내려받아 주세요.</p>
+    <div class="btns">
+      <a class="btn btn-dark" id="btn-chrome" href="intent://hn-puls.github.io/install#Intent;scheme=https;package=com.android.chrome;end">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
+        Chrome으로 열기
+      </a>
+    </div>
+    <p class="btn-note" style="color:#7A5312">버튼이 안 되면 오른쪽 위 <b>⋮</b> → <b>다른 브라우저로 열기</b> → <b>Chrome</b></p>
+  </section>
+
+  <!-- 카카오톡 + 아이폰 -->
+  <section class="card warn" id="box-kakao-ios" hidden>
+    <h2 class="cardtitle">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+      카카오톡 안에서는 홈 화면에 추가가 안 돼요
+    </h2>
+    <p class="carddesc">오른쪽 위 <b>⋯</b> → <b>Safari로 열기</b>를 눌러 Safari에서 다시 열어 주세요.</p>
+  </section>
+
+  <!-- 아이폰 안내 -->
+  <section class="card ios-card" id="box-ios" hidden>
+    <h2 class="cardtitle">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 5.5h2"/></svg>
+      아이폰은 홈 화면에 추가해서 쓰세요
+    </h2>
+    <p class="carddesc">아이폰은 앱 설치 파일(.apk)을 쓰지 않습니다. <strong>Safari</strong>에서 아래 <strong>[공유] → [홈 화면에 추가]</strong>로 바로 앱처럼 쓸 수 있습니다.</p>
+    <div class="btns">
+      <a class="btn btn-primary" href="https://hn-puls.github.io/" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5 15.5 12 8 18.5"/></svg>
+        hn-puls 바로 열기
+      </a>
+    </div>
+    <ol class="steps">
+      <li><span class="num">1</span><div><h3>Safari로 열기</h3><p>카카오톡에서 열었다면 오른쪽 위 <span class="kw">⋯</span> → <span class="kw">Safari로 열기</span>를 눌러 주세요.</p></div></li>
+      <li><span class="num">2</span><div><h3>아래쪽 <span class="kw">[공유]</span> 버튼 누르기</h3><p>Safari 화면 아래 가운데의 네모+화살표 버튼입니다.</p></div></li>
+      <li><span class="num">3</span><div><h3><span class="kw">홈 화면에 추가</span> 선택</h3><p>오른쪽 위 <span class="kw">추가</span>를 누르면 홈 화면에 hn-puls 아이콘이 생깁니다.</p></div></li>
+    </ol>
+  </section>
+
+  <!-- 안드로이드 다운로드 -->
+  <section class="card" id="box-download">
+    <div class="dl-top">
+      <h2 class="cardtitle">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 17.5v1a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1"/></svg>
+        앱 설치
+      </h2>
+      <span class="dl-size">약 2.4MB · Android</span>
+    </div>
+    <p class="carddesc">설치 파일을 내려받아 열면 앱이 설치됩니다. 설치 후 홈 화면의 <b>hn-puls</b> 아이콘으로 실행하세요.</p>
+    <div class="btns">
+      <a class="btn btn-primary" id="btn-apk" href="/app.apk" download="hn-puls.apk" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 17.5v1a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1"/></svg>
+        안드로이드 앱 다운로드 (.apk)
+      </a>
+      <a class="btn btn-ghost" href="https://hn-puls.github.io/" rel="noopener">설치 없이 웹으로 바로 열기</a>
+    </div>
+    <p class="btn-note">다운로드가 시작되지 않으면 <a class="inline-link" href="/app.apk" download="hn-puls.apk">여기를 눌러 주세요</a></p>
+    <div class="saved" id="saved" hidden>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.5 5 5 10-10"/></svg>
+      <span>내려받는 중입니다. 알림 표시줄이나 <b>내 파일 → 다운로드</b>에서 <b>hn-puls.apk</b>를 눌러 설치를 마저 해 주세요.</span>
+    </div>
+  </section>
+
+  <!-- 설치 3단계 -->
+  <section class="card">
+    <h2 class="cardtitle">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h11"/><path d="M8 12h11"/><path d="M8 18h11"/><path d="M4.5 6h.01"/><path d="M4.5 12h.01"/><path d="M4.5 18h.01"/></svg>
+      설치 방법 3단계
+    </h2>
+    <ol class="steps">
+      <li>
+        <span class="num">1</span>
+        <div>
+          <h3>내려받은 파일 열기</h3>
+          <p>화면 위쪽 알림을 누르거나, <span class="kw">내 파일</span> → <span class="kw">다운로드</span> 폴더에서 <span class="kw">hn-puls.apk</span>를 눌러 주세요.</p>
+        </div>
+      </li>
+      <li>
+        <span class="num">2</span>
+        <div>
+          <h3><span class="kw">출처를 알 수 없는 앱 허용</span> 켜기</h3>
+          <p>“보안을 위해 휴대전화를 알 수 없는 앱 설치 차단” 창이 뜨면 <span class="kw">설정</span> → <span class="kw">이 출처 허용</span>을 켜고 뒤로 돌아옵니다. (Chrome·파일 앱마다 한 번만 하면 됩니다.)</p>
+        </div>
+      </li>
+      <li>
+        <span class="num">3</span>
+        <div>
+          <h3>Play 프로텍트 창이 뜨면 <span class="kw">무시하고 설치</span></h3>
+          <p><span class="kw-amber kw">세부정보 더보기</span> → <span class="kw-amber kw">무시하고 설치</span>를 누르면 설치가 끝납니다. 센터에서 배포하는 앱이라 안전합니다.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <!-- 접속 비밀번호 안내 -->
+  <section class="card info">
+    <div class="row">
+      <span class="lock">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="9.5" rx="2.2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>
+      </span>
+      <div>
+        <h2>처음 열면 비밀번호를 물어봅니다</h2>
+        <p>전달받으신 직책별 비밀번호를 입력해 주세요. 한 번 입력하면 그 기기에서는 다시 묻지 않습니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div class="org">해남군시각장애인플러스지원센터</div>
+    <div>hn-puls 배차 일정 <span class="sep">·</span> 문의는 센터 사무실로 연락해 주세요</div>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var ua = navigator.userAgent || '';
+  var q = location.search;
+  var override = (/[?&]ua=(kakao|kakao-ios|ios|android)/.exec(q) || [])[1];   /* 확인용 미리보기 */
+
+  function detect() {
+    if (override) return override;
+    var isIOS = !/Android/i.test(ua) && /iPhone|iPad|iPod/i.test(ua);
+    if (/KAKAOTALK/i.test(ua)) return isIOS ? 'kakao-ios' : 'kakao';
+    return isIOS ? 'ios' : 'android';
+  }
+
+  var kind = detect();
+  var boxKakao = document.getElementById('box-kakao');
+  var boxKakaoIOS = document.getElementById('box-kakao-ios');
+  var boxIos = document.getElementById('box-ios');
+  var boxDl = document.getElementById('box-download');
+
+  if (kind === 'kakao') {
+    boxKakao.hidden = false;
+  } else if (kind === 'kakao-ios' || kind === 'ios') {
+    if (kind === 'kakao-ios') boxKakaoIOS.hidden = false;
+    boxIos.hidden = false;
+    boxDl.hidden = true;                 /* 아이폰은 설치 파일 대신 홈 화면 추가 */
+  } else {
+    boxDl.hidden = false;
+  }
+
+  /* 내려받기 시작 안내 — 파일이 열리지 않는 경우를 대비해 한 줄 팁을 남긴다 */
+  var apk = document.getElementById('btn-apk');
+  var saved = document.getElementById('saved');
+  if (apk) {
+    apk.addEventListener('click', function () {
+      setTimeout(function () { saved.hidden = false; }, 600);
+    });
+  }
+
+  /* 카카오톡 안에서 Chrome 전환이 막혔을 때를 위해, 안드로이드면 intent 를 한 번 더 시도 */
+  var chromeBtn = document.getElementById('btn-chrome');
+  if (chromeBtn) {
+    chromeBtn.addEventListener('click', function (e) {
+      if (/Android/i.test(ua) && !override && chromeBtn.getAttribute('href').indexOf('intent://') === 0) {
+        e.preventDefault();
+        location.href = chromeBtn.getAttribute('href');
+      }
+    });
+  }
+})();
+</script>
+</body>
+</html>

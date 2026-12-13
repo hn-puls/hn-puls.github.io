@@ -6,15 +6,33 @@
 
 **주소: https://hn-puls.github.io/**  (예전 `https://hn-puls.github.io/haenam-bus/` 는 404 — 홈 화면 바로가기는 새 주소로 다시 추가)
 
+**직원 배포용 설치 안내: https://hn-puls.github.io/install** (같은 페이지가 `/install.html` 로도 열립니다)
+
 ## 올릴 파일 (이 폴더 그대로)
 
 | 파일 | 하는 일 |
 |---|---|
 | `index.html` | 앱 전부 (화면 + 시트 파싱 + 동작). **이 한 파일만 있어도 동작합니다.** |
+| `install.html`, `install/index.html` | 직원 배포용 **설치 안내 페이지** — 두 파일은 같은 내용입니다(같은 글이 두 주소에서 열리게) |
+| `app.apk` | 설치 파일. 설치 안내 페이지의 다운로드 버튼이 이 파일을 내려줍니다 |
 | `manifest.webmanifest` | 홈 화면에 추가(PWA) 설정 — `display: standalone`(주소창 없는 전체화면), 이름 **배차일정**, 아이콘 |
 | `icon-192.png`, `icon-512.png`, `icon-512-maskable.png`, `icon-180.png` | 앱 아이콘(파란 플러스 + `해남시각플러스`) |
 | `sw.js` | 오프라인 껍데기 캐시 (앱 파일만, 시트는 항상 새로) |
 | `apps-script.gs` | 시트에 배차를 써 넣는 Apps Script — 아래 '시트에 바로 쓰기' 참고 |
+
+## 설치 안내 페이지 (`/install`)
+
+카카오톡으로는 `.apk` 파일을 직접 보낼 수 없어서, **카톡에 이 링크 한 줄만 보내면** 직원이 설치할 수 있게 만든 페이지입니다.
+
+- 주소: **https://hn-puls.github.io/install** · **https://hn-puls.github.io/install.html** (같은 파일 두 벌)
+- **카카오톡 안에서 열면** 맨 위에 경고 카드가 뜨고 `Chrome으로 열기`(intent 링크)와 `⋮ → 다른 브라우저로 열기` 안내를 보여 줍니다 — 카톡 인앱 브라우저는 설치 파일 다운로드를 막습니다.
+- **안드로이드**: `안드로이드 앱 다운로드 (.apk)` → `app.apk` (저장 이름 `hn-puls.apk`), 보조로 `설치 없이 웹으로 바로 열기`.
+- **아이폰**: 설치 파일 대신 `Safari → [공유] → [홈 화면에 추가]` 3단계를 보여 주고 `hn-puls 바로 열기` 버튼을 먼저 띄웁니다.
+- 설치 3단계(파일 열기 → 출처를 알 수 없는 앱 허용 → Play 프로텍트 `세부정보 더보기 → 무시하고 설치`)를 카드로 안내합니다.
+- **접속 비밀번호는 이 페이지에 적지 않습니다.** `전달받으신 직책별 비밀번호를 입력해 주세요` 로만 안내합니다(이 저장소는 공개되어 있음).
+- 화면 확인용 미리보기: 주소 뒤에 `?ua=kakao` · `?ua=ios` · `?ua=kakao-ios` · `?ua=android` 를 붙이면 그 환경 화면을 그대로 볼 수 있습니다.
+- 원본은 `work/standalone/src/install.html` 하나이고, 고친 뒤 `python3 src/build_install.py` 로 두 주소분을 다시 씁니다.
+- `sw.js`(v7)는 `/install` 과 `.apk` 요청을 **가로채지 않습니다** — 예전 캐시나 `index.html` 폴백이 다운로드를 앱 화면으로 바꾸는 일이 없습니다.
 
 ## GitHub Pages 에 올리기
 

@@ -1,5 +1,5 @@
 /* hn-puls — 오프라인 껍데기 캐시 (같은 주소의 파일만, 시트 요청은 건드리지 않는다) */
-var CACHE = 'hn-puls-shell-v6';
+var CACHE = 'hn-puls-shell-v7';
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();
@@ -20,6 +20,9 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== self.location.origin) return;   /* 구글 시트는 그대로 네트워크로 */
+  /* 설치 안내 페이지와 설치 파일(.apk)은 가로채지 않는다 — 캐시·index.html 폴백에 걸리면
+     다운로드가 앱 화면으로 바뀌거나 옛 설치 안내가 남는다. */
+  if (/\.apk$/i.test(url.pathname) || url.pathname.indexOf('/install') === 0) return;
   e.respondWith(
     fetch(req).then(function (res) {
       var copy = res.clone();
@@ -27,7 +30,10 @@ self.addEventListener('fetch', function (e) {
       return res;
     }).catch(function () {
       return caches.match(req).then(function (hit) {
-        return hit || caches.match('index.html');
+        if (hit) return hit;
+        /* 화면 이동일 때만 앱 껍데기로 대신한다(이미지·스크립트는 404 그대로) */
+        if (req.mode === 'navigate') return caches.match('index.html');
+        return Response.error();
       });
     })
   );
