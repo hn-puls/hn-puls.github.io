@@ -126,8 +126,8 @@ var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v11';
-var BUILD = 'v11-2026-12-13c';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v12';
+var BUILD = 'v12-2026-12-13d';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
 
@@ -1563,13 +1563,13 @@ function statIndexSave(idx) {
    바뀐 것이 없으면 속성을 다시 쓰지 않는다(5초 폴링마다 쓰지 않게). */
 function statMaybeSave(tabName, grid) {
   if (!grid || !grid.length) return false;
+  /* 날짜 탭만 — 탭 이름에 날짜가 있어야 한다(사본·달력·명부는 이름에 날짜가 없다). */
+  var date = dateFromTabName(tabName);
+  if (!date) return false;
   if (normText(tabName).indexOf('사본') >= 0) return false;   /* 복사해 둔 작업용 탭은 그 날짜의 정본이 아니다 */
   if (!gridVehHeader(grid)) return false;
-  var date = dateFromTabName(tabName);
-  if (!date) date = dateFromTitle(grid);
-  if (!date) return false;
   var snap = statSnapFromGrid(tabName, grid);
-  if (!snap) return false;
+  if (!snap || !snap.n) return false;          /* 배차가 0건인 날은 스냅샷을 만들지 않는다 */
   snap.d = date;
   var raw = JSON.stringify(snap);
   var props = PropertiesService.getScriptProperties();
@@ -1596,8 +1596,22 @@ function statSnapLoad(date) {
   } catch (err) { return null; }
 }
 
+/* 배차가 0건이거나 사라진 날짜의 스냅샷은 인덱스에서 지운다(통계 달 목록이 지저분해지지 않게) */
+function statCleanStale() {
+  var idx = statIndexLoad(), props = PropertiesService.getScriptProperties();
+  var drop = [], i, snap;
+  for (i = 0; i < idx.dates.length; i++) {
+    snap = statSnapLoad(idx.dates[i]);
+    if (!snap || !snap.n) drop.push(idx.dates[i]);
+  }
+  for (i = 0; i < drop.length; i++) statDrop(drop[i], idx, props);
+  if (drop.length) statIndexSave(idx);
+  return drop.length;
+}
+
 /* 살아 있는 날짜 탭을 모두 스냅샷으로 — 관리자 '시트 지금 동기화'와 매일 1회 트리거가 쓴다 */
 function syncAllSnapshots() {
+  try { statCleanStale(); } catch (err0) { /* 청소 실패는 무시하고 저장으로 */ }
   var names = tabNames(), saved = [], i, nm, grid;
   for (i = 0; i < names.length; i++) {
     nm = names[i];
@@ -1858,4 +1872,56 @@ function adminStats(p) {
   });
   res.leave = ll;
   return res;
+}
+
+/* ═══════════ 활동기록 탭 숨김 + 보호 (편집기에서 한 번 실행) ═══════════
+   누가 무엇을 했는지 남는 감사 기록을 직원이 직접 열어 보거나 고치지 못하게 한다.
+   · hideSheet() — 탭 목록에서 감춘다(스크립트는 소유자 권한으로 계속 읽고 쓴다)
+   · protect() — 소유자(chan19850228@gmail.com)만 편집. 다른 편집자·도메인 편집을 모두 뺀다
+   숨겨도 appendLog / adminLogs 는 getSheetByName 으로 그대로 동작한다.
+   나중에 다시 보이게 하려면 showLogSheet() 를 실행한다. */
+var LOG_OWNER_EMAIL = 'chan19850228@gmail.com';
+
+function lockLogSheet() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(LOG_TAB);
+  if (!sh) return { ok: false, error: '활동기록 탭이 없습니다' };
+  var was = [];
+  try { was = sh.isSheetHidden(); } catch (err) { was = false; }
+  try { if (!was) sh.hideSheet(); } catch (err2) { /* 이미 숨김 */ }
+  var prot = null, editors = [];
+  try {
+    var ps = sh.getProtections(SpreadsheetApp.ProtectionType.SHEET);
+    prot = (ps && ps.length) ? ps[0] : sh.protect();
+    editors = prot.getEditors();
+    if (editors && editors.length) prot.removeEditors(editors);
+    if (prot.canDomainEdit && prot.canDomainEdit()) prot.setDomainEdit(false);
+    try { prot.setDescription('hn-puls 활동기록 — 소유자만 열람·편집(앱이 기록)'); } catch (errD) {}
+  } catch (err3) {
+    return { ok: false, error: String(err3), hidden: true };
+  }
+  var left = [];
+  try { left = prot.getEditors(); } catch (err4) { left = []; }
+  return { ok: true, tab: LOG_TAB, hidden: true, protected: !!(prot && prot.isProtected ? prot.isProtected() : prot),
+    removed: editors.length, editorsLeft: left.length, owner: LOG_OWNER_EMAIL };
+}
+
+function showLogSheet() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(LOG_TAB);
+  if (!sh) return { ok: false, error: '활동기록 탭이 없습니다' };
+  try { sh.showSheet(); } catch (err) {}
+  return { ok: true, tab: LOG_TAB, hidden: false };
+}
+
+/* 편집기용 확인 — 숨김·보호 상태와 방금 읽은 기록 수 */
+function checkLogSheet() {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(LOG_TAB);
+  if (!sh) return { ok: false, error: '활동기록 탭이 없습니다' };
+  var rows = 0;
+  try { rows = sh.getLastRow(); } catch (err) {}
+  var prot = 0;
+  try { prot = (sh.getProtections(SpreadsheetApp.ProtectionType.SHEET) || []).length; } catch (err2) {}
+  return { ok: true, hidden: sh.isSheetHidden(), protections: prot, lastRow: rows };
 }
