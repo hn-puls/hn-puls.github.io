@@ -269,6 +269,7 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .grid7{display:grid;grid-template-columns:repeat(7,1fr);gap:.1rem;padding:.2rem 0 .3rem}
 .gh{text-align:center;font-size:.72rem;font-weight:650;color:var(--t3);padding:.35rem 0 .45rem;letter-spacing:0}
 .gh.sun{color:var(--warn);opacity:.85}
+.gh.sat{color:var(--acc);opacity:.85}
 .gd{
   position:relative;aspect-ratio:1/1;border-radius:.8rem;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.06rem;
@@ -277,6 +278,9 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .gd:active{transform:scale(.94)}
 .gd.out{color:var(--bg);pointer-events:none;opacity:0}
 .gd.sun{color:var(--warn)}
+.gd.hday{color:var(--warn)}
+.gd.sat{color:var(--acc)}
+.daybox .dt .dh{color:var(--warn);font-weight:600}
 .gd.today{box-shadow:inset 0 0 0 1.6px var(--acc)}
 .gd.sel{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;box-shadow:0 4px 10px rgba(37,99,235,.28)}
 .gd .n{font-size:.86rem;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.1;letter-spacing:-.02em}
@@ -390,6 +394,17 @@ html[data-theme="dark"] .chip.on{box-shadow:0 1px 2px rgba(0,0,0,.4)}
 .admnote{font-size:.78rem;color:var(--t3);margin:.55rem 0 0;line-height:1.5;letter-spacing:-.01em}
 .admnote b{color:var(--t2);font-weight:700;font-variant-numeric:tabular-nums}
 .admnote.bad{color:var(--warn)}
+.admnote.good{color:var(--ok)}
+.admnote .dh{color:var(--warn)}
+.admnote .ds{color:var(--acc)}
+.calfig{margin:.6rem 0 .2rem;border-radius:.9rem;background:var(--card2);box-shadow:var(--sh);overflow:hidden}
+.calrow{display:flex;align-items:center;gap:.5rem;padding:.62rem .8rem;border-bottom:1px solid var(--ln);font-size:.84rem}
+.calrow:last-child{border-bottom:0}
+.calrow span{color:var(--t3);min-width:3.6rem;font-size:.78rem}
+.calrow b{color:var(--t1);font-weight:700;font-variant-numeric:tabular-nums}
+.calrow i{margin-left:auto;font-style:normal;font-size:.74rem;font-weight:650;padding:.16rem .5rem;border-radius:.5rem}
+.calrow i.yes{color:var(--ok);background:rgba(18,183,106,.12)}
+.calrow i.no{color:var(--t3);background:var(--fill)}
 .seg.admseg{margin:.7rem 0 0}
 .fchips{display:flex;gap:.3rem;margin:.7rem -.75rem .1rem;padding:0 .75rem;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .fchips::-webkit-scrollbar{display:none}
@@ -1000,6 +1015,39 @@ var BAD_NAME_RE = /[\u203b\n\r\d()\[\]\/·,]/;
 var OUTSIDE = ['전남', '광주', '목포', '해남군', '영암', '완도', '강진', '장흥', '진도', '순천', '나주', '무안', '함평', '신안'];
 var WD = ['일', '월', '화', '수', '목', '금', '토'];
 
+/* 대한민국 법정공휴일·대체공휴일(2025~2027) — 시트 '공휴일' 탭을 읽지 못해도 달력에 빨간 날과 이름을
+   바로 칠하려고 앱 안에도 같은 목록을 둔다(Apps Script 의 CAL_HOLIDAYS 와 같은 내용).
+   시트 탭에 같은 날짜가 있으면 그 이름이 이긴다 — 임시공휴일처럼 시트에서만 정하는 날은 탭에서 온다.
+   2027년은 우주항공청 '2027년 월력요항'(2026-06-29) 과 개정된 관공서 공휴일 규정 기준 24일. */
+var HOLIDAYS = {
+  '2025-01-01': '신정', '2025-01-27': '임시공휴일', '2025-01-28': '설날연휴', '2025-01-29': '설날',
+  '2025-01-30': '설날연휴', '2025-03-01': '삼일절', '2025-03-03': '대체공휴일(삼일절)',
+  '2025-05-05': '어린이날·부처님오신날', '2025-05-06': '대체공휴일', '2025-06-06': '현충일',
+  '2025-08-15': '광복절', '2025-10-03': '개천절', '2025-10-05': '추석연휴', '2025-10-06': '추석',
+  '2025-10-07': '추석연휴', '2025-10-08': '대체공휴일(추석)', '2025-10-09': '한글날',
+  '2025-12-25': '크리스마스',
+  '2026-01-01': '신정', '2026-02-16': '설날연휴', '2026-02-17': '설날', '2026-02-18': '설날연휴',
+  '2026-03-01': '삼일절', '2026-03-02': '대체공휴일(삼일절)', '2026-05-01': '노동절',
+  '2026-05-05': '어린이날', '2026-05-24': '부처님오신날', '2026-05-25': '대체공휴일(부처님오신날)',
+  '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절',
+  '2026-08-17': '대체공휴일(광복절)', '2026-09-24': '추석연휴', '2026-09-25': '추석',
+  '2026-09-26': '추석연휴', '2026-10-03': '개천절', '2026-10-05': '대체공휴일(개천절)',
+  '2026-10-09': '한글날', '2026-12-25': '크리스마스',
+  '2027-01-01': '신정', '2027-02-06': '설날연휴', '2027-02-07': '설날', '2027-02-08': '설날연휴',
+  '2027-02-09': '대체공휴일(설날)', '2027-03-01': '삼일절', '2027-05-01': '노동절',
+  '2027-05-03': '대체공휴일(노동절)', '2027-05-05': '어린이날', '2027-05-13': '부처님오신날',
+  '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체공휴일(제헌절)',
+  '2027-08-15': '광복절', '2027-08-16': '대체공휴일(광복절)', '2027-09-14': '추석연휴',
+  '2027-09-15': '추석', '2027-09-16': '추석연휴', '2027-10-03': '개천절',
+  '2027-10-04': '대체공휴일(개천절)', '2027-10-09': '한글날', '2027-10-11': '대체공휴일(한글날)',
+  '2027-12-25': '크리스마스', '2027-12-27': '대체공휴일(크리스마스)'
+};
+
+/* 달력 칸에 붙일 짧은 이름 — '대체공휴일(설날)' → '대체공휴일' */
+function holShort(name) {
+  return String(name == null ? '' : name).replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim();
+}
+
 /* ── CSV 그리드 ── */
 function gridFromCsv(text) {
   var rows = [], row = [], cell = '', inQ = false, i, n, ch;
@@ -1440,6 +1488,7 @@ function buildModel(map, order, todayIso) {
   var today = todayIso || todayISO();
   var days = [], cals = [], roster = {}, holidays = {}, newest = 0;
   var i, j, k, name, kind, data;
+  for (k in HOLIDAYS) if (HOLIDAYS.hasOwnProperty(k)) holidays[k] = HOLIDAYS[k];
 
   for (i = 0; i < order.length; i++) {
     name = order[i];
@@ -1660,6 +1709,7 @@ var VN = { notes: {}, ok: false, busy: false, at: 0, edit: '' };        /* 차�
 var CALOWN = { map: {}, ok: false, busy: false, at: 0 };                /* 달력 일정 작성자(서버 cal.owners.v1) */
 var FOCUS = { fld: 'from' };                                            /* 자주 가는 곳 칩을 넣을 칸 */
 var ACCT = { mode: '', id: '', role: '', busy: false, arm: '' };         /* 계정 관리 시트 상태 */
+var CALA = { busy: false, msg: '', ok: false };                            /* 관리자 [달력 시트] 상태 */
 var LK = { busy: false };                                               /* 서버에 비밀번호를 확인하는 중 */
 var POLL = { timer: null, busy: false, n: 0, since: 0 };
 var OPEN = { kind: '', key: '', cid: '' };
@@ -3028,6 +3078,57 @@ function admEntries(role) {
   return out;                         /* 서버가 최신순으로 준다 */
 }
 
+/* ── 관리자 [달력 시트] — 이번 달·다음 달 현황과 '다음 달 만들기 / 규격 맞추기' ──
+   서버(Apps Script ensureCalendarSheet)가 표준 규격으로 탭을 만들고 색을 칠한다. */
+function calAdmHtml() {
+  var now = dateParts(M.today || todayISO());
+  var nx = (now.m === 12) ? { y: now.y + 1, m: 1 } : { y: now.y, m: now.m + 1 };
+  var cur = calOf(now.y, now.m), nxt = calOf(nx.y, nx.m), out = [];
+  out.push('<div class="admnote">달력 시트를 <b>같은 규격</b>(열 너비·행 높이·글꼴)으로 맞추고, 이번 달·다음 달 달력 탭이 없으면 만들어 둡니다. ' +
+    '일요일과 법정공휴일은 <b class="dh">빨간 숫자</b>, 토요일은 <b class="ds">파란 숫자</b>로 칠합니다.</div>');
+  out.push('<div class="calfig">' +
+    '<div class="calrow"><span>이번 달</span><b>' + now.y + '년 ' + now.m + '월</b>' +
+      (cur ? '<i class="yes">' + esc(cur.tab) + '</i>' : '<i class="no">탭 없음</i>') + '</div>' +
+    '<div class="calrow"><span>다음 달</span><b>' + nx.y + '년 ' + nx.m + '월</b>' +
+      (nxt ? '<i class="yes">' + esc(nxt.tab) + '</i>' : '<i class="no">아직 없음</i>') + '</div>' +
+    '</div>');
+  out.push('<button class="btn wide" data-act="calensure"' + (CALA.busy ? ' disabled' : '') + '>' +
+    (CALA.busy ? '시트를 맞추는 중…' : '📅 다음 달 시트 만들기 / 규격 맞추기') + '</button>');
+  if (CALA.msg) out.push('<div class="admnote ' + (CALA.ok ? 'good' : 'bad') + '">' + esc(CALA.msg) + '</div>');
+  return out.join('');
+}
+
+function calEnsureRun() {
+  if (!isAdmin() || CALA.busy) return;
+  CALA.busy = true; CALA.msg = ''; CALA.ok = false;
+  renderAdmin();
+  postScript({ secret: SCRIPT_SECRET, action: 'calendar', op: 'ensure', actor: nick() },
+    function (state, res) {
+      CALA.busy = false;
+      if (state === 'ok' && res && res.ok) {
+        var done = res.done || [], names = [], i, d;
+        for (i = 0; i < done.length; i++) {
+          d = done[i];
+          if (!d) continue;
+          if (!d.ok) { names.push((d.year || '') + '년 ' + (d.month || '') + '월 실패'); continue; }
+          names.push(d.tab + (d.created ? ' 새로 만듦' : ' 규격 맞춤'));
+        }
+        CALA.ok = true;
+        CALA.msg = names.length ? '준비했습니다 · ' + names.join(' · ') : '준비했습니다';
+        loadAll(true);                        /* 새 탭이 목록·달력에 바로 뜨게 */
+        if (S.tab === 'admin') renderAdmin();
+        toast('달력 시트를 준비했습니다');
+        return;
+      }
+      CALA.ok = false;
+      if (state === 'ok' && res && res.error === 'forbidden') CALA.msg = '관리자만 할 수 있습니다';
+      else if (state === 'denied') CALA.msg = '다시 로그인해 주세요';
+      else if (state === 'ok' && res && res.error) CALA.msg = '시트를 준비하지 못했습니다 (' + res.error + ')';
+      else CALA.msg = '서버에 연결하지 못했습니다 · 잠시 후 다시 시도해 주세요';
+      renderAdmin();
+    });
+}
+
 function renderAdmin() {
   var el = byId('pAdmin');
   if (!el) return;
@@ -3053,7 +3154,15 @@ function renderAdmin() {
     '<button data-act="aseg" data-v="stat" class="' + (ADM.seg === 'stat' ? 'on' : '') + '">통계</button>' +
     '<button data-act="aseg" data-v="acct" class="' + (ADM.seg === 'acct' ? 'on' : '') + '">계정 관리' +
       '<span class="vc">' + (ADM.accounts ? ADM.accounts.length : 0) + '</span></button>' +
+    '<button data-act="aseg" data-v="cal" class="' + (ADM.seg === 'cal' ? 'on' : '') + '">달력 시트</button>' +
     '</div>');
+
+  if (ADM.seg === 'cal') {
+    /* ⑤ 달력 시트 — 다음 달 달력 탭을 만들고 모든 달력 탭의 규격을 다시 맞춘다 */
+    out.push(calAdmHtml());
+    el.innerHTML = out.join('');
+    return;
+  }
 
   if (ADM.seg === 'stat') {
     /* ③ 통계 — 시트에서 지난 탭이 지워져도 남는 배차 스냅샷으로 낸다 (관리자만) */
@@ -4382,7 +4491,7 @@ function renderCal() {
   var out = ['<div class="calhd"><button class="nav" data-act="mon" data-d="-1" aria-label="이전 달">' + ICON.prev +
     '</button><b>' + y + '년 ' + mo + '월</b><button class="nav" data-act="mon" data-d="1" aria-label="다음 달">' + ICON.next + '</button></div>'];
   out.push('<div class="calcard"><div class="grid7">');
-  for (var w = 0; w < 7; w++) out.push('<div class="gh' + (w === 0 ? ' sun' : '') + '">' + WD[w] + '</div>');
+  for (var w = 0; w < 7; w++) out.push('<div class="gh' + (w === 0 ? ' sun' : (w === 6 ? ' sat' : '')) + '">' + WD[w] + '</div>');
   var cellIdx = 0, d;
   for (var i = 0; i < startDow; i++) { out.push('<div class="gd out"></div>'); cellIdx++; }
   var cal = calOf(y, mo);
@@ -4393,12 +4502,15 @@ function renderCal() {
     var hol = M.holidays[iso] || '';
     var cls = 'gd';
     if (iso === today) cls += ' today';
+    /* 일요일·법정공휴일은 빨간 숫자, 토요일은 파란 숫자 */
     if (p.dow === 0) cls += ' sun';
+    else if (hol) cls += ' hday';
+    else if (p.dow === 6) cls += ' sat';
     if (S.sel === iso) cls += ' sel';
-    out.push('<div class="' + cls + '" role="button" data-act="calday" data-d="' + iso + '">' +
+    out.push('<div class="' + cls + '" role="button" data-act="calday" data-d="' + iso + '" data-hol="' + (hol ? '1' : '') + '">' +
       '<span class="n">' + d + '</span>' +
       '<span class="marks">' + (labels.length ? '<i class="s"></i>' : '') + '</span>' +
-      (hol ? '<span class="hol">' + esc(hol) + '</span>' : (labels.length ? '<span class="hol t3">' + esc(labels[0].slice(0, 5)) + '</span>' : '')) +
+      (hol ? '<span class="hol">' + esc(holShort(hol)) + '</span>' : (labels.length ? '<span class="hol t3">' + esc(labels[0].slice(0, 5)) + '</span>' : '')) +
       '</div>');
     cellIdx++;
   }
@@ -4409,8 +4521,10 @@ function renderCal() {
   if (sel) {
     var sp = dateParts(sel), cal2 = calOf(sp.y, sp.m);
     var labels2 = (cal2 && cal2.days && cal2.days[String(sp.d)]) ? cal2.days[String(sp.d)] : [];
+    var holSel = M.holidays[sel] || '';
     /* 이 날짜 칸에는 그 날의 일정·연차만 — 배차 건수·목록은 여기에 두지 않는다 */
-    out.push('<div class="daybox"><div class="dt">' + esc(korDay(sel)) + ' (' + sp.w + ')</div>');
+    out.push('<div class="daybox"><div class="dt">' + esc(korDay(sel)) + ' (' + sp.w + ')' +
+      (holSel ? ' <span class="dh">· ' + esc(holSel) + '</span>' : '') + '</div>');
     if (labels2.length) {
       out.push('<div class="sect">일정 · 연차 ' + labels2.length + '</div>');
       out.push('<ul class="notes">');
@@ -4979,12 +5093,13 @@ function onAction(act, el) {
   else if (act === 'tab') setTab(el.getAttribute('data-t'));
   else if (act === 'aseg') {
     v = el.getAttribute('data-v');
-    ADM.seg = (v === 'acc' || v === 'acct' || v === 'stat') ? v : 'log';
+    ADM.seg = (v === 'acc' || v === 'acct' || v === 'stat' || v === 'cal') ? v : 'log';
     ADM.open = '';
     if (ADM.seg === 'acct' && !ADM.ok && !ADM.busy) loadAdmin();   /* 계정 목록은 서버가 갖고 있다 */
     if (ADM.seg === 'stat' && !ST.ok && !ST.busy) loadStats(false);  /* 통계도 서버가 계산한다 */
     renderAdmin();
   }
+  else if (act === 'calensure') calEnsureRun();
   else if (act === 'stmon') stepStatMonth(parseInt(el.getAttribute('data-d'), 10) || 1);
   else if (act === 'stsync') loadStats(true);
   else if (act === 'stcsv') {

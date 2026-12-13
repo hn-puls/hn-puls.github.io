@@ -130,8 +130,8 @@ var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v14';
-var BUILD = 'v14-2026-12-13a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v15';
+var BUILD = 'v15-2026-12-14a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -154,6 +154,12 @@ var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
      · isAdmin   관리자 계정인가 — 관리자 계정은 이름을 바꾸거나 지울 수 없다
    비밀번호를 바꾸면 그 계정의 옛 auth 가 목록에서 사라지므로, 그 직책으로 로그인해 둔 기기는
    다음 폴링·요청에서 unauthorized 가 되어 곧바로 잠금 화면으로 돌아간다. */
+
+/* 서비스 토큰(피클 미니앱 백엔드)인가 — 달력 시트 준비 같은 관리 작업에 함께 허용한다 */
+function isServiceTok_(v) {
+  var t = normText(v).toLowerCase();
+  return !!t && serviceTokens().indexOf(t) >= 0;
+}
 
 function readTokenList(prop) {
   try {
@@ -531,7 +537,11 @@ function doGet(e) {
     /* 로그인은 토큰이 아직 없는 상태에서 부르는 유일한 문이다 — 맞으면 그 직책을 돌려준다 */
     if (p.action === 'login') return out(loginRole(p.auth));
     if (!authOk(p.auth, p.ver)) return unauthorized();
-    if (p.action === 'tabs') return out({ ok: true, tabs: tabNames() });
+    if (p.action === 'cal_ensure') {
+      if (!adminOk(p.auth, p.ver) && !isServiceTok_(p.auth)) return out({ ok: false, error: 'forbidden' });
+      return out(calEnsure({ year: p.year, month: p.month }));
+    }
+    if (p.action === 'tabs') { calAutoEnsure_(); return out({ ok: true, tabs: tabNames() }); }
     if (p.action === 'read') {
       var grid = tabGrid(p.tab);
       if (grid === null) return out({ ok: false, error: 'tab not found: ' + p.tab });
@@ -553,7 +563,7 @@ function doGet(e) {
     }
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
       auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
-        'admin_logs', 'admin_stats'],
+        'cal_ensure', 'admin_logs', 'admin_stats'],
       writes: ['dispatch', 'calendar', 'vehicle', 'admin'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
@@ -876,6 +886,10 @@ function doPost(e) {
     /* 읽기 전용 계정은 시트를 쓰지 않는다 — 열기도 전에 거절한다 */
     if (readonlyTok(body.auth)) return out({ ok: false, error: 'readonly' });
     if (body.action === 'dispatch') return out(applyDispatch(body));
+    if (body.action === 'calendar' && body.op === 'ensure') {
+      if (!adminOk(body.auth, body.ver) && !isServiceTok_(body.auth)) return out({ ok: false, error: 'forbidden' });
+      return out(calEnsure(body));
+    }
     if (body.action === 'calendar') return out(applyCalendar(body));
     if (body.action === 'vehicle') return out(vehicleNoteSet(body));
     return out({ ok: false, error: 'action' });
@@ -2000,3 +2014,364 @@ function adminStats(p) {
   res.leave = ll;
   return res;
 }
+
+
+/* ═══════════ 달력 시트 규격 통일 · 자동 생성 (v15) ═══════════
+   사용자 요청: "달력시트는 니가 자동으로 만들고 규격화 시켜줘 사이즈가 재각각이네 같은규격으로
+   해주고 빨간날 공휴일 니가 알아서 연동시키고 빨간숫자로 보이게 해줘"
+   · 모든 달력 탭(10월달력 · 11월달력 · 12월달력 · 27년 01월 · 새로 만드는 달)의
+     열 너비 · 행 높이 · 글꼴 · 정렬을 CAL_SPEC 하나로 맞춘다(적힌 일정 글은 건드리지 않는다).
+   · 날짜 숫자 색 — 일요일과 법정공휴일(대체공휴일 포함)은 빨강, 토요일은 파랑, 평일은 검정.
+     공휴일 이름은 날짜 칸 수식이 '공휴일' 탭에서 찾아 붙이므로 스크립트는 색만 칠한다.
+   · ensureCalendarSheet(year, month) — 그 달 달력 탭이 없으면 표준 규격으로 새로 만들고,
+     있으면 규격만 다시 맞춘다. 만들 때도 날짜 칸은 수식(=DAY(...)&공휴일 이름)으로 넣는다.
+   · 앱이 탭 목록(?action=tabs)을 읽을 때 이번 달·다음 달을 자동으로 준비한다(6시간에 한 번).
+   · 관리자 화면 [달력 시트] → POST {action:'calendar', op:'ensure', year, month}
+   · 편집기에서 installCalendarTrigger() 를 한 번 실행하면 매일 한 번 다음 달을 준비한다. */
+
+var HOLIDAY_TAB = '공휴일';
+var CAL_ENSURE_CACHE = 'cal.ensure.v1';
+
+/* 표준 규격 — 이 값 하나로 모든 달력 탭을 맞춘다(단위 px) */
+var CAL_SPEC = {
+  wA: 90, wD: 150, wI: 24, wB: 48,              /* 열: 비고 / 일~토 / 칸막이 / 공지 3묶음 */
+  h1: 20, h2: 36, h3: 30, h4: 16, h5: 32,       /* 행: 빈줄 / 제목 / 연도·월 / 빈줄 / 요일 */
+  hD: 44, hDay: 52,                             /* 날짜 숫자 행 / 일정 칸 행 */
+  font: 'Malgun Gothic',
+  red: '#d93025', blue: '#1a73e8', ink: '#202124'
+};
+
+var CAL_NOTE = '※ 노란색 칸에 연도와 월을 넣으면 이 탭의 달력·공휴일 이름이 바로 바뀝니다. 일정은 날짜 칸 아래 빈 줄에 적으세요.';
+
+/* 내장 공휴일(2025~2027) — '공휴일' 탭을 읽지 못해도 색을 칠할 수 있게 두는 최소 목록.
+   탭에 같은 날짜가 있으면 탭의 이름이 이긴다(임시공휴일 등은 탭에만 있다). */
+var CAL_HOLIDAYS = {
+  '2025-01-01': '신정', '2025-01-27': '임시공휴일', '2025-01-28': '설날연휴', '2025-01-29': '설날',
+  '2025-01-30': '설날연휴', '2025-03-01': '삼일절', '2025-03-03': '대체공휴일(삼일절)',
+  '2025-05-05': '어린이날·부처님오신날', '2025-05-06': '대체공휴일', '2025-06-06': '현충일',
+  '2025-08-15': '광복절', '2025-10-03': '개천절', '2025-10-05': '추석연휴', '2025-10-06': '추석',
+  '2025-10-07': '추석연휴', '2025-10-08': '대체공휴일(추석)', '2025-10-09': '한글날',
+  '2025-12-25': '크리스마스',
+  '2026-01-01': '신정', '2026-02-16': '설날연휴', '2026-02-17': '설날', '2026-02-18': '설날연휴',
+  '2026-03-01': '삼일절', '2026-03-02': '대체공휴일(삼일절)', '2026-05-01': '노동절',
+  '2026-05-05': '어린이날', '2026-05-24': '부처님오신날', '2026-05-25': '대체공휴일(부처님오신날)',
+  '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절',
+  '2026-08-17': '대체공휴일(광복절)', '2026-09-24': '추석연휴', '2026-09-25': '추석',
+  '2026-09-26': '추석연휴', '2026-10-03': '개천절', '2026-10-05': '대체공휴일(개천절)',
+  '2026-10-09': '한글날', '2026-12-25': '크리스마스',
+  '2027-01-01': '신정', '2027-02-06': '설날연휴', '2027-02-07': '설날', '2027-02-08': '설날연휴',
+  '2027-02-09': '대체공휴일(설날)', '2027-03-01': '삼일절', '2027-05-01': '노동절',
+  '2027-05-03': '대체공휴일(노동절)', '2027-05-05': '어린이날', '2027-05-13': '부처님오신날',
+  '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체공휴일(제헌절)',
+  '2027-08-15': '광복절', '2027-08-16': '대체공휴일(광복절)', '2027-09-14': '추석연휴',
+  '2027-09-15': '추석', '2027-09-16': '추석연휴', '2027-10-03': '개천절',
+  '2027-10-04': '대체공휴일(개천절)', '2027-10-09': '한글날', '2027-10-11': '대체공휴일(한글날)',
+  '2027-12-25': '크리스마스', '2027-12-27': '대체공휴일(크리스마스)'
+};
+
+/* '공휴일' 탭 → {'YYYY-MM-DD': 이름}. 탭이 없거나 비면 내장 목록 그대로. */
+function calHolidayMap_() {
+  var map = {}, k;
+  for (k in CAL_HOLIDAYS) if (CAL_HOLIDAYS.hasOwnProperty(k)) map[k] = CAL_HOLIDAYS[k];
+  try {
+    var sh = findSheet(SpreadsheetApp.openById(SHEET_ID), HOLIDAY_TAB);
+    if (!sh) return map;
+    var g = sh.getDataRange().getDisplayValues(), r, d, n;
+    for (r = 1; r < g.length; r++) {
+      d = normText(g[r][0]); n = normText(g[r][1]);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && n) map[d] = n;
+    }
+  } catch (err) {}
+  return map;
+}
+
+/* 그 달 달력 탭의 이름 — 올해는 '12월달력', 다른 해는 '27년 02월' (지금 쓰는 규칙 그대로) */
+function calTabName_(year, month) {
+  var t = kstToday(), curY = parseInt(t.slice(0, 4), 10);
+  if (year === curY) return month + '월달력';
+  var yy = String(year).slice(2);
+  return yy + '년 ' + (month < 10 ? '0' + month : String(month)) + '월';
+}
+
+/* 탭 하나의 연·월 — 달력 탭이 아니면 null ('사본' 탭은 제외) */
+function calTabYearMonth_(sh) {
+  var nm = sh.getName(), monthly, grid, t;
+  if (nm.indexOf('사본') >= 0) return null;
+  monthly = monthFromTabName(nm);
+  if (nm.indexOf('달력') < 0 && !monthly) return null;
+  try { grid = sh.getRange(1, 1, 6, 8).getDisplayValues(); } catch (err) { return null; }
+  t = titleYearMonth(grid);
+  if (t && t.y && t.m) return { y: t.y, m: t.m };
+  if (monthly) return { y: calYearOf(grid, nm, monthly), m: monthly };
+  return null;
+}
+
+/* 그 연·월의 달력 탭(없으면 null) */
+function calSheetOfMonth_(ss, year, month) {
+  var shs = ss.getSheets(), i, t;
+  for (i = 0; i < shs.length; i++) {
+    t = calTabYearMonth_(shs[i]);
+    if (t && t.y === year && t.m === month) return shs[i];
+  }
+  return null;
+}
+
+/* 새 탭을 끼울 자리 — 같은 해 앞 달들 뒤(달력 탭 순서 유지) */
+function calInsertIndex_(ss, year, month) {
+  var shs = ss.getSheets(), i, t, key, want = year * 12 + month;
+  var best = -1, bestKey = -1, lastCal = -1;
+  for (i = 0; i < shs.length; i++) {
+    t = calTabYearMonth_(shs[i]);
+    if (!t) continue;
+    lastCal = i;
+    key = t.y * 12 + t.m;
+    if (key < want && key > bestKey) { bestKey = key; best = i; }
+  }
+  if (best >= 0) return best + 1;
+  return lastCal >= 0 ? lastCal + 1 : shs.length;
+}
+
+/* 날짜 칸 수식 — C3(연)·E3(월)에서 그 주 일요일을 기준으로 n번째 날.
+   그 달이 아니면 "", 맞으면 '날짜' + ' 공휴일 이름'('공휴일' 탭에서 찾는다). */
+function calDateFormula_(n) {
+  var base = 'DATE($C$3,$E$3,1)-(WEEKDAY(DATE($C$3,$E$3,1),1)-1)+' + n;
+  var tab = "'" + HOLIDAY_TAB + "'";
+  return '=IF(MONTH(' + base + ')<>$E$3,"",DAY(' + base + ')&IFERROR(" "&INDEX(' + tab + '!$B:$B,MATCH(' + base + ',' + tab + '!$A:$A,0)),""))';
+}
+
+/* 새 달력 탭의 뼈대(값·수식·병합) — 5행 머리말 + 주마다 6행(날짜 1 + 일정 5) */
+function buildCalendarSheet_(sh, year, month) {
+  var spec = CAL_SPEC;
+  var dow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+  var daysIn = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  var weeks = Math.ceil((dow + daysIn) / 7);
+  var rows = 5 + weeks * 6, cols = 21, WD = ['일', '월', '화', '수', '목', '금', '토'];
+  var vals = [], r, c, w, n, row;
+
+  for (r = 0; r < rows; r++) { row = []; for (c = 0; c < cols; c++) row.push(''); vals.push(row); }
+  vals[0][0] = CAL_NOTE;
+  vals[1][0] = '=C3&"년 "&E3&"월 일정 및 예약 현황표"';
+  vals[2][1] = '연도'; vals[2][2] = year; vals[2][3] = '월'; vals[2][4] = month;
+  vals[2][5] = '일정/예약 내용은 각 날짜 칸 아래 빈 공간에, 주간 메모는 왼쪽 비고란에 적으세요.';
+  vals[4][0] = '비고';
+  for (c = 0; c < 7; c++) vals[4][1 + c] = WD[c];
+  vals[4][9] = '📝 공지사항'; vals[4][13] = '📝 공지사항'; vals[4][17] = '📝 공지사항';
+  vals[5][9] = '비고 1'; vals[5][13] = '비고 2'; vals[5][17] = '비고 3';
+  for (w = 0; w < weeks; w++) {
+    for (c = 0; c < 7; c++) { n = w * 7 + c; vals[5 + w * 6][1 + c] = calDateFormula_(n); }
+  }
+  sh.getRange(1, 1, rows, cols).setValues(vals);
+
+  /* 병합 — 한 주: 비고 6행 · 일/토 5행 · 월~금 2+2+1 · 공지 3묶음 5행 */
+  for (w = 0; w < weeks; w++) {
+    var t1 = 6 + w * 6;
+    sh.getRange(t1, 1, 6, 1).merge();
+    sh.getRange(t1 + 1, 2, 5, 1).merge();
+    sh.getRange(t1 + 1, 8, 5, 1).merge();
+    sh.getRange(t1 + 1, 3, 2, 5).merge();
+    sh.getRange(t1 + 3, 3, 2, 5).merge();
+    sh.getRange(t1 + 1, 10, 5, 4).merge();
+    sh.getRange(t1 + 1, 14, 5, 4).merge();
+    sh.getRange(t1 + 1, 18, 5, 4).merge();
+  }
+  sh.getRange(1, 1, 1, 8).merge();
+  sh.getRange(2, 1, 1, 8).merge();
+  sh.getRange(3, 6, 1, 8).merge();
+  sh.getRange(5, 10, 1, 4).merge(); sh.getRange(5, 14, 1, 4).merge(); sh.getRange(5, 18, 1, 4).merge();
+  sh.getRange(6, 10, 1, 4).merge(); sh.getRange(6, 14, 1, 4).merge(); sh.getRange(6, 18, 1, 4).merge();
+
+  /* 머리말 글·색 */
+  sh.getRange(1, 1, 1, 8).setFontSize(9).setFontColor('#808080').setHorizontalAlignment('left');
+  sh.getRange(2, 1, 1, 8).setFontSize(16).setFontWeight('bold').setFontColor('#222222')
+    .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  sh.getRange(3, 2, 1, 1).setFontSize(10).setFontWeight('bold').setHorizontalAlignment('center');
+  sh.getRange(3, 4, 1, 1).setFontSize(10).setFontWeight('bold').setHorizontalAlignment('center');
+  sh.getRange(3, 3, 1, 1).setBackground(specYellow_()).setFontColor('#1155cc').setFontSize(14)
+    .setFontWeight('bold').setHorizontalAlignment('center').setBorder(true, true, true, true, null, null, '#b7b7b7', SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(3, 5, 1, 1).setBackground(specYellow_()).setFontColor('#1155cc').setFontSize(14)
+    .setFontWeight('bold').setHorizontalAlignment('center').setBorder(true, true, true, true, null, null, '#b7b7b7', SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(3, 6, 1, 8).setFontSize(9).setFontColor('#808080')
+    .setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
+
+  /* 요일 머리말 — 일 빨강 · 토 파랑 · 나머지 회색 */
+  sh.getRange(5, 1, 1, 1).setBackground('#595959').setFontColor('#ffffff').setFontWeight('bold')
+    .setFontSize(11).setHorizontalAlignment('center').setVerticalAlignment('middle');
+  for (c = 0; c < 7; c++) {
+    var bg = c === 0 ? '#c00000' : (c === 6 ? '#1f4e78' : '#595959');
+    sh.getRange(5, 2 + c, 1, 1).setBackground(bg).setFontColor('#ffffff').setFontWeight('bold')
+      .setFontSize(13).setHorizontalAlignment('center').setVerticalAlignment('middle');
+  }
+  sh.getRange(5, 10, 1, 4).setBackground('#d9e1f2').setFontColor('#333333').setFontWeight('bold')
+    .setFontSize(11).setHorizontalAlignment('center').setVerticalAlignment('middle');
+  sh.getRange(5, 14, 1, 4).setBackground('#d9e1f2').setFontColor('#333333').setFontWeight('bold')
+    .setFontSize(11).setHorizontalAlignment('center').setVerticalAlignment('middle');
+  sh.getRange(5, 18, 1, 4).setBackground('#d9e1f2').setFontColor('#333333').setFontWeight('bold')
+    .setFontSize(11).setHorizontalAlignment('center').setVerticalAlignment('middle');
+  sh.getRange(6, 10, 1, 4).setFontColor('#333333').setFontSize(10).setHorizontalAlignment('left');
+  sh.getRange(6, 14, 1, 4).setFontColor('#333333').setFontSize(10).setHorizontalAlignment('left');
+  sh.getRange(6, 18, 1, 4).setFontColor('#333333').setFontSize(10).setHorizontalAlignment('left');
+
+  /* 표 전체 옅은 격자 + 바깥 테두리 */
+  var last = 5 + weeks * 6;
+  sh.getRange(6, 2, last - 5, 7).setBorder(true, true, true, true, true, true, '#d9d9d9', SpreadsheetApp.BorderStyle.SOLID);
+  sh.getRange(5, 1, last - 4, 8).setBorder(true, true, true, true, false, false, '#5f6368', SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
+  sh.setFrozenRows(5);
+  sh.setFrozenColumns(1);
+  return { ok: true, weeks: weeks, rows: last };
+}
+
+function specYellow_() { return '#fff2cc'; }
+
+/* 그 달의 주 행(우리가 만든 표준 규격에서 계산) — 날짜 칸이 수식이라 화면값을 못 읽을 때 쓴다 */
+function calWeeksFromYM_(hdr, dow, daysIn, count) {
+  var out = [], w, c, n, day, nums;
+  for (w = 0; w < count; w++) {
+    nums = [];
+    for (c = 0; c < 7; c++) {
+      n = w * 7 + c;
+      day = n - dow + 1;
+      if (day >= 1 && day <= daysIn) nums.push({ row: hdr + 1 + w * 6, col: 1 + c, day: day });
+    }
+    out.push({ row: hdr + 1 + w * 6, nums: nums });
+  }
+  return out;
+}
+
+/* 규격 맞추기 — 열 너비·행 높이·글꼴·정렬·날짜 숫자 색(일요일·공휴일 빨강, 토요일 파랑) */
+function styleCalendarSheet_(sh, year, month) {
+  var spec = CAL_SPEC, grid, hdr, weeks, t, y, mo, i, j, w, r, c, dow, daysIn, expect;
+  try { grid = sh.getDataRange().getDisplayValues(); } catch (err) { return { ok: false, error: String(err) }; }
+  hdr = findCalHeader(grid);
+  if (hdr < 0) return { ok: false, error: 'not a calendar tab' };
+  t = titleYearMonth(grid);
+  y = parseInt(year, 10) || (t ? t.y : 0) || calYearOf(grid, sh.getName(), month);
+  mo = parseInt(month, 10) || (t ? t.m : 0) || monthFromTabName(sh.getName());
+  if (!(y && mo)) return { ok: false, error: 'year/month' };
+  var last = grid.length;
+  dow = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay();
+  daysIn = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  expect = Math.ceil((dow + daysIn) / 7);
+  weeks = calWeeks(grid, hdr);
+  if (weeks.length !== expect) weeks = calWeeksFromYM_(hdr, dow, daysIn, expect);
+
+  /* 1) 열 너비 — 일~토 7열을 전부 같게 */
+  sh.setColumnWidth(1, spec.wA);
+  for (c = 2; c <= 8; c++) sh.setColumnWidth(c, spec.wD);
+  sh.setColumnWidth(9, spec.wI);
+  for (c = 10; c <= 21; c++) sh.setColumnWidth(c, spec.wB);
+
+  /* 2) 행 높이 — 요일 머리말·날짜 행·일정 칸 행을 탭마다 같은 값으로 */
+  sh.setRowHeight(1, spec.h1);
+  sh.setRowHeight(2, spec.h2);
+  sh.setRowHeight(3, spec.h3);
+  sh.setRowHeight(4, spec.h4);
+  sh.setRowHeight(5, spec.h5);
+  var dateRow = {};
+  for (i = 0; i < weeks.length; i++) dateRow[weeks[i].row + 1] = true;
+  for (r = 6; r <= last; r++) sh.setRowHeight(r, dateRow[r] ? spec.hD : spec.hDay);
+
+  /* 3) 글꼴·정렬 */
+  sh.getRange(1, 1, last, 21).setFontFamily(spec.font);
+  sh.getRange(2, 1, 1, 8).setFontSize(16).setFontWeight('bold')
+    .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  sh.getRange(5, 1, 1, 7).setFontSize(13).setFontWeight('bold')
+    .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  for (i = 0; i < weeks.length; i++) {
+    var top = weeks[i].row + 2;                                  /* 그 주 첫 일정 행(1-based) */
+    var bottom = (i + 1 < weeks.length) ? weeks[i + 1].row + 1 : last;  /* 다음 날짜 행 앞 */
+    if (bottom < top) continue;
+    sh.getRange(top, 2, bottom - top + 1, 7).setFontSize(10)
+      .setHorizontalAlignment('center').setVerticalAlignment('middle').setWrap(true);
+    sh.getRange(top, 10, bottom - top + 1, 12).setFontSize(10)
+      .setHorizontalAlignment('left').setVerticalAlignment('top').setWrap(true);
+  }
+
+  /* 4) 날짜 숫자 색 — 일요일·공휴일 빨강, 토요일 파랑, 평일 검정(굵게) */
+  var hol = calHolidayMap_(), nRed = 0, nBlue = 0;
+  for (i = 0; i < weeks.length; i++) {
+    w = weeks[i];
+    for (j = 0; j < w.nums.length; j++) {
+      var nu = w.nums[j], col = nu.col + 1, day = nu.day;       /* col 2..8 = 일..토 */
+      var iso = isoOfDate(y, mo, day), hname = hol[iso] || '';
+      var color = (col === 2 || hname) ? spec.red : (col === 8 ? spec.blue : spec.ink);
+      if (color === spec.red) nRed++; else if (color === spec.blue) nBlue++;
+      try {
+        sh.getRange(nu.row + 1, col).setFontColor(color).setFontWeight('bold').setFontSize(12);
+      } catch (err) {}
+    }
+  }
+  return { ok: true, tab: sh.getName(), year: y, month: mo, weeks: weeks.length,
+    red: nRed, blue: nBlue };
+}
+
+/* 그 달 달력 탭을 준비한다 — 없으면 만들고, 있으면 규격만 맞춘다 */
+function ensureCalendarSheet(year, month) {
+  year = parseInt(year, 10); month = parseInt(month, 10);
+  if (!(year >= 2000 && year <= 2100 && month >= 1 && month <= 12)) {
+    return { ok: false, error: 'year/month' };
+  }
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var sh = calSheetOfMonth_(ss, year, month), created = false, name;
+  if (!sh) {
+    name = calTabName_(year, month);
+    if (ss.getSheetByName(name)) name = name + ' (' + year + ')';
+    sh = ss.insertSheet(name, calInsertIndex_(ss, year, month));
+    buildCalendarSheet_(sh, year, month);
+    created = true;
+  }
+  var st = styleCalendarSheet_(sh, year, month);
+  return { ok: true, created: created, tab: sh.getName(), year: year, month: month, style: st };
+}
+
+/* 이번 달·다음 달(또는 넘겨받은 한 달) 준비 */
+function calEnsure(b) {
+  var list = [], done = [], i, t, y, m;
+  if (b && b.year && b.month) {
+    list.push([parseInt(b.year, 10), parseInt(b.month, 10)]);
+  } else {
+    t = kstToday(); y = parseInt(t.slice(0, 4), 10); m = parseInt(t.slice(5, 7), 10);
+    list.push([y, m]);
+    list.push(m === 12 ? [y + 1, 1] : [y, m + 1]);
+  }
+  for (i = 0; i < list.length; i++) done.push(ensureCalendarSheet(list[i][0], list[i][1]));
+  return { ok: true, done: done };
+}
+
+/* 앱이 탭 목록을 읽을 때 — 6시간에 한 번만 이번 달·다음 달을 준비한다(느려지지 않게) */
+function calAutoEnsure_() {
+  try {
+    var cache = CacheService.getScriptCache();
+    if (cache.get(CAL_ENSURE_CACHE)) return null;
+    cache.put(CAL_ENSURE_CACHE, '1', 21600);
+    return calEnsure({});
+  } catch (err) { return null; }
+}
+
+/* 모든 달력 탭 규격 맞추기(관리자 버튼·편집기) */
+function formatAllCalendars() {
+  var ss = SpreadsheetApp.openById(SHEET_ID), shs = ss.getSheets(), out = [], i, t;
+  for (i = 0; i < shs.length; i++) {
+    t = calTabYearMonth_(shs[i]);
+    if (!t) continue;
+    out.push(styleCalendarSheet_(shs[i], t.y, t.m));
+  }
+  return { ok: true, tabs: out };
+}
+
+/* 매일 한 번 다음 달을 준비하는 트리거 — 편집기에서 한 번만 실행하면 된다 */
+function installCalendarTrigger() {
+  var trs = ScriptApp.getProjectTriggers(), has = false, i;
+  for (i = 0; i < trs.length; i++) if (trs[i].getHandlerFunction() === 'calDailyEnsure') has = true;
+  if (!has) ScriptApp.newTrigger('calDailyEnsure').timeBased().everyDays(1).atHour(3).create();
+  return { ok: true, installed: !has };
+}
+
+function removeCalendarTrigger() {
+  var trs = ScriptApp.getProjectTriggers(), n = 0, i;
+  for (i = 0; i < trs.length; i++) {
+    if (trs[i].getHandlerFunction() === 'calDailyEnsure') { ScriptApp.deleteTrigger(trs[i]); n++; }
+  }
+  return { ok: true, removed: n };
+}
+
+function calDailyEnsure() { return calEnsure({}); }
