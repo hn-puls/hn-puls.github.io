@@ -1846,13 +1846,13 @@ function applyTheme() {
 }
 
 /* ── 네트워크 ── */
-function xhrText(url, cb) {
+function xhrText(url, cb, ms) {
   var done = false, x;
   function finish(body, err) { if (done) return; done = true; cb(body, err || null); }
   try { x = new XMLHttpRequest(); } catch (e) { finish(null, e); return; }
   try {
     x.open('GET', url, true);
-    x.timeout = 10000;
+    x.timeout = ms || 10000;          /* 관리자 이력처럼 큰 응답은 더 기다린다 */
     x.onreadystatechange = function () {
       if (x.readyState !== 4) return;
       if (x.status >= 200 && x.status < 300 && x.responseText) finish(x.responseText, null);
@@ -3157,7 +3157,7 @@ function loadAdmin() {
       ADM.err = (j && j.error) ? String(j.error) : '응답 없음';
     }
     renderAdmin();
-  });
+  }, 25000);                       /* 활동기록 시트를 여는 데 시간이 걸릴 수 있다 */
 }
 
 /* ③ 계정 관리 — 실제 계정은 서버(accounts.v1)가 갖고, 이 화면은 직책 이름과 비밀번호만 주고받는다.
