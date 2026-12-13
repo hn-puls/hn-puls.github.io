@@ -1536,6 +1536,7 @@ function statIndexSave(idx) {
    바뀐 것이 없으면 속성을 다시 쓰지 않는다(5초 폴링마다 쓰지 않게). */
 function statMaybeSave(tabName, grid) {
   if (!grid || !grid.length) return false;
+  if (normText(tabName).indexOf('사본') >= 0) return false;   /* 복사해 둔 작업용 탭은 그 날짜의 정본이 아니다 */
   if (!gridVehHeader(grid)) return false;
   var date = dateFromTabName(tabName);
   if (!date) date = dateFromTitle(grid);
@@ -1595,6 +1596,18 @@ function setupDailySync() {
     ScriptApp.newTrigger('syncAllSnapshots').timeBased().atHour(3).everyDays(1).create();
     return { ok: true, created: true };
   } catch (err) { return { ok: false, error: String(err) }; }
+}
+
+/* 편집기 전용 — 통계 스냅샷을 모두 지운다(잘못 쌓였을 때). 지운 뒤 관리자 화면의 `시트 지금 동기화` 로
+   살아 있는 날짜 탭을 다시 채운다. 지워진 날짜 탭의 기록도 함께 사라지므로 정말 필요할 때만 쓴다. */
+function resetStatsSnapshots() {
+  var props = PropertiesService.getScriptProperties();
+  var idx = statIndexLoad(), i;
+  for (i = 0; i < idx.dates.length; i++) {
+    try { props.deleteProperty(STAT_PROP + idx.dates[i]); } catch (err) {}
+  }
+  try { props.deleteProperty(STAT_IDX); } catch (err2) {}
+  return { ok: true, cleared: idx.dates.length };
 }
 
 /* ═══════════ 달력 탭 읽기 (연차 집계) ═══════════ */
