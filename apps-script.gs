@@ -913,7 +913,7 @@ function doPost(e) {
       if (!adminOk(body.auth, body.ver)) return out({ ok: false, error: 'forbidden' });
       if (body.op === 'restore_trash' || body.op === 'sheet_add' || body.op === 'sheet_del' ||
           body.op === 'hide_past' || body.op === 'vehicles_add' || body.op === 'vehicles_update' ||
-          body.op === 'vehicles_del' || body.op === 'cal_del') {
+          body.op === 'vehicles_del' || body.op === 'cal_del' || body.op === 'trash_clear') {
         return out(adminExtra(body));
       }
       return out(adminAccount(body));
@@ -1422,6 +1422,14 @@ function restoreTrash(b) {
     note: res.note || '', vehicles: vehicleNumbers() };
 }
 
+/* 휴지통 비우기 — 관리자만. 지운 배차 기록을 모두 지운다(되돌릴 수 없다). */
+function trashClear(b) {
+  var had = trashLoad().list.length;
+  trashSave({ seq: 0, list: [] });
+  try { appendLog(SpreadsheetApp.openById(SHEET_ID), normText(b && b.actor), '휴지통 비우기', '', had + '건 삭제'); } catch (err) {}
+  return { ok: true, op: 'trash_clear', cleared: had };
+}
+
 /* ═══════════ 지난 날짜 탭 자동 숨김 ═══════════
    오늘(한국 시간)보다 이전 날짜의 배차 탭은 숨긴다(hideSheet).
    · 숨기기 전에 그 날짜의 배차 스냅샷(stats.snap.v1.<날짜>)을 반드시 남긴다 — 통계·과거 검색이 계속 살아 있다.
@@ -1813,6 +1821,7 @@ function adminExtra(b) {
   if (op === 'sheet_add') return sheetAdd(b);
   if (op === 'sheet_del') return sheetDel(b);
   if (op === 'hide_past') return hidePastDateTabs_(true);
+  if (op === 'trash_clear') return trashClear(b);
   if (op === 'cal_del') return calDelTab(b);
   if (op === 'vehicles_add' || op === 'vehicles_update' || op === 'vehicles_del') return vehicleAdmin(b);
   return { ok: false, error: 'op' };
