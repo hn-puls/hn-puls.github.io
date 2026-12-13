@@ -502,6 +502,37 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 .cchip.v1{background:var(--v1)} .cchip.v2{background:var(--v2)} .cchip.v3{background:var(--v3)} .cchip.v4{background:var(--v4)}
 .cchip.on{border-color:var(--t1);box-shadow:none}
 
+/* ── 관리자 화면 균형 (v28.1) — 칩·카드 여백·정렬을 맞추고 360px 에서도 깨지지 않게 ── */
+.seg.admseg{gap:.16rem;padding:.22rem;scroll-snap-type:x proximity}
+.seg.admseg button{padding:0 .58rem;scroll-snap-align:start}
+.seg.admseg button .vc{margin-left:.1rem}
+.strow{align-items:stretch}
+.strow .chip{display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.15}
+.shrow .chip,.vehrow .chip{display:inline-flex;align-items:center;justify-content:center}
+.gcard{margin-top:.55rem}
+@media (max-width:420px){
+  .seg.admseg button{font-size:.76rem;padding:0 .5rem;height:1.95rem}
+  .strow{flex-wrap:wrap}
+  .strow .dvin{flex:1 1 100%;width:auto;text-align:left;padding-left:.55rem}
+  .strow .chip{flex:1 1 40%}
+  .srow{flex-wrap:wrap;row-gap:.14rem;padding:.55rem .62rem}
+  .srow .srt{flex:1 1 100%;white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .trhd{flex-wrap:wrap;row-gap:.12rem}
+  .trhd .srt{flex:1 1 100%;white-space:normal}
+  .trft{flex-wrap:wrap;row-gap:.32rem}
+  .trwh{flex:1 1 100%}
+  .trft .chip{flex:1 1 100%;height:2rem;background:var(--acc-weak);color:var(--acc);font-weight:700}
+  .shrow{flex-wrap:wrap;row-gap:.3rem}
+  .shrow .shn{max-width:100%}
+  .shrow .shd{flex:1 1 100%;order:3}
+  .shrow .chip{flex:1 1 100%;height:2rem;order:4}
+  .vehrow{flex-wrap:wrap;row-gap:.36rem}
+  .vehrow .dvin{flex:1 1 4.2rem;width:auto}
+  .vehrow .cchips{margin-left:auto}
+  .vehrow .chip{flex:1 1 30%;height:2rem}
+  .adminacct .acctbtns .chip{flex:1 1 100%}
+}
+
 /* ── 하단 탭바 (글래스) ── */
 .tabbar{
   position:fixed;left:0;right:0;bottom:0;z-index:35;display:flex;
