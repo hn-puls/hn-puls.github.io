@@ -378,6 +378,15 @@ html[data-theme="dark"] .chip.on{box-shadow:0 1px 2px rgba(0,0,0,.4)}
 /* ── 관리자 화면 (관리자에게만) ── */
 .adminbar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin:.8rem 0 0}
 .adminmask{font-size:.7rem;font-weight:750;color:var(--v4);background:rgba(122,90,248,.11);padding:.3rem .52rem;border-radius:.5rem;letter-spacing:.01em}
+/* 관리자 화면 맨 위 '지금 접속 중' 요약 — 초록 점 + 직원 칩 */
+.admpres{display:flex;align-items:center;gap:.34rem;margin:.55rem 0 0;padding:.5rem .62rem;background:var(--card);border:1px solid var(--ln);border-radius:.8rem;box-shadow:0 1px 1px rgba(15,23,42,.03);min-width:0;overflow-x:auto;overflow-y:hidden;white-space:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.admpres::-webkit-scrollbar{display:none}
+.admpres .pdot{flex:0 0 auto;width:.44rem;height:.44rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2.5px rgba(18,183,106,.15)}
+.admpres .pdot.off{background:var(--t3);opacity:.4;box-shadow:none}
+.admpres .admpk{flex:0 0 auto;font-size:.78rem;font-weight:750;color:var(--t2);letter-spacing:-.02em}
+.admpres .admpn{flex:0 0 auto;font-size:.8rem;font-weight:750;color:var(--t1);font-variant-numeric:tabular-nums;margin-left:-.12rem}
+.admpres .admpv{flex:0 0 auto;font-size:.78rem;color:var(--t3);letter-spacing:-.01em}
+.admpres .pchip{font-size:.74rem;margin-left:.02rem}
 .admnote{font-size:.78rem;color:var(--t3);margin:.55rem 0 0;line-height:1.5;letter-spacing:-.01em}
 .admnote b{color:var(--t2);font-weight:700;font-variant-numeric:tabular-nums}
 .admnote.bad{color:var(--warn)}
@@ -1447,7 +1456,7 @@ var PASS_ROLES = {
 };
 /* '관리자' 는 직원 화면에 절대 드러나지 않는 계정이다 —
    · 하단 탭바에 '관리자' 탭이 생기고(직원에게는 없음)
-   · 상단 '접속 중' 에 자기 이름을 올리지 않고(presence 를 보내지 않는다)
+   · 상단 '접속 중' 에 자기 이름을 올리지 않고(닉네임 없는 presence 읽기만 한다)
    · 서버도 관리자 토큰으로는 접속 기록을 남기지 않는다(스텔스). */
 var ADMIN_ROLE = '관리자';
 var ADMIN_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 관리자 화면의 아이디 목록 */
@@ -2573,27 +2582,35 @@ function startPoll() {
    로그인한 닉네임을 5초마다 Apps Script 로 보내고(?action=presence&nick=…)
    돌아온 목록(최근 60초 안에 두드린 닉네임)을 맨 위에 칩으로 그린다.
    탭을 닫거나 화면이 가려지면 보내지 않으므로 60초 뒤 저절로 빠진다.
-   서버에 아직 내 이름이 없어도(첫 요청·캐시가 비었을 때) 내 닉네임은 늘 보여 준다. */
+   서버에 아직 내 이름이 없어도(첫 요청·캐시가 비었을 때) 내 닉네임은 늘 보여 준다.
+   관리자는 **닉네임 없이 읽기만** 한다(?action=presence&auth=관리자토큰) — 서버는 관리자 토큰이면
+   목록에 아무것도 더하지 않고 지금 접속 중인 직원 목록만 돌려준다(관리자 접속은 어디에도 남지 않는다). */
 function presenceUrl() {
   return SCRIPT_URL + '?action=presence&nick=' + encodeURIComponent(nick()) +
     '&auth=' + encodeURIComponent(authToken()) +
     '&_=' + (Date.now ? Date.now() : 0);
 }
+/* 관리자용 — nick 을 싣지 않는다(이 요청은 목록에 관리자를 넣지 않는다) */
+function presenceAdminUrl() {
+  return SCRIPT_URL + '?action=presence&auth=' + encodeURIComponent(authToken()) +
+    '&_=' + (Date.now ? Date.now() : 0);
+}
 function presenceTick() {
   if (!STARTED || !SCRIPT_URL) return;
   if (!authToken()) return;
-  if (isAdmin()) return;                 /* 관리자는 '접속 중'에 아무것도 보내지 않는다(스텔스) */
   if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
-  var me = nick();
-  if (!me || PRES.busy) return;
+  var adm = isAdmin(), me = adm ? '' : nick();
+  if (!adm && !me) return;
+  if (PRES.busy) return;
   PRES.busy = true;
-  xhrText(presenceUrl(), function (text) {
+  xhrText(adm ? presenceAdminUrl() : presenceUrl(), function (text) {
     PRES.busy = false;
     var j = null, list = [], i, nm, seen = {};
     if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
     if (!j || !j.ok || !j.online) return;          /* 실패하면 지금 목록을 그대로 둔다 */
     for (i = 0; i < j.online.length; i++) {
       nm = cleanNick(j.online[i]);
+      if (adm && nm === ADMIN_ROLE) continue;      /* 관리자는 목록에 넣지 않는다(스텔스) */
       if (nm && !seen[nm]) { seen[nm] = 1; list.push(nm); }
     }
     if (me && !seen[me]) list.unshift(me);
@@ -2606,15 +2623,20 @@ function setPresence(list) {
   PRES.at = Date.now();
   renderPresence();
 }
-/* 상단 줄: 직원은 '접속 중 · 이름들', 관리자는 '🛡 관리자' 한 칩만(직원에게는 이 화면이 보이지 않는다) */
+/* 상단 줄: 직원은 '접속 중 · 이름들', 관리자는 '접속 중 N · [🛡 관리자] · 직원 이름들'
+   (이 줄은 관리자에게만 이렇게 보이고, 직원 화면에는 관리자가 절대 뜨지 않는다) */
 function renderPresence() {
   var bar = byId('pres'), box = byId('presList'), lb = byId('presLb'), dot = byId('presDot');
   if (!bar || !box) return;
   if (isAdmin()) {
-    if (lb) lb.innerHTML = '관리자 모드';
-    if (dot) dot.className = 'pdot adm';
-    box.innerHTML = '<span class="pchip admin">🛡 관리자</span>';
+    var alist = PRES.online || [], aout = [], ai;
+    if (lb) lb.innerHTML = '접속 중 <b id="presN">' + alist.length + '</b>';
+    if (dot) dot.className = 'pdot';
+    aout.push('<span class="pchip admin">🛡 관리자</span>');
+    for (ai = 0; ai < alist.length; ai++) aout.push('<span class="pchip">' + esc(alist[ai]) + '</span>');
+    box.innerHTML = aout.join('');
     show(bar, true);
+    paintAdmPres();                 /* 관리자 화면이 열려 있으면 그 맨 위 요약도 같이 맞춘다 */
     return;
   }
   if (lb) lb.innerHTML = '접속 중 <b id="presN">0</b>';
@@ -2629,6 +2651,26 @@ function renderPresence() {
   box.innerHTML = out.join('');
   if (cnt) cnt.textContent = String(list.length);
   show(bar, out.length > 0);
+}
+
+/* 관리자 화면 맨 위 — 지금 접속 중인 직원 요약(관리자 자신은 넣지 않는다) */
+function admPresHtml() {
+  var list = PRES.online || [], i, out = [];
+  if (!list.length) {
+    return '<span class="pdot off"></span><span class="admpv">지금 접속 중인 직원 없음</span>';
+  }
+  out.push('<span class="pdot"></span><span class="admpk">지금 접속 중</span><b class="admpn">' +
+    list.length + '</b>');
+  for (i = 0; i < list.length; i++) out.push('<span class="pchip">' + esc(list[i]) + '</span>');
+  return out.join('');
+}
+/* 접속 목록이 갱신될 때 관리자 화면의 그 줄만 다시 그린다(화면 전체를 다시 그리면 스크롤이 튄다) */
+function paintAdmPres() {
+  var el = byId('admPres');
+  if (!el) return;
+  var n = (PRES.online || []).length;
+  el.className = 'admpres' + (n ? '' : ' none');
+  el.innerHTML = admPresHtml();
 }
 
 /* ═══ 직원 시간별 접속 기록 보내기 (access) ══════════════════
@@ -2693,6 +2735,8 @@ function renderAdmin() {
   var out = [], i, rows, a;
   out.push('<div class="adminbar"><span class="adminmask">관리자 전용</span>' +
     '<button class="chip" data-act="arefr">' + (ADM.busy ? '불러오는 중' : '새로고침') + '</button></div>');
+  out.push('<div class="admpres' + ((PRES.online && PRES.online.length) ? '' : ' none') +
+    '" id="admPres">' + admPresHtml() + '</div>');
   if (ADM.err) {
     out.push('<div class="admnote bad">작업 이력·접속 로그를 불러오지 못했습니다 (' + esc(ADM.err) + ')</div>');
   } else if (!ADM.ok) {
@@ -3803,7 +3847,7 @@ function setTab(t) {
   }
   closeSheets();
   renderAll();
-  if (t === 'admin') loadAdmin();
+  if (t === 'admin') { presenceTick(); loadAdmin(); }   /* 들어올 때 접속 목록부터 새로 읽는다 */
 }
 
 function onAction(act, el) {
@@ -3907,6 +3951,7 @@ function bindEvents() {
     if (Date.now() - LAST_LOAD < 3000) return;
     loadAll(true);
     accessPing(false);                 /* 돌아온 것도 접속 한 번으로 남긴다(3분 디바운스) */
+    if (isAdmin()) presenceTick();     /* 관리자는 돌아오면 접속 목록을 바로 새로 읽는다 */
     if (isAdmin() && S.tab === 'admin') loadAdmin();
   }, false);
 
@@ -3931,7 +3976,7 @@ function startApp() {
   loadAll(true);
   startPoll();
   renderPresence();
-  presenceTick();                     /* 열자마자 한 번 알리고, 그 뒤로는 5초마다(관리자는 안 보낸다) */
+  presenceTick();                     /* 열자마자 한 번 알리고, 그 뒤로는 5초마다(관리자는 읽기만) */
   accessPing(true);                   /* 로그인 직후 접속 한 번 기록(관리자는 기록하지 않음) */
   try {
     if ('serviceWorker' in navigator && location && location.protocol === 'https:') {
