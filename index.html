@@ -3980,8 +3980,34 @@ function loadMonth(force) {
     if (isUnauthorized(text)) { authLost(); return; }
     var j = null;
     if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
-    if (j && j.ok) { RP.ok = true; RP.data = j; }
-    else { RP.ok = false; RP.err = (j && j.error) ? String(j.error) : '응답 없음'; }
+    if (j && j.ok) {
+      RP.ok = true; RP.data = j;
+      if (!((j.activity || []).length)) fillMonthActivity(j);   /* 활동 칸은 서버가 달로 못 가른다 — 앱에서 그 달만 골라 채운다 */
+    } else { RP.ok = false; RP.err = (j && j.error) ? String(j.error) : '응답 없음'; }
+    if (S.tab === 'admin') renderAdmin();
+  }, 30000);
+}
+/* 월별 보고·감사 증빙의 '활동' 칸 — 시트 활동기록의 시각은 'MM-DD HH:MM' 이라 서버가 달로 가르지 못한다.
+   최근 기록(최대 1,000줄)을 한 번 받아 그 달 것만 골라 넣는다(앱에서만, 시트는 건드리지 않는다). */
+function fillMonthActivity(j) {
+  if (!SCRIPT_URL || !authToken() || S.actBusy) return;
+  S.actBusy = 1;
+  xhrText(SCRIPT_URL + '?action=admin_logs&limit=1000&auth=' + encodeURIComponent(authToken()) + verParam(), function (text) {
+    S.actBusy = 0;
+    if (isUnauthorized(text)) { authLost(); return; }
+    var o = null;
+    if (text) { try { o = JSON.parse(text); } catch (e) { o = null; } }
+    if (!o || !o.ok) return;
+    var mm = String(j.month || rpMonth()), p = mm.split('-'), mo = parseInt(p[1], 10), yy = p[0];
+    var src = o.activity || [], out = [], i, a, t, m;
+    for (i = 0; i < src.length; i++) {
+      a = src[i] || {}; t = String(a.t || '');
+      m = /^(\d{4})-(\d{1,2})/.exec(t);
+      if (m) { if (m[1] === yy && parseInt(m[2], 10) === mo) out.push(a); continue; }
+      m = /^(\d{1,2})-(\d{1,2})/.exec(t);
+      if (m && parseInt(m[1], 10) === mo) out.push(a);
+    }
+    j.activity = out.reverse();
     if (S.tab === 'admin') renderAdmin();
   }, 30000);
 }
