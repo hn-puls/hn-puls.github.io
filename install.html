@@ -41,6 +41,7 @@ body{
   color:var(--t1);
   font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Helvetica Neue",Arial,sans-serif;
   font-size:16px;line-height:1.5;letter-spacing:-0.012em;
+  word-break:keep-all;overflow-wrap:break-word;
   -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
   padding:0 0 env(safe-area-inset-bottom);
   min-height:100%;
@@ -61,7 +62,7 @@ b,strong{font-weight:700}
   background:#fff;
 }
 .hero h1{margin-top:14px;font-size:1.5rem;line-height:1.25;font-weight:750;letter-spacing:-0.03em}
-.hero .sub{margin-top:5px;font-size:.9rem;color:var(--t2);font-weight:500;letter-spacing:-0.016em}
+.hero .sub{margin-top:5px;font-size:.9rem;color:var(--t2);font-weight:500;letter-spacing:-0.016em;word-break:keep-all}
 .hero .badge{
   display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:5px 11px 5px 9px;
   border-radius:999px;background:var(--acc-weak);color:var(--acc-d);
@@ -78,7 +79,7 @@ b,strong{font-weight:700}
 .card + .card{margin-top:10px}
 .cardtitle{font-size:.95rem;font-weight:700;letter-spacing:-0.022em;display:flex;align-items:center;gap:7px}
 .cardtitle svg{color:var(--acc)}
-.carddesc{margin-top:6px;font-size:.85rem;color:var(--t2);line-height:1.55}
+.carddesc{margin-top:6px;font-size:.85rem;color:var(--t2);line-height:1.55;word-break:keep-all}
 
 /* ── 경고 (카카오톡) ── */
 .card.warn{background:var(--amber-bg);border-color:var(--amber-ln);padding:16px}
@@ -136,7 +137,7 @@ b,strong{font-weight:700}
   font-variant-numeric:tabular-nums;margin-top:1px;
 }
 .steps h3{font-size:.9rem;font-weight:700;letter-spacing:-0.02em;line-height:1.45}
-.steps p{margin-top:3px;font-size:.82rem;color:var(--t2);line-height:1.55;letter-spacing:-0.012em}
+.steps p{margin-top:3px;font-size:.82rem;color:var(--t2);line-height:1.55;letter-spacing:-0.012em;word-break:keep-all}
 .kw{display:inline-block;padding:1px 5px;border-radius:5px;background:var(--fill);color:var(--t1);font-weight:650;font-size:.95em}
 .kw-amber{background:rgba(247,144,9,.13);color:#96580A}
 
