@@ -83,6 +83,9 @@ svg{display:block}
 }
 .hdrow{display:flex;align-items:center;gap:.4rem;height:3.45rem;padding:0 .75rem}
 /* 맨 위 접속 중 닉네임 — 초록 점 + '접속 중 N' + 닉네임 칩(가로로 넘치면 칩만 옆으로 스크롤) */
+.topbar{display:flex;align-items:center;gap:.5rem;padding:.14rem .75rem .2rem;min-width:0}
+.topbar .pres{flex:1 1 auto;min-width:0;padding:0}
+.topbar .wx{flex:0 0 auto;margin-left:auto}
 .pres{display:flex;align-items:center;gap:.34rem;padding:.14rem .75rem .2rem;min-width:0}
 .pres .pdot{flex:0 0 auto;width:.44rem;height:.44rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2.5px rgba(18,183,106,.15)}
 html[data-theme="dark"] .pres .pdot{box-shadow:0 0 0 2.5px rgba(57,217,138,.18)}
@@ -510,6 +513,15 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 .strow .chip{display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.15}
 .shrow .chip,.vehrow .chip{display:inline-flex;align-items:center;justify-content:center}
 .gcard{margin-top:.55rem}
+@media (max-width:400px){
+  /* 아주 좁은 폰: 날짜는 첫 줄을 다 쓰고, 버튼은 둘째 줄로 내려 절대 잘리지 않게 */
+  .hdrow{flex-wrap:wrap;height:auto;padding:.34rem .6rem .3rem;row-gap:.16rem}
+  .hd-l{flex:1 1 100%}
+  .hact{margin-left:auto;flex:0 0 auto}
+  .ico{width:1.72rem;height:1.72rem}
+  .navpair button{width:1.5rem;height:1.5rem}
+  .ttl{font-size:clamp(.92rem,4.3vw,1.1rem)}
+}
 @media (max-width:420px){
   .seg.admseg button{font-size:.76rem;padding:0 .5rem;height:1.95rem}
   .strow{flex-wrap:wrap}
@@ -729,16 +741,18 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 <div class="bar" id="bar" hidden></div>
 
 <header class="hd">
-  <div class="pres" id="pres" hidden aria-label="지금 접속 중인 사람">
-    <span class="pdot" id="presDot" aria-hidden="true"></span>
-    <span class="plb" id="presLb">접속 중 <b id="presN">0</b></span>
-    <span class="plist" id="presList"></span>
+  <div class="topbar" id="topbar">
+    <div class="pres" id="pres" hidden aria-label="지금 접속 중인 사람">
+      <span class="pdot" id="presDot" aria-hidden="true"></span>
+      <span class="plb" id="presLb">접속 중 <b id="presN">0</b></span>
+      <span class="plist" id="presList"></span>
+    </div>
+    <span class="wx" id="hWx" hidden></span>
   </div>
   <div class="hdrow">
     <div class="hd-l">
       <h1 class="ttl"><span class="yr" id="hYr"></span> <span id="hDate">배차 일정표</span> <span class="wd" id="hWd"></span></h1>
       <span class="now" id="hNow"></span>
-      <span class="wx" id="hWx" hidden></span>
     </div>
     <div class="hact">
       <div class="navpair">
@@ -3097,6 +3111,7 @@ function renderPresence() {
     for (ai = 0; ai < alist.length; ai++) aout.push('<span class="pchip">' + esc(alist[ai]) + '</span>');
     box.innerHTML = aout.join('');
     show(bar, true);
+    syncTopbar();
     paintAdmPres();                 /* 관리자 화면이 열려 있으면 그 맨 위 요약도 같이 맞춘다 */
     return;
   }
@@ -3112,6 +3127,7 @@ function renderPresence() {
   box.innerHTML = out.join('');
   if (cnt) cnt.textContent = String(list.length);
   show(bar, out.length > 0);
+  syncTopbar();
 }
 
 /* 관리자 화면 맨 위 — 지금 접속 중인 직원 요약(관리자 자신은 넣지 않는다) */
@@ -5746,6 +5762,13 @@ function wxRender() {
   el.textContent = s;
   el.hidden = !s;
   if (s) el.setAttribute('title', '해남 날씨 ' + s);
+  syncTopbar();
+}
+/* 맨 윗줄(접속 중 · 날씨)은 둘 다 없을 때만 통째로 숨긴다 — 한 줄이 남아 있으면 보인다 */
+function syncTopbar() {
+  var tb = byId('topbar'), bar = byId('pres'), wx = byId('hWx');
+  if (!tb) return;
+  tb.hidden = !((bar && !bar.hidden) || (wx && !wx.hidden));
 }
 function wxStore() {
   try { lsSet(LS_WX, JSON.stringify({ t: WX.t, code: WX.code, at: WX.at })); } catch (e) {}
