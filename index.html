@@ -4361,7 +4361,10 @@ function auditSheets(d) {
   var s5 = [['구분', '시각', '직책', '종류', '대상', '내용']];
   s5.push(['현재 긴급 공지', NOTICE.at || '', NOTICE.by || '', '공지', '', String(NOTICE.text || '').replace(/\s+/g, ' ')]);
   var act = d.activity || [];
-  for (i = 0; i < act.length; i++) s5.push(['활동', act[i].t, act[i].who, act[i].kind, act[i].where, act[i].detail]);
+  for (i = 0; i < act.length; i++) {
+    /* 서버(admin_logs)는 actor, admin_month 는 who — 둘 다 받는다 */
+    s5.push(['활동', act[i].t, act[i].who || act[i].actor || '', act[i].kind, act[i].where, act[i].detail]);
+  }
   out.push({ name: '공지및활동이력', rows: s5 });
   return out;
 }
