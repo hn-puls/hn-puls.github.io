@@ -1,5 +1,5 @@
 /**
- * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v10 통합본
+ * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v14 통합본
  * ────────────────────────────────────────────────────────────
  * 이 파일 하나로 앱과 시트가 양쪽으로 연동된다.
  *   · 모든 요청(GET·POST)은 로그인 토큰 `auth` 를 실어야 한다(authOk). 없거나 틀리면
@@ -20,6 +20,10 @@
  *                  {secret, action:'admin', op:'admin_account_add'|'admin_account_rename'|
  *                   'admin_account_password'|'admin_account_delete', id, role, newAuth, hash}
  *                  → {"ok":true,"op":…,"row":…,"logged":true}
+ *
+ * v14 에서 달라진 점 (통계 — 이용객별 차량 탑승 횟수)
+ *  · `admin_stats` 의 `people` 이 `[이름, 총횟수, {3329:n, 5988:n, 3439:n}]` 로 차량별 횟수를 함께 준다.
+ *    스냅샷(`stats.snap.v1.*`)의 차량 칸에서 그대로 세므로 예전 스냅샷도 그대로 집계된다(새 속성 없음).
  *
  * v10 에서 달라진 점 (관리자 7종: 읽기 전용·강제 로그아웃·긴급 공지·통계·차량 메모)
  *  · 계정에 `ro`(읽기 전용) · `ver`(세션 세대) · `kickedAt` 을 더했다. `ro` 계정의 쓰기 요청
@@ -126,8 +130,8 @@ var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v13';
-var BUILD = 'v13-2026-12-13e';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v14';
+var BUILD = 'v14-2026-12-13a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -1892,8 +1896,20 @@ function leaveNames(text) {
 
 /* ═══════════ 관리자 통계 (?action=admin_stats) ═══════════
    month=YYYY-MM (없으면 이번 달), sync=1 이면 먼저 살아 있는 날짜 탭을 모두 스냅샷으로.
-   응답: {veh:{3329:n,…}, total, days:[[날짜,건수]…], people:[[이름,횟수]…],
-          leave:[[이름,횟수,[월/일…]]…], leaveTotal, leaveTab, months:[…], source:{dates,latest}} */
+   응답: {veh:{3329:n,…}, total, days:[[날짜,건수]…], people:[[이름,횟수,{차량:횟수}]…],
+          leave:[[이름,횟수,[월/일…]]…], leaveTotal, leaveTab, months:[…], source:{dates,latest}}
+   · people[2] 는 그 사람이 탄 차량별 횟수 — 스냅샷의 차량 칸(v)에서 그대로 세므로 과거 스냅샷도 된다.
+     차량 3대(3329·5988·3439)는 0이어도 칸을 늘 만들어 내려준다(내려받는 CSV 열이 흔들리지 않게). */
+/* 사람별 차량 횟수 칸 — 차량 3대는 0이어도 늘 넣는다(내려받는 CSV 열이 흔들리지 않게) */
+function statVehSlots(obj) {
+  var out = {}, order = ['3329', '5988', '3439'], i, k;
+  for (i = 0; i < order.length; i++) out[order[i]] = parseInt(obj && obj[order[i]], 10) || 0;
+  for (k in obj) {
+    if (obj.hasOwnProperty(k) && !out.hasOwnProperty(k)) out[k] = parseInt(obj[k], 10) || 0;
+  }
+  return out;
+}
+
 function adminStats(p) {
   var res = { ok: true, month: '', months: [], veh: {}, total: 0, people: [], days: [],
     leave: [], leaveTotal: 0, leaveTab: '', leaveNote: '', source: { dates: 0, latest: '' } };
@@ -1917,6 +1933,7 @@ function adminStats(p) {
   res.month = month;
 
   var veh = {}, people = {}, order = [], days = [], total = 0, no, k, r, nm;
+  /* 사람별로 {n:횟수, v:{차량:횟수}} 를 모은다 */
   for (i = 0; i < dates.length; i++) {
     d = dates[i];
     if (String(d).slice(0, 7) !== month) continue;
@@ -1932,15 +1949,16 @@ function adminStats(p) {
       for (r = 0; r < runs.length; r++) {
         nm = normText(runs[r] && runs[r][1]);
         if (!nm) continue;
-        if (!people.hasOwnProperty(nm)) { people[nm] = 0; order.push(nm); }
-        people[nm] += 1;
+        if (!people.hasOwnProperty(nm)) { people[nm] = { n: 0, v: {} }; order.push(nm); }
+        people[nm].n += 1;
+        people[nm].v[k] = (people[nm].v[k] || 0) + 1;
       }
     }
     days.push([d, dayN]);
   }
   days.sort(function (a, b) { return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0); });
   var pl = [], i2;
-  for (i2 = 0; i2 < order.length; i2++) pl.push([order[i2], people[order[i2]]]);
+  for (i2 = 0; i2 < order.length; i2++) pl.push([order[i2], people[order[i2]].n, statVehSlots(people[order[i2]].v)]);
   pl.sort(function (a, b) {
     if (b[1] !== a[1]) return b[1] - a[1];
     return a[0] < b[0] ? -1 : (a[0] > b[0] ? 1 : 0);

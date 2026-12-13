@@ -601,10 +601,15 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 .stq{display:flex;align-items:center;gap:.4rem;margin:.1rem 0 .35rem;padding:0 .7rem;height:2.3rem;background:var(--card);border:1px solid var(--ln);border-radius:.7rem}
 .stq svg{width:.95rem;height:.95rem;stroke:var(--t3);fill:none;stroke-width:2;stroke-linecap:round;flex:0 0 auto}
 .stq input{flex:1 1 auto;min-width:0;border:0;outline:0;background:transparent;color:var(--t1);font-size:.88rem;padding:0;letter-spacing:-.01em}
-.prow{display:flex;align-items:baseline;gap:.5rem;padding:.5rem .8rem;border-top:1px solid var(--ln)}
+.prow{display:flex;flex-wrap:wrap;align-items:baseline;gap:.1rem .5rem;padding:.5rem .8rem;border-top:1px solid var(--ln)}
 .prow:first-child{border-top:0}
-.prow b{flex:1 1 auto;min-width:0;font-size:.9rem;font-weight:650;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.prow span{flex:0 0 auto;font-size:.82rem;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+.prow .ph{flex:1 1 100%;display:flex;align-items:baseline;gap:.5rem;min-width:0}
+.prow .ph b{flex:1 1 auto;min-width:0;font-size:.9rem;font-weight:650;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .ph span{flex:0 0 auto;font-size:.82rem;font-weight:700;color:var(--acc);font-variant-numeric:tabular-nums}
+.pveh{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.02rem}
+.pveh .pv{display:inline-flex;align-items:center;gap:.24rem;font-size:.68rem;font-weight:700;color:var(--t3);background:var(--fill);border-radius:.4rem;padding:.1rem .34rem;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.pveh .pv b{font-weight:750;color:var(--t2);font-variant-numeric:tabular-nums}
+.pveh .dot{width:.34rem;height:.34rem}
 .lrow{display:flex;align-items:baseline;gap:.45rem;padding:.5rem .8rem;border-top:1px solid var(--ln);flex-wrap:wrap}
 .lrow:first-child{border-top:0}
 .lrow b{font-size:.9rem;font-weight:700;letter-spacing:-.02em}
@@ -3365,6 +3370,33 @@ function vmLabel(month) {
   if (!/^\d{4}-\d{2}$/.test(s)) return s || '—';
   return s.slice(0, 4) + '년 ' + parseInt(s.slice(5, 7), 10) + '월';
 }
+/* 통계 차량 순서 — 3329·5988·3439 를 먼저, 그 밖의 차량은 뒤에 */
+function stVehOrder(d) {
+  var veh = (d && d.veh) || {}, order = ['3329', '5988', '3439'], k;
+  for (k in veh) if (veh.hasOwnProperty(k) && order.indexOf(k) < 0) order.push(k);
+  return order;
+}
+/* 한 사람의 차량별 횟수 배지 — 0인 차량은 빼고 '●3329 3' 처럼 작게 (없으면 빈 문자열) */
+function stPvehHtml(by, order) {
+  by = by || {};
+  var out = [], i, k, n;
+  for (i = 0; i < (order || []).length; i++) {
+    k = order[i]; n = parseInt(by[k], 10) || 0;
+    if (!n) continue;
+    out.push('<span class="pv"><span class="dot v' + vcolor(k) + '"></span>' + esc(k) + ' <b>' + n + '</b></span>');
+  }
+  return out.length ? '<div class="pveh">' + out.join('') + '</div>' : '';
+}
+/* 한 사람의 차량별 횟수를 글로 — '3329 3·5988 2' (0인 차량은 뺀다) */
+function stPvehText(by, order) {
+  by = by || {};
+  var out = [], i, k, n;
+  for (i = 0; i < (order || []).length; i++) {
+    k = order[i]; n = parseInt(by[k], 10) || 0;
+    if (n) out.push(k + ' ' + n);
+  }
+  return out.join('·');
+}
 function statsHtml() {
   var d = ST.data, out = [], i, k, v;
   out.push('<div class="admnote">시트에서 지난 날짜 탭이 지워져도 남는 <b>스냅샷</b>으로 계산합니다. 지금 ' +
@@ -3385,8 +3417,7 @@ function statsHtml() {
     '<button class="chip" data-act="stcopy">요약 복사</button></div>');
 
   /* ① 차량별 */
-  var veh = d.veh || {}, order = ['3329', '5988', '3439'];
-  for (k in veh) if (veh.hasOwnProperty(k) && order.indexOf(k) < 0) order.push(k);
+  var veh = d.veh || {}, order = stVehOrder(d);
   out.push('<div class="ssect">차량별 운행 <b>' + (d.total || 0) + '건</b></div>');
   out.push('<div class="vcards">');
   for (i = 0; i < order.length; i++) {
@@ -3395,7 +3426,7 @@ function statsHtml() {
   }
   out.push('</div>');
 
-  /* ② 이용객별 */
+  /* ② 이용객별 — 총 횟수 + 차량별(3329·5988·3439) 탑승 횟수 */
   var people = d.people || [], q = trimStr(ST.q), hits = 0;
   out.push('<div class="ssect">이용객별 이용 횟수 <b>' + people.length + '명</b></div>');
   out.push('<div class="stq"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
@@ -3405,7 +3436,8 @@ function statsHtml() {
     v = people[i];
     if (q && String(v[0]).indexOf(q) < 0) continue;
     hits++;
-    out.push('<div class="prow"><b>' + esc(v[0]) + '</b><span>' + v[1] + '회</span></div>');
+    out.push('<div class="prow"><div class="ph"><b>' + esc(v[0]) + '</b><span>' + v[1] + '회</span></div>' +
+      stPvehHtml(v[2], order) + '</div>');
   }
   if (!hits) out.push('<div class="acnone">' + (people.length ? '찾는 이름이 없습니다.' : '이 달 배차 기록이 없습니다.') + '</div>');
   out.push('</div>');
@@ -3481,9 +3513,15 @@ function statsCsvText(d) {
   row(['합계', d.total || 0]);
   out.push('');
   row(['이용객별 이용 횟수']);
-  row(['이름', '횟수']);
+  var po = stVehOrder(d), ph = ['이름', '총 횟수'], pi;
+  for (pi = 0; pi < po.length; pi++) ph.push(po[pi]);
+  row(ph);
   var people = d.people || [];
-  for (i = 0; i < people.length; i++) row([people[i][0], people[i][1]]);
+  for (i = 0; i < people.length; i++) {
+    var pr = [people[i][0], people[i][1]], pv = people[i][2] || {};
+    for (pi = 0; pi < po.length; pi++) pr.push(parseInt(pv[po[pi]], 10) || 0);
+    row(pr);
+  }
   out.push('');
   row(['직원별 연차']);
   row(['이름', '횟수', '날짜']);
@@ -3523,7 +3561,7 @@ function downloadCsv(name, text) {
 function statsSummaryText(d) {
   d = d || {};
   var mm = String(d.month || ''), head = /^\d{4}-\d{2}$/.test(mm) ? (mm.slice(0, 4) + '년 ' + parseInt(mm.slice(5, 7), 10) + '월') : mm;
-  var veh = d.veh || {}, order = ['3329', '5988', '3439'], parts = [], i, k, out = [];
+  var veh = d.veh || {}, order = stVehOrder(d), parts = [], i, k, out = [];
   out.push('[hn-puls] ' + head + ' 배차 통계');
   for (i = 0; i < order.length; i++) {
     k = order[i];
@@ -3532,8 +3570,11 @@ function statsSummaryText(d) {
   out.push('총 ' + (d.total || 0) + '건' + (parts.length ? ' (' + parts.join(' · ') + ')' : ''));
   var people = d.people || [];
   if (people.length) {
-    var top = [], j;
-    for (j = 0; j < people.length && j < 3; j++) top.push(people[j][0] + ' ' + people[j][1] + '회');
+    var porder = stVehOrder(d), top = [], j, det;
+    for (j = 0; j < people.length && j < 3; j++) {
+      det = stPvehText(people[j][2], porder);
+      top.push(people[j][0] + ' ' + people[j][1] + '회' + (det ? ' (' + det + ')' : ''));
+    }
     out.push('이용객 ' + people.length + '명 · 가장 많음: ' + top.join(', '));
   }
   var leave = d.leave || [];
