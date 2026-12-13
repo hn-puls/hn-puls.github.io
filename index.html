@@ -7453,7 +7453,8 @@ function onAction(act, el) {
   else if (act === 'cp2') { v = (byId('c_tel2') || {}).textContent; if (v) copyText(v, v); }
   else if (act === 'cpaddr2') { v = (byId('c_addr') || {}).textContent; if (v) copyText(v, '주소'); }
   else if (act === 'callask') openCall(el.getAttribute('data-key'));
-  else if (act === 'calday') { S.sel = el.getAttribute('data-d'); renderCal(); openCalDay(S.sel); }
+  /* 날짜 칸은 아래 상자(그 날 일정·연차)만 그 날짜로 바꾼다 — 입력 시트는 '일정 · 연차 추가 / 고치기'를 눌러야 연다 */
+  else if (act === 'calday') { S.sel = el.getAttribute('data-d'); renderCal(); }
   else if (act === 'calopen') openCalDay(el.getAttribute('data-d') || S.sel);
   else if (act === 'caledit') calEditInit(parseInt(el.getAttribute('data-i'), 10));
   else if (act === 'caldel') calArmDel(parseInt(el.getAttribute('data-i'), 10));
