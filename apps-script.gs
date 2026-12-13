@@ -2,6 +2,10 @@
  * 배차 일정표 — 구글 시트 읽기·쓰기용 Apps Script (웹 앱) — v6 통합본
  * ────────────────────────────────────────────────────────────
  * 이 파일 하나로 앱과 시트가 양쪽으로 연동된다.
+ *   · 모든 요청(GET·POST)은 로그인 토큰 `auth` 를 실어야 한다(authOk). 없거나 틀리면
+ *     {"ok":false,"error":"unauthorized"} 만 돌려주고 시트는 열지 않는다.
+ *     auth = SHA-256(직책 비밀번호 원문 + ':hn-puls-auth-2026') — 앱이 로그인할 때 만든다.
+ *     허용 목록은 **스크립트 속성**(`auth.v1`, {"tokens":[…]})에만 있고 이 파일에는 없다(공개 저장소에 올라간다).
  *   · 읽기(doGet)  ?action=tabs            → {"ok":true,"tabs":["12-14","12-15",…]}
  *                  ?action=read&tab=12-15  → 그 탭 내용을 CSV 로 (gviz 의 1분 캐시를 건너뛴다)
  *                  ?action=presence&nick=김기사 → {"ok":true,"online":["김기사","박대리"]}
@@ -19,6 +23,10 @@
  *     · 다음 사용자로 실행: 나 · 액세스 권한: 모든 사용자
  *     → 주소(.../exec)는 그대로 유지된다. 주소가 바뀌었다면 앱 → ⚙ 설정 → 시트 자동 연동에 붙여넣기
  *  4) 확인: 브라우저에서 <주소>?action=tabs 를 열면 탭 목록 JSON 이 보인다.
+ *
+ * v7 에서 달라진 점 (검색엔진 차단 · 서버 인증)
+ *  · 모든 GET·POST 가 `auth` 토큰을 요구한다(위 설명). 토큰은 스크립트 속성에만 있고, 이 파일은 없다.
+ *  · 앱(src/app.js)은 로그인할 때 만든 토큰을 ds.auth.v1(v:4)에 두고 모든 요청에 싣는다.
  *
  * v6 에서 달라진 점 (맨 위 '접속 중' 닉네임 표시)
  *  · ?action=presence&nick=<닉네임> 를 더했다. 앱이 5초마다 두드리면 그 닉네임의 마지막 활동
@@ -46,16 +54,66 @@
 
 var SHEET_ID = '1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k';
 var SECRET = 'pickle-bus-2026';
-var VERSION = 'v6';
-var BUILD = 'v6-2026-12-12a';      /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var AUTH_SALT = ':hn-puls-auth-2026';   /* 앱(src/app.js AUTH_SALT)과 같은 글자 — 이 파일에 토큰 목록은 없다 */
+var AUTH_PROP = 'auth.v1';             /* 스크립트 속성 키 — {"tokens":["<64 hex>",…]} */
+var VERSION = 'v7';
+var BUILD = 'v7-2026-12-13a';      /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
+
+/* ═══════════ 서버 인증 (auth) ═══════════
+   앱은 로그인할 때 넣은 비밀번호 원문으로  auth = SHA-256(비밀번호 + AUTH_SALT)  를 만들어
+   모든 요청(GET 쿼리 · POST 본문)에 싣는다. 이 스크립트는 스크립트 속성에 둔 토큰 목록과
+   맞춰 보고, 없거나 틀리면 시트를 열지 않고 {ok:false, error:'unauthorized'} 만 돌려준다.
+   → 공개 저장소(app.js)에는 1차 해시(PASS_ROLES, 비밀번호→직책)만 있고,
+     서버 검증용 토큰 목록은 여기(스크립트 속성)에만 있다.
+   토큰을 새로 심거나 확인할 때는 편집기에서 setAuthTokens([…]) / authTokens() 를 한 번 실행한다
+   (웹 앱 주소로는 부를 수 없다 — 허용 목록을 HTTP 로 바꾸는 문은 두지 않는다). */
+function authTokens() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(AUTH_PROP);
+    if (!raw) return [];
+    var o = JSON.parse(raw);
+    var list = (o && o.tokens) ? o.tokens : [];
+    var out = [], i, t;
+    for (i = 0; i < list.length; i++) {
+      t = normText(list[i]).toLowerCase();
+      if (t) out.push(t);
+    }
+    return out;
+  } catch (err) { return []; }
+}
+
+function authOk(v) {
+  var tok = normText(v).toLowerCase();
+  if (!tok) return false;
+  var list = authTokens(), i;
+  for (i = 0; i < list.length; i++) if (list[i] === tok) return true;
+  return false;
+}
+
+function unauthorized() {
+  return out({ ok: false, error: 'unauthorized' });
+}
+
+/* 편집기 전용(웹 앱에서는 안 닿는다) — 토큰 목록을 새로 심고, 지금 목록을 돌려준다 */
+function setAuthTokens(list) {
+  var keep = [], i, t;
+  list = list || [];
+  for (i = 0; i < list.length; i++) {
+    t = normText(list[i]).toLowerCase();
+    if (t) keep.push(t);
+  }
+  PropertiesService.getScriptProperties().setProperty(AUTH_PROP, JSON.stringify({ tokens: keep }));
+  return authTokens();
+}
 
 /* ═══════════ 읽기 (앱이 시트를 바로 읽어 간다) ═══════════ */
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
   try {
+    if (!authOk(p.auth)) return unauthorized();
     if (p.action === 'tabs') return out({ ok: true, tabs: tabNames() });
     if (p.action === 'read') {
       var csv = tabCsv(p.tab);
@@ -64,7 +122,7 @@ function doGet(e) {
     }
     if (p.action === 'presence') return out(presencePing(p.nick));
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
-      actions: ['tabs', 'read', 'presence'], writes: ['dispatch', 'calendar'], log: LOG_TAB });
+      auth: true, actions: ['tabs', 'read', 'presence'], writes: ['dispatch', 'calendar'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -185,6 +243,7 @@ function csvCell(v) {
 function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (!authOk(body.auth)) return unauthorized();
     if (body.secret !== SECRET) return out({ ok: false, error: 'secret' });
     if (body.action === 'dispatch') return out(applyDispatch(body));
     if (body.action === 'calendar') return out(applyCalendar(body));
