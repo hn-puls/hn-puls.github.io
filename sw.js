@@ -1,5 +1,5 @@
 /* hn-puls — 오프라인 껍데기 캐시 (같은 주소의 파일만, 시트 요청은 건드리지 않는다) */
-var CACHE = 'hn-puls-shell-v18';
+var CACHE = 'hn-puls-shell-v19';
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();
@@ -23,6 +23,8 @@ self.addEventListener('fetch', function (e) {
   /* 설치 안내 페이지와 설치 파일(.apk)은 가로채지 않는다 — 캐시·index.html 폴백에 걸리면
      다운로드가 앱 화면으로 바뀌거나 옛 설치 안내가 남는다. */
   if (/\.apk$/i.test(url.pathname) || url.pathname.indexOf('/install') === 0) return;
+  /* TV 관제 화면(/tv · /tv.html)은 따로 — 앱 껍데기·옛 캐시에 걸리지 않게 한다. */
+  if (url.pathname.indexOf('/tv') === 0) return;
   e.respondWith(
     fetch(req).then(function (res) {
       var copy = res.clone();
