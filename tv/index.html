@@ -67,12 +67,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .pill b{color:var(--t1);font-weight:800;font-variant-numeric:tabular-nums}
 .pill.LV{background:rgba(61,220,151,.10);border-color:rgba(61,220,151,.28);color:#9BEBC7}
 .pill.LV b{color:#C9F7E3}
-.cols{flex:1 1 auto;display:grid;gap:.9rem;min-height:0}
+.cols{flex:1 1 auto;display:grid;gap:.9rem;min-height:0;grid-auto-rows:minmax(0,1fr)}
 .cols.n1{grid-template-columns:1fr}
 .cols.n2{grid-template-columns:repeat(2,1fr)}
 .cols.n3{grid-template-columns:repeat(3,1fr)}
 .cols.n4{grid-template-columns:repeat(4,1fr)}
 .cols.n5{grid-template-columns:repeat(5,1fr)}
+.cols.n6{grid-template-columns:repeat(6,1fr)}
 .vcol{min-height:0;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.015));border:1px solid var(--ln);border-radius:1.05rem;overflow:hidden}
 .vhd{flex:0 0 auto;display:flex;align-items:center;gap:.6rem;padding:.7rem .85rem;border-bottom:1px solid var(--ln);background:rgba(255,255,255,.03)}
 .plate{display:inline-flex;align-items:center;gap:.45rem;padding:.28rem .6rem;border-radius:.55rem;background:rgba(255,255,255,.08);border:1px solid var(--ln2);font-size:1.05rem;font-weight:850;font-variant-numeric:tabular-nums;letter-spacing:.02em}
@@ -107,8 +108,27 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .foot .led{width:.5rem;height:.5rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(61,220,151,.15)}
 .foot .led.bad{background:var(--warn);box-shadow:0 0 0 4px rgba(255,123,132,.15)}
 .foot .sp{margin-left:auto}
-@media (max-width:1100px){ .cols.n3,.cols.n4,.cols.n5{grid-template-columns:repeat(2,1fr)} .wrap{padding:.8rem .8rem .7rem} }
-@media (max-width:760px){ .cols.n2,.cols.n3,.cols.n4,.cols.n5{grid-template-columns:1fr} .clockbox .wx{display:none} body{overflow:auto} }
+/* ── 반응형 ──
+   · 가로 와이드(가로가 세로보다 긴 화면): 차량 수만큼 가로로 꽉 차게 (기본 3대 = 3단).
+   · 세로 모니터(portrait): 1~2단으로 자동 변환하고 위아래로 이어 붙인다.
+   · 좁은 화면(폰·작은 모니터): 1~2단. */
+@media (max-width:1100px) and (orientation:landscape){
+  .cols.n3,.cols.n4,.cols.n5,.cols.n6{grid-template-columns:repeat(2,1fr)}
+}
+@media (orientation:portrait){
+  .cols.n3,.cols.n4,.cols.n5,.cols.n6{grid-template-columns:repeat(2,1fr)}
+  body{overflow-y:auto}
+  .wrap{height:auto;min-height:100vh}
+  .cols{grid-auto-rows:auto}
+  .vcol{min-height:14rem}
+  .vbody{overflow:visible}
+}
+@media (orientation:portrait) and (max-width:900px),
+       (max-width:760px){
+  .cols.n2,.cols.n3,.cols.n4,.cols.n5,.cols.n6{grid-template-columns:1fr}
+  .wrap{padding:.8rem .8rem .7rem}
+  .clockbox .wx{display:none}
+}
 </style>
 </head>
 <body>
@@ -1099,7 +1119,7 @@ function drawCols() {
   for (i = 0; i < T.vehs.length; i++) order.push(String(T.vehs[i].no));
   for (i = 0; i < day.vehs.length; i++) if (order.indexOf(day.vehs[i]) < 0) order.push(day.vehs[i]);
   if (!order.length) order = ['3329', '5988', '3439'];
-  box.className = 'cols n' + Math.min(5, Math.max(1, order.length));
+  box.className = 'cols n' + Math.min(6, Math.max(1, order.length));
   var html = [];
   for (i = 0; i < order.length; i++) {
     var no = order[i], runs = day.byVeh[no] || [];
