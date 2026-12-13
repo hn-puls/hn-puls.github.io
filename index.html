@@ -2667,9 +2667,10 @@ function admClock(ts) {
 function admShort(ts) { return admDay(ts) + ' ' + admClock(ts).slice(0, 5); }
 /* 시트 활동기록의 '2026-12-13 12:41:07' → '12-13 12:41'(목록) · '12-13 12:41:07'(펼친 기록) */
 function admStamp(s, sec) {
-  var m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(String(s == null ? '' : s));
+  var m = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(String(s == null ? '' : s));
   if (!m) return String(s == null ? '' : s);
-  var out = m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5];
+  var out = admPad(parseInt(m[2], 10)) + '-' + admPad(parseInt(m[3], 10)) + ' ' +
+    admPad(parseInt(m[4], 10)) + ':' + m[5];
   return sec && m[6] ? out + ':' + m[6] : out;
 }
 function admKind(k) {
