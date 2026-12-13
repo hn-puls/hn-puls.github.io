@@ -292,6 +292,8 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .daybox .dr:first-of-type{border-top:0}
 .daybox .dr b{color:var(--t1);font-weight:700;font-variant-numeric:tabular-nums;flex:0 0 3rem;letter-spacing:-.02em}
 .daybox ul.notes{margin:.6rem 0 0;padding-left:1rem;font-size:.8rem;color:var(--t2);line-height:1.6}
+.daybox .sect{padding:.7rem 0 .1rem}
+.daybox .dx:last-of-type{margin-bottom:.2rem}
 .daybox .btn{margin-top:.85rem}
 
 /* ── 바텀시트 ── */
@@ -432,6 +434,9 @@ html[data-theme="dark"] .lock{background:radial-gradient(120% 85% at 50% -10%,#1
 .calnote{font-size:.78rem;color:var(--t3);margin:.15rem 0 .55rem;line-height:1.55;letter-spacing:-.01em}
 .calnote b{color:var(--t2);font-weight:700}
 .calnone{font-size:.88rem;color:var(--t3);padding:.7rem 0;line-height:1.55}
+.calfield{width:100%;box-sizing:border-box;height:3rem;border:1px solid var(--ln2);background:var(--seg);border-radius:.85rem;padding:0 1rem;color:var(--t1);font-size:1rem;font-weight:600;letter-spacing:-.01em;outline:none;transition:border-color .15s ease,box-shadow .15s ease,background .15s ease}
+.calfield::placeholder{color:var(--t3);font-weight:500}
+.calfield:focus{border-color:var(--acc);background:var(--card);box-shadow:0 0 0 3px var(--acc-weak)}
 /* ── 토스트 ── */
 .toast{
   position:fixed;left:50%;bottom:calc(var(--nav) + 1rem + env(safe-area-inset-bottom));
@@ -739,8 +744,8 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
   <h2 id="cal_ttl">—</h2>
   <div id="cal_list"></div>
   <div class="blk">
-    <div class="calnote" id="cal_note"></div>
-    <label class="fld"><span>내용</span><input id="cal_in" type="text" maxlength="60" autocomplete="off" placeholder="예: 박대리 연차, 체육회 송년의 밤"></label>
+    <div class="calnote" id="cal_note" hidden></div>
+    <input class="calfield" id="cal_in" type="text" maxlength="60" autocomplete="off" aria-label="일정 내용">
     <div class="row2" style="margin-top:.7rem">
       <button class="btn pri wide" id="cal_save" data-act="calsave">추가</button>
       <button class="btn wide" id="cal_cancel" data-act="calcancel" hidden>취소</button>
@@ -2984,7 +2989,7 @@ function renderCal() {
   var cal = calOf(y, mo);
   for (d = 1; d <= daysIn; d++) {
     var iso = isoOf(y, mo, d), p = dateParts(iso);
-    var hasBus = !!M.byId[iso];
+    /* 달력 칸에는 배차를 표시하지 않는다(배차는 배차 탭에서만) — 일정·연차·공휴일만 */
     var labels = (cal && cal.days && cal.days[String(d)]) ? cal.days[String(d)] : [];
     var hol = M.holidays[iso] || '';
     var cls = 'gd';
@@ -2993,8 +2998,8 @@ function renderCal() {
     if (S.sel === iso) cls += ' sel';
     out.push('<div class="' + cls + '" role="button" data-act="calday" data-d="' + iso + '">' +
       '<span class="n">' + d + '</span>' +
-      '<span class="marks">' + (hasBus ? '<i></i>' : '') + (labels.length ? '<i class="s"></i>' : '') + '</span>' +
-      (hol ? '<span class="hol">' + esc(hol) + '</span>' : (labels.length && !hasBus ? '<span class="hol t3">' + esc(labels[0].slice(0, 5)) + '</span>' : '')) +
+      '<span class="marks">' + (labels.length ? '<i class="s"></i>' : '') + '</span>' +
+      (hol ? '<span class="hol">' + esc(hol) + '</span>' : (labels.length ? '<span class="hol t3">' + esc(labels[0].slice(0, 5)) + '</span>' : '')) +
       '</div>');
     cellIdx++;
   }
@@ -3003,24 +3008,17 @@ function renderCal() {
 
   var sel = S.sel;
   if (sel) {
-    var sp = dateParts(sel), sd = M.byId[sel], cal2 = calOf(sp.y, sp.m);
+    var sp = dateParts(sel), cal2 = calOf(sp.y, sp.m);
     var labels2 = (cal2 && cal2.days && cal2.days[String(sp.d)]) ? cal2.days[String(sp.d)] : [];
+    /* 이 날짜 칸에는 그 날의 일정·연차만 — 배차 건수·목록은 여기에 두지 않는다 */
     out.push('<div class="daybox"><div class="dt">' + esc(korDay(sel)) + ' (' + sp.w + ')</div>');
-    if (sd) {
-      out.push('<div class="dx">배차 ' + sd.total + '건' + (sd.total ? ' · ' + vehSummary(sd) : '') + '</div>');
-      var list = listRuns(sd, 'all').slice(0, 6);
-      for (i = 0; i < list.length; i++) {
-        out.push('<div class="dr"><b>' + esc(padTime(list[i].run.time)) + '</b><span>' + esc(list[i].veh) + ' · ' + esc(list[i].run.name || '') + '</span></div>');
-      }
-      out.push('<button class="btn pri wide" data-act="godate" data-d="' + esc(sel) + '">배차표 열기</button>');
-    } else {
-      out.push('<div class="dx">배차표가 없는 날입니다.</div>');
-    }
     if (labels2.length) {
       out.push('<div class="sect">일정 · 연차 ' + labels2.length + '</div>');
       out.push('<ul class="notes">');
       for (i = 0; i < Math.min(labels2.length, 8); i++) out.push('<li>' + esc(labels2[i]) + '</li>');
       out.push('</ul>');
+    } else {
+      out.push('<div class="dx">' + (cal2 ? '적힌 일정·연차가 없습니다.' : '이 달 달력 탭이 없습니다.') + '</div>');
     }
     out.push('<button class="btn wide" data-act="calopen" data-d="' + esc(sel) + '">일정 · 연차 추가 / 고치기</button>');
     out.push('</div>');
@@ -3261,14 +3259,12 @@ function renderCalSheet() {
       (CAL.arm === i ? '한 번 더' : '삭제') + '</button></div>');
   }
   if (!ent.length) out.push('<div class="calnone">' + (tab ? '이 날은 적힌 일정·연차가 없습니다.' : '시트에 이 달 달력 탭이 없어 적을 수 없습니다.') + '</div>');
-  if (d && d.total) out.push('<button class="btn wide" data-act="calbus" data-d="' + esc(iso) + '">배차표 열기 (배차 ' + d.total + '건)</button>');
   var list = byId('cal_list');
   if (list) list.innerHTML = out.join('');
   var note = byId('cal_note');
   if (note) {
-    if (CAL.mode === 'edit') note.innerHTML = '“' + esc(CAL.match) + '” 를 고치는 중입니다.';
-    else if (tab) note.innerHTML = '저장하면 시트 <b>' + esc(tab) + '</b> 의 ' + p.d + '일 칸에 바로 적고, 시트를 다시 읽어 맞춥니다.';
-    else note.textContent = '';
+    if (CAL.mode === 'edit') { note.innerHTML = '“' + esc(CAL.match) + '” 를 고치는 중입니다.'; show(note, true); }
+    else { note.textContent = ''; show(note, false); }
   }
   var save = byId('cal_save');
   if (save) {
@@ -3535,7 +3531,6 @@ function onAction(act, el) {
   else if (act === 'caldel') calArmDel(parseInt(el.getAttribute('data-i'), 10));
   else if (act === 'calsave') calSave();
   else if (act === 'calcancel') calCancelEdit();
-  else if (act === 'calbus') goDate(el.getAttribute('data-d') || CAL.date);
   else if (act === 'logout') logoutTap();
   else if (act === 'mon') {
     v = parseInt(el.getAttribute('data-d'), 10) || 1;
