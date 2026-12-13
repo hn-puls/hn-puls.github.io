@@ -278,7 +278,8 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .gh.sat{color:var(--acc);opacity:.85}
 .gd{
   position:relative;aspect-ratio:1/1;border-radius:.8rem;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.06rem;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  gap:.1rem;padding-top:.34rem;
   color:var(--t1);transition:background .15s ease,transform .12s ease;
 }
 .gd:active{transform:scale(.94)}
@@ -287,17 +288,21 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .gd.hday{color:var(--warn)}
 .gd.sat{color:var(--acc)}
 .daybox .dt .dh{color:var(--warn);font-weight:600}
-.gd.today{box-shadow:inset 0 0 0 1.6px var(--acc)}
-.gd.sel{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;box-shadow:0 4px 10px rgba(37,99,235,.28)}
-.gd .n{font-size:.86rem;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.1;letter-spacing:-.02em}
-.gd.sel .n{font-weight:750}
+/* 날짜 숫자는 칸 위쪽 같은 높이에 — 일정·공휴일 글 유무와 상관없이 수평이 맞는다.
+   오늘·선택 표시는 칸 전체가 아니라 숫자 자체에 두어 한 줄이 정돈돼 보인다. */
+.gd .n{display:flex;align-items:center;justify-content:center;
+  min-width:1.72rem;height:1.72rem;padding:0 .2rem;border-radius:.62rem;
+  font-size:.86rem;font-weight:650;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.02em}
+.gd.today .n{box-shadow:inset 0 0 0 1.6px var(--acc)}
+.gd.sel .n{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;font-weight:750;
+  box-shadow:0 4px 10px rgba(37,99,235,.28)}
 .gd .marks{display:flex;gap:.1rem;height:.3rem;align-items:center}
 .gd .marks i{width:.26rem;height:.26rem;border-radius:50%;background:var(--acc)}
 .gd .marks i.s{background:var(--t3);opacity:.45}
-.gd.sel .marks i{background:rgba(255,255,255,.95)}
-.gd.sel .marks i.s{background:rgba(255,255,255,.55);opacity:1}
+.gd.sel .marks i{background:var(--acc)}
+.gd.sel .marks i.s{background:var(--t3);opacity:.45}
 .gd .hol{font-size:.5rem;color:var(--warn);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1;margin-top:.06rem;opacity:.9}
-.gd.sel .hol{color:#fff}
+.gd.sel .hol{color:var(--acc)}
 .gd .hol.t3{color:var(--t3)}
 .daybox{margin:.85rem 0 0;background:var(--card);border:1px solid var(--ln);border-radius:1.15rem;box-shadow:var(--sh);padding:.95rem 1rem 1rem}
 .daybox .dt{font-size:1.02rem;font-weight:700;letter-spacing:-.03em}
