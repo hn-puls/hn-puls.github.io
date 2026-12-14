@@ -1528,6 +1528,7 @@ function drawSummary() {
   if (!T.grid) out.push('<span class="pill">오늘 배차 탭 없음</span>');
   $('sum').innerHTML = out.join('');
 }
+var COLS_HTML = '';            /* 마지막으로 그린 칸 HTML — 같으면 다시 그리지 않는다 */
 function drawCols() {
   var box = $('cols');
   if (!box) return;
@@ -1569,11 +1570,16 @@ function drawCols() {
     html.push('</div></div>');
   }
   html.push(reserveHtml(rv));
-  /* 5초마다 다시 그려도 손잡이는 **같은 요소를 그대로 다시 붙인다** — 끄는 중이거나 초점이 잡혀 있어도 끊기지 않게 */
-  var keep = [];
-  if (box.querySelectorAll) keep = Array.prototype.slice.call(box.querySelectorAll('.split'));
-  box.innerHTML = html.join('');
-  for (i = 0; i < keep.length; i++) box.appendChild(keep[i]);
+  var out = html.join('');
+  /* 내용이 그대로면 DOM 을 건드리지 않는다 — 5초마다 통째로 다시 그리면 화면이 깜빡이고,
+     끄는 중인 칸 손잡이의 초점(−→ 키 조절)도 끊긴다. 바뀌었을 때만 다시 그리고, 손잡이는 그대로 다시 붙인다. */
+  if (out !== COLS_HTML) {
+    COLS_HTML = out;
+    var keep = [];
+    if (box.querySelectorAll) keep = Array.prototype.slice.call(box.querySelectorAll('.split'));
+    box.innerHTML = out;
+    for (i = 0; i < keep.length; i++) box.appendChild(keep[i]);
+  }
   colsApplySaved(box);      /* 저장해 둔 칸 너비 비율이 있으면 그대로 */
   fitCols();
   layoutSplits();           /* 칸 사이 드래그 손잡이 자리 */
