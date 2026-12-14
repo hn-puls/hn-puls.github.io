@@ -1641,6 +1641,7 @@ function over(cells) {
   }
   return false;
 }
+var __MEAS = null;                 /* 글자 폭을 재는 보이지 않는 칸 */
 function textW(el) {
   if (!el || typeof document === 'undefined' || !document.createElement) return 0;
   var txt = el.textContent || '';
