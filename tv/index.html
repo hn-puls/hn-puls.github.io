@@ -59,6 +59,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .fsb:active{background:#E6ECF3}
 .fsb[disabled]{opacity:.32}
 .fsl{min-width:clamp(36px,2.5vw,54px);text-align:center;font-size:clamp(12px,.85vw,16px);font-weight:900;color:#64748B;font-variant-numeric:tabular-nums}
+.fsb.rst{min-width:clamp(34px,2.1vw,44px);color:#64748B;margin-left:.1rem;border-left:1px solid var(--ln2);border-radius:0 .62rem .62rem 0;padding-left:.3rem}
 .clk{display:flex;align-items:baseline;gap:.75rem}
 .clk .hm{font-size:clamp(2.1rem,2.9vw,3rem);font-weight:900;letter-spacing:-.045em;font-variant-numeric:tabular-nums;line-height:1;color:#0F172A}
 .clk .dt{font-size:clamp(16px,1.1vw,22px);font-weight:750;color:#334155;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -74,7 +75,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .pill.LV{background:rgba(18,183,106,.10);border-color:rgba(18,183,106,.26);color:#067647}
 .pill.LV b{color:#05603A}
 /* 3단(차량 수만큼) — 화면을 꽉 채운다 */
-.cols{flex:1 1 auto;display:grid;gap:.85rem;min-height:0;grid-auto-rows:minmax(0,1fr)}
+.cols{flex:1 1 auto;display:grid;gap:.85rem;min-height:0;grid-auto-rows:minmax(0,1fr);position:relative}
+/* 칸 너비 조절 손잡이 — 칸 사이 경계에만 얇게 놓이고, 마우스를 올리면 드러난다 */
+.split{position:absolute;width:16px;z-index:6;cursor:col-resize;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:9px}
+.split::before{content:"";width:3px;height:56px;border-radius:3px;background:rgba(15,23,42,.10);transition:background .15s,height .15s}
+.split:hover::before,.split.on::before{background:#3182F6;height:78%}
+@media (prefers-reduced-motion:reduce){.split::before{transition:none}}
 .cols.n1{grid-template-columns:1fr}
 .cols.n2{grid-template-columns:repeat(2,1fr)}
 .cols.n3{grid-template-columns:repeat(3,1fr)}
@@ -90,12 +96,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .dot.v1{background:var(--v1)}.dot.v2{background:var(--v2)}.dot.v3{background:var(--v3)}.dot.v4{background:var(--v4)}
 .drv{font-size:clamp(16px,1.15vw,24px);font-weight:800;color:#334155;letter-spacing:-.02em}
 .vcnt{margin-left:auto;font-size:clamp(15px,1.05vw,22px);font-weight:900;color:#475569;font-variant-numeric:tabular-nums}
-.vbody{flex:1 1 auto;min-height:0;overflow:auto;padding:.6rem .6rem .7rem;display:flex;flex-direction:column;gap:.4rem;scrollbar-width:none;justify-content:flex-start}
+.vbody{flex:1 1 auto;min-height:0;overflow:auto;padding:calc(.6rem*var(--k,1)) calc(.6rem*var(--k,1)) calc(.7rem*var(--k,1));display:flex;flex-direction:column;gap:calc(.4rem*var(--k,1));scrollbar-width:none;justify-content:flex-start}
 .vbody::-webkit-scrollbar{display:none}
 .past{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);color:#475569;font-weight:900;padding:.3rem .25rem .1rem;display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
 .past .pbar{flex:1 1 auto;height:2px;background:var(--ln2)}
 .past i{font-style:normal;font-variant-numeric:tabular-nums}
-.prow{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);font-weight:700;color:#64748B;padding:.2rem .7rem}
+.prow{display:none}   /* “… N건 더” — 이제 접지 않고 전부 보여 준다(자리만 남겨 둔다) */
 /* 배차 카드 — **한 줄**: 시간 · 이름 · 출발→도착  (+ 지금 줄은 오른쪽 끝에 배지)
    · --r = 그 줄의 기준 글씨 크기 — 지난 < 보통 < 지금
    · --k = **그 줄만** 넘칠 때 줄이는 배율(JS fitRows) — 한 줄이 길다고 칸 전체를 작게 만들지 않는다
@@ -103,14 +109,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .run{flex:1 1 auto;display:grid;position:relative;max-height:5.2rem;
   grid-template-columns:2.6em minmax(0,auto) minmax(0,1fr) auto;    /* 시간 칸은 em — 글씨 배율에 함께 늘고 줄어 정렬이 유지된다 */
   align-items:center;column-gap:.42em;
-  padding:.3rem .62rem;border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
+  padding:calc(.3rem*var(--k,1)) calc(.62rem*var(--k,1));border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
   font-variant-numeric:tabular-nums;overflow:hidden;
   --r:clamp(20px,1.44vw,29px);
   font-size:calc(var(--r)*var(--k,1)*var(--l,1)*var(--fs,1))}
 .run .tm{font-weight:900;letter-spacing:-.02em;color:#0F172A;white-space:nowrap;text-align:right}
-.run .nm{min-width:0;font-weight:900;letter-spacing:-.035em;color:#0F172A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 이름·구간은 **자르지 않는다** — 글씨 배율(--k)이 칸에 맞춰 줄어든다(…로 생략하지 않는다) */
+.run .nm{min-width:0;font-weight:900;letter-spacing:-.035em;color:#0F172A;white-space:nowrap;overflow:hidden}
 .run .rt{min-width:0;font-size:.94em;font-weight:800;color:#1E293B;word-spacing:.08em;
-  letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  letter-spacing:-.015em;white-space:nowrap;overflow:hidden}
 .run .tag{align-self:center}
 /* 지난 배차 — 한 단 작은 글씨 1줄, 그러나 읽히게 */
 .run.old{flex:1 1 auto;max-height:5.2rem;background:#F4F7FA;border-color:var(--ln)}
@@ -120,7 +127,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .run.next{background:#FFFFFF;border-color:rgba(15,23,42,.20);
   box-shadow:inset 0 0 0 1.5px rgba(15,23,42,.08)}
 /* 지금 배차 — 가장 큰 글씨 + 따뜻한 골드가 은은하게 반짝인다(파랑 강조 없음) */
-.run.now{--r:clamp(26px,1.9vw,38px);max-height:6.8rem;padding:.42rem .8rem;
+.run.now{--r:clamp(26px,1.9vw,38px);max-height:6.8rem;padding:calc(.42rem*var(--k,1)) calc(.8rem*var(--k,1));
   background:linear-gradient(105deg,#FFFCF3 0%,#FFF4D9 38%,#FFFAEC 64%,#FFF2CF 100%);
   background-size:240% 100%;border-color:#EFC65E;
   box-shadow:0 8px 22px rgba(196,145,37,.20),inset 0 0 0 2px rgba(235,182,66,.55);
@@ -149,19 +156,20 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .reshd b{font-size:clamp(15px,1.08vw,22px);font-weight:900;letter-spacing:-.03em;color:#0F172A}
 .reshd .rcnt{margin-left:auto;font-size:clamp(12px,.85vw,16px);font-weight:900;padding:.1rem .55rem;border-radius:999px;
   background:rgba(235,182,66,.16);border:1px solid rgba(235,182,66,.38);color:#8A5A00;font-variant-numeric:tabular-nums}
-.resbody{flex:1 1 auto;min-height:0;overflow:hidden;padding:.5rem .6rem .55rem;display:flex;flex-direction:column;gap:.5rem}
-.rsec{display:flex;flex-direction:column;gap:.14rem;min-width:0}
+.resbody{flex:1 1 auto;min-height:0;overflow:hidden;padding:calc(.5rem*var(--k,1)) calc(.6rem*var(--k,1)) calc(.55rem*var(--k,1));display:flex;flex-direction:column;gap:calc(.5rem*var(--k,1))}
+.rsec{display:flex;flex-direction:column;gap:calc(.14rem*var(--k,1));min-width:0}
 .rsh{display:flex;align-items:center;gap:.4rem;padding:0 .12rem .06rem;color:#8FA0B4;
   font-size:calc(clamp(10px,.72vw,13px)*var(--fs,1));font-weight:900;letter-spacing:.02em}
 .rsh .ln{flex:1 1 auto;height:1px;background:var(--ln2)}
 .rsh b{color:#B0BAC7;font-weight:900}
 .rrow{display:grid;grid-template-columns:auto auto minmax(0,auto) minmax(0,1fr);column-gap:.36em;align-items:baseline;
-  padding:.1rem .26rem;border-radius:.36rem;line-height:1.34;font-variant-numeric:tabular-nums;
+  padding:calc(.1rem*var(--k,1)) calc(.26rem*var(--k,1));border-radius:.36rem;line-height:1.34;font-variant-numeric:tabular-nums;
   font-size:calc(clamp(12px,.94vw,18px)*var(--k,1)*var(--fs,1))}
 .rrow .rd{color:#6B7A8D;font-weight:800;white-space:nowrap}
 .rrow .rtm{font-weight:900;color:#0F172A;white-space:nowrap}
-.rrow .rn{min-width:0;font-weight:900;color:#0F172A;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rrow .rr{min-width:0;color:#3D4A5C;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 예약 줄도 자르지 않는다 — 맞출 때 글씨를 줄인다 */
+.rrow .rn{min-width:0;font-weight:900;color:#0F172A;letter-spacing:-.02em;white-space:nowrap;overflow:hidden}
+.rrow .rr{min-width:0;color:#3D4A5C;font-weight:700;white-space:nowrap;overflow:hidden}
 .rrow .rr i{font-style:normal;font-size:.82em;font-weight:900;color:#B54708}
 .rrow.today{background:rgba(235,182,66,.13)}
 .rrow.today .rd{color:#8A5A00}
@@ -171,21 +179,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .rleave span{font-size:calc(clamp(11px,.86vw,16px)*var(--k,1)*var(--fs,1));font-weight:900;color:#067647;font-variant-numeric:tabular-nums;
   background:rgba(18,183,106,.10);border:1px solid rgba(18,183,106,.28);border-radius:.42rem;padding:.06rem .42rem}
 .rnote{font-size:calc(clamp(11px,.9vw,17px)*var(--k,1)*var(--fs,1));font-weight:700;color:#46536A;line-height:1.42;
-  padding:.06rem .26rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  padding:calc(.06rem*var(--k,1)) calc(.26rem*var(--k,1));white-space:nowrap;overflow:hidden}
 .rempty{color:#93A0B1;font-size:calc(clamp(12px,.9vw,16px)*var(--k,1));font-weight:800;padding:.6rem .3rem;text-align:center}
 .foot{flex:0 0 auto;display:flex;align-items:center;gap:.8rem;font-size:clamp(13px,.9vw,17px);color:#64748B;font-weight:700;padding:0 .2rem}
 .foot .live{display:inline-flex;align-items:center;gap:.35rem}
 .foot .led{width:.5rem;height:.5rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(18,183,106,.14)}
 .foot .led.bad{background:var(--warn);box-shadow:0 0 0 4px rgba(240,68,82,.14)}
 .foot .sp{margin-left:auto}
-/* 한 단 더 조이는 단계 — 크기 변수를 갈아치우지 않고 배율(--l)만 곱해 **지금>일반>지난 계층을 지킨다** */
-.vcol.lvl1{--l:.88}
-.vcol.lvl1 .vbody{gap:.28rem}
-.vcol.lvl1 .run{padding-block:.24rem}
-.vcol.lvl2{--l:.76}
-.vcol.lvl2 .vbody{gap:.2rem}
-.vcol.lvl2 .run{padding-block:.16rem}
-.vcol.lvl2 .past,.vcol.lvl2 .run.old,.vcol.lvl2 .prow{display:none}
+/* 한 단 더 조이는 단계는 없앴다(2026-12-14 지시) — 어떤 경우에도 **모든 배차를 다 보여 주고**
+   칸에 맞게 글씨·간격을 자동으로 줄인다(fitCol). 지난 줄을 숨기는 lvl2 같은 규칙은 두지 않는다. */
 /* 반응형 ──
    · 가로 와이드(가로가 세로보다 긴 화면): 차량 수만큼 가로로 꽉 차게 (기본 3대 = 3단).
    · 세로 모니터(portrait): 1~2단으로 자동 변환하고 위아래로 이어 붙인다.
@@ -244,8 +246,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
     <div class="clockbox">
       <div class="fsz" id="fsz" title="화면 글씨 크기">
         <button class="fsb" id="fszDn" aria-label="글씨 작게">가−</button>
-        <span class="fsl" id="fszLb">보통</span>
+        <span class="fsl" id="fszLb">기본</span>
         <button class="fsb" id="fszUp" aria-label="글씨 크게">가+</button>
+        <button class="fsb rst" id="colRst" aria-label="칸 너비 초기화" title="칸 너비 초기화">↺</button>
       </div>
       <div class="clk"><div class="dt" id="dt">–</div><div class="hm" id="clk">--:--</div></div>
       <div class="wx" id="wx" hidden><span id="wxE">☀️</span><i id="wxL">해남</i><b id="wxT">–°</b></div>
@@ -1138,14 +1141,18 @@ var LS_AUTH = 'tv.auth.v1';
    첫 로딩이나 갱신 중에 script.google.com 이 끊겨도 벽 화면이 빈 화면으로 바뀌지 않는다(v33). */
 var LS_CACHE = 'tv.data.v1';
 var LS_WX = 'tv.wx.v1';
-var LS_FS = 'tv.fs.v1';
-/* 화면 글씨 크기 — 4단계. 기기에 저장해 새로고침해도 그대로 */
-var FS_STEPS = [['작게', 0.86], ['보통', 1], ['크게', 1.14], ['특대', 1.3]];
+var LS_FS = 'tv.fs.v2';        /* v1 은 4단계 색인 — v2 는 100=보통 색인(13단계)으로 따로 저장 */
+/* 화면 글씨 크기 — **5% 간격 13단계**(75%~135%). 가운데 라벨이 지금 단계를 보여 준다.
+   고른 단계는 기기에 저장돼 새로고침해도 그대로이고, 어떤 단계든 칸에 맞게 자동 축소된다. */
+var FS_STEPS = [['-25%', 0.75], ['-20%', 0.80], ['-15%', 0.85], ['-10%', 0.90], ['-5%', 0.95], ['기본', 1.00],
+  ['+5%', 1.05], ['+10%', 1.10], ['+15%', 1.15], ['+20%', 1.20], ['+25%', 1.25], ['+30%', 1.30], ['+35%', 1.35]];
+var FS_BASE = 5;               /* 1.00(기본) 자리 */
 var WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=34.5735&longitude=126.5992&current=temperature_2m,weather_code&timezone=Asia%2FSeoul';
 var WX_CODE = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️', 48: '🌫️', 51: '🌦️', 53: '🌦️', 55: '🌦️',
   56: '🌧️', 57: '🌧️', 61: '🌧️', 63: '🌧️', 65: '🌧️', 66: '🌧️', 67: '🌧️', 71: '❄️', 73: '❄️', 75: '❄️',
   77: '❄️', 80: '🌦️', 81: '🌧️', 82: '⛈️', 85: '🌨️', 86: '🌨️', 95: '⛈️', 96: '⛈️', 99: '⛈️' };
-var RUN_MIN = 40;              /* 배차 하나를 '진행 중'으로 보는 시간(분) */
+var NOW_BEFORE = 10;           /* '지금' 강조는 배차 시작 **10분 전**부터 켜진다 */
+var NOW_AFTER = 10;            /* … 시작 **10분 후**에 꺼진다(총 20분 구간, 그 안의 배차는 전부 '지금') */
 
 var T = { auth: '', role: '', isAdmin: false, ver: 0, tabs: [], tab: '', calTab: '', grid: null,
   csv: '', calCsv: '', cached: false, savedCsv: '', savedNotice: '',
@@ -1532,25 +1539,25 @@ function drawCols() {
   var html = [];
   for (i = 0; i < order.length; i++) {
     var no = order[i], runs = day.byVeh[no] || [];
-    var past = [], up = [], cur = null, nxt = null;
+    var past = [], nows = [], up = [], nxt = null;
+    /* 지금 = 시작 10분 전 ~ 10분 후. 같은 시간대 배차가 여러 건이면 **모두** 지금으로 강조한다 */
     for (j = 0; j < runs.length; j++) {
       var m = minOf(runs[j].time);
       if (m < 0) continue;
-      if (m + RUN_MIN <= now) { past.push(runs[j]); continue; }
-      if (m <= now) { if (cur) past.push(cur); cur = runs[j]; continue; }
-      up.push(runs[j]);
+      if (m < now - NOW_BEFORE) past.push(runs[j]);
+      else if (m <= now + NOW_AFTER) nows.push(runs[j]);
+      else up.push(runs[j]);
     }
-    if (up.length && !cur) { nxt = up.shift(); }
-    else if (up.length) { nxt = up[0]; }
+    if (up.length) nxt = up[0];
     html.push('<div class="vcol" style="--vc:' + vcolHex(no) + '"><div class="vhd"><span class="plate"><span class="dot v' + vcol(no) + '"></span>' + esc(no) + '</span>' +
       (drvOf(no) ? '<span class="drv">' + esc(drvOf(no)) + '</span>' : '') +
       '<span class="vcnt">' + runs.length + '건</span></div><div class="vbody">');
+    /* 지난 배차도 **한 건도 접지 않는다** — “… N건 더” 없이 전부 보여 준다 */
     if (past.length) {
       html.push('<div class="past"><span>지난 ' + past.length + '건</span><span class="pbar"></span></div>');
-      for (j = 0; j < past.length && j < 6; j++) html.push(runHtml(past[j], 'old'));
-      if (past.length > 6) html.push('<div class="prow">… ' + (past.length - 6) + '건 더</div>');
+      for (j = 0; j < past.length; j++) html.push(runHtml(past[j], 'old'));
     }
-    if (cur) html.push(runHtml(cur, 'now'));
+    for (j = 0; j < nows.length; j++) html.push(runHtml(nows[j], 'now'));
     if (nxt) html.push(runHtml(nxt, 'next'));
     for (j = 0; j < up.length; j++) {
       if (nxt && up[j] === nxt) continue;
@@ -1563,13 +1570,18 @@ function drawCols() {
   }
   html.push(reserveHtml(rv));
   box.innerHTML = html.join('');
+  colsApplySaved(box);      /* 저장해 둔 칸 너비 비율이 있으면 그대로 */
   fitCols();
+  layoutSplits();           /* 칸 사이 드래그 손잡이 자리 */
 }
 /* ── 자동 맞춤 ───────────────────────────────────────────────
-   한 줄 배차에서는 **가로가 걸린다**(구간이 길면 그 줄만 넘친다). 그래서
-   · fitRows: 줄마다 자기 --k 만 낮춘다 — 한 줄이 길다고 칸 전체가 작아지지 않는다.
-   · fitCol : 세로가 넘치면 칸 전체를 lvl1 → lvl2(지난 줄 접기)로 한 단씩 조인다.
-   · fitPanel: 예약 칸은 글씨를 줄이고, 그래도 넘치면 아래쪽 줄(전달·연차)부터 접는다. */
+   원칙(2026-12-14 사용자 확정):
+   · “… N건 더” 같은 줄은 **절대 넣지 않는다**.
+   · 예정·지금 배차는 **한 건도 숨기지 않는다**.
+   · 세로가 모자라면 **맨 위 지난 배차부터 하나씩** 걷어 내 자리에 맞춘다.
+   · 지난 배차를 다 걷어 내고도 넘치면, 그때만 글씨·여백(--k)을 줄인다.
+   · 가로(시간·이름·구간)와 오른쪽 예약·전달 칸도 잘리지 않게 맞춘다. */
+var K_FLOOR = 0.30;        /* 글씨를 아무리 줄여도 이 아래로는 내려가지 않는다(가독 하한) */
 function fitCols() {
   var box = $('cols');
   if (!box || !box.children || !box.children.length) return;
@@ -1583,53 +1595,81 @@ function fitCols() {
 }
 function fitCol(col) {
   var body = col.querySelector('.vbody');
-  if (!body) return;
+  if (!body || !col.style || !col.style.setProperty) return;
+  var rows = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, r;
   col.className = 'vcol';
-  fitNowRoute(col);            /* 지금 줄은 구간 글씨만 먼저 줄여 본다 */
-  fitColScale(col);            /* 나머지 줄이 모두 들어가는 **한 배율** — 한 칸 안은 전부 같은 크기 */
-  fitNowRoute(col);
-  if (!colFits(col, body)) { col.className = 'vcol lvl1'; fitColScale(col); fitNowRoute(col); }
-  if (!colFits(col, body)) { col.className = 'vcol lvl2'; fitColScale(col); fitNowRoute(col); }
-}
-/* 한 칸의 배율(--k) — 지금 줄을 뺀 모든 줄이 들어가는 가장 큰 값(이분 탐색 5회).
-   줄마다 따로 줄이면 큰 칸에서 줄끼리 크기가 달라져 “통일된 큰 글씨”가 깨진다. */
-function fitColScale(col) {
-  var rows = [], all = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, lo, hi, mid, j, fsv, kc;
-  for (i = 0; i < all.length; i++) if (!(all[i].classList && all[i].classList.contains('now'))) rows.push(all[i]);
-  if (!col.style || !col.style.setProperty) return;
   col.style.setProperty('--k', '1');
-  if (!rowsOver(rows)) return;
-  lo = 0.62; hi = 1;
-  for (j = 0; j < 5; j++) {
-    mid = Math.round(((lo + hi) / 2) * 100) / 100;
-    col.style.setProperty('--k', String(mid));
-    if (rowsOver(rows)) hi = mid; else lo = mid;
+  /* 다시 그릴 때마다 처음 상태로 되돌린다(숨겼던 지난 줄·지난 머리글 복구) */
+  for (i = 0; i < rows.length; i++) {
+    r = rows[i];
+    if (r.style && r.style.removeProperty) r.style.removeProperty('display');
   }
-  /* 글씨를 키운 단계(크게·특대)에서는 보통 단계보다 작아지지 않게 — 가+ 눌렀는데 줄어들면 안 된다 */
-  fsv = FS_STEPS[fsLevel()][1];
-  if (fsv > 1 && lo < 1 / fsv) {
-    kc = Math.min(1, Math.round((1 / fsv) * 100) / 100);
-    col.style.setProperty('--k', String(kc));
-    if (!rowsOver(rows)) lo = kc;      /* 보통 단계 크기로도 들어가면 그만큼은 지킨다 */
+  syncPastHead(col, rows.length);
+  for (i = 0; i < rows.length; i++) if (rows[i].classList && rows[i].classList.contains('now')) fitNowRoute(rows[i]);
+  if (!body.clientHeight) return;                     /* 숨은 화면·DOM 스텁 — 잴 수 없다 */
+  if (!colOver(col, rows, body)) return;
+
+  /* 1) 세로가 모자라면 **맨 위 지난 배차부터 하나씩** 걷어 낸다(예정·지금 줄은 건드리지 않는다) */
+  var olds = [], pastBox = col.querySelector('.past');
+  for (i = 0; i < rows.length; i++) if (rows[i].classList && rows[i].classList.contains('old')) olds.push(rows[i]);
+  for (i = 0; i < olds.length; i++) {
+    if (olds[i].style && olds[i].style.setProperty) olds[i].style.display = 'none';
+    syncPastHead(col, rows.length);
+    if (!colOver(col, rows, body)) return;
+  }
+  if (pastBox && pastBox.style) pastBox.style.display = 'none';   /* 지난 배차를 다 걷어 냈으면 머리글도 */
+  if (!colOver(col, rows, body)) return;
+
+  /* 2) 그래도 넘치는 드문 경우에만 — 글씨와 여백을 함께 줄인다 */
+  var fits = function (k) {
+    col.style.setProperty('--k', String(k));
+    return !colOver(col, rows, body);
+  };
+  var lo = K_FLOOR, hi = 1, mid, j;
+  for (j = 0; j < 7; j++) {
+    mid = Math.round(((lo + hi) / 2) * 1000) / 1000;
+    if (fits(mid)) lo = mid; else hi = mid;
   }
   col.style.setProperty('--k', String(lo));
 }
-function rowsOver(rows) {
-  var i;
-  for (i = 0; i < rows.length; i++) if (over(setCells(rows[i]))) return true;
+/* “지난 N건” 머리글을 지금 보이는 지난 줄 수에 맞춘다(0이면 함께 숨김) */
+function syncPastHead(col, total) {
+  var head = col.querySelector ? col.querySelector('.past') : null;
+  if (!head) return;
+  var rows = col.querySelectorAll ? col.querySelectorAll('.run.old') : [], i, n = 0;
+  for (i = 0; i < rows.length; i++) {
+    if (rows[i].style && rows[i].style.display === 'none') continue;
+    n++;
+  }
+  var lb = head.querySelector ? head.querySelector('span') : null;
+  if (lb) lb.textContent = '지난 ' + n + '건';
+  if (head.style) head.style.display = n ? '' : 'none';
+}
+/* 이 칸이 스크롤·잘림 없이 다 보이는가 — 세로(칸·카드 안속)와 가로(이름·구간) 모두 */
+function colOver(col, rows, body) {
+  if (!body) body = col.querySelector('.vbody');
+  if (body && body.scrollHeight > body.clientHeight + 1) return true;
+  var i, r;
+  rows = rows || (col.querySelectorAll ? col.querySelectorAll('.run') : []);
+  for (i = 0; i < rows.length; i++) {
+    r = rows[i];
+    if (r.style && r.style.display === 'none') continue;
+    if (r.scrollHeight > r.clientHeight + 1) return true;   /* 카드 안에서 위아래로 잘림 */
+    if (over(setCells(r))) return true;                     /* 이름·구간이 가로로 잘림 */
+  }
   return false;
 }
-/* 지금 줄의 구간 글씨만 --rk 로 줄여 이름·시간 자리를 지킨다 */
-function fitNowRoute(col) {
-  var n = col.querySelector ? col.querySelector('.run.now') : null, rk;
+/* 지금 줄의 구간 글씨만 --rk 로 먼저 줄여 이름·시간 자리를 지킨다(같은 시간대 여러 건 모두) */
+function fitNowRoute(n) {
   if (!n || !n.style) return;
+  var rk;
   n.style.setProperty('--rk', '1');
   if (!over(setCells(n))) return;
-  for (rk = 0.94; rk >= 0.66; rk -= 0.03) {
+  for (rk = 0.94; rk >= 0.60; rk -= 0.03) {
     n.style.setProperty('--rk', String(Math.round(rk * 100) / 100));
     if (!over(setCells(n))) return;
   }
-  n.style.setProperty('--rk', '0.66');
+  n.style.setProperty('--rk', '0.6');
 }
 function setCells(row) {
   return [row.querySelector('.rt'), row.querySelector('.nm')];
@@ -1667,35 +1707,32 @@ function textW(el) {
     return __MEAS.getBoundingClientRect().width;
   } catch (e) { return 0; }
 }
-/* 이 칸이 스크롤 없이 다 보이는가 — 세로만 본다(가로는 fitRows 가 줄마다 잡는다) */
+/* 이 칸이 스크롤 없이 다 보이는가 — 세로만 본다(가로는 colOver 가 본다) */
 function colFits(col, body) {
   if (body.scrollHeight > body.clientHeight + 1) return false;
-  return true;
+  return !colOver(col, null, body);
 }
-/* 예약 칸 — 글씨를 0.68 까지 줄이고, 그래도 넘치면 data-min 이 아닌 줄을 아래에서부터 접는다 */
+/* 예약 칸 — 줄을 **접지 않고** 글씨를 K_FLOOR 까지 줄여 모두 보이게 한다 */
 function fitPanel(col) {
   var body = col.querySelector('.resbody');
   if (!body || !col.style || !col.style.setProperty) return;
-  var guard, k, secs, i;
   col.style.setProperty('--k', '1');
-  for (guard = 0; guard < 16; guard++) {
-    if (!body.clientHeight) return;                          /* 숨은 화면·DOM 스텁 */
-    if (body.scrollHeight <= body.clientHeight + 1 && !panelOver(col)) return;
-    k = parseFloat(col.style.getPropertyValue('--k')) || 1;
-    if (k <= 0.66) break;
-    col.style.setProperty('--k', String(Math.max(0.66, Math.round((k - 0.05) * 100) / 100)));
+  if (!body.clientHeight) return;                          /* 숨은 화면·DOM 스텁 */
+  var fits = function (k) {
+    col.style.setProperty('--k', String(k));
+    return body.scrollHeight <= body.clientHeight + 1 && !panelOver(col);
+  };
+  if (fits(1)) return;
+  var lo = K_FLOOR, hi = 1, mid, j;
+  for (j = 0; j < 7; j++) {
+    mid = Math.round(((lo + hi) / 2) * 1000) / 1000;
+    if (fits(mid)) lo = mid; else hi = mid;
   }
-  if (body.scrollHeight <= body.clientHeight + 1) return;
-  secs = col.querySelectorAll ? col.querySelectorAll('.rsec') : [];
-  for (i = secs.length - 1; i >= 0; i--) {
-    if (!secs[i].getAttribute || secs[i].getAttribute('data-min') === '1') continue;
-    secs[i].style.display = 'none';
-    if (body.scrollHeight <= body.clientHeight + 1) break;
-  }
+  col.style.setProperty('--k', String(lo));
 }
 /* 예약 줄이 가로로 잘리는가 — 글씨 설정(크게·특대)에서도 날짜·구간이 끝까지 보이게 */
 function panelOver(col) {
-  var els = col.querySelectorAll ? col.querySelectorAll('.rrow .rr,.rnote') : [], i, w;
+  var els = col.querySelectorAll ? col.querySelectorAll('.rrow .rn,.rrow .rr,.rnote') : [], i, w;
   for (i = 0; i < els.length; i++) {
     if (!els[i].clientWidth) continue;
     w = textW(els[i]);
@@ -1703,6 +1740,135 @@ function panelOver(col) {
   }
   return false;
 }
+/* ── 칸 너비 조절 (3329 · 5988 · 3439 · 예약·전달) ────────────────
+   경계선을 좌·우로 끌면 양옆 칸 너비 비율이 바뀌고, 그 비율을 기기에 저장한다(tv.cols.v1).
+   끄는 동안에도 fit 이 바로 돌아 글씨가 잘리지 않고, 상단 ↺ 로 기본 비율로 되돌린다. */
+var LS_COLS = 'tv.cols.v1';
+var COL_MIN = 150;               /* 칸 최소 너비(px) — 너무 찌그러지지 않게 */
+function colsWidths() {
+  var raw = lsGet(LS_COLS), o = null;
+  try { o = raw ? JSON.parse(raw) : null; } catch (e) { o = null; }
+  if (!o || !o.w || !o.w.length) return null;
+  return o.w;
+}
+function colsSave(w) {
+  var a = [], i;
+  for (i = 0; i < w.length; i++) a.push(Math.round(w[i] * 10) / 10);
+  lsSet(LS_COLS, JSON.stringify({ v: 1, n: a.length, w: a }));
+}
+function applyColWidths(w) {
+  var box = $('cols'), a = [], i;
+  if (!box || !box.style) return;
+  if (!w || !w.length) { if (box.style.setProperty) box.style.setProperty('grid-template-columns', ''); return; }
+  for (i = 0; i < w.length; i++) a.push((Math.round(w[i] * 10) / 10) + 'fr');
+  box.style.gridTemplateColumns = a.join(' ');
+}
+/* 저장한 너비는 칸 수가 같을 때만 적용한다(차량 수가 바뀌면 기본 비율) */
+function colsApplySaved(box) {
+  var w = colsWidths(), n = 0, i;
+  box = box || $('cols');
+  if (!box || !box.children) return;
+  for (i = 0; i < box.children.length; i++) if (String(box.children[i].className || '').indexOf('split') < 0) n++;
+  applyColWidths((w && w.length === n) ? w : null);
+}
+/* 끄는 계산 — 양옆 두 칸의 합을 유지하며 최소 너비 안에서 나뉜다(단위검사용 순수 함수) */
+function dragWidths(w0, i, dx) {
+  var w = w0.slice(), sum, a, b;
+  if (i < 0 || i + 1 >= w.length) return w;      /* 오른쪽 이웃이 없으면 그대로 */
+  sum = w[i] + w[i + 1];
+  if (sum < 2 * COL_MIN) { w[i] = sum / 2; w[i + 1] = sum / 2; return w; }
+  a = w[i] + dx; b = sum - a;
+  if (a < COL_MIN) { a = COL_MIN; b = sum - a; }
+  if (b < COL_MIN) { b = COL_MIN; a = sum - b; }
+  w[i] = a; w[i + 1] = b;
+  return w;
+}
+function colsReset() {
+  lsSet(LS_COLS, '');
+  applyColWidths(null);
+  fitCols();
+  layoutSplits();
+}
+var __refitT = 0;
+function refitSoon() {
+  if (__refitT || typeof setTimeout !== 'function') return;
+  __refitT = setTimeout(function () { __refitT = 0; fitCols(); layoutSplits(); }, 16);
+}
+/* 경계 손잡이를 칸 사이에 놓아 둔다(줄바꿈 배치에서는 숨긴다) */
+function layoutSplits() {
+  var box = $('cols');
+  if (!box || !box.children || !box.getBoundingClientRect) return;
+  var cols = [], i, e;
+  for (i = 0; i < box.children.length; i++) {
+    e = box.children[i];
+    if (String(e.className || '').indexOf('split') >= 0) continue;
+    cols.push(e);
+  }
+  var sp = ensureSplits(box, cols.length);
+  if (!sp.length) return;
+  var br = box.getBoundingClientRect();
+  for (i = 0; i < sp.length; i++) {
+    var a = cols[i].getBoundingClientRect(), b = cols[i + 1].getBoundingClientRect();
+    var h = sp[i];
+    if (!h || !h.style) continue;
+    if (!b || !a.height || Math.abs(a.top - b.top) > 6) { h.style.display = 'none'; continue; }
+    h.style.display = '';
+    h.setAttribute('data-i', String(i));
+    h.style.left = (a.right - br.left - 8) + 'px';
+    h.style.top = (a.top - br.top) + 'px';
+    h.style.height = a.height + 'px';
+  }
+}
+function ensureSplits(box, n) {
+  if (!document.createElement || !box.querySelectorAll) return [];
+  var want = Math.max(0, n - 1), list = box.querySelectorAll('.split'), d;
+  while (list.length > want) { box.removeChild(list[list.length - 1]); list = box.querySelectorAll('.split'); }
+  while (list.length < want) {
+    d = document.createElement('div');
+    d.className = 'split';
+    d.setAttribute('aria-hidden', 'true');
+    d.onpointerdown = splitDown;
+    box.appendChild(d);
+    list = box.querySelectorAll('.split');
+  }
+  return list;
+}
+function splitDown(ev) {
+  var box = $('cols');
+  if (!ev || !ev.currentTarget || !box || !box.children) return;
+  var idx = parseInt(ev.currentTarget.getAttribute('data-i'), 10) || 0;
+  var cols = [], i, e;
+  for (i = 0; i < box.children.length; i++) {
+    e = box.children[i];
+    if (String(e.className || '').indexOf('split') >= 0) continue;
+    cols.push(e);
+  }
+  if (idx + 1 >= cols.length || !cols[idx].getBoundingClientRect) return;
+  var w0 = [], sx = ev.clientX, cur = [], moved = false, h = ev.currentTarget;
+  for (i = 0; i < cols.length; i++) w0.push(Math.round(cols[i].getBoundingClientRect().width));
+  cur = w0.slice();
+  h.className = 'split on';
+  function mv(e2) {
+    moved = true;
+    cur = dragWidths(w0, idx, e2.clientX - sx);
+    applyColWidths(cur);
+    layoutSplits();
+    refitSoon();
+    return false;
+  }
+  function up() {
+    document.removeEventListener('pointermove', mv);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', up);
+    h.className = 'split';
+    if (moved) { colsSave(cur); fitCols(); layoutSplits(); }
+  }
+  document.addEventListener('pointermove', mv);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
+  if (ev.preventDefault) ev.preventDefault();
+}
+
 /* ── 오른쪽 예약·전달 패널 ────────────────────────────────────
    시트 '예약현황' 탭(서버 action=reserve) + 오늘 배차 탭 오른쪽 전달사항을 한 칸에 모은다.
    오늘 예약 / 장거리 예약 / 관내 예약 / 고정 운행 / 전달 / 연차 — 모두 **한 항목 한 줄**. */
@@ -1852,18 +2018,19 @@ function reserveHtml(rv) {
   out.push('<div class="rescol"><div class="reshd"><span class="ri">📌</span><b>예약 · 전달</b><span class="rcnt">' +
     (rv.total ? rv.total + '건' : '없음') + '</span></div><div class="resbody">');
   if (rv.today.length) {
-    out.push('<div class="rsec" data-min="1"><div class="rsh"><span>오늘</span><span class="ln"></span></div>');
-    for (i = 0; i < rv.today.length && i < 4; i++) out.push(resRowHtml(rv.today[i], 'today'));
+    out.push('<div class="rsec"><div class="rsh"><span>오늘</span><span class="ln"></span></div>');
+    for (i = 0; i < rv.today.length; i++) out.push(resRowHtml(rv.today[i], 'today'));
     out.push('</div>');
   }
   if (rv.far.length) {
-    out.push('<div class="rsec" data-min="1"><div class="rsh"><span>장거리 예약</span><span class="ln"></span><b>' + (rv.far.length > 10 ? '10+' : rv.far.length) + '</b></div>');
-    for (i = 0; i < rv.far.length && i < 10; i++) out.push(resRowHtml(rv.far[i], ''));
+    out.push('<div class="rsec"><div class="rsh"><span>장거리 예약</span><span class="ln"></span><b>' + rv.far.length + '</b></div>');
+    for (i = 0; i < rv.far.length; i++) out.push(resRowHtml(rv.far[i], ''));
     out.push('</div>');
   }
   if (rv.near.length) {
-    out.push('<div class="rsec" data-min="1"><div class="rsh"><span>관내 예약</span><span class="ln"></span><b>' + rv.near.length + '</b></div>');
-    for (i = 0; i < rv.near.length && i < 4; i++) out.push(resRowHtml(rv.near[i], ''));
+    out.push('<div class="rsec"><div class="rsh"><span>관내 예약</span><span class="ln"></span><b>' + rv.near.length + '</b></div>');
+    for (i = 0; i < rv.near.length; i++) out.push(resRowHtml(rv.near[i], ''));
+    /* 넘치면 글씨를 줄여 **모든 예약을 다 보여 준다**(접지 않는다) */
     out.push('</div>');
   }
   if (rv.fixed.length) {
@@ -2001,11 +2168,15 @@ function loadReserve(force) {
   });
 }
 
-/* ── 화면 글씨 크기 (작게 · 보통 · 크게 · 특대) ── */
+/* ── 화면 글씨 크기 (75% ~ 135%, 5% 간격 13단계) ── */
 function fsLevel() {
   var i = parseInt(T.fs, 10);
-  if (isNaN(i) || i < 0 || i >= FS_STEPS.length) i = 1;
+  if (isNaN(i) || i < 0 || i >= FS_STEPS.length) i = FS_BASE;
   return i;
+}
+function fsLabel(i) {
+  if (i === FS_BASE) return '기본';
+  return FS_STEPS[i][0];
 }
 function fsApply() {
   var i = fsLevel(), v = FS_STEPS[i][1], lb, dn, up;
@@ -2014,7 +2185,7 @@ function fsApply() {
     if (typeof document !== 'undefined' && document.documentElement && document.documentElement.style)
       document.documentElement.style.setProperty('--fs', String(v));
   } catch (e) {}
-  lb = $('fszLb'); if (lb) lb.textContent = FS_STEPS[i][0];
+  lb = $('fszLb'); if (lb) lb.textContent = fsLabel(i);
   dn = $('fszDn'); if (dn) dn.disabled = (i === 0);
   up = $('fszUp'); if (up) up.disabled = (i === FS_STEPS.length - 1);
 }
@@ -2055,13 +2226,15 @@ function boot() {
   if (inp) inp.onkeydown = function (e) { if (e && e.key === 'Enter') login(); };
   /* 화면 글씨 크기 — 저장된 단계로 시작하고, 버튼은 잠금 화면에서도 미리 붙여 둔다 */
   var fsv = parseInt(lsGet(LS_FS), 10);
-  T.fs = (isNaN(fsv) || fsv < 0 || fsv >= FS_STEPS.length) ? 1 : fsv;
+  T.fs = (isNaN(fsv) || fsv < 0 || fsv >= FS_STEPS.length) ? FS_BASE : fsv;
   fsApply();
   var dn = $('fszDn'), up = $('fszUp');
   if (dn) dn.onclick = function () { fsStep(-1); };
   if (up) up.onclick = function () { fsStep(1); };
+  var rst = $('colRst');
+  if (rst) rst.onclick = function () { colsReset(); };
   /* 화면이 바뀌거나(창 크기·확대) 웹폰트가 늦게 도착해도 한 칸에 다 들어가게 다시 맞춘다 */
-  function refit() { if (!T.lock) fitCols(); }
+  function refit() { if (!T.lock) { fitCols(); layoutSplits(); } }
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', refit);
   if (typeof document !== 'undefined' && document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(refit);
   if (o && o.auth) {
