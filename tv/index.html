@@ -101,7 +101,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
    · --k = **그 줄만** 넘칠 때 줄이는 배율(JS fitRows) — 한 줄이 길다고 칸 전체를 작게 만들지 않는다
    · --l = 칸 전체 단계(lvl1·lvl2), --fs = 화면 글씨 설정(작게·보통·크게·특대) */
 .run{flex:1 1 auto;display:grid;position:relative;max-height:5.2rem;
-  grid-template-columns:3.05em minmax(0,auto) minmax(0,1fr) auto;   /* 시간 칸은 em — 글씨 배율에 함께 늘고 줄어 정렬이 유지된다 */
+  grid-template-columns:2.6em minmax(0,auto) minmax(0,1fr) auto;    /* 시간 칸은 em — 글씨 배율에 함께 늘고 줄어 정렬이 유지된다 */
   align-items:center;column-gap:.42em;
   padding:.3rem .62rem;border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
   font-variant-numeric:tabular-nums;overflow:hidden;
@@ -120,7 +120,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .run.next{background:#FFFFFF;border-color:rgba(15,23,42,.20);
   box-shadow:inset 0 0 0 1.5px rgba(15,23,42,.08)}
 /* 지금 배차 — 가장 큰 글씨 + 따뜻한 골드가 은은하게 반짝인다(파랑 강조 없음) */
-.run.now{--r:clamp(26px,2vw,40px);max-height:6.8rem;padding:.42rem .8rem;
+.run.now{--r:clamp(26px,1.9vw,38px);max-height:6.8rem;padding:.42rem .8rem;
   background:linear-gradient(105deg,#FFFCF3 0%,#FFF4D9 38%,#FFFAEC 64%,#FFF2CF 100%);
   background-size:240% 100%;border-color:#EFC65E;
   box-shadow:0 8px 22px rgba(196,145,37,.20),inset 0 0 0 2px rgba(235,182,66,.55);
@@ -1625,11 +1625,11 @@ function fitNowRoute(col) {
   if (!n || !n.style) return;
   n.style.setProperty('--rk', '1');
   if (!over(setCells(n))) return;
-  for (rk = 0.94; rk >= 0.56; rk -= 0.04) {
+  for (rk = 0.94; rk >= 0.72; rk -= 0.04) {
     n.style.setProperty('--rk', String(Math.round(rk * 100) / 100));
     if (!over(setCells(n))) return;
   }
-  n.style.setProperty('--rk', '0.56');
+  n.style.setProperty('--rk', '0.72');
 }
 function setCells(row) {
   return [row.querySelector('.rt'), row.querySelector('.nm')];
