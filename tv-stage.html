@@ -102,8 +102,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
    · --l = 칸 전체 단계(lvl1·lvl2), --fs = 화면 글씨 설정(작게·보통·크게·특대) */
 .run{flex:1 1 auto;display:grid;position:relative;max-height:5.2rem;
   grid-template-columns:var(--tw,3.05em) minmax(0,auto) minmax(0,1fr) auto;
-  align-items:center;column-gap:.5em;
-  padding:.3rem .7rem;border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
+  align-items:center;column-gap:.42em;
+  padding:.3rem .62rem;border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
   font-variant-numeric:tabular-nums;overflow:hidden;
   --r:clamp(19px,1.34vw,26px);--k:1;
   font-size:calc(var(--r)*var(--k,1)*var(--l,1)*var(--fs,1))}
@@ -1631,7 +1631,7 @@ function fitRows(col) {
         cell = cells[j];
         if (!cell || !cell.clientWidth) continue;
         w = textW(cell);
-        if (w > cell.clientWidth - 2) { shrunk = true; if (cell.clientWidth / w < r) r = cell.clientWidth / w; }
+        if (w > cell.clientWidth - 6) { shrunk = true; if ((cell.clientWidth - 4) / w < r) r = (cell.clientWidth - 4) / w; }
       }
       if (!shrunk) break;
       k = parseFloat(row.style.getPropertyValue('--k')) || 1;
