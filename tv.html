@@ -1293,7 +1293,7 @@ var NEXT_AT = 16 * 60 + 30;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = '20261214T172828-da55cfc889';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = '20261214T172933-c4b50a76cb';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2332,8 +2332,9 @@ function noteDated(txt) {
   /* 두 번째 시간은 끝나는 시간 — '13:30 15:30 북일 - 해남 터미널' */
   var t2 = /^(\d{1,2})\s*[:：]\s*(\d{2})\s+/.exec(route);
   if (t2) { end = padHHMM(t2[1] + ':' + t2[2]); route = route.slice(t2[0].length).replace(/^\s+/, ''); }
-  /* 끝에 붙은 괄호는 배지로 — (가예약) · (재가) */
-  var pm = /\(([^)]*)\)\s*$/.exec(route);
+  /* 끝에 붙은 괄호는 배지로 — (가예약) · (재가)
+     시트에 닫는 괄호를 빠뜨린 줄도 있다('...광주보훈병원(재가') — 괄호가 닫히지 않아도 끝에 붙은 메모로 본다. */
+  var pm = /\(([^)]*)\)?\s*$/.exec(route);
   if (pm && pm.index > 0) { memo = String(pm[1]).trim(); route = route.slice(0, pm.index).replace(/[\s-–]+$/, ''); }
   name = name.replace(/[\s,·]+$/, '');
   if (!name || !/^[가-힣]{2,5}$/.test(name) || indexOf(NOTE_STOP, name) >= 0) name = '';
