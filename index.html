@@ -4367,7 +4367,10 @@ function admSecName(v) {
 
 /* 2×2 오늘 요약 — 오늘 배차 · 남은 건수 · 접속 직원 · 내일 예약 */
 function admNumsHtml() {
-  var today = M.today || todayISO(), d = M.byId[today], dc = dayCounts(d), out = [];
+  /* 오늘 탭이 없으면(지난 날짜 숨김 등) 앱이 열어 주는 날(defaultDate)로 센다.
+     밤에는 앱이 내일 배차표를 보여 주는데 요약만 '오늘 0건'이던 것을 맞춘다. */
+  var realToday = M.today || todayISO();
+  var today = M.byId[realToday] ? realToday : defaultDate(), d = M.byId[today], dc = dayCounts(d), out = [];
   var vehTxt = [], i, n = 0;
   for (i = 0; i < (d ? d.vehicles.length : 0); i++) {
     if (d.vehicles[i].runs.length) { vehTxt.push(d.vehicles[i].no + ' ' + d.vehicles[i].runs.length); n++; }
@@ -4388,9 +4391,10 @@ function admNumsHtml() {
     rN++;
     if (M.reserves[k].kind === '장거리') rFar++;
   }
-  var sub = vehTxt.join(' · ') || '오늘 배차 탭 없음';
+  var sub = vehTxt.join(' · ') || (d ? '배차 없음' : '배차 탭 없음');
   if (rFar) sub += ' · 내일 장거리 ' + rFar + '건';
-  out.push('<div class="nstat"><em>오늘 배차</em><b>' + dc.total + '<i>건</i></b></div>');
+  out.push('<div class="nstat"><em>' + (today === realToday ? '오늘 배차' : esc(dateParts(today).m + '/' + dateParts(today).d) + ' 배차') +
+    '</em><b>' + dc.total + '<i>건</i></b></div>');
   out.push('<div class="nstat"><em>남은 건수</em><b>' + left + '<i>건</i></b></div>');
   out.push('<div class="nstat"><em>내일 예약</em><b>' + rN + '<i>건</i></b></div>');
   out.push('<div class="nstat"><em>접속 직원</em><b>' + ((PRES.online || []).length) + '<i>명</i></b></div>');
