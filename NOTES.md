@@ -1,4 +1,30 @@
 # 🌐 배차 일정표 — 독립 웹앱(GitHub Pages) 작업 기록
+## v47 (2026-12-15 06:3x) — **TV 예약 칸 수급자·재가 배지를 이름 옆 한 줄로** (TV만 · 앱·미니앱 그대로)
+
+사용자 지시(2026-12-14 TV 예약 칸 캡처와 함께): **"칸이 비효율적이야 아래칸에 수급자 재가 쓰지말고 칸뛰우지말고 이름옆에 쒀줘"**.
+2026-12-15 에 전체 디자인 개편 초안(`qt12.png`)에는 "너무 화려해 바꾸지마", "수급자 재가만 진행해" — **디자인(tv261214)은 그대로 두고 이 한 곳만** 고쳤다.
+
+### 1) 원인 — 예약 줄 이름 칸만 flex-column
+- `.rrow .rn.hb{display:inline-flex;flex-direction:column}` 이라 배지가 이름 **아래** 줄로 떨어져
+  그 줄만 두 줄이 됐다(라이브 실측: 배지 있는 줄 **48.2px**, 없는 줄 27.3px — 13줄 중 5줄).
+
+### 2) 고침 (`src/tv.html` CSS 한 곳)
+- `.rrow .rn.hb{display:inline-flex;flex-direction:row;align-items:center;gap:.34em;max-width:100%;overflow:hidden}` — 이름 **옆**.
+- `.rrow .rn.hb .nn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}` — 긴 이름은 이름만 …로 줄어든다.
+- `.rrow .rn.hb .tgs{flex:0 0 auto}` — 배지는 줄어들지 않는다.
+- 배차 카드(`.run .nm.hb`, 왼쪽 차량 칸)는 **손대지 않았다** — 그쪽은 배지가 아래 줄이어도 줄 높이가 83.2px 로 똑같고(배지 없는 줄과 동일),
+  가로 공간이 빠듯해 인라인으로 바꾸면 구간 글이 밀린다. 사용자 지시도 오른쪽 예약 칸이었다.
+
+### 3) 검증
+- `tools/tvtest.py` **362 통과 / 0 실패** — 새 항목 4개: `flex-direction:row`(column 아님)·이름 …줄임·배지 flex 고정·배지 CSS 존재.
+- 나머지도 0실패: `sttest/run.py` 1343 · `parity.py` 35 · `installtest` 59 · `xlsxtest` 17 · `build_ui/test.py` 152.
+- **라이브 1920×1080**(F11·dpr 1·기본 글씨, `https://hn-puls.github.io/tv`, 06:35):
+  예약 13줄 **전부 27.3px**(이전 48.2/27.3 섞임) · 배지 5개 모두 `sameLine` · 세로 넘침 0 · 가로 잘림 0 · `--k` 1.
+  같은 화면에 옛 CSS(`flex-direction:column`)를 잠깐 덮어 재 보니 배지 줄만 48.2px — **줄당 20.9px, 다섯 줄 104px**가 줄었다.
+  글씨 **+15%**에서도 배지 인라인 유지·자동 축소(`--k` 0.897)로 27.7px 균일·구간 잘림 0.
+- 캡처: `downloads/hn-puls-TV-예약배지-이름옆-1920x1080-2026-12-15.png`(전체) · `downloads/hn-puls-TV-예약칸-확대-2026-12-15.png`(예약 칸).
+- 판 이름 `tv261214` 그대로, TV_VER `tv261214-20261215T063326-5b42de14f6` · `tv-ver.json` 도 같은 값(열려 있는 TV 60초 안에 자동 새로고침). 커밋 `16416eb`.
+
 ## v46 (2026-12-15 04:0x~04:3x) — **달력 오와열·글자 잘림 수정** (앱 v46 · 피클 미니앱)
 
 사용자가 2026-12-14 23:41에 달력 탭 캡처와 함께 "또 오와열 안맞아"라고 지적. (주간 사용량 소진으로 04:00 충전 뒤 착수)
