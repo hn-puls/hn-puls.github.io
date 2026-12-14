@@ -235,29 +235,54 @@ html[data-theme="dark"] .r .n.hb .tg.tj{color:#9BF0C9}
 html[data-theme="dark"] .warnline{background:rgba(255,107,115,.12);border-color:rgba(255,107,115,.32);color:#FFB4B8}
 .btn.pri.ovw{background:linear-gradient(180deg,#F0653F,#E5482C);box-shadow:0 6px 16px rgba(229,72,44,.26),inset 0 1px 0 rgba(255,255,255,.16)}
 
-/* 지금 배차 (v33) — 은은하고 깔끔한 펄스. 테두리·배경·그림자만 움직여 레이아웃(폭·높이)은 그대로 */
+/* 지금 배차 (v42) — 한눈에 확 띄게: 흐르는 광택 + 바깥 발광 + 왼쪽 파란 기둥 + 빛나는 '지금' 배지.
+   줄 높이·글자 크기·여백은 그대로 — 움직이는 것은 배경 위치·그림자·테두리 색·배지 발광뿐이다. */
 .r.now{
-  background:linear-gradient(180deg,#EFF6FF,#F8FBFF);
-  border-color:rgba(37,99,235,.55);
-  animation:nowPulse 2s ease-in-out infinite;
+  background-image:
+    linear-gradient(100deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.95) 50%,rgba(255,255,255,0) 70%),
+    linear-gradient(115deg,#D7E8FF,#F5FAFF 46%,#C4DBFF);
+  background-size:250% 100%,100% 100%;
+  background-position:-150% 0,0 0;
+  background-repeat:no-repeat,no-repeat;
+  border-color:#2563EB;
+  animation:nowSheen 2.6s ease-in-out infinite, nowPulse 1.9s ease-in-out infinite;
 }
+/* 빛이 줄을 가로질러 지나간다(배경 위치만 움직인다) */
+@keyframes nowSheen{
+  0%{background-position:-150% 0,0 0}
+  62%,100%{background-position:150% 0,0 0}
+}
+/* 테두리·그림자·왼쪽 기둥 — 레이아웃은 건드리지 않는다 */
 @keyframes nowPulse{
-  0%,100%{box-shadow:0 0 0 0 rgba(37,99,235,.05),0 1px 1px rgba(15,23,42,.03);border-color:rgba(37,99,235,.42)}
-  50%{box-shadow:0 0 0 .18rem rgba(37,99,235,.13),0 4px 14px rgba(37,99,235,.16);border-color:rgba(37,99,235,.9)}
+  0%,100%{box-shadow:inset .19rem 0 0 0 #2563EB,0 0 0 .04rem rgba(37,99,235,.3),0 3px 10px rgba(37,99,235,.26);border-color:#4C86F5}
+  50%{box-shadow:inset .19rem 0 0 0 #1D4ED8,0 0 0 .2rem rgba(37,99,235,.26),0 0 26px 6px rgba(56,139,253,.42),0 8px 22px rgba(37,99,235,.34);border-color:#1D4ED8}
 }
-.r.now .t{color:var(--acc-d)}
+.r.now .t{color:#1451D8}
 .r.now .n{color:#0B2E6B}
 .r .nw{
   flex:0 0 auto;display:inline-flex;align-items:center;height:1.1rem;padding:0 .32rem;border-radius:.45rem;
-  background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;font-size:.58rem;font-weight:800;
-  letter-spacing:-.01em;line-height:1;box-shadow:0 1px 3px rgba(37,99,235,.3);
+  background:linear-gradient(180deg,#4C93FF,#1D4ED8);color:#fff;font-size:.58rem;font-weight:800;
+  letter-spacing:-.01em;line-height:1;
+  box-shadow:0 1px 4px rgba(37,99,235,.45),inset 0 0 0 1px rgba(255,255,255,.5);
+  animation:nowBadge 1.9s ease-in-out infinite;
 }
-html[data-theme="dark"] .r.now{background:linear-gradient(180deg,rgba(37,99,235,.17),rgba(37,99,235,.07));border-color:rgba(96,165,250,.55)}
-html[data-theme="dark"] .r.now .t{color:#8FB9FF}
-html[data-theme="dark"] .r.now .n{color:#E8F1FF}
-html[data-theme="dark"] .r .nw{background:#2F6FE0;color:#fff}
+/* '지금' 배지도 같이 빛난다 */
+@keyframes nowBadge{
+  0%,100%{box-shadow:0 1px 4px rgba(37,99,235,.45),0 0 0 0 rgba(37,99,235,0),inset 0 0 0 1px rgba(255,255,255,.5)}
+  50%{box-shadow:0 1px 6px rgba(37,99,235,.6),0 0 0 .22rem rgba(37,99,235,.28),inset 0 0 0 1px rgba(255,255,255,.75)}
+}
+html[data-theme="dark"] .r.now{
+  background-image:
+    linear-gradient(100deg,rgba(255,255,255,0) 30%,rgba(147,197,253,.32) 50%,rgba(255,255,255,0) 70%),
+    linear-gradient(115deg,rgba(37,99,235,.36),rgba(37,99,235,.12) 46%,rgba(37,99,235,.36));
+  border-color:rgba(147,197,253,.9);
+}
+html[data-theme="dark"] .r.now .t{color:#BBD7FF}
+html[data-theme="dark"] .r.now .n{color:#EAF3FF}
+html[data-theme="dark"] .r .nw{background:linear-gradient(180deg,#3E86F6,#1B4BC8);color:#fff}
 @media (prefers-reduced-motion: reduce){
-  .r.now{animation:none;box-shadow:0 0 0 .16rem rgba(37,99,235,.14),0 3px 12px rgba(37,99,235,.13)}
+  .r.now{animation:none;background-position:0 0,0 0;box-shadow:inset .19rem 0 0 0 #2563EB,0 0 0 .18rem rgba(37,99,235,.22),0 5px 16px rgba(37,99,235,.3)}
+  .r .nw{animation:none}
 }
 html[data-theme="dark"] .r .ck{border-color:rgba(255,255,255,.22)}
 /* 전화 확인 시트의 확인 버튼은 <a href="tel:"> — 앱과 같은 파란 버튼 모양 */
@@ -2025,9 +2050,9 @@ function parseRoster(grid, today) {
 
 /* ═══ 이름 태그 — 수급자 · 재가 (2026-12-14) ═══════════════════════════════
    '이용자 입력셀'·'시각회원 입력셀' 의 이름 **뒤쪽 칸 전부**(메모·비고 열 포함)를 읽어
-   `수급`(수급자) 과 `재가`(재가·재가의료·재가의료급여) 를 이름별로 모은다.
-   · `3월 21일까지 재가 끝` 처럼 **끝났다고 적힌 칸**은 재가에서 뺀다.
-   · `재가 25.08.29 26.08.28` 처럼 기간 끝 날짜가 **이미 지난** 칸도 뺀다(`연장`·`~` 가 적혀 있으면 남긴다).
+   '수급'(수급자) 과 '재가'(재가·재가의료·재가의료급여) 를 이름별로 모은다.
+   · '3월 21일까지 재가 끝' 처럼 **끝났다고 적힌 칸**은 재가에서 뺀다.
+   · '재가 25.08.29 26.08.28' 처럼 기간 끝 날짜가 **이미 지난** 칸도 뺀다('연장'·'~' 가 적혀 있으면 남긴다).
    · 같은 이름이 두 줄 이상(동명이인)이면 태그를 **합친다** — 한 줄이라도 해당하면 그 태그가 붙는다. */
 var TAG_END_RE = /재가[^\n]{0,12}?(?:끝|종료|중단|해지|종결|아님|아니|미해당|제외|해제)/;
 var TAG_SUP_END_RE = /수급[^\n]{0,12}?(?:끝|종료|중단|해지|종결|아님|아니|미해당|제외|해제)/;
@@ -3736,6 +3761,20 @@ function paintQuiet() {
   renderAll();
   PENDING_RENDER = false;
 }
+
+/* ═══ 12:00 전환 (v42) ═════════════════════════════════════════════════
+   시트가 그대로여도 정오가 지나면 오전/오후 순서가 바뀌어야 한다(오후 배차가 위로).
+   5초 폴링이 그 변화를 알아채 화면을 다시 그린다 — 시트를 읽지 않으므로 요청은 늘지 않는다.
+   상세 시트가 열려 있거나 다른 탭을 보고 있으면 미뤄 두었다가(closeSheet 의 renderAll) 한 번에 맞춘다. */
+var PMF_SEEN = null;
+function groupTick() {
+  var v = pmFirstOn(S.date);
+  if (PMF_SEEN === null) { PMF_SEEN = v; return; }
+  if (PMF_SEEN === v) return;
+  PMF_SEEN = v;
+  if (SHEET_OPEN || S.tab !== 'bus') { PENDING_RENDER = true; return; }
+  renderBus();
+}
 /* 시트를 닫거나 화면으로 돌아오면 기다리지 않고 한 번 맞춘다 */
 function pollSoon() {
   if (typeof setTimeout !== 'function') return;
@@ -3751,6 +3790,7 @@ function pollTick() {
   if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
   var now = Date.now();
   wxLoad(false);                    /* 10분마다 날씨를 새로 받아 헤더 배지를 맞춘다 */
+  groupTick();                      /* 정오(12:00)가 지나면 오전/오후 순서를 스스로 바꾼다 */
   if (POLL.n % 120 === 0) loadVehicles(true);
   /* 응답이 안 와 멈춘 읽기·폴링은 버리고 다시 돈다(한 번 막히면 영영 안 도는 것을 막는다) */
   if (LOADING > 0 && LOADING_SINCE && now - LOADING_SINCE > 30000) { LOADING = 0; LOADING_SINCE = 0; }
@@ -6146,13 +6186,36 @@ function runsOf(d, filterVeh) {
   return out;
 }
 
-/* 전체 보기는 시간순으로 섞어서(현장에서 다음 출발이 먼저 보이게), 차량을 고르면 그 차 순서대로 */
-function listRuns(d, filter) {
+/* ── 오전/오후 묶음 (v42) ───────────────────────────────────────────────
+   평소: 오전(0) → 오후(1) → 시간 없음(2).
+   pmFirst(오늘 오후, 12:00 이후): 오후(0) → 오전(1) → 시간 없음(2) — 지난 오전 배차가 아래로 내려간다.
+   시간 없이 이름만 적은 줄(화요일 노래교실)은 어느 쪽이든 맨 아래 그대로 둔다. */
+function runGroup(mins, pmFirst) {
+  var g = mins < 0 ? 2 : (mins >= 720 ? 1 : 0);
+  if (!pmFirst) return g;
+  return g === 1 ? 0 : (g === 0 ? 1 : 2);
+}
+
+/* 오늘 오후(12:00~)인가 — 오늘 탭을 볼 때만 오후 배차를 위로 올린다 */
+function pmFirstOn(dayId) {
+  if (!dayId) return false;
+  if (dayId !== (M.today || todayISO())) return false;
+  return nowMinutes() >= 720;
+}
+
+/* 전체 보기는 시간순으로 섞어서(현장에서 다음 출발이 먼저 보이게), 차량을 고르면 그 차 순서대로
+   pmFirst 면 오후 묶음이 먼저 — 묶음 안 순서는 위 규칙 그대로(전체=시간순, 차량 하나=시트 순서). */
+function listRuns(d, filter, pmFirst) {
   var arr = runsOf(d, filter), i;
-  if (filter !== 'all') return arr;
+  if (filter !== 'all' && !pmFirst) return arr;
   var wrap = [];
-  for (i = 0; i < arr.length; i++) wrap.push({ x: arr[i], k: runMinutes(arr[i].run.time), i: i });
+  for (i = 0; i < arr.length; i++) {
+    var k = runMinutes(arr[i].run.time);
+    wrap.push({ x: arr[i], k: k, i: i, g: runGroup(k, pmFirst) });
+  }
   wrap.sort(function (a, b) {
+    if (a.g !== b.g) return a.g - b.g;
+    if (filter !== 'all') return a.i - b.i;          /* 차량 하나를 고르면 묶음 안은 시트 순서 */
     var ka = a.k < 0 ? 1e6 : a.k, kb = b.k < 0 ? 1e6 : b.k;
     return ka === kb ? a.i - b.i : ka - kb;
   });
@@ -6230,13 +6293,16 @@ function renderBus() {
     return;
   }
   var out = [], i, n = 0, sepAm = false, sepOut = false, sepNone = false;
-  var rows = listRuns(d, S.veh);
+  /* v42: 오늘 오후(12:00~)에는 오후 배차가 위, 오전 배차가 아래. 다른 날짜·오전에는 예전 그대로. */
+  var pmFirst = pmFirstOn(d.id);
+  var rows = listRuns(d, S.veh, pmFirst);
   var nowMap = (d.id === (M.today || todayISO())) ? nowKeys(d, nowMinutes()) : {};
   for (i = 0; i < rows.length; i++) {
     var r = rows[i].run, vno = rows[i].veh, ph = phoneOf(r), isNow = !!nowMap[r.key];
     /* 오전/오후 칸막이: 각 묶음의 첫 행 바로 위에 그 묶음 이름을 단다.
        오전(< 12:00) · 오후(>= 12:00) · 시간 없음(노래교실처럼 이름만 적은 줄 — 시트 순서대로 맨 아래).
-       시간 없는 줄을 '오후'로 묶으면 이름만 적은 노래교실 명단이 오후 배차처럼 보인다. */
+       시간 없는 줄을 '오후'로 묶으면 이름만 적은 노래교실 명단이 오후 배차처럼 보인다.
+       pmFirst(오늘 오후)면 줄 순서가 오후 → 오전 → 시간 없음이라 칸막이도 그 순서로 나온다. */
     var mins = runMinutes(r.time), pm = mins >= 720, noTime = mins < 0;
     if (!pm && !noTime && !sepAm) {
       out.push('<li class="sep" role="presentation"><span>오전</span></li>');
