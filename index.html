@@ -2632,7 +2632,7 @@ var LS_EDITS = 'ds.edits.v1';
 var LS_SCRIPT = 'ds.script.v1';
 var LS_AUTH = 'ds.auth.v1';
 var LS_WX = 'ds.wx.v1';       /* 마지막 해남 날씨 — 10분 동안 그대로 보여 준다 */
-var LS_WXF = 'ds.wxf.v1';     /* 오늘~10일 해남 비·눈 예보 (달력 칸 아이콘) */
+var LS_WXF = 'ds.wxf.v2';     /* 오늘~12일 해남 날씨 예보 (달력 칸 아이콘) — v2: 맑음·구름·흐림까지 모두 */
 var WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=34.5735&longitude=126.5992&current=temperature_2m,weather_code&timezone=Asia%2FSeoul';
 var WX_KEEP = 600000;         /* 날씨 캐시 수명 10분 */
 var WXF_KEEP = 1800000;       /* 예보 캐시 수명 30분 */
@@ -8329,17 +8329,26 @@ function wxLoad(force) {
 
 /* ═══ 서버 차량 목록 (vehicles.v1) ══════════════════════════
    관리자가 [차량 관리]에서 번호·색·추가·삭제하면 앱의 차량 탭·통계·TV 가 모두 따라간다. */
-/* ── 해남 일별 예보 — 오늘~10일 안에 비/눈이 오는 날짜에 🌧️ / ❄️ ──
-   Open-Meteo daily=weather_code 를 30분에 한 번 받아 기기에 저장한다(ds.wxf.v1). */
+/* ── 해남 일별 예보 — 예보가 있는 날짜마다 달력 칸에 날씨 아이콘 ──
+   Open-Meteo daily=weather_code 를 30분에 한 번 받아 기기에 저장한다(ds.wxf.v2).
+   WMO weather_code 전체를 다섯 가지로 묶는다(비·눈뿐 아니라 맑음·구름·흐림도 표시).
+     0·1 맑음 ☀️ · 2 구름 조금 ⛅ · 3·45·48 흐림·안개 ☁️
+     51~67·80~82·95~99 비·소나기·뇌우 🌧️ · 71~77·85·86 눈 ❄️ */
 function wxfKind(code) {
   var c = parseInt(code, 10);
   if (isNaN(c)) return '';
+  if (c === 0 || c === 1) return 'sun';
+  if (c === 2) return 'part';
+  if (c === 3 || c === 45 || c === 48) return 'cloud';
   if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
-  if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95) return 'rain';
+  if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || (c >= 95 && c <= 99)) return 'rain';
   return '';
 }
 function wxfIcon(iso) {
   var k = (WXF.days || {})[iso];
+  if (k === 'sun') return '☀️';
+  if (k === 'part') return '⛅';
+  if (k === 'cloud') return '☁️';
   if (k === 'rain') return '🌧️';
   if (k === 'snow') return '❄️';
   return '';
