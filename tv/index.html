@@ -454,7 +454,7 @@ function parseDispatch(grid) {
   for (i = 0; i < notes.length; i++) (FIXED_RE.test(notes[i]) ? fixed : etc).push(notes[i]);
 
   for (vi = 0; vi < vehicles.length; vi++) sortRuns(vehicles[vi].runs);
-  vehicles.sort(function (a, b) { return a.no < b.no ? -1 : (a.no > b.no ? 1 : 0); });
+  /* 차량 순서는 시트에 적힌 왼쪽→오른쪽 그대로 둔다(3329 · 5988 · 3439). 숫자 정렬하면 5988·3439 자리가 뒤바뀐다. */
 
   /* 날짜가 잡힌 출처 — 여기서는 표 안의 날짜 칸이다. 탭 이름이 날짜 모양이면 buildModel 이 그 이름을 먼저 믿는다. */
   return { month: month, day: day, weekday: weekday, date_from: (month ? 'cell' : ''),
@@ -1381,8 +1381,9 @@ function drawCols() {
   if (!box) return;
   var day = dayRuns(), now = minOf(hmNow()), i, j;
   var order = [];
-  for (i = 0; i < T.vehs.length; i++) order.push(String(T.vehs[i].no));
-  for (i = 0; i < day.vehs.length; i++) if (order.indexOf(day.vehs[i]) < 0) order.push(day.vehs[i]);
+  /* 컬럼 순서는 시트에 적힌 차량 순서(3329 · 5988 · 3439)를 따른다 — 새로 고쳐도 자리가 바뀌지 않게 */
+  for (i = 0; i < day.vehs.length; i++) order.push(day.vehs[i]);
+  for (i = 0; i < T.vehs.length; i++) if (order.indexOf(String(T.vehs[i].no)) < 0) order.push(String(T.vehs[i].no));
   if (!order.length) order = ['3329', '5988', '3439'];
   box.className = 'cols n' + Math.min(6, Math.max(1, order.length));
   var html = [];
