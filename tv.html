@@ -1625,11 +1625,11 @@ function fitNowRoute(col) {
   if (!n || !n.style) return;
   n.style.setProperty('--rk', '1');
   if (!over(setCells(n))) return;
-  for (rk = 0.94; rk >= 0.72; rk -= 0.04) {
+  for (rk = 0.94; rk >= 0.66; rk -= 0.03) {
     n.style.setProperty('--rk', String(Math.round(rk * 100) / 100));
     if (!over(setCells(n))) return;
   }
-  n.style.setProperty('--rk', '0.72');
+  n.style.setProperty('--rk', '0.66');
 }
 function setCells(row) {
   return [row.querySelector('.rt'), row.querySelector('.nm')];
