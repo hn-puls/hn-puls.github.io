@@ -1537,12 +1537,15 @@ function drawClock() {
 /* 지금 보고 있는 스케줄 날짜 — 오늘이면 오른쪽 시계의 날짜와 같으므로 숨기고,
    내일(16:30 이후) 배차표를 걸었을 때만 큰 날짜 + '내일' 배지를 띄운다. */
 function drawSched() {
-  var el = $('sched'), d = $('schedD'), b = $('schedB');
+  var el = $('sched'), d = $('schedD'), b = $('schedB'), dt = $('dt');
   if (!el || !d) return;
   var iso = sheetISO(), p = dateParts(iso), future = (iso !== todayISO());
   d.textContent = p.y + '년 ' + p.m + '월 ' + p.d + '일 (' + p.w + ')';
   if (b) b.hidden = !future;
   el.hidden = !future;
+  /* 날짜는 한 번만 띄운다 — 내일 배차표를 걸었을 때는 오른쪽 시계의 오늘 날짜를 감추고
+     시각(hm)만 그대로 둔다(날짜가 둘이면 직원이 헷갈린다). */
+  if (dt) dt.hidden = future;
 }
 function drawNotice() {
   var t = String((T.notice && T.notice.text) || '').replace(/^\s+|\s+$/g, '');
@@ -1622,7 +1625,8 @@ function drawCols() {
       else if (m <= now + NOW_AFTER) nows.push(runs[j]);
       else up.push(runs[j]);
     }
-    if (up.length) nxt = up[0];
+    /* 다음 배차 테두리는 **오늘 배차표**에서만 — 내일 배차표는 전부 똑같은 예정 줄로 둔다 */
+    if (up.length && !future) nxt = up[0];
     html.push('<div class="vcol" style="--vc:' + vcolHex(no) + '"><div class="vhd"><span class="plate"><span class="dot v' + vcol(no) + '"></span>' + esc(no) + '</span>' +
       (drvOf(no) ? '<span class="drv">' + esc(drvOf(no)) + '</span>' : '') +
       '<span class="vcnt">' + runs.length + '건</span></div><div class="vbody">');
