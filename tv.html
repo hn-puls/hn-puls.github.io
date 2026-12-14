@@ -101,11 +101,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
    · --k = **그 줄만** 넘칠 때 줄이는 배율(JS fitRows) — 한 줄이 길다고 칸 전체를 작게 만들지 않는다
    · --l = 칸 전체 단계(lvl1·lvl2), --fs = 화면 글씨 설정(작게·보통·크게·특대) */
 .run{flex:1 1 auto;display:grid;position:relative;max-height:5.2rem;
-  grid-template-columns:var(--tw,3.05em) minmax(0,auto) minmax(0,1fr) auto;
+  grid-template-columns:3.05em minmax(0,auto) minmax(0,1fr) auto;   /* 시간 칸은 em — 글씨 배율에 함께 늘고 줄어 정렬이 유지된다 */
   align-items:center;column-gap:.42em;
   padding:.3rem .62rem;border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
   font-variant-numeric:tabular-nums;overflow:hidden;
-  --r:clamp(20px,1.44vw,29px);--k:1;
+  --r:clamp(20px,1.44vw,29px);
   font-size:calc(var(--r)*var(--k,1)*var(--l,1)*var(--fs,1))}
 .run .tm{font-weight:900;letter-spacing:-.02em;color:#0F172A;white-space:nowrap;text-align:right}
 .run .nm{min-width:0;font-weight:900;letter-spacing:-.035em;color:#0F172A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1585,17 +1585,68 @@ function fitCol(col) {
   var body = col.querySelector('.vbody');
   if (!body) return;
   col.className = 'vcol';
-  syncTw(col);
-  fitRows(col);
-  syncTw(col);
-  fitRows(col);                 /* 시간 칸 폭이 다시 잡힌 뒤 한 번 더 — 지금 줄의 큰 시간이 반영된다 */
-  if (!colFits(col, body)) { col.className = 'vcol lvl1'; fitRows(col); }
-  if (!colFits(col, body)) { col.className = 'vcol lvl2'; fitRows(col); }
+  fitNowRoute(col);            /* 지금 줄은 구간 글씨만 먼저 줄여 본다 */
+  fitColScale(col);            /* 나머지 줄이 모두 들어가는 **한 배율** — 한 칸 안은 전부 같은 크기 */
+  fitNowRoute(col);
+  if (!colFits(col, body)) { col.className = 'vcol lvl1'; fitColScale(col); fitNowRoute(col); }
+  if (!colFits(col, body)) { col.className = 'vcol lvl2'; fitColScale(col); fitNowRoute(col); }
 }
-/* 줄마다 — 시간·이름·구간 중 넘치는 것이 있으면 그 줄의 --k 만 0.62 까지 낮춘다.
-   ★ overflow:hidden + ellipsis 인 칸은 scrollWidth 가 잘린 폭으로 나와서 넘짐을 못 찾는다.
-   그래서 같은 글꾸·자간·단어간격으로 **보이지 않는 칸에 한 번 찍어** 글자 폭을 잰다. */
-var __MEAS = null;
+/* 한 칸의 배율(--k) — 지금 줄을 뺀 모든 줄이 들어가는 가장 큰 값(이분 탐색 5회).
+   줄마다 따로 줄이면 큰 칸에서 줄끼리 크기가 달라져 “통일된 큰 글씨”가 깨진다. */
+function fitColScale(col) {
+  var rows = [], all = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, lo, hi, mid, j, fsv, kc;
+  for (i = 0; i < all.length; i++) if (!(all[i].classList && all[i].classList.contains('now'))) rows.push(all[i]);
+  if (!col.style || !col.style.setProperty) return;
+  col.style.setProperty('--k', '1');
+  if (!rowsOver(rows)) return;
+  lo = 0.62; hi = 1;
+  for (j = 0; j < 5; j++) {
+    mid = Math.round(((lo + hi) / 2) * 100) / 100;
+    col.style.setProperty('--k', String(mid));
+    if (rowsOver(rows)) hi = mid; else lo = mid;
+  }
+  /* 글씨를 키운 단계(크게·특대)에서는 보통 단계보다 작아지지 않게 — 가+ 눌렀는데 줄어들면 안 된다 */
+  fsv = FS_STEPS[fsLevel()][1];
+  if (fsv > 1 && lo < 1 / fsv) {
+    kc = Math.min(1, Math.round((1 / fsv) * 100) / 100);
+    col.style.setProperty('--k', String(kc));
+    if (!rowsOver(rows)) lo = kc;      /* 보통 단계 크기로도 들어가면 그만큼은 지킨다 */
+  }
+  col.style.setProperty('--k', String(lo));
+}
+function rowsOver(rows) {
+  var i;
+  for (i = 0; i < rows.length; i++) if (over(setCells(rows[i]))) return true;
+  return false;
+}
+/* 지금 줄의 구간 글씨만 --rk 로 줄여 이름·시간 자리를 지킨다 */
+function fitNowRoute(col) {
+  var n = col.querySelector ? col.querySelector('.run.now') : null, rk;
+  if (!n || !n.style) return;
+  n.style.setProperty('--rk', '1');
+  if (!over(setCells(n))) return;
+  for (rk = 0.94; rk >= 0.56; rk -= 0.04) {
+    n.style.setProperty('--rk', String(Math.round(rk * 100) / 100));
+    if (!over(setCells(n))) return;
+  }
+  n.style.setProperty('--rk', '0.56');
+}
+function setCells(row) {
+  return [row.querySelector('.rt'), row.querySelector('.nm')];
+}
+/* 넘쳤는가 — 구간 칸(1fr)은 여백 6px, 이름 칸(auto)은 글자가 칸보다 길 때만(반올림 2px 여유) */
+function over(cells) {
+  var i, c, mar, w;
+  for (i = 0; i < cells.length; i++) {
+    c = cells[i];
+    if (!c || !c.clientWidth) continue;
+    mar = (c.className === 'rt') ? 6 : -2;
+    w = textW(c);
+    if (w > c.clientWidth - mar) return true;
+  }
+  return false;
+}
+var __MEAS = null;                 /* 글자 폭을 재는 보이지 않는 칸 */
 function textW(el) {
   if (!el || typeof document === 'undefined' || !document.createElement) return 0;
   var txt = el.textContent || '';
@@ -1615,75 +1666,6 @@ function textW(el) {
     __MEAS.textContent = txt;
     return __MEAS.getBoundingClientRect().width;
   } catch (e) { return 0; }
-}
-function fitRows(col) {
-  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, row, cells, j, k, lo, hi, mid, rk, fit;
-  for (i = 0; i < runs.length; i++) {
-    row = runs[i];
-    if (!row.style || !row.style.setProperty) continue;
-    row.style.setProperty('--k', '1');
-    row.style.setProperty('--rk', '1');
-    cells = setCells(row);
-    if (!over(cells)) continue;                    /* 대부분은 1 에서 그대로 들어간다 */
-    /* 지금 줄은 **이름·시간을 큰 채로** 두고 구간 글씨만 먼저 줄여 본다(구간이 가장 길어서 걸린다) */
-    if (row.classList && row.classList.contains('now')) {
-      fit = false;
-      for (rk = 0.94; rk >= 0.8; rk -= 0.04) {
-        row.style.setProperty('--rk', String(Math.round(rk * 100) / 100));
-        cells = setCells(row);
-        if (!over(cells)) { fit = true; break; }
-      }
-      if (fit) continue;
-      row.style.setProperty('--rk', '0.8');
-    }
-    /* 넘치면 이분 탐색 — 칸 폭이 글씨에 따라 같이 변해도 5번이면 제자리를 찾는다 */
-    lo = 0.62; hi = 1;
-    for (j = 0; j < 5; j++) {
-      mid = Math.round(((lo + hi) / 2) * 100) / 100;
-      row.style.setProperty('--k', String(mid));
-      cells = setCells(row);
-      if (over(cells)) hi = mid; else lo = mid;
-    }
-    k = Math.round(lo * 100) / 100;
-    row.style.setProperty('--k', String(k));
-  }
-}
-function setCells(row) {
-  return [row.querySelector('.rt'), row.querySelector('.nm')];
-}
-/* 넘쳤는가 — 구간 칸(1fr)은 여백 6px, 이름 칸(auto)은 글자가 칸보다 길 때만 */
-function over(cells) {
-  var i, c, mar, w;
-  for (i = 0; i < cells.length; i++) {
-    c = cells[i];
-    if (!c || !c.clientWidth) continue;
-    mar = (c.className === 'rt') ? 6 : -2;      /* 이름 칸(auto)은 글자 폭과 늘 같아서 2px 여유를 둔다 */
-    w = textW(c);
-    if (w > c.clientWidth - mar) return true;
-  }
-  return false;
-}
-/* 시간 칸 폭·구간의 왼쪽 끝이 줄마다 같은 선에 오게. 지금 줄은 글씨가 커서 자기 폭을 따로 쓴다 */
-function syncTw(col) {
-  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], j, tm, w = 0, bw, cur;
-  for (j = 0; j < runs.length; j++) {
-    tm = runs[j].querySelector ? runs[j].querySelector('.tm') : null;
-    if (!tm || !document.createRange) continue;
-    var rg = document.createRange();
-    rg.selectNodeContents(tm);
-    bw = rg.getBoundingClientRect().width;
-    if (runs[j].classList && runs[j].classList.contains('now')) {
-      cur = runs[j];
-      if (cur.style) cur.style.setProperty('--tw', '2.9em');   /* 지금 줄은 자기 글씨에 맞춰 늘어난다 */
-    } else if (bw > w) w = bw;
-  }
-  if (w > 0 && col.style) {
-    col.style.setProperty('--tw', Math.ceil(w + 2) + 'px');
-    /* 다음 줄도 칸과 같은 시간 폭을 쓴다 — 글씨가 조금 커도 구간이 밀리지 않게 */
-    for (j = 0; j < runs.length; j++) {
-      if (runs[j] !== cur && runs[j].style && runs[j].style.removeProperty) runs[j].style.removeProperty('--tw');
-    }
-  }
 }
 /* 이 칸이 스크롤 없이 다 보이는가 — 세로만 본다(가로는 fitRows 가 줄마다 잡는다) */
 function colFits(col, body) {
