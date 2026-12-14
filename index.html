@@ -1630,22 +1630,28 @@ function parseCalendar(grid) {
   var days = {}, boards = [], weekRows = [], hdr = null;
   var r, c, i, row, v, m;
 
+  /* 요일 줄을 찾아 그 줄에서 '일~토'가 나란히 있는 첫 열을 쓴다.
+     비고 열이 있던 옛 시트(요일 B~H)와 비고를 없앤 지금 시트(요일 A~G)가 모두 읽힌다. */
+  var col0 = -1;
   for (r = 0; r < grid.length; r++) {
     row = grid[r] || [];
-    var marks = 0;
-    for (c = 1; c < 8; c++) {
-      v = cellOf(row, c);
-      if (v === '일' || v === '월' || v === '화' || v === '수' || v === '목' || v === '금' || v === '토') marks++;
+    for (c = 0; c + 6 < Math.max(row.length, 8); c++) {
+      var ok7 = true;
+      for (i = 0; i < 7; i++) {
+        if ((cellOf(row, c + i) || '') !== WD[i]) { ok7 = false; break; }
+      }
+      if (ok7) { hdr = r; col0 = c; break; }
     }
-    if (marks >= 5) { hdr = r; break; }
+    if (hdr !== null) break;
   }
+  if (col0 < 0) col0 = 1;
   var start = hdr !== null ? hdr + 1 : 0, nxt = 1;
 
   for (r = 0; r < grid.length; r++) {
     if (r < start) continue;
     row = grid[r] || [];
     var nums = [];
-    for (c = 1; c < 8; c++) {
+    for (c = col0; c < col0 + 7; c++) {
       v = cellOf(row, c);
       m = /^(\d{1,2})(?:\s+(.*))?$/.exec(v);
       if (m && parseInt(m[1], 10) >= 1 && parseInt(m[1], 10) <= 31) {
