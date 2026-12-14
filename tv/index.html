@@ -1569,7 +1569,11 @@ function drawCols() {
     html.push('</div></div>');
   }
   html.push(reserveHtml(rv));
+  /* 5초마다 다시 그려도 손잡이는 **같은 요소를 그대로 다시 붙인다** — 끄는 중이거나 초점이 잡혀 있어도 끊기지 않게 */
+  var keep = [];
+  if (box.querySelectorAll) keep = Array.prototype.slice.call(box.querySelectorAll('.split'));
   box.innerHTML = html.join('');
+  for (i = 0; i < keep.length; i++) box.appendChild(keep[i]);
   colsApplySaved(box);      /* 저장해 둔 칸 너비 비율이 있으면 그대로 */
   fitCols();
   layoutSplits();           /* 칸 사이 드래그 손잡이 자리 */
