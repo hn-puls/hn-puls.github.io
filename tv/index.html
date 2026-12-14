@@ -119,10 +119,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
   --r:clamp(20px,1.44vw,29px);
   font-size:calc(var(--r)*var(--k,1)*var(--l,1)*var(--fs,1))}
 .run .tm{font-weight:900;letter-spacing:-.02em;color:#0F172A;white-space:nowrap;text-align:right}
-/* ── 이름 아래 배지 — 수급자 · 재가 (시트 '이용자 입력셀' 이름 뒤쪽 칸에서 자동) ──
-   배지가 있는 줄만 이름이 두 줄이 된다(나머지 줄은 높이·모양 그대로). */
+/* ── 이름 옆 배지 — 수급자 · 재가 (시트 '이용자 입력셀' 이름 뒤쪽 칸에서 자동) ──
+   · 배차 카드(.run): 배지가 있는 줄만 이름이 두 줄이 된다(나머지 줄은 높이·모양 그대로).
+   · 오른쪽 예약·전달 칸(.rrow): **한 줄** — 배지를 이름 아래가 아니라 이름 **옆**에 붙인다
+     (2026-12-15 지시: "칸뛰우지말고 이름옆에 써줘"). 이름이 길면 이름만 …로 줄고 배지는 그대로. */
 .run .nm.hb{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:.1em;overflow:visible}
-.rrow .rn.hb{display:inline-flex;flex-direction:column;align-items:flex-start;gap:.08em;overflow:visible}
+.rrow .rn.hb{display:inline-flex;flex-direction:row;align-items:center;gap:.34em;max-width:100%;overflow:hidden}
+.rrow .rn.hb .nn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow .rn.hb .tgs{flex:0 0 auto}
 .tgs{display:inline-flex;align-items:center;gap:.18em;line-height:1}
 .tg{font-style:normal;font-weight:900;letter-spacing:-.01em;line-height:1.12;white-space:nowrap;
   font-size:.5em;padding:.1em .38em;border-radius:.4em}
@@ -1446,7 +1450,7 @@ var NEXT_AT = 16 * 60 + 30;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261214T233144-29663c7051';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T063326-5b42de14f6';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2606,7 +2610,7 @@ function resRowHtml(r, cls) {
   var p = dateParts(r.date), dd = p.m + '/' + p.d + '(' + p.w + ')';
   var tm = padHHMM(r.time) || String(r.time || '').trim();
   var rt = routeDisp(r.route), mk = [], memo = String(r.memo || ''), i;
-  var ni = nameInner(r.name), nj = !!ni.tgs;          /* 이름 아래 수급자·재가 */
+  var ni = nameInner(r.name), nj = !!ni.tgs;          /* 이름 옆 수급자·재가 배지 */
   if (/가예약/.test(memo)) mk.push(' <i class="b-pre">가예약</i>');
   /* 시트에 이미 '(재가)' 라고 적혀 있어도 배지와 겹쳐 두 번 뜨지 않게 — 배지가 있으면 괄호는 감춘다 */
   else if (memo && !(nj && /^재가(?:의료|의료급여)?$/.test(memo.replace(/\s+/g, '')))) mk.push(' <i>(' + esc(memo) + ')</i>');
@@ -2669,7 +2673,7 @@ function reserveHtml(rv) {
   out.push('</div></div>');
   return out.join('');
 }
-/* 이름 칸 — 배지가 있으면 두 줄(이름 + 배지), 없으면 한 줄. runHtml·resRowHtml·고정 운행이 함께 쓴다.
+/* 이름 칸 — 배지가 있으면 이름 + 수급자·재가 배지(배차 카드는 아래 줄, 예약 칸은 옆). runHtml·resRowHtml·고정 운행이 함께 쓴다.
    fare 는 그날 몇 번째 탑승인지 — 수급자 2회차부터 배지(2회차 유료). */
 function nameInner(name, label, fare) {
   var tgs = tagBadges(tagOf(name), fare), text = (label == null ? name : label);
