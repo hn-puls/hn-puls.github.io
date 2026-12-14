@@ -1294,8 +1294,14 @@ function afterGrid() {
   }
 }
 function readDone(csv, tab) {
-  var grid = csv ? gridFromCsv(String(csv)) : null;
-  T.grid = (grid && grid.length) ? grid : null;
+  var txt = (csv == null) ? '' : String(csv);
+  /* 빈 응답·오류 JSON 은 "오늘 배차 없음"이 아니라 통신 실패다 — 벽에 걸린 화면이 비지 않게 마지막 배차를 그대로 둔다 */
+  if (!txt || txt.charAt(0) === '{') {
+    if (txt) T.bad = true;
+  } else {
+    var grid = gridFromCsv(txt);
+    T.grid = (grid && grid.length) ? grid : null;
+  }
   var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
   getJson(base + '&action=notice&_=' + Date.now(), function (j) {
     T.notice = (j && j.ok && j.notice) ? j.notice : { text: '' };
@@ -1384,7 +1390,7 @@ function drawCols() {
       var m = minOf(runs[j].time);
       if (m < 0) continue;
       if (m + RUN_MIN <= now) { past.push(runs[j]); continue; }
-      if (m <= now) { cur = runs[j]; continue; }
+      if (m <= now) { if (cur) past.push(cur); cur = runs[j]; continue; }
       up.push(runs[j]);
     }
     if (up.length && !cur) { nxt = up.shift(); }
