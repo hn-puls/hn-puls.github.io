@@ -84,9 +84,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .prow{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);font-weight:700;color:#64748B;padding:.2rem .7rem}
 /* 배차 한 줄 — 시간 · 이름 · 목적지가 **바로 옆에** 붙는다(가운데 빈 공간 없음) */
 /* 배차 한 줄 — 시간 · 이름 · 목적지를 **한 줄에 같은 크기**로 (40인치 TV 원거리) */
-.run{flex:1 1 0;min-height:3.4rem;max-height:5rem;display:flex;align-items:center;gap:.75rem;
+.run{flex:1 1 0;min-height:3.4rem;max-height:5.4rem;display:flex;align-items:center;gap:.75rem;
   padding:.4rem .85rem;border-radius:.7rem;background:var(--card2);border:1px solid var(--ln2);
-  font-size:clamp(20px,1.42vw,27px);color:#0F172A;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+  font-size:clamp(20px,1.62vw,31px);color:#0F172A;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
 .run .tm{flex:0 0 auto;font-weight:900;letter-spacing:-.02em;min-width:2.7em}
 .run .nm{flex:0 0 auto;font-weight:900;letter-spacing:-.03em}
 .run .rt{flex:0 0 auto;font-weight:700;color:#1E293B}
@@ -123,7 +123,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 }
 /* 낮은 화면(720p TV·노트북) — 줄 높이와 글씨를 한 단 줄여 10~12건이 스크롤 없이 들어간다 */
 @media (max-height:860px){
-  .run{min-height:2.8rem;max-height:4rem;padding:.3rem .7rem;font-size:clamp(16px,1.12vw,21px);gap:.6rem}
+  .run{min-height:2.8rem;max-height:4rem;padding:.3rem .7rem;font-size:clamp(17px,1.55vw,26px);gap:.6rem}
   .plate{font-size:clamp(18px,1.6vw,26px);padding:.2rem .6rem}
   .vhd{padding:.55rem .8rem}
   .clk .hm{font-size:clamp(1.8rem,2.3vw,2.4rem)}
@@ -1423,18 +1423,25 @@ function fitCols() {
     }
   }
 }
-/* 한 줄(시간·이름·목적지)이 칸 너비를 넘으면 그 줄만 글씨를 줄여 **잘리지 않게** 한다 */
+/* 한 줄(시간·이름·목적지)이 칸 너비를 넘으면 **그 컬럼 배차 전체**를 같은 크기로 줄여 잘리지 않게 한다 */
 function fitRuns(box) {
-  if (!box.querySelectorAll) return;
-  var rows = box.querySelectorAll('.run'), i, el, fs, guard;
-  for (i = 0; i < rows.length; i++) {
-    el = rows[i];
-    if (el.style) el.style.fontSize = '';
-    if (!el.clientWidth || el.scrollWidth <= el.clientWidth + 1) continue;
-    fs = parseFloat(window.getComputedStyle ? window.getComputedStyle(el).fontSize : 0) || 24;
-    for (guard = 0; guard < 14 && fs > 13 && el.scrollWidth > el.clientWidth + 1; guard++) {
+  if (!box.children || !box.children.length) return;
+  var i, j, col, rows, fs, need, guard;
+  for (i = 0; i < box.children.length; i++) {
+    col = box.children[i];
+    if (!col.querySelectorAll) continue;
+    rows = col.querySelectorAll('.run');
+    if (!rows.length) continue;
+    for (j = 0; j < rows.length; j++) if (rows[j].style) rows[j].style.fontSize = '';
+    fs = parseFloat(window.getComputedStyle ? window.getComputedStyle(rows[0]).fontSize : 0) || 24;
+    for (guard = 0; guard < 16 && fs > 13; guard++) {
+      need = false;
+      for (j = 0; j < rows.length; j++) {
+        if (rows[j].clientWidth && rows[j].scrollWidth > rows[j].clientWidth + 1) { need = true; break; }
+      }
+      if (!need) break;
       fs = fs - 1;
-      if (el.style) el.style.fontSize = fs + 'px';
+      for (j = 0; j < rows.length; j++) if (rows[j].style) rows[j].style.fontSize = fs + 'px';
     }
   }
 }
