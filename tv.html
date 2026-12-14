@@ -56,7 +56,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .clk .dt b{color:var(--t1);font-weight:800}
 .notice{flex:0 0 auto;display:flex;align-items:center;gap:.6rem;padding:.6rem .95rem;border-radius:.75rem;background:rgba(247,144,9,.10);border:1px solid rgba(247,144,9,.30);color:#8A4B00;font-size:clamp(16px,1.15vw,22px);font-weight:800}
 .notice svg{width:1.3rem;height:1.3rem;stroke:#B54708;fill:none;stroke-width:1.9;stroke-linecap:round;flex:0 0 auto}
-.sum{flex:1 1 auto;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;min-width:0}
+.sum{flex:0 1 auto;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;min-width:0}
+/* 상단 바 가운데 — 센터 이름(세로 높이를 늘리지 않고 남는 가로 공간만 쓴다) */
+.ctr{flex:1 1 auto;min-width:0;text-align:center;padding:0 .8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:clamp(19px,1.45vw,28px);font-weight:850;color:#0F172A;letter-spacing:-.03em;line-height:1.1}
 .pill{display:inline-flex;align-items:center;gap:.4rem;padding:.38rem .85rem;border-radius:999px;background:var(--card);border:1px solid var(--ln2);font-size:clamp(16px,1.05vw,22px);font-weight:800;color:#334155;box-shadow:0 1px 1px rgba(15,23,42,.03)}
 .pill b{color:#0F172A;font-weight:900;font-size:1.06em;font-variant-numeric:tabular-nums}
 .pill.LV{background:rgba(18,183,106,.10);border-color:rgba(18,183,106,.26);color:#067647}
@@ -162,6 +165,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
   .wrap{padding:.8rem .8rem .7rem}
   .clockbox .wx{display:none}
   .clk .dt{display:none}
+  .ctr{display:none}
 }
 </style>
 </head>
@@ -182,9 +186,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 <div class="wrap" id="wrap" hidden>
   <div class="top">
     <div class="sum" id="sum"></div>
+    <div class="ctr" id="ctr">해남군시각장애인플러스지원센터</div>
     <div class="clockbox">
       <div class="wx" id="wx" hidden><span id="wxE">☀️</span><i id="wxL">해남</i><b id="wxT">–°</b></div>
-      <div class="clk"><div class="hm" id="clk">--:--</div><div class="dt" id="dt">–</div></div>
+      <div class="clk"><div class="dt" id="dt">–</div><div class="hm" id="clk">--:--</div></div>
     </div>
   </div>
   <div class="notice" id="notice" hidden><svg viewBox="0 0 24 24"><path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4M12 17h.01"/></svg><span id="noticeTx"></span></div>
