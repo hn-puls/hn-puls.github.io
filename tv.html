@@ -111,7 +111,20 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .foot .led{width:.5rem;height:.5rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(18,183,106,.14)}
 .foot .led.bad{background:var(--warn);box-shadow:0 0 0 4px rgba(240,68,82,.14)}
 .foot .sp{margin-left:auto}
-/* ── 반응형 ──
+.vcol.lvl1 .vbody{gap:.38rem}
+.vcol.lvl1 .run{min-height:4.2rem}
+.vcol.lvl1 .prow{font-size:clamp(14px,1.05vw,18px);padding:.3rem .55rem}
+.vcol.lvl2 .vbody{gap:.32rem}
+.vcol.lvl2 .run{flex-wrap:nowrap;align-items:center;min-height:3.4rem}
+.vcol.lvl2 .run .tm,.vcol.lvl2 .run .nm{font-size:clamp(18px,1.55vw,26px)}
+.vcol.lvl2 .run .rt{flex:1 1 auto;min-width:0;display:block;white-space:nowrap;text-overflow:ellipsis;-webkit-line-clamp:unset;font-size:clamp(14px,1.2vw,19px)}
+.vcol.lvl2 .prow{font-size:clamp(13px,.98vw,17px);padding:.26rem .5rem}
+.vcol.lvl3 .run{min-height:2.9rem;padding:.35rem .6rem}
+.vcol.lvl3 .run .tm,.vcol.lvl3 .run .nm{font-size:clamp(16px,1.3vw,22px)}
+.vcol.lvl3 .run .rt{font-size:clamp(13px,1.05vw,16px)}
+.vcol.lvl3 .past{display:none}
+.vcol.lvl3 .prow{display:none}
+/* 반응형 ──
    · 가로 와이드(가로가 세로보다 긴 화면): 차량 수만큼 가로로 꽉 차게 (기본 3대 = 3단).
    · 세로 모니터(portrait): 1~2단으로 자동 변환하고 위아래로 이어 붙인다.
    · 좁은 화면(폰·작은 모니터): 1~2단. */
@@ -1399,6 +1412,26 @@ function drawCols() {
     html.push('</div></div>');
   }
   box.innerHTML = html.join('');
+  fitCols();
+}
+/* 넘치는 컬럼은 한 단씩 밀도를 올려 **스크롤 없이** 전부 보이게 한다.
+   lvl1 = 여백·지난줄 축소, lvl2 = 배차를 한 줄로, lvl3 = 지난줄 숨김(마지막 수단) */
+function fitCols() {
+  var box = $('cols');
+  if (!box || !box.children || !box.children.length) return;
+  var i, k, col, body, lvl;
+  for (i = 0; i < box.children.length; i++) {
+    col = box.children[i];
+    if (!col || !col.querySelector) continue;
+    body = col.querySelector('.vbody');
+    if (!body) continue;
+    col.className = 'vcol';
+    for (k = 0; k < 3; k++) {
+      if (body.scrollHeight <= body.clientHeight + 1) break;
+      lvl = k + 1;
+      col.className = 'vcol lvl' + lvl;
+    }
+  }
 }
 /* 배차 한 줄 — 시간 · 이름 · 목적지가 붙어 한눈에 읽힌다(가운데 빈 공간 없음) */
 function runHtml(r, cls) {
