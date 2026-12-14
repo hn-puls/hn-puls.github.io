@@ -148,8 +148,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 @media (prefers-reduced-motion:reduce){.run.now{animation:none}.run.now::after{display:none}}
 .vempty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:clamp(18px,1.3vw,24px);font-weight:800;text-align:center;padding:1rem}
 .vnote{flex:0 0 auto;margin-top:auto;padding:.55rem .7rem;border-radius:.6rem;background:rgba(247,144,9,.08);border:1px solid rgba(247,144,9,.22);color:#8A4B00;font-size:clamp(14px,.95vw,18px);font-weight:700;line-height:1.45;word-break:keep-all}
-/* ── 오른쪽 예약·전달 패널 — 시트 '예약현황' 탭 + 오늘 배차 탭 전달사항 ──
-   항목은 모두 **한 줄**(넘치면 끝만 …), 칸이 모자라면 글씨를 줄이고 그래도 넘치면 아래쪽 줄부터 접는다 */
+/* ── 오른쪽 예약·전달 패널 — 오늘 배차 탭 오른쪽 전달사항(O~R열)만 ──
+   항목은 모두 **한 줄**(넘치면 글씨를 줄인다), 접거나 숨기지 않고 다 보여 준다 */
 .rescol{--k:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--ln);border-radius:1rem;overflow:hidden;box-shadow:var(--sh)}
 .reshd{flex:0 0 auto;display:flex;align-items:center;gap:.5rem;padding:.7rem .9rem .6rem;border-bottom:1px solid var(--ln2);background:linear-gradient(180deg,#FFFDF7,#FFFFFF)}
 .reshd .ri{font-size:clamp(14px,1vw,19px);line-height:1}
@@ -171,6 +171,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .rrow .rn{min-width:0;font-weight:900;color:#0F172A;letter-spacing:-.02em;white-space:nowrap;overflow:hidden}
 .rrow .rr{min-width:0;color:#3D4A5C;font-weight:700;white-space:nowrap;overflow:hidden}
 .rrow .rr i{font-style:normal;font-size:.82em;font-weight:900;color:#B54708}
+.rrow .rr i.b-done{color:#7A8698}
+.rrow .rr i.b-pre{color:#B54708}
 .rrow.today{background:rgba(235,182,66,.13)}
 .rrow.today .rd{color:#8A5A00}
 .rrow.dim .rtm,.rrow.dim .rn{color:#7A8698}
@@ -179,7 +181,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .rleave span{font-size:calc(clamp(11px,.86vw,16px)*var(--k,1)*var(--fs,1));font-weight:900;color:#067647;font-variant-numeric:tabular-nums;
   background:rgba(18,183,106,.10);border:1px solid rgba(18,183,106,.28);border-radius:.42rem;padding:.06rem .42rem}
 .rnote{font-size:calc(clamp(11px,.9vw,17px)*var(--k,1)*var(--fs,1));font-weight:700;color:#46536A;line-height:1.42;
-  padding:calc(.06rem*var(--k,1)) calc(.26rem*var(--k,1));white-space:nowrap;overflow:hidden}
+  padding:calc(.06rem*var(--k,1)) calc(.26rem*var(--k,1));white-space:normal;word-break:keep-all}
 .rempty{color:#93A0B1;font-size:calc(clamp(12px,.9vw,16px)*var(--k,1));font-weight:800;padding:.6rem .3rem;text-align:center}
 .foot{flex:0 0 auto;display:flex;align-items:center;gap:.8rem;font-size:clamp(13px,.9vw,17px);color:#64748B;font-weight:700;padding:0 .2rem}
 .foot .live{display:inline-flex;align-items:center;gap:.35rem}
@@ -1157,7 +1159,7 @@ var NOW_AFTER = 10;            /* … 시작 **10분 후**에 꺼진다(총 20�
 var T = { auth: '', role: '', isAdmin: false, ver: 0, tabs: [], tab: '', calTab: '', grid: null,
   csv: '', calCsv: '', cached: false, savedCsv: '', savedNotice: '',
   cal: {}, notices: [], notes: {}, notice: { text: '' }, vehs: [], wx: { t: null, code: null, at: 0 },
-  reserves: [], resAt: 0, fs: 1,
+  fs: 1,
   at: 0, busy: false, busyAt: 0, bad: false, lock: true };
 
 function $(id) { return (typeof document !== 'undefined') ? document.getElementById(id) : null; }
@@ -1363,7 +1365,6 @@ function cacheLoad() {
   if (o.notice && typeof o.notice.text === 'string') T.notice = o.notice;
   if (o.vehs && o.vehs.length) T.vehs = o.vehs;
   if (o.notes) T.notes = o.notes;
-  if (o.res && o.res.length) T.reserves = o.res;      /* 예약현황도 함께 — 끊겨도 오른쪽 패널이 빈 채로 남지 않게 */
   T.at = parseInt(o.at, 10) || 0;
   T.cached = true;
   T.savedCsv = T.csv;
@@ -1373,17 +1374,15 @@ function cacheLoad() {
 function cacheSave() {
   if (!T.grid || !T.csv || !T.tab) return;
   var ntx = String((T.notice && T.notice.text) || '');
-  var rj = JSON.stringify(T.reserves || []);
-  if (T.csv === T.savedCsv && ntx === T.savedNotice && rj === T.savedRes) return;    /* 바뀐 게 없으면 안 쓴다 */
+  if (T.csv === T.savedCsv && ntx === T.savedNotice) return;    /* 바뀐 게 없으면 안 쓴다 */
   var o = { v: 1, date: todayISO(), at: T.at || Date.now(), tab: T.tab, csv: T.csv,
-    calTab: T.calTab, calCsv: T.calCsv || '', notice: T.notice || { text: '' }, vehs: T.vehs || [], notes: T.notes || {},
-    res: T.reserves || [] };
+    calTab: T.calTab, calCsv: T.calCsv || '', notice: T.notice || { text: '' }, vehs: T.vehs || [], notes: T.notes || {} };
   try {
     lsSet(LS_CACHE, JSON.stringify(o));
-    T.savedCsv = T.csv; T.savedNotice = ntx; T.savedRes = rj; T.cached = false;
+    T.savedCsv = T.csv; T.savedNotice = ntx; T.cached = false;
   } catch (e) {}                       /* 저장 공간이 모자라도 화면은 그대로 쓴다 */
 }
-function cacheDrop() { try { lsDel(LS_CACHE); } catch (e) {} T.savedCsv = ''; T.savedNotice = ''; T.savedRes = ''; }
+function cacheDrop() { try { lsDel(LS_CACHE); } catch (e) {} T.savedCsv = ''; T.savedNotice = ''; }
 
 /* ── 읽기 ── */
 function loadAll() {
@@ -1755,9 +1754,10 @@ function fitPanel(col) {
   }
   col.style.setProperty('--k', String(lo));
 }
-/* 예약 줄이 가로로 잘리는가 — 글씨 설정(크게·특대)에서도 날짜·구간이 끝까지 보이게 */
+/* 예약 줄이 가로로 잘리는가 — 글씨 설정(크게·특대)에서도 날짜·구간이 끝까지 보이게
+   (.rnote 는 줄바꿈되므로 여기서 재지 않는다 — 세로 높이는 body.scrollHeight 가 본다) */
 function panelOver(col) {
-  var els = col.querySelectorAll ? col.querySelectorAll('.rrow .rn,.rrow .rr,.rnote') : [], i, w, slack;
+  var els = col.querySelectorAll ? col.querySelectorAll('.rrow .rn,.rrow .rr') : [], i, w, slack;
   for (i = 0; i < els.length; i++) {
     if (!els[i].clientWidth) continue;
     /* 이름 칸(auto)은 글자 폭과 거의 같다 — 2px 넘게 삐져나올 때만 넘침으로 본다 */
@@ -1924,21 +1924,27 @@ function splitDown(ev) {
 }
 
 /* ── 오른쪽 예약·전달 패널 ────────────────────────────────────
-   시트 '예약현황' 탭(서버 action=reserve) + 오늘 배차 탭 오른쪽 전달사항을 한 칸에 모은다.
-   오늘 예약 / 장거리 예약 / 관내 예약 / 고정 운행 / 전달 / 연차 — 모두 **한 항목 한 줄**. */
-var NOTE_STOP = ['오전', '오후', '까지', '이용', '연차', '입원', '종료', '출발', '도착', '오늘', '내일'];
+   **오늘 배차 탭 오른쪽 전달사항(O~R열)만** 읽는다 — 따로 있던 '예약현황' 탭은 보지 않는다
+   (2026-12-14 사용자 지시: "예약현황판은 여기꺼만 연동").
+   고정 운행 / 날짜별 예약(오늘·장거리·관내) / 전달 / 연차 — 모두 **한 항목 한 줄**. */
+var NOTE_STOP = ['오전', '오후', '까지', '부터', '이용', '연차', '입원', '퇴원', '종료', '출발', '도착', '오늘', '내일'];
 var SERIAL_RE = /^\d{5}$/;
 var DATE_HEAD_RE = /^(\d{4}\s*[-.\/]\s*\d{1,2}\s*[-.\/]\s*\d{1,2}|\d{1,2}\s*[\/.]\s*\d{1,2}\s*일?|\d{1,2}\s*월\s*\d{1,2}\s*일)\s*(?:\(\s*[일월화수목금토]\s*\))?\s*/;
+/* 날짜 바로 뒤에 기간·안내가 붙은 줄 — 예약이 아니라 **전달**이다
+   ('1/4(월)까지 은광학교 이용', '1/6(월)부터 …', '12.4-3439/12.10-3329 / 12.14-3439') */
+var PERIOD_HEAD_RE = /^(?:까지|부터|~|∼|-|–|·|,)/;
+/* 날짜만 적힌 줄 — '연차사항 …' 이 다음 줄로 이어질 때(12월31일) */
+var PURE_DATE_RE = /^(?:\d{1,2}\s*월\s*\d{1,2}\s*일|\d{1,2}\s*[\/.]\s*\d{1,2}\s*일?)[\s,·\/]*$/;
+var NOTE_TIME_RE = /(\d{1,2})\s*[:：]\s*(\d{2})/;
 function padHHMM(t) {
   var m = /^(\d{1,2}):(\d{2})$/.exec(String(t == null ? '' : t).trim());
   if (!m) return '';
   var h = parseInt(m[1], 10);
   return (h < 10 ? '0' : '') + h + ':' + m[2];
 }
-function routeOfRes(r) {
-  var a = String(r.from || '').trim(), b = String(r.to || '').trim();
-  if (a && b) return a + '→' + b;
-  return a || b || '';
+/* 구간은 시트에 적힌 그대로 보이게 — '해남 - 광주세계로탑치과' → '해남→광주세계로탑치과' */
+function routeDisp(s) {
+  return String(s == null ? '' : s).replace(/\s*[-–]\s*/g, '→').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
 }
 /* 시트 칸이 날짜를 46387 같은 엑셀 일련번호로 남긴 경우(전달사항에 가끔 생긴다) */
 function serialIso(t) {
@@ -1947,7 +1953,9 @@ function serialIso(t) {
   var d = new Date(Date.UTC(1899, 11, 30) + n * 86400000);
   return isoOf(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
 }
-/* '12/18(금) 송철섭 09:40 현산 - 우리병원' → {iso, name, time} */
+/* '12/18(금) 송철섭 09:40 현산 - 우리병원 (재가)' → {iso, name, time, end, route, memo}
+   · 이름과 시간이 붙어 있어도 나눈다 — '김일호09:30문내면외암길44-광주보훈병원'
+   · 시간이 둘이면(13:30 15:30) 앞이 출발, 뒤가 끝나는 시간 */
 function noteDated(txt) {
   var t = String(txt == null ? '' : txt).trim();
   var m = DATE_HEAD_RE.exec(t);
@@ -1958,21 +1966,29 @@ function noteDated(txt) {
     if (mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31) iso = isoOf(inferYear(mo, dd, todayISO()), mo, dd);
   } else iso = reserveIso(head, todayISO());
   if (!iso) return null;
-  var rest = t.slice(m[0].length);
-  var nm = /^([가-힣]{2,5})/.exec(rest), name = nm ? nm[1] : '';
-  if (name && indexOf(NOTE_STOP, name) >= 0) name = '';
-  return { iso: iso, name: name, time: reserveTime(rest), rest: rest };
-}
-/* 예약현황에 같은 날짜·같은 이름이 이미 있는가 — 전달사항의 같은 줄을 두 번 보이지 않게 */
-function resHasDate(iso, name) {
-  var list = T.reserves || [], i, nm = String(name || '').replace(/\s+/g, '');
-  if (!nm) return false;
-  for (i = 0; i < list.length; i++) {
-    if (String(list[i].date) !== iso) continue;
-    var rn = String(list[i].name || '').replace(/\s+/g, '');
-    if (rn && (rn === nm || rn.indexOf(nm) === 0 || nm.indexOf(rn) === 0)) return true;
+  var rest = t.slice(m[0].length).replace(/^\s+/, ''), name = '', time = '', end = '', route = '', memo = '';
+  if (!rest) return { iso: iso, name: '', time: '', end: '', route: '', memo: '', period: false, rest: '' };
+  if (PERIOD_HEAD_RE.test(rest))            /* 기간·차량 기록 — 예약이 아니라 전달 */
+    return { iso: iso, name: '', time: '', end: '', route: '', memo: '', period: true, rest: rest };
+  var tm = NOTE_TIME_RE.exec(rest);
+  if (tm) {
+    name = rest.slice(0, tm.index).replace(/[\s,·]+$/, '');
+    time = padHHMM(tm[1] + ':' + tm[2]);
+    route = rest.slice(tm.index + tm[0].length).replace(/^\s+/, '');
+  } else {
+    var nm = /^([가-힣]{2,5})/.exec(rest);
+    name = nm ? nm[1] : '';
+    route = nm ? rest.slice(nm[0].length).replace(/^\s+/, '') : rest;
   }
-  return false;
+  /* 두 번째 시간은 끝나는 시간 — '13:30 15:30 북일 - 해남 터미널' */
+  var t2 = /^(\d{1,2})\s*[:：]\s*(\d{2})\s+/.exec(route);
+  if (t2) { end = padHHMM(t2[1] + ':' + t2[2]); route = route.slice(t2[0].length).replace(/^\s+/, ''); }
+  /* 끝에 붙은 괄호는 배지로 — (가예약) · (재가) */
+  var pm = /\(([^)]*)\)\s*$/.exec(route);
+  if (pm && pm.index > 0) { memo = String(pm[1]).trim(); route = route.slice(0, pm.index).replace(/[\s-–]+$/, ''); }
+  name = name.replace(/[\s,·]+$/, '');
+  if (!name || !/^[가-힣]{2,5}$/.test(name) || indexOf(NOTE_STOP, name) >= 0) name = '';
+  return { iso: iso, name: name, time: time, end: end, route: route, memo: memo, period: false, rest: rest };
 }
 /* 오늘 배차표에 이미 들어 있는 전달사항 — 같은 이름(있으면 시간까지)의 그 날 배차가 있다 */
 function dayHasRun(day, nd) {
@@ -2014,65 +2030,82 @@ function leaveSort(list, today) {
   out.sort();
   return out;
 }
+/* 한 줄에 적힌 연차 날짜 — '연차사항 12월18일 12월23일 …' · '12월31일' */
+function pushLeaveDates(arr, t, today) {
+  var re = /(\d{1,2})\s*(?:월|[\/.\-])\s*(\d{1,2})\s*일?/g, m;
+  while ((m = re.exec(String(t)))) {
+    var mo = parseInt(m[1], 10), dd = parseInt(m[2], 10);
+    if (mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31) arr.push(isoOf(inferYear(mo, dd, today), mo, dd));
+  }
+}
+/* 예약은 날짜 → 시간 순서로 — 시트에 적힌 순서가 흘트려져도 보기 좋게 */
+function resSort(list) {
+  list.sort(function (a, b) {
+    var ka = String(a.date) + ' ' + (a.time || '99:99'), kb = String(b.date) + ' ' + (b.time || '99:99');
+    return ka < kb ? -1 : (ka > kb ? 1 : 0);
+  });
+  return list;
+}
+/* 오늘 배차 탭 오른쪽 전달사항(O~R열) **만**으로 오른쪽 패널을 만든다.
+   ① 고정 운행 — 오늘 요일 것만(배차표에 들어 있으면 done)
+   ② 날짜별 예약 — 오늘은 '오늘', 나머지는 관외 지명이 있으면 장거리 · 없으면 관내
+   ③ 날짜 뒤에 '까지·부터·~·-'가 붙은 줄·이름 없는 줄은 전달
+   ④ 연차사항(다음 줄로 이어지는 날짜만 줄 포함) */
 function reserveModel(day) {
   var today = todayISO(), dow = (day && day.dow != null) ? day.dow : kstNow().getUTCDay();
   var out = { today: [], far: [], near: [], fixed: [], notes: [], leave: [], total: 0 };
-  var list = T.reserves || [], i, r, ds, f, t, nd, m, rs;
+  var i, f, t, nd, rs, r, kind, notes = (day && day.notes) || [], leaveOn = false;
 
-  for (i = 0; i < list.length; i++) {
-    r = list[i]; ds = String(r.date || '');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(ds) || ds < today) continue;
-    if (ds === today) out.today.push(r);
-    else if (String(r.kind) === '장거리') out.far.push(r);
-    else out.near.push(r);
-  }
-  out.total = out.today.length + out.far.length + out.near.length;
-
-  /* 오늘 요일의 고정 운행 — 이미 배차표에 있으면 흐리게(done) */
+  /* ① 오늘 요일의 고정 운행 — 이미 배차표에 있으면 흐리게(배차됨) */
   for (i = 0; i < ((day && day.fixed) || []).length; i++) {
     f = parseFixedRun(day.fixed[i]);
     if (!f || indexOf(f.days, dow) < 0) continue;
     out.fixed.push({ name: f.name, times: f.times, route: f.route, done: fixedDone(day, f) });
   }
 
-  /* 배차 탭 오른쪽 전달사항 — 예약현황·오늘 배차에 이미 있는 줄은 뺀다. 연차·날짜칸은 따로 */
-  for (i = 0; i < ((day && day.notes) || []).length; i++) {
-    t = String(day.notes[i] || '').trim();
+  /* ② 오늘 배차 탭 오른쪽 전달사항 — 이 줄들이 패널의 전부다 */
+  for (i = 0; i < notes.length; i++) {
+    t = String(notes[i] || '').trim();
     if (!t) continue;
-    if (SERIAL_RE.test(t)) { rs = serialIso(t); if (rs) out.leave.push(rs); continue; }
-    if (/연차/.test(t)) {
-      var re = /(\d{1,2})\s*(?:월|[\/.\-])\s*(\d{1,2})\s*일?/g;
-      while ((m = re.exec(t))) {
-        var mo = parseInt(m[1], 10), dd = parseInt(m[2], 10);
-        if (mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31) out.leave.push(isoOf(inferYear(mo, dd, today), mo, dd));
-      }
-      continue;
-    }
+    if (SERIAL_RE.test(t)) { rs = serialIso(t); if (rs) out.leave.push(rs); continue; }   /* 날짜 칸(46387) */
+    if (/연차/.test(t)) { leaveOn = true; pushLeaveDates(out.leave, t, today); continue; }
+    if (leaveOn && PURE_DATE_RE.test(t)) { pushLeaveDates(out.leave, t, today); continue; }
+    leaveOn = false;
     nd = noteDated(t);
-    if (nd && nd.name && (resHasDate(nd.iso, nd.name) || dayHasRun(day, nd))) continue;
-    out.notes.push(t);
+    if (!nd || nd.period || !nd.name) { out.notes.push(t); continue; }   /* 기간·안내·이름 없는 줄 = 전달 */
+    if (nd.iso < today) continue;                                       /* 지난 날짜 예약은 뺐다 */
+    kind = reserveKind('', nd.route, '');
+    r = { date: nd.iso, name: nd.name, time: nd.time, end: nd.end, route: nd.route,
+      memo: nd.memo, kind: kind, done: (nd.iso === today) ? dayHasRun(day, nd) : false };
+    if (nd.iso === today) out.today.push(r);
+    else if (kind === '장거리') out.far.push(r);
+    else out.near.push(r);
   }
+  resSort(out.today); resSort(out.far); resSort(out.near);
+  out.total = out.today.length + out.far.length + out.near.length;
   out.leave = leaveSort(out.leave, today);
   return out;
 }
 function resRowHtml(r, cls) {
   var p = dateParts(r.date), dd = p.m + '/' + p.d + '(' + p.w + ')';
   var tm = padHHMM(r.time) || String(r.time || '').trim();
-  var rt = routeOfRes(r);
-  if (!rt) rt = String(r.memo || '').trim() || (r.veh && r.veh !== '미정' ? String(r.veh) : '') || String(r.kind || '');
-  var mk = /가예약/.test(String(r.memo || '')) ? ' <i>가예약</i>' : '';
+  var rt = routeDisp(r.route), mk = [], memo = String(r.memo || ''), i;
+  if (/가예약/.test(memo)) mk.push(' <i class="b-pre">가예약</i>');
+  else if (memo) mk.push(' <i>(' + esc(memo) + ')</i>');
+  if (r.end) mk.push(' <i>~' + esc(r.end) + ' 종료</i>');
+  if (r.done) mk.push(' <i class="b-done">배차됨</i>');
   return '<div class="rrow' + (cls ? ' ' + cls : '') + '">' +
     '<span class="rd">' + (cls === 'today' ? '오늘' : esc(dd)) + '</span>' +
     '<span class="rtm">' + esc(tm) + '</span>' +
     '<b class="rn">' + esc(r.name || '') + '</b>' +
-    '<span class="rr">' + esc(rt) + mk + '</span></div>';
+    '<span class="rr">' + esc(rt) + mk.join('') + '</span></div>';
 }
 function reserveHtml(rv) {
   var out = [], i, f;
   out.push('<div class="rescol"><div class="reshd"><span class="ri">📌</span><b>예약 · 전달</b><span class="rcnt">' +
     (rv.total ? rv.total + '건' : '없음') + '</span></div><div class="resbody">');
   if (rv.today.length) {
-    out.push('<div class="rsec"><div class="rsh"><span>오늘</span><span class="ln"></span></div>');
+    out.push('<div class="rsec"><div class="rsh"><span>오늘</span><span class="ln"></span><b>' + rv.today.length + '</b></div>');
     for (i = 0; i < rv.today.length; i++) out.push(resRowHtml(rv.today[i], 'today'));
     out.push('</div>');
   }
@@ -2084,29 +2117,29 @@ function reserveHtml(rv) {
   if (rv.near.length) {
     out.push('<div class="rsec"><div class="rsh"><span>관내 예약</span><span class="ln"></span><b>' + rv.near.length + '</b></div>');
     for (i = 0; i < rv.near.length; i++) out.push(resRowHtml(rv.near[i], ''));
-    /* 넘치면 글씨를 줄여 **모든 예약을 다 보여 준다**(접지 않는다) */
     out.push('</div>');
   }
   if (rv.fixed.length) {
-    out.push('<div class="rsec"><div class="rsh"><span>고정 운행</span><span class="ln"></span></div>');
-    for (i = 0; i < rv.fixed.length && i < 4; i++) {
+    out.push('<div class="rsec"><div class="rsh"><span>고정 운행</span><span class="ln"></span><b>' + rv.fixed.length + '</b></div>');
+    /* 한 건도 접지 않는다 — 넘치면 fitPanel 이 글씨를 줄여 다 보여 준다 */
+    for (i = 0; i < rv.fixed.length; i++) {
       f = rv.fixed[i];
       out.push('<div class="rrow' + (f.done ? ' dim' : '') + '">' +
         '<span class="rd">' + (f.done ? '배차됨' : '오늘') + '</span>' +
         '<span class="rtm">' + esc((f.times || []).join('·')) + '</span>' +
         '<b class="rn">' + esc(f.name) + '</b>' +
-        '<span class="rr">' + esc(String(f.route || '').replace(/\s*-\s*/g, '→')) + '</span></div>');
+        '<span class="rr">' + esc(routeDisp(f.route)) + '</span></div>');
     }
     out.push('</div>');
   }
   if (rv.notes.length) {
-    out.push('<div class="rsec"><div class="rsh"><span>전달</span><span class="ln"></span></div>');
-    for (i = 0; i < rv.notes.length && i < 5; i++) out.push('<div class="rnote">' + esc(rv.notes[i]) + '</div>');
+    out.push('<div class="rsec"><div class="rsh"><span>전달</span><span class="ln"></span><b>' + rv.notes.length + '</b></div>');
+    for (i = 0; i < rv.notes.length; i++) out.push('<div class="rnote">' + esc(rv.notes[i]) + '</div>');
     out.push('</div>');
   }
   if (rv.leave.length) {
-    out.push('<div class="rsec"><div class="rsh"><span>연차</span><span class="ln"></span></div><div class="rleave">');
-    for (i = 0; i < rv.leave.length && i < 8; i++) {
+    out.push('<div class="rsec"><div class="rsh"><span>연차</span><span class="ln"></span><b>' + rv.leave.length + '</b></div><div class="rleave">');
+    for (i = 0; i < rv.leave.length; i++) {
       var p = dateParts(rv.leave[i]);
       out.push('<span>' + p.m + '/' + p.d + '</span>');
     }
@@ -2188,40 +2221,11 @@ function loadVehInfo() {
   });
 }
 
-/* 예약현황(예약현황 탭) — 오른쪽 패널. **배차와 같은 5초 주기**로 읽는다(30초 스로틀 없음).
-   시트의 예약현황·전달사항을 고치면 다음 폴링(≈5초)에 바로 뜬다.
-   · 응답이 늦어 요청이 겹치지 않게 RES_BUSY 로 막고, 25초가 지나면 버리고 다시 건다(배차 갱신과 같은 규칙).
-   · 줄이 하나도 안 바뀌었으면 화면을 다시 그리지 않는다(5초마다 통째로 다시 그리면 깜빡이고 느려진다). */
-var RES_AT = 0, RES_SIG = '', RES_BUSY = false, RES_BUSY_AT = 0;
-var RES_EVERY = 5000;             /* 배차 폴링(loadAll)과 같은 5초 */
-var RES_GAP = RES_EVERY - 1500;   /* 폴링 지터 여유 — 5초마다 한 번은 반드시 읽는다 */
-/* 예약현황 줄의 지문 — 날짜·구분·시간·이름·구간·차량·비고·상태가 하나라도 바뀌면 달라진다 */
-function resSig(rows) {
-  var out = [], i, r;
-  rows = rows || [];
-  for (i = 0; i < rows.length; i++) {
-    r = rows[i] || {};
-    out.push([r.date, r.kind, r.time, r.name, r.from, r.to, r.veh, r.memo, r.status].join('|'));
-  }
-  return out.join('\n');
-}
-function loadReserve(force) {
-  if (!T.auth) return;
-  if (RES_BUSY) { if (RES_BUSY_AT && Date.now() - RES_BUSY_AT < 25000) return; RES_BUSY = false; }
-  if (!force && RES_AT && Date.now() - RES_AT < RES_GAP) return;
-  RES_BUSY = true; RES_BUSY_AT = RES_AT = Date.now();
-  var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
-  getJson(base + '&action=reserve&_=' + Date.now(), function (j) {
-    RES_BUSY = false;
-    if (!j || !j.ok || !j.rows) return;
-    var sig = resSig(j.rows);
-    if (sig === RES_SIG) return;               /* 그대로 — 5초마다 다시 그리지 않는다 */
-    RES_SIG = sig;
-    T.reserves = j.rows;
-    if (!T.lock) { cacheSave(); render(); }
-  });
-}
+/* 오른쪽 예약·전달 패널은 **오늘 배차 탭(action=read)의 O~R열**만 읽는다 —
+   따로 '예약현황' 탭(action=reserve)을 읽지 않으므로, 시트의 오른쪽 칸을 고치면
+   배차와 같은 폴링(5초)에 그대로 뜬다(2026-12-14 지시: "예약현황판은 여기꺼만 연동"). */
 
+/* ── 화면 글씨 크기 (75% ~ 135%, 5% 간격 13단계) ── */
 /* ── 화면 글씨 크기 (75% ~ 135%, 5% 간격 13단계) ── */
 function fsLevel() {
   var i = parseInt(T.fs, 10);
@@ -2266,10 +2270,9 @@ function start() {
     render();
   }
   loadVehInfo();
-  loadReserve(true);
   loadAll();
   if (T.pollTimer) clearInterval(T.pollTimer);
-  T.pollTimer = setInterval(function () { loadAll(); loadReserve(false); }, 5000);
+  T.pollTimer = setInterval(function () { loadAll(); }, 5000);
   if (!T.clockTimer) T.clockTimer = setInterval(drawClock, 1000);
 }
 function boot() {
