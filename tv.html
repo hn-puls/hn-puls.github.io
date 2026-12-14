@@ -79,7 +79,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .dot.v1{background:var(--v1)}.dot.v2{background:var(--v2)}.dot.v3{background:var(--v3)}.dot.v4{background:var(--v4)}
 .drv{font-size:clamp(16px,1.15vw,24px);font-weight:800;color:#334155;letter-spacing:-.02em}
 .vcnt{margin-left:auto;font-size:clamp(15px,1.05vw,22px);font-weight:900;color:#475569;font-variant-numeric:tabular-nums}
-.vbody{flex:1 1 auto;min-height:0;overflow:auto;padding:.6rem .6rem .7rem;display:flex;flex-direction:column;gap:.5rem;scrollbar-width:none;justify-content:center}
+.vbody{flex:1 1 auto;min-height:0;overflow:auto;padding:.6rem .6rem .7rem;display:flex;flex-direction:column;gap:.5rem;scrollbar-width:none;justify-content:flex-start}
 .vbody::-webkit-scrollbar{display:none}
 .past{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);color:#475569;font-weight:900;padding:.3rem .25rem .1rem;display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
 .past .pbar{flex:1 1 auto;height:2px;background:var(--ln2)}
@@ -105,7 +105,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .tag{flex:0 0 auto;align-self:center;font-size:clamp(13px,.9vw,17px);font-weight:900;letter-spacing:0;padding:.24rem .5rem;border-radius:.45rem;background:var(--acc);color:#fff;line-height:1.2}
 .tag.nx{background:var(--acc);color:#fff}
 .vempty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:clamp(18px,1.3vw,24px);font-weight:800;text-align:center;padding:1rem}
-.vnote{flex:0 0 auto;padding:.55rem .7rem;border-radius:.6rem;background:rgba(247,144,9,.08);border:1px solid rgba(247,144,9,.22);color:#8A4B00;font-size:clamp(14px,.95vw,18px);font-weight:700;line-height:1.45;word-break:keep-all}
+.vnote{flex:0 0 auto;margin-top:auto;padding:.55rem .7rem;border-radius:.6rem;background:rgba(247,144,9,.08);border:1px solid rgba(247,144,9,.22);color:#8A4B00;font-size:clamp(14px,.95vw,18px);font-weight:700;line-height:1.45;word-break:keep-all}
 .foot{flex:0 0 auto;display:flex;align-items:center;gap:.8rem;font-size:clamp(13px,.9vw,17px);color:#64748B;font-weight:700;padding:0 .2rem}
 .foot .live{display:inline-flex;align-items:center;gap:.35rem}
 .foot .led{width:.5rem;height:.5rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(18,183,106,.14)}
