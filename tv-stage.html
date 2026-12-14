@@ -90,7 +90,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .dot.v1{background:var(--v1)}.dot.v2{background:var(--v2)}.dot.v3{background:var(--v3)}.dot.v4{background:var(--v4)}
 .drv{font-size:clamp(16px,1.15vw,24px);font-weight:800;color:#334155;letter-spacing:-.02em}
 .vcnt{margin-left:auto;font-size:clamp(15px,1.05vw,22px);font-weight:900;color:#475569;font-variant-numeric:tabular-nums}
-.vbody{flex:1 1 auto;min-height:0;overflow:auto;padding:.6rem .6rem .7rem;display:flex;flex-direction:column;gap:.36rem;scrollbar-width:none;justify-content:flex-start}
+.vbody{flex:1 1 auto;min-height:0;overflow:auto;padding:.6rem .6rem .7rem;display:flex;flex-direction:column;gap:.4rem;scrollbar-width:none;justify-content:flex-start}
 .vbody::-webkit-scrollbar{display:none}
 .past{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);color:#475569;font-weight:900;padding:.3rem .25rem .1rem;display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
 .past .pbar{flex:1 1 auto;height:2px;background:var(--ln2)}
@@ -100,9 +100,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
    · --r = 그 줄의 기준 글씨 크기 — 지난 < 보통 < 지금
    · --k = **그 줄만** 넘칠 때 줄이는 배율(JS fitRows) — 한 줄이 길다고 칸 전체를 작게 만들지 않는다
    · --l = 칸 전체 단계(lvl1·lvl2), --fs = 화면 글씨 설정(작게·보통·크게·특대) */
-.run{flex:0 0 auto;display:grid;position:relative;
+.run{flex:1 1 auto;display:grid;position:relative;max-height:5.2rem;
   grid-template-columns:var(--tw,3.05em) minmax(0,auto) minmax(0,1fr) auto;
-  align-items:baseline;column-gap:.5em;
+  align-items:center;column-gap:.5em;
   padding:.3rem .7rem;border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
   font-variant-numeric:tabular-nums;overflow:hidden;
   --r:clamp(19px,1.34vw,26px);--k:1;
@@ -113,14 +113,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
   letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .run .tag{align-self:center}
 /* 지난 배차 — 한 단 작은 글씨 1줄, 그러나 읽히게 */
-.run.old{--r:clamp(13px,.92vw,18px);background:#F4F7FA;border-color:var(--ln);padding:.2rem .7rem}
+.run.old{--r:clamp(13px,.92vw,18px);flex:1 1 auto;max-height:3.4rem;background:#F4F7FA;border-color:var(--ln);padding:.2rem .7rem}
 .run.old .tm,.run.old .nm{color:#38445A;font-weight:800}
 .run.old .rt{color:#586577;font-weight:700}
 /* 다음 배차 — 보통보다 조금 크게, 색은 차분하게(파랑 없음) */
 .run.next{--r:clamp(20px,1.4vw,27px);background:#FFFFFF;border-color:rgba(15,23,42,.20);
   box-shadow:inset 0 0 0 1.5px rgba(15,23,42,.08)}
 /* 지금 배차 — 가장 큰 글씨 + 따뜻한 골드가 은은하게 반짝인다(파랑 강조 없음) */
-.run.now{--r:clamp(24px,1.82vw,36px);padding:.42rem .8rem;
+.run.now{--r:clamp(24px,1.82vw,36px);max-height:6.4rem;padding:.42rem .8rem;
   background:linear-gradient(105deg,#FFFCF3 0%,#FFF4D9 38%,#FFFAEC 64%,#FFF2CF 100%);
   background-size:240% 100%;border-color:#EFC65E;
   box-shadow:0 8px 22px rgba(196,145,37,.20),inset 0 0 0 2px rgba(235,182,66,.55);
@@ -1594,20 +1594,50 @@ function fitCol(col) {
   if (!colFits(col, body)) { col.className = 'vcol lvl1'; fitRows(col); }
   if (!colFits(col, body)) { col.className = 'vcol lvl2'; fitRows(col); }
 }
-/* 줄마다 — 시간·이름·구간 중 넘치는 것이 있으면 그 줄의 --k 만 0.62 까지 낮춘다 */
+/* 줄마다 — 시간·이름·구간 중 넘치는 것이 있으면 그 줄의 --k 만 0.62 까지 낮춘다.
+   ★ overflow:hidden + ellipsis 인 칸은 scrollWidth 가 잘린 폭으로 나와서 넘짐을 못 찾는다.
+   그래서 같은 글꾸·자간·단어간격으로 **보이지 않는 칸에 한 번 찍어** 글자 폭을 잰다. */
+var __MEAS = null;
+function textW(el) {
+  if (!el || typeof document === 'undefined' || !document.createElement) return 0;
+  var txt = el.textContent || '';
+  if (!txt) return 0;
+  var cs = null;
+  try { cs = window.getComputedStyle(el); } catch (e) { cs = null; }
+  if (!cs) return 0;
+  try {
+    if (!__MEAS) {
+      __MEAS = document.createElement('span');
+      __MEAS.style.cssText = 'position:absolute;left:-99999px;top:0;white-space:pre;visibility:hidden;pointer-events:none';
+      document.body.appendChild(__MEAS);
+    }
+    __MEAS.style.font = cs.font || (cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily);
+    __MEAS.style.letterSpacing = cs.letterSpacing || 'normal';
+    __MEAS.style.wordSpacing = cs.wordSpacing || 'normal';
+    __MEAS.textContent = txt;
+    return __MEAS.getBoundingClientRect().width;
+  } catch (e) { return 0; }
+}
 function fitRows(col) {
-  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, cells, row, k, guard;
+  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, row, cells, j, cell, w, k, r, shrunk, guard;
   for (i = 0; i < runs.length; i++) {
     row = runs[i];
     if (!row.style || !row.style.setProperty) continue;
     row.style.setProperty('--k', '1');
     cells = [row.querySelector('.rt'), row.querySelector('.nm')];
-    for (guard = 0; guard < 24; guard++) {
-      if (!row.clientWidth) break;                 /* 숨은 화면·DOM 스텁 */
-      if (!over(cells)) break;
+    for (guard = 0; guard < 8; guard++) {
+      r = 1; shrunk = false;
+      for (j = 0; j < cells.length; j++) {
+        cell = cells[j];
+        if (!cell || !cell.clientWidth) continue;
+        w = textW(cell);
+        if (w > cell.clientWidth + 0.5) { shrunk = true; if (cell.clientWidth / w < r) r = cell.clientWidth / w; }
+      }
+      if (!shrunk) break;
       k = parseFloat(row.style.getPropertyValue('--k')) || 1;
+      k = Math.max(0.62, Math.round(k * r * 100) / 100);
+      row.style.setProperty('--k', String(k));
       if (k <= 0.62) break;
-      row.style.setProperty('--k', String(Math.max(0.62, Math.round((k - 0.04) * 100) / 100)));
     }
   }
 }
@@ -1616,11 +1646,11 @@ function over(cells) {
   for (i = 0; i < cells.length; i++) {
     c = cells[i];
     if (!c) continue;
-    if (c.clientWidth && c.scrollWidth > c.clientWidth + 1) return true;
+    if (c.clientWidth && textW(c) > c.clientWidth + 0.5) return true;
   }
   return false;
 }
-/* 시간 칸 폭 — 이름·구간의 왼쪽 끝이 줄마다 같은 선에 오게. 지금 줄은 글씨가 커서 자기 폭을 따로 쓴다 */
+/* 시간 칸 폭·구간의 왼쪽 끝이 줄마다 같은 선에 오게. 지금 줄은 글씨가 커서 자기 폭을 따로 쓴다 */
 function syncTw(col) {
   var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], j, tm, w = 0, bw, cur;
   for (j = 0; j < runs.length; j++) {
@@ -1797,7 +1827,7 @@ function resRowHtml(r, cls) {
   var p = dateParts(r.date), dd = p.m + '/' + p.d + '(' + p.w + ')';
   var tm = padHHMM(r.time) || String(r.time || '').trim();
   var rt = routeOfRes(r);
-  if (!rt) rt = String(r.memo || '').trim() || (r.veh && r.veh !== '미정' ? String(r.veh) : '');
+  if (!rt) rt = String(r.memo || '').trim() || (r.veh && r.veh !== '미정' ? String(r.veh) : '') || String(r.kind || '');
   var mk = /가예약/.test(String(r.memo || '')) ? ' <i>가예약</i>' : '';
   return '<div class="rrow' + (cls ? ' ' + cls : '') + '">' +
     '<span class="rd">' + (cls === 'today' ? '오늘' : esc(dd)) + '</span>' +
@@ -1815,8 +1845,8 @@ function reserveHtml(rv) {
     out.push('</div>');
   }
   if (rv.far.length) {
-    out.push('<div class="rsec" data-min="1"><div class="rsh"><span>장거리 예약</span><span class="ln"></span><b>' + rv.far.length + '</b></div>');
-    for (i = 0; i < rv.far.length && i < 8; i++) out.push(resRowHtml(rv.far[i], ''));
+    out.push('<div class="rsec" data-min="1"><div class="rsh"><span>장거리 예약</span><span class="ln"></span><b>' + (rv.far.length > 10 ? '10+' : rv.far.length) + '</b></div>');
+    for (i = 0; i < rv.far.length && i < 10; i++) out.push(resRowHtml(rv.far[i], ''));
     out.push('</div>');
   }
   if (rv.near.length) {
