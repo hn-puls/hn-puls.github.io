@@ -1631,7 +1631,7 @@ function fitRows(col) {
         cell = cells[j];
         if (!cell || !cell.clientWidth) continue;
         w = textW(cell);
-        if (w > cell.clientWidth + 0.5) { shrunk = true; if (cell.clientWidth / w < r) r = cell.clientWidth / w; }
+        if (w > cell.clientWidth - 2) { shrunk = true; if (cell.clientWidth / w < r) r = cell.clientWidth / w; }
       }
       if (!shrunk) break;
       k = parseFloat(row.style.getPropertyValue('--k')) || 1;
@@ -1664,7 +1664,13 @@ function syncTw(col) {
       if (bw > 0 && cur.style) cur.style.setProperty('--tw', Math.ceil(bw + 2) + 'px');
     } else if (bw > w) w = bw;
   }
-  if (w > 0 && col.style) col.style.setProperty('--tw', Math.ceil(w + 2) + 'px');
+  if (w > 0 && col.style) {
+    col.style.setProperty('--tw', Math.ceil(w + 2) + 'px');
+    /* 다음 줄도 칸과 같은 시간 폭을 쓴다 — 글씨가 조금 커도 구간이 밀리지 않게 */
+    for (j = 0; j < runs.length; j++) {
+      if (runs[j] !== cur && runs[j].style && runs[j].style.removeProperty) runs[j].style.removeProperty('--tw');
+    }
+  }
 }
 /* 이 칸이 스크롤 없이 다 보이는가 — 세로만 본다(가로는 fitRows 가 줄마다 잡는다) */
 function colFits(col, body) {
