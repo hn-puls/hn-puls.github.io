@@ -1431,11 +1431,23 @@ function leaveToday() {
   for (i = 0; i < list.length; i++) if (String(list[i]).replace(/\s+/g, '')) out.push(String(list[i]));
   return out;
 }
+/* 차량 보이는 순서 — 차량 목록(vehicles.v1: 3329 · 5988 · 3439) 순서, 없으면 기본 순서.
+   요약 배지도 컬럼과 같은 순서로 놓는다(파서가 번호순으로 정렬해도 화면 자리가 흔들리지 않게). */
+function orderVehs(day, vehs) {
+  var order = [], seen = {}, i, no;
+  var nums = [], DEF_ORDER = ['3329', '5988', '3439'];
+  for (i = 0; i < (vehs || []).length; i++) nums.push(String(vehs[i].no));
+  if (!nums.length) nums = DEF_ORDER.slice();
+  for (i = 0; i < nums.length; i++) { no = nums[i]; if (no && !seen[no]) { seen[no] = 1; order.push(no); } }
+  for (i = 0; i < day.vehs.length; i++) { no = String(day.vehs[i]); if (!seen[no]) { seen[no] = 1; order.push(no); } }
+  return order.length ? order : DEF_ORDER.slice();
+}
 function drawSummary() {
   var day = dayRuns(), lv = leaveToday(), out = [], i;
+  var ord = orderVehs(day, T.vehs);
   out.push('<span class="pill"><b>' + day.total + '</b>건 배차</span>');
-  for (i = 0; i < day.vehs.length; i++) {
-    var no = day.vehs[i];
+  for (i = 0; i < ord.length; i++) {
+    var no = ord[i];
     out.push('<span class="pill">' + esc(no) + ' <b>' + ((day.byVeh[no] || []).length) + '</b></span>');
   }
   for (i = 0; i < lv.length; i++) out.push('<span class="pill LV">연차·일정 <b>' + esc(lv[i]) + '</b></span>');
@@ -1446,15 +1458,7 @@ function drawCols() {
   var box = $('cols');
   if (!box) return;
   var day = dayRuns(), now = minOf(hmNow()), i, j;
-  var order = [], seenO = {}, ono;
-  /* 컬럼 순서는 차량 목록(vehicles.v1: 3329 · 5988 · 3439) 순서를 따른다 — 새로 고쳐도 자리가 바뀌지 않게.
-     차량 목록을 아직 못 받았으면 기본 순서를 쓴다(파서가 숫자로 정렬해도 화면 자리는 고정). */
-  var onums = [], DEF_ORDER = ['3329', '5988', '3439'];
-  for (i = 0; i < (T.vehs || []).length; i++) onums.push(String(T.vehs[i].no));
-  if (!onums.length) onums = DEF_ORDER.slice();
-  for (i = 0; i < onums.length; i++) { ono = onums[i]; if (ono && !seenO[ono]) { seenO[ono] = 1; order.push(ono); } }
-  for (i = 0; i < day.vehs.length; i++) { ono = String(day.vehs[i]); if (!seenO[ono]) { seenO[ono] = 1; order.push(ono); } }
-  if (!order.length) order = DEF_ORDER.slice();
+  var order = orderVehs(day, T.vehs);
   box.className = 'cols n' + Math.min(6, Math.max(1, order.length));
   var html = [];
   for (i = 0; i < order.length; i++) {
