@@ -890,7 +890,7 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 /* 2줄 — 구간 · 비고(종료 시간). 둘 다 없으면 줄 자체를 만들지 않는다 */
 .rsub{margin-top:.1rem;font-size:.75rem;font-weight:600;color:var(--t2);letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rsub i{font-style:normal;color:var(--t3)}
-.rsub .sep{margin:0 .26rem;color:var(--t3);font-weight:700}
+.rsub .rdot{margin:0 .26rem;color:var(--t3);font-weight:700}
 .rveh{font-size:.62rem;font-weight:750;line-height:1.3;padding:.1rem .34rem;border-radius:.38rem;background:var(--fill);color:var(--t2);font-variant-numeric:tabular-nums}
 .rveh.ok{color:#067647;background:rgba(18,183,106,.13)}
 .rst{font-size:.62rem;font-weight:750;line-height:1.3;padding:.1rem .3rem;border-radius:.38rem;color:#B54708;background:rgba(247,144,9,.14)}
@@ -6708,7 +6708,7 @@ function resCard(r) {
   if (r.from || r.to) sub.push(esc(r.from || '') + (r.from && r.to ? ' <i>→</i> ' : '') + esc(r.to || ''));
   /* 배지가 이미 알려 주는 '재가' 한 마디는 두 번 쓰지 않는다(시트 예약현황 비고 칸) */
   if (r.memo && !(nmB && /^재가(?:의료|의료급여)?$/.test(String(r.memo).replace(/\s+/g, '')))) sub.push(esc(r.memo));
-  if (sub.length) out.push('<div class="rsub">' + sub.join('<i class="sep">·</i>') + '</div>');
+  if (sub.length) out.push('<div class="rsub">' + sub.join('<i class="rdot">·</i>') + '</div>');
   /* 차량 담당 연차인 날 — 카드에도 바로 보이게. 장거리면 빨간 "장거리 불가" */
   var lvTxt = drvLeaveText(r.date);
   if (lvTxt) {
