@@ -1611,8 +1611,17 @@ function parseDispatch(grid) {
       var name = cellOf(row, c), time = cellOf(row, c + 1), route = cellOf(row, c + 2), memo = cellOf(row, c + 3);
       var isTime = TIME_RE.test(time.replace(/\s+/g, ''));
       if (!(name || time || route || memo)) continue;
-      if (isTime || (name && route)) {
+      /* 시간 칸(둘째 열)에 시간 대신 **사람 이름**이 적힌 줄 — 화요일 노래교실의 동승자 표기
+         (유미대자 | 김동호). 시간으로 읽지 않고 같은 배차의 동승자로 붙인다. */
+      var ride = (!isTime && name && !route) ? personName(time) : '';
+      /* 이름만 적힌 줄(시간·구간·비고 없음)도 배차 한 건이다 — 노래교실은 이름만 적는다.
+         전화번호만 있는 칸은 배차가 아니라 앞 배차의 번호이므로 예전대로 아래에서 붙인다. */
+      var isRun = isTime || (!!name && (!!route || !!ride || (!time && !PHONE_RE.test(name))));
+      if (isRun) {
         var item = { name: name, time: isTime ? time.replace(/\s+/g, '') : '', route: route };
+        if (ride) item.ride = ride;
+        /* 이름·구간은 있는데 시간 칸이 시간도 이름도 아닌 글자면 잃지 않고 비고로 */
+        if (time && !isTime && !ride) memo = memo ? (time + ' ' + memo) : time;
         if (memo) item.memo = memo;
         if (PHONE_RE.test(name) || PHONE_RE.test(memo)) {
           var mm = PHONE_RE.exec(name) || PHONE_RE.exec(memo);
@@ -1660,6 +1669,22 @@ function parseDispatch(grid) {
 function runMinutes(t) {
   var m = /^(\d{1,2}):(\d{2})$/.exec(t || '');
   return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : -1;
+}
+
+/* 이름 모양(2~5글자 한글) — 시간 칸에 적힌 동승자 이름을 가려낸다. 아니면 '' */
+var PERSON_RE = /^[가-힣]{2,5}$/;
+function personName(s) {
+  var v = String(s == null ? '' : s).replace(/\s+/g, '');
+  if (!v || !PERSON_RE.test(v) || BAD_NAME_RE.test(v)) return '';
+  return v;
+}
+
+/* 화면에 쓰는 배차 이름 — 동승자가 있으면 유미대자 · 김동호 */
+function runLabel(r) {
+  if (!r) return '';
+  var n = String(r.name == null ? '' : r.name);
+  var w = String(r.ride == null ? '' : r.ride);
+  return w ? (n ? n + ' · ' + w : w) : n;
 }
 
 function sortRuns(runs) {
@@ -3244,7 +3269,10 @@ function saveEdit() {
   var route = joinRoute((byId('e_from') || {}).value, (byId('e_to') || {}).value);
   var memo = trimStr((byId('e_memo') || {}).value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('날짜를 골라 주세요'); return; }
-  if (!time) { toast('시간을 골라 주세요'); return; }
+  /* 시간 없이 이름만 적힌 줄(화요일 노래교실)은 그대로 시간 없이 고친다 —
+     여기서 시간을 강요하면 시트에 없던 시간이 생겨 '이름만' 규칙이 깨진다. */
+  var noTimeRow = (EDIT.mode === 'edit' && !String(EDIT.otime || '').trim());
+  if (!time && !noTimeRow) { toast('시간을 골라 주세요'); return; }
   if (!name) { toast('이름을 적어 주세요'); return; }
   var day = M.byId[date], tab = day ? (day.tab || '') : '';
   if (!day || !tab) {
@@ -6041,30 +6069,31 @@ function phoneOf(run) {
   return '';
 }
 
-/* ═══ 지금 배차 (v33) — TV 관제와 같은 규칙 ═══════════════════════════
-   차량마다 '출발했고 40분이 안 지난 가장 최근 배차' 하나를 지금으로 본다(TV 의 RUN_MIN=40 과 같다).
+/* ═══ 지금 배차 (v38) — TV 관제와 **같은 규칙** ═════════════════════════
+   출발 -10분 ~ +10분 창 안에 있는 그 차량의 배차를 **모두** 지금으로 본다.
+   같은 15:10 에 김성님·전예은처럼 여러 건이 있으면 전부 강조한다(한 건만 고르지 않는다).
    오늘 탭을 보고 있을 때만 강조한다 — 다른 날짜의 '지금'은 뜻이 없다. */
-var NOW_MIN = 40;                 /* 초 — TV 관제와 같은 값(배차 하나를 진행 중으로 보는 시간) */
+var NOW_BEFORE = 10;              /* 분 — TV 의 NOW_BEFORE 와 같은 값 */
+var NOW_AFTER = 10;               /* 분 — TV 의 NOW_AFTER 와 같은 값 */
 function nowMinutes() {
   if (typeof window !== 'undefined' && window && window.__NOWMIN != null) return parseInt(window.__NOWMIN, 10) || 0;
   var d = new Date(Date.now() + 9 * 3600 * 1000);
   return d.getUTCHours() * 60 + d.getUTCMinutes();
 }
 function nowKeys(day, nowMin) {
-  var out = {}, i, j, best, m;
+  var out = {}, i, j, m;
   if (!day || nowMin == null || nowMin < 0) return out;
   for (i = 0; i < day.vehicles.length; i++) {
     var runs = day.vehicles[i].runs || [];
-    best = null;
     for (j = 0; j < runs.length; j++) {
       m = runMinutes(runs[j].time);
-      if (m < 0 || m > nowMin) continue;
-      if (!best || m >= best.m) best = { r: runs[j], m: m };
+      if (m < 0) continue;                        /* 시간 없는 줄(노래교실)은 지금이 아니다 */
+      if (m >= nowMin - NOW_BEFORE && m <= nowMin + NOW_AFTER && runs[j].key) out[runs[j].key] = 1;
     }
-    if (best && nowMin < best.m + NOW_MIN && best.r.key) out[best.r.key] = 1;
   }
   return out;
 }
+
 
 /* ── 진행률 카드·메타 캡션 줄은 v9에서 화면에서 걷어냈다(사용자 요청: 쓸모없음) ── */
 function renderBus() {
@@ -6087,16 +6116,16 @@ function renderBus() {
     el.innerHTML = pre + '<div class="empty"><div class="ic">' + ICON.calx + '</div>' + esc(korDay(d.id) + ' (' + d.w + ')') + ' — 배차가 없습니다.</div>';
     return;
   }
-  var out = [], i, n = 0, sepAm = false, sepOut = false;
+  var out = [], i, n = 0, sepAm = false, sepOut = false, sepNone = false;
   var rows = listRuns(d, S.veh);
   var nowMap = (d.id === (M.today || todayISO())) ? nowKeys(d, nowMinutes()) : {};
   for (i = 0; i < rows.length; i++) {
     var r = rows[i].run, vno = rows[i].veh, ph = phoneOf(r), isNow = !!nowMap[r.key];
     /* 오전/오후 칸막이: 각 묶음의 첫 행 바로 위에 그 묶음 이름을 단다.
-       오전(< 12:00)만 있으면 '오전' 한 줄, 오후(>= 12:00·시간 없음)만 있으면 '오후' 한 줄,
-       둘 다 있으면 맨 위 '오전' + 오전→오후 경계에 '오후'. */
-    var mins = runMinutes(r.time), pm = !(mins >= 0 && mins < 720);
-    if (!pm && !sepAm) {
+       오전(< 12:00) · 오후(>= 12:00) · 시간 없음(노래교실처럼 이름만 적은 줄 — 시트 순서대로 맨 아래).
+       시간 없는 줄을 '오후'로 묶으면 이름만 적은 노래교실 명단이 오후 배차처럼 보인다. */
+    var mins = runMinutes(r.time), pm = mins >= 720, noTime = mins < 0;
+    if (!pm && !noTime && !sepAm) {
       out.push('<li class="sep" role="presentation"><span>오전</span></li>');
       sepAm = true;
     }
@@ -6104,11 +6133,15 @@ function renderBus() {
       out.push('<li class="sep" role="presentation"><span>오후</span></li>');
       sepOut = true;
     }
+    if (noTime && !sepNone) {
+      out.push('<li class="sep" role="presentation"><span>시간 없음</span></li>');
+      sepNone = true;
+    }
     out.push('<li class="r' + (isNow ? ' now' : '') + '" role="button" data-act="open" data-key="' + esc(r.key) + '"' +
       (isNow ? ' aria-current="true"' : '') + '>' +
-      '<b class="t">' + esc(r.time ? padTime(r.time) : '—') + '</b>' +
+      '<b class="t">' + esc(r.time ? padTime(r.time) : '') + '</b>' +
       (isNow ? '<span class="nw">지금</span>' : '') +
-      '<span class="n">' + esc(r.name || '(이름 없음)') + '</span>' +
+      '<span class="n">' + esc(r.name ? runLabel(r) : '(이름 없음)') + '</span>' +
       (r.route ? '<span class="g">' + esc(String(r.route).replace(/\s*-\s*/g, ' → ')) + '</span>' : '<span class="g"></span>') +
       (S.veh === 'all' ? '<span class="v"><span class="dot v' + vcolor(vno) + '"></span>' + esc(vno) + '</span>' : '') +
       '<button class="ck' + (ph ? '' : ' no') + '" data-act="callask" data-key="' + esc(r.key) + '" aria-label="' +
@@ -6186,7 +6219,7 @@ function renderTel() {
     var d = M.days[i], list2 = runsOf(d, 'all');
     for (j = 0; j < list2.length; j++) {
       var run = list2[j].run;
-      if ((run.name || '').indexOf(q) >= 0 || (run.route || '').indexOf(q) >= 0) {
+      if ((run.name || '').indexOf(q) >= 0 || (run.ride || '').indexOf(q) >= 0 || (run.route || '').indexOf(q) >= 0) {
         runHits.push({ day: d, veh: list2[j].veh, run: run });
       }
     }
@@ -6198,7 +6231,7 @@ function renderTel() {
       var h = runHits[i];
       out.push('<div class="hit" data-act="godate" data-d="' + esc(h.day.id) + '" data-k="' + esc(h.run.key) + '">' +
         '<div class="hd2">' + esc(dateParts(h.day.id).m + '/' + dateParts(h.day.id).d) + ' ' + esc(padTime(h.run.time)) + '</div>' +
-        '<div class="hb"><b>' + esc(h.run.name || '') + '</b>' +
+        '<div class="hb"><b>' + esc(h.run.name ? runLabel(h.run) : '') + '</b>' +
         '<span>' + esc(h.veh) + (h.run.route ? ' · ' + esc(h.run.route) : '') + '</span></div></div>');
     }
     out.push('</div>');
@@ -6868,8 +6901,10 @@ function openRun(key) {
   if (!f) return;
   OPEN.kind = 'run'; OPEN.key = key;
   var r = f.run, ph = phoneOf(r), c = M.byName[r.name] || null;
+  /* 동승자가 함께 적힌 줄(노래교실)은 번호가 없을 때 동승자 번호로 대신한다 */
+  if (!ph && r.ride) { ph = phoneOf({ name: r.ride }); c = M.byName[r.ride] || c; }
   byId('d_eb').textContent = (r.time ? padTime(r.time) : '시간 없음') + ' · ' + f.veh;
-  byId('d_name').textContent = r.name || '(이름 없음)';
+  byId('d_name').textContent = r.name ? runLabel(r) : '(이름 없음)';
   byId('d_route').textContent = r.route ? String(r.route).replace(/\s*-\s*/g, ' → ') : '';
 
   var phBlk = byId('d_phBlk');

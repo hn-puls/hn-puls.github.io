@@ -484,8 +484,17 @@ function parseDispatch(grid) {
       var name = cellOf(row, c), time = cellOf(row, c + 1), route = cellOf(row, c + 2), memo = cellOf(row, c + 3);
       var isTime = TIME_RE.test(time.replace(/\s+/g, ''));
       if (!(name || time || route || memo)) continue;
-      if (isTime || (name && route)) {
+      /* 시간 칸(둘째 열)에 시간 대신 **사람 이름**이 적힌 줄 — 화요일 노래교실의 동승자 표기
+         (유미대자 | 김동호). 시간으로 읽지 않고 같은 배차의 동승자로 붙인다. */
+      var ride = (!isTime && name && !route) ? personName(time) : '';
+      /* 이름만 적힌 줄(시간·구간·비고 없음)도 배차 한 건이다 — 노래교실은 이름만 적는다.
+         전화번호만 있는 칸은 배차가 아니라 앞 배차의 번호이므로 예전대로 아래에서 붙인다. */
+      var isRun = isTime || (!!name && (!!route || !!ride || (!time && !PHONE_RE.test(name))));
+      if (isRun) {
         var item = { name: name, time: isTime ? time.replace(/\s+/g, '') : '', route: route };
+        if (ride) item.ride = ride;
+        /* 이름·구간은 있는데 시간 칸이 시간도 이름도 아닌 글자면 잃지 않고 비고로 */
+        if (time && !isTime && !ride) memo = memo ? (time + ' ' + memo) : time;
         if (memo) item.memo = memo;
         if (PHONE_RE.test(name) || PHONE_RE.test(memo)) {
           var mm = PHONE_RE.exec(name) || PHONE_RE.exec(memo);
@@ -533,6 +542,22 @@ function parseDispatch(grid) {
 function runMinutes(t) {
   var m = /^(\d{1,2}):(\d{2})$/.exec(t || '');
   return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : -1;
+}
+
+/* 이름 모양(2~5글자 한글) — 시간 칸에 적힌 동승자 이름을 가려낸다. 아니면 '' */
+var PERSON_RE = /^[가-힣]{2,5}$/;
+function personName(s) {
+  var v = String(s == null ? '' : s).replace(/\s+/g, '');
+  if (!v || !PERSON_RE.test(v) || BAD_NAME_RE.test(v)) return '';
+  return v;
+}
+
+/* 화면에 쓰는 배차 이름 — 동승자가 있으면 유미대자 · 김동호 */
+function runLabel(r) {
+  if (!r) return '';
+  var n = String(r.name == null ? '' : r.name);
+  var w = String(r.ride == null ? '' : r.ride);
+  return w ? (n ? n + ' · ' + w : w) : n;
 }
 
 function sortRuns(runs) {
@@ -1539,11 +1564,13 @@ function drawCols() {
   var html = [];
   for (i = 0; i < order.length; i++) {
     var no = order[i], runs = day.byVeh[no] || [];
-    var past = [], nows = [], up = [], nxt = null;
+    var past = [], nows = [], up = [], none = [], nxt = null;
     /* 지금 = 시작 10분 전 ~ 10분 후. 같은 시간대 배차가 여러 건이면 **모두** 지금으로 강조한다 */
     for (j = 0; j < runs.length; j++) {
       var m = minOf(runs[j].time);
-      if (m < 0) continue;
+      /* 시간 없이 이름만 적은 줄(화요일 노래교실)은 지난 배차가 아니다 — 접지도 빼지도 않고
+         시트 위→아래 순서 그대로 맨 아래에 보여 준다(지난 N건 으로 접히면 명단이 사라진다). */
+      if (m < 0) { none.push(runs[j]); continue; }
       if (m < now - NOW_BEFORE) past.push(runs[j]);
       else if (m <= now + NOW_AFTER) nows.push(runs[j]);
       else up.push(runs[j]);
@@ -1563,6 +1590,7 @@ function drawCols() {
       if (nxt && up[j] === nxt) continue;
       html.push(runHtml(up[j], ''));
     }
+    for (j = 0; j < none.length; j++) html.push(runHtml(none[j], 'notime'));
     if (!runs.length) html.push('<div class="vempty">오늘 배차 없음</div>');
     var notes = T.notes && T.notes[no];
     if (notes) html.push('<div class="vnote">' + esc(notes) + '</div>');
@@ -2155,8 +2183,8 @@ function runHtml(r, cls) {
   /* 배지는 지금 줄에만 — '다음' 은 바로 뒤에 오는 줄이라 굳이 폭을 쓰지 않는다(테두리로 구분) */
   var tag = cls === 'now' ? '<span class="tag">지금</span>' : '';
   return '<div class="run' + (cls ? ' ' + cls : '') + '">' +
-    '<span class="tm">' + esc(padHHMM(r.time) || r.time || '--:--') + '</span>' +
-    '<span class="nm">' + esc(r.name || '(이름 없음)') + '</span>' +
+    '<span class="tm">' + esc(padHHMM(r.time) || '') + '</span>' +
+    '<span class="nm">' + esc(r.name ? runLabel(r) : '(이름 없음)') + '</span>' +
     '<span class="rt">' + esc(String(r.route || '').replace(/\s*-\s*/g, '→')) + '</span>' +
     tag + '</div>';
 }
