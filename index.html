@@ -7316,6 +7316,17 @@ function openRun(key) {
     }
     callsEl.innerHTML = html.join('');
     show(phBlk, true);
+    /* 숨긴 큰 버튼에도 대표 번호를 담아 둔다 — 번호 복사(cptel)가 그 칸을 읽는다 */
+    var telM = byId('d_tel');
+    if (ph) {
+      telM.textContent = ph;
+      telM.setAttribute('href', 'tel:' + ph.replace(/[^0-9+]/g, ''));
+      telM.setAttribute('data-copy', ph);
+    } else {
+      telM.textContent = '';
+      telM.setAttribute('href', '#');
+      telM.removeAttribute('data-copy');
+    }
   } else {
     callsEl.innerHTML = '';
     if (ph) {
