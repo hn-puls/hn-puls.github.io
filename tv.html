@@ -487,19 +487,23 @@ function parseDispatch(grid) {
     if (titleRow !== null) break;
   }
 
-  var vehCols = [], headerRow = null, cols;
+  var vehCols = [], vehNos = [], headerRow = null, cols;
   for (r = 0; r < Math.min(8, grid.length); r++) {
-    row = grid[r] || []; cols = [];
-    for (c = 0; c < row.length; c++) if (VEH_RE.test(normVeh(row[c]))) cols.push(c);
+    row = grid[r] || []; cols = []; vehNos = [];
+    for (c = 0; c < row.length; c++) {
+      var vn = vehNoOf(row[c]);            /* '3 3 2 9' · 병합이 뭉친 '3 3 2 9 서달막…' 둘 다 알아본다 */
+      if (vn) { cols.push(c); vehNos.push(vn); }
+    }
     if (cols.length >= 2) { vehCols = cols; headerRow = r; break; }
   }
   if (headerRow === null) headerRow = 0;
-  if (!vehCols.length) vehCols = [1, 5, 9];
+  if (!vehCols.length) { vehCols = [1, 5, 9]; vehNos = []; }
 
   var last = vehCols[vehCols.length - 1], notesStart = last + 4;
   var vehicles = [];
   for (vi = 0; vi < vehCols.length; vi++) {
-    vehicles.push({ no: normVeh(cellOf(grid[headerRow], vehCols[vi])), runs: [], memos: [] });
+    /* v44: 머리글 칸이 병합 때문에 뭉쳐 와도 차량 번호만 뽑아 쓴다 — 뭉친 글자가 배차 이름이 되지 않게 */
+    vehicles.push({ no: vehNos[vi] || normVeh(cellOf(grid[headerRow], vehCols[vi])), runs: [], memos: [] });
   }
 
   for (r = headerRow + 1; r < grid.length; r++) {
@@ -511,13 +515,14 @@ function parseDispatch(grid) {
       if (!(name || time || route || memo)) continue;
       /* 시간 칸(둘째 열)에 시간 대신 **사람 이름**이 적힌 줄 — 화요일 노래교실의 동승자 표기
          (유미대자 | 김동호). 시간으로 읽지 않고 같은 배차의 동승자로 붙인다. */
-      var ride = (!isTime && name && !route) ? personName(time) : '';
+      var timeNames = (!isTime && name && !route) ? rideNames(time) : [];
+      var ride = timeNames.join(' · ');
       /* 이름만 적힌 줄(시간·구간·비고 없음)도 배차 한 건이다 — 노래교실은 이름만 적는다.
          전화번호만 있는 칸은 배차가 아니라 앞 배차의 번호이므로 예전대로 아래에서 붙인다. */
       var isRun = isTime || (!!name && (!!route || !!ride || (!time && !PHONE_RE.test(name))));
       if (isRun) {
         var item = { name: name, time: isTime ? time.replace(/\s+/g, '') : '', route: route };
-        if (ride) item.ride = ride;
+        if (ride) { item.ride = ride; item.rides = timeNames.slice(); }
         /* 이름·구간은 있는데 시간 칸이 시간도 이름도 아닌 글자면 잃지 않고 비고로 */
         if (time && !isTime && !ride) memo = memo ? (time + ' ' + memo) : time;
         if (memo) item.memo = memo;
@@ -583,6 +588,106 @@ function runLabel(r) {
   var n = String(r.name == null ? '' : r.name);
   var w = String(r.ride == null ? '' : r.ride);
   return w ? (n ? n + ' · ' + w : w) : n;
+}
+
+/* ── 한 칸에 여럿 적힌 이름 (v44) ───────────────────────────────────
+   화요일 노래교실은 이름 옆 칸에 동승자를 '김동호', '유미대자 | 김동호' 처럼 적는다.
+   '|' · '·' · '/' · ',' 등으로 구분된 이름을 나눈다. 이름 모양(한글 2~5자)이 아닌 토큰은
+   그대로 둔다 — 전화번호·메모를 사람으로 잘라 버리지 않기 위해서다. */
+function splitRide(s) {
+  var out = [], parts = String(s == null ? '' : s).split(/[|·\/\\,、+&ㆍ・]+/), i, v;
+  for (i = 0; i < parts.length; i++) {
+    v = String(parts[i]).replace(/\s+/g, '');
+    if (!v) continue;
+    if (out.length && indexOf(out, v) >= 0) continue;
+    out.push(v);
+  }
+  return out;
+}
+
+/* 한 칸에 적힌 동승자 이름들 — 전부 이름 모양이면 나눠서, 하나라도 아니면 빈 배열(메모로 본다) */
+function rideNames(s) {
+  var parts = splitRide(s), out = [], i;
+  for (i = 0; i < parts.length; i++) {
+    if (!personName(parts[i])) return [];       /* 시간·전화번호·메모가 섞인 칸은 동승자로 읽지 않는다 */
+    out.push(parts[i]);
+  }
+  return out;
+}
+/* 동승자 이름 목록 — rides 배열이 있으면 그것, 없으면 ride 문자열을 나누어 */
+function ridesOf(r) {
+  if (!r) return [];
+  return (r.rides && r.rides.length) ? r.rides.slice() : splitRide(r.ride);
+}
+/* 한 배차에 타는 사람 전부 — 대표 이름 + 동승자들(중복 없이)
+   이름 칸에 '김형주, 위순하, 임건우, 박은서' 처럼 여럿이 적힌 줄도 사람마다 나눈다.
+   (표에 쓰는 이름(name)은 그대로 둔다 — 시트를 고칠 때 그 칸을 통째로 다시 쓰기 때문에
+    파서가 이름을 쪼개 두면 수정 저장에서 다른 사람이 사라진다) */
+function peopleOf(r) {
+  var out = [], i, nm, list, main;
+  if (!r) return out;
+  main = rideNames(r.name);
+  list = (main.length ? main : [r.name]).concat(r.rides && r.rides.length ? r.rides : splitRide(r.ride));
+  for (i = 0; i < list.length; i++) {
+    nm = String(list[i] == null ? '' : list[i]).replace(/\s+/g, '');
+    if (!nm || indexOf(out, nm) >= 0) continue;
+    out.push(nm);
+  }
+  return out;
+}
+
+/* ── 읽은 표가 믿을 만한가 (v44) ─────────────────────────────────────
+   2026-12-14 19:09, Apps Script 직접 읽기가 잠깐 실패해 gviz CSV 로 떨어졌을 때 앱 화면에
+   '3329서달막김안자김덕모' 가 **배차 이름**으로 떴다. gviz CSV 는 세로로 병합된 칸의 글자를
+   위 칸에 공백으로 이어 붙이고 아래 줄들을 비워 보내서, 노래교실 회원 이름이 차량 머리글에
+   붙어 오고 그 이름들은 배차에서 통째로 사라진다. 그런 응답은 값을 되살릴 수 없으니
+   화면에 쓰지 않는다 — 마지막으로 정상이던 화면을 그대로 두고 5초 뒤 다시 읽는다. */
+function vehNoOf(cell) {
+  var s = normVeh(cell);
+  /* 번호 뒤에 한글만 더 붙은 것까지 차량칸으로 본다('3 3 2 9 서달막 김안자 김덕모').
+     '2026-12-15' 같은 날짜가 차량 번호로 읽히지 않게 한글·빈칸만 허용한다. */
+  var m = /^(\d{4})(?!\d)([가-힣]*)$/.exec(s);
+  return m ? m[1] : '';
+}
+/* 병합이 뭉쳐 온 차량 머리글 수 — 0 이면 정상 */
+function smushedCells(grid) {
+  var n = 0, r, c, row, s;
+  if (!grid || !grid.length) return 0;
+  for (r = 0; r < Math.min(8, grid.length); r++) {
+    row = grid[r] || [];
+    for (c = 0; c < row.length; c++) {
+      s = normVeh(row[c]);
+      if (/^\d{4}[가-힣]{4,}$/.test(s)) n++;      /* '3329서달막김안자김덕모' — 이름이 2~3명 붙었다 */
+    }
+  }
+  return n;
+}
+/* 뭉친 글자를 배차 이름으로 읽었는지 — 이름에 숫자가 있거나 8자를 넘으면 사람 이름이 아니다 */
+function roughedName(s) {
+  var v = String(s == null ? '' : s).replace(/\s+/g, '');
+  if (!v) return false;
+  if (PHONE_RE.test(v)) return false;                 /* 전화번호가 이름칸에 적힌 줄은 예전부터 있다 */
+  return v.length > 8 || /\d/.test(v);
+}
+/* '' 이면 화면에 써도 되는 응답, 아니면 이유('empty' · 'smushed' · 'mangled') */
+function gridDefect(kind, grid, prevKind) {
+  if (!grid || grid.length <= 1) return 'empty';
+  if (kind === 'dispatch') {
+    if (smushedCells(grid)) return 'smushed';         /* 병합이 풀린 응답 — 이름이 사라졌다 */
+    var p = parseDispatch(grid), i, j, okv = 0, r;
+    for (i = 0; i < p.vehicles.length; i++) if (/^\d{4}$/.test(p.vehicles[i].no)) okv++;
+    if (!okv) return 'mangled';                       /* 차량 번호를 하나도 못 읽었다 = 표가 아니다 */
+    if (prevKind === 'dispatch') {                    /* 예전에 배차표였는데 이름이 뭉쳐 오면 믿지 않는다 */
+      for (i = 0; i < p.vehicles.length; i++) {
+        for (j = 0; j < p.vehicles[i].runs.length; j++) {
+          r = p.vehicles[i].runs[j];
+          if (roughedName(r.name) || roughedName(r.ride)) return 'mangled';
+        }
+      }
+    }
+  }
+  if (kind === 'other' && prevKind === 'dispatch') return 'mangled';   /* 읽다 만 응답으로 배차 탭을 지우지 않는다 */
+  return '';
 }
 
 function sortRuns(runs) {
@@ -1337,7 +1442,7 @@ var NEXT_AT = 16 * 60 + 30;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = '20261214T191734-bd1ad7667b';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = '20261214T193343-6170081711';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -1800,8 +1905,13 @@ function readDone(csv, tab) {
     if (txt || tab) T.bad = true;        /* 탭은 있는데 빈 응답·오류 JSON = 통신 실패 */
   } else {
     var grid = gridFromCsv(txt);
-    if (grid && grid.length) { T.grid = grid; T.csv = txt; T.gridISO = dayFromName(tab) || T.wantISO || todayISO(); }
-    else if (!T.grid) { T.grid = null; T.csv = ''; T.gridISO = ''; }
+    /* v44: 뭉치거나 깨진 응답(병합이 풀린 gviz CSV 등)은 벽에 걸지 않는다 — 마지막 정상 화면 유지 */
+    var bad = grid ? gridDefect(classifyGrid(grid), grid, 'dispatch') : 'empty';
+    if (grid && !bad) { T.grid = grid; T.csv = txt; T.gridISO = dayFromName(tab) || T.wantISO || todayISO(); }
+    else {
+      T.bad = true;
+      if (!T.grid) { T.grid = null; T.csv = ''; T.gridISO = ''; }
+    }
   }
   var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
   getJson(base + '&action=notice&_=' + Date.now(), function (j) {

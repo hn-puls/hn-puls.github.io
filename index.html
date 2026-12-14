@@ -454,6 +454,24 @@ html[data-theme="dark"] .sheet .sub.fare{color:#FFC08A}
   transition:transform .12s ease,box-shadow .12s ease;
 }
 .call:active{transform:scale(.985);box-shadow:0 4px 12px rgba(37,99,235,.3)}
+/* v44: 동승자가 둘 이상인 줄 — 사람마다 전화 버튼을 따로 (앱 · 피클 미니앱 같은 모양) */
+#d_calls{margin-top:.5rem}
+.mcall{position:relative;display:flex;align-items:center;gap:.55rem;
+  height:3.2rem;margin-top:.42rem;padding:0 .95rem 0 2.9rem;border-radius:1rem;
+  background:linear-gradient(180deg,#3E8BFF 0%,#2563EB 100%);color:#fff;
+  font-size:1.06rem;font-weight:750;letter-spacing:-.015em;text-decoration:none;
+  font-variant-numeric:tabular-nums;
+  box-shadow:0 8px 20px rgba(37,99,235,.26),inset 0 1px 0 rgba(255,255,255,.18);
+  transition:transform .12s ease}
+.mcall:first-child{margin-top:0}
+.mcall:active{transform:scale(.985)}
+.mcall .cic{position:absolute;left:1.05rem;top:50%;transform:translateY(-50%);display:flex;color:rgba(255,255,255,.92)}
+.mcall .cic svg{width:1.15rem;height:1.15rem;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mcall .mn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mcall .mp{margin-left:auto;padding-left:.5rem;font-size:.84rem;font-weight:650;color:rgba(255,255,255,.92)}
+.mcall.off{background:var(--fill);color:var(--t2);box-shadow:none}
+.mcall.off .mp{color:var(--t3)}
+.mcall.off .cic{display:none}
 .row2{display:flex;gap:.45rem;margin-top:.5rem}
 .row2 .ghost{flex:1 1 0}
 .maps{display:grid;grid-template-columns:repeat(3,1fr);gap:.45rem;margin-top:.6rem}
@@ -1071,10 +1089,11 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
 
   <div class="blk" id="d_phBlk">
     <div class="lb">전화</div>
-    <div class="callwrap">
+    <div class="callwrap" id="d_callwrap">
       <span class="cic"><svg viewBox="0 0 24 24"><path d="M6.6 4.4h2.9l1.4 3.8-1.9 1.5a10.6 10.6 0 004.9 4.9l1.5-1.9 3.8 1.4v2.9c0 1-.8 1.8-1.8 1.7C11.5 19.3 4.7 12.5 4.9 6.2c0-1 .8-1.8 1.7-1.8z"/></svg></span>
       <a class="call" id="d_tel" href="tel:010-0000-0000">—</a>
     </div>
+    <div id="d_calls" hidden></div>
     <div class="row2">
       <button class="ghost" data-act="cptel"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2.6"/><path d="M5.4 14.8H4.6A1.6 1.6 0 013 13.2V4.6A1.6 1.6 0 014.6 3h8.6a1.6 1.6 0 011.6 1.6v.8"/></svg>번호 복사</button>
     </div>
@@ -1634,19 +1653,23 @@ function parseDispatch(grid) {
     if (titleRow !== null) break;
   }
 
-  var vehCols = [], headerRow = null, cols;
+  var vehCols = [], vehNos = [], headerRow = null, cols;
   for (r = 0; r < Math.min(8, grid.length); r++) {
-    row = grid[r] || []; cols = [];
-    for (c = 0; c < row.length; c++) if (VEH_RE.test(normVeh(row[c]))) cols.push(c);
+    row = grid[r] || []; cols = []; vehNos = [];
+    for (c = 0; c < row.length; c++) {
+      var vn = vehNoOf(row[c]);            /* '3 3 2 9' · 병합이 뭉친 '3 3 2 9 서달막…' 둘 다 알아본다 */
+      if (vn) { cols.push(c); vehNos.push(vn); }
+    }
     if (cols.length >= 2) { vehCols = cols; headerRow = r; break; }
   }
   if (headerRow === null) headerRow = 0;
-  if (!vehCols.length) vehCols = [1, 5, 9];
+  if (!vehCols.length) { vehCols = [1, 5, 9]; vehNos = []; }
 
   var last = vehCols[vehCols.length - 1], notesStart = last + 4;
   var vehicles = [];
   for (vi = 0; vi < vehCols.length; vi++) {
-    vehicles.push({ no: normVeh(cellOf(grid[headerRow], vehCols[vi])), runs: [], memos: [] });
+    /* v44: 머리글 칸이 병합 때문에 뭉쳐 와도 차량 번호만 뽑아 쓴다 — 뭉친 글자가 배차 이름이 되지 않게 */
+    vehicles.push({ no: vehNos[vi] || normVeh(cellOf(grid[headerRow], vehCols[vi])), runs: [], memos: [] });
   }
 
   for (r = headerRow + 1; r < grid.length; r++) {
@@ -1658,13 +1681,14 @@ function parseDispatch(grid) {
       if (!(name || time || route || memo)) continue;
       /* 시간 칸(둘째 열)에 시간 대신 **사람 이름**이 적힌 줄 — 화요일 노래교실의 동승자 표기
          (유미대자 | 김동호). 시간으로 읽지 않고 같은 배차의 동승자로 붙인다. */
-      var ride = (!isTime && name && !route) ? personName(time) : '';
+      var timeNames = (!isTime && name && !route) ? rideNames(time) : [];
+      var ride = timeNames.join(' · ');
       /* 이름만 적힌 줄(시간·구간·비고 없음)도 배차 한 건이다 — 노래교실은 이름만 적는다.
          전화번호만 있는 칸은 배차가 아니라 앞 배차의 번호이므로 예전대로 아래에서 붙인다. */
       var isRun = isTime || (!!name && (!!route || !!ride || (!time && !PHONE_RE.test(name))));
       if (isRun) {
         var item = { name: name, time: isTime ? time.replace(/\s+/g, '') : '', route: route };
-        if (ride) item.ride = ride;
+        if (ride) { item.ride = ride; item.rides = timeNames.slice(); }
         /* 이름·구간은 있는데 시간 칸이 시간도 이름도 아닌 글자면 잃지 않고 비고로 */
         if (time && !isTime && !ride) memo = memo ? (time + ' ' + memo) : time;
         if (memo) item.memo = memo;
@@ -1730,6 +1754,106 @@ function runLabel(r) {
   var n = String(r.name == null ? '' : r.name);
   var w = String(r.ride == null ? '' : r.ride);
   return w ? (n ? n + ' · ' + w : w) : n;
+}
+
+/* ── 한 칸에 여럿 적힌 이름 (v44) ───────────────────────────────────
+   화요일 노래교실은 이름 옆 칸에 동승자를 '김동호', '유미대자 | 김동호' 처럼 적는다.
+   '|' · '·' · '/' · ',' 등으로 구분된 이름을 나눈다. 이름 모양(한글 2~5자)이 아닌 토큰은
+   그대로 둔다 — 전화번호·메모를 사람으로 잘라 버리지 않기 위해서다. */
+function splitRide(s) {
+  var out = [], parts = String(s == null ? '' : s).split(/[|·\/\\,、+&ㆍ・]+/), i, v;
+  for (i = 0; i < parts.length; i++) {
+    v = String(parts[i]).replace(/\s+/g, '');
+    if (!v) continue;
+    if (out.length && indexOf(out, v) >= 0) continue;
+    out.push(v);
+  }
+  return out;
+}
+
+/* 한 칸에 적힌 동승자 이름들 — 전부 이름 모양이면 나눠서, 하나라도 아니면 빈 배열(메모로 본다) */
+function rideNames(s) {
+  var parts = splitRide(s), out = [], i;
+  for (i = 0; i < parts.length; i++) {
+    if (!personName(parts[i])) return [];       /* 시간·전화번호·메모가 섞인 칸은 동승자로 읽지 않는다 */
+    out.push(parts[i]);
+  }
+  return out;
+}
+/* 동승자 이름 목록 — rides 배열이 있으면 그것, 없으면 ride 문자열을 나누어 */
+function ridesOf(r) {
+  if (!r) return [];
+  return (r.rides && r.rides.length) ? r.rides.slice() : splitRide(r.ride);
+}
+/* 한 배차에 타는 사람 전부 — 대표 이름 + 동승자들(중복 없이)
+   이름 칸에 '김형주, 위순하, 임건우, 박은서' 처럼 여럿이 적힌 줄도 사람마다 나눈다.
+   (표에 쓰는 이름(name)은 그대로 둔다 — 시트를 고칠 때 그 칸을 통째로 다시 쓰기 때문에
+    파서가 이름을 쪼개 두면 수정 저장에서 다른 사람이 사라진다) */
+function peopleOf(r) {
+  var out = [], i, nm, list, main;
+  if (!r) return out;
+  main = rideNames(r.name);
+  list = (main.length ? main : [r.name]).concat(r.rides && r.rides.length ? r.rides : splitRide(r.ride));
+  for (i = 0; i < list.length; i++) {
+    nm = String(list[i] == null ? '' : list[i]).replace(/\s+/g, '');
+    if (!nm || indexOf(out, nm) >= 0) continue;
+    out.push(nm);
+  }
+  return out;
+}
+
+/* ── 읽은 표가 믿을 만한가 (v44) ─────────────────────────────────────
+   2026-12-14 19:09, Apps Script 직접 읽기가 잠깐 실패해 gviz CSV 로 떨어졌을 때 앱 화면에
+   '3329서달막김안자김덕모' 가 **배차 이름**으로 떴다. gviz CSV 는 세로로 병합된 칸의 글자를
+   위 칸에 공백으로 이어 붙이고 아래 줄들을 비워 보내서, 노래교실 회원 이름이 차량 머리글에
+   붙어 오고 그 이름들은 배차에서 통째로 사라진다. 그런 응답은 값을 되살릴 수 없으니
+   화면에 쓰지 않는다 — 마지막으로 정상이던 화면을 그대로 두고 5초 뒤 다시 읽는다. */
+function vehNoOf(cell) {
+  var s = normVeh(cell);
+  /* 번호 뒤에 한글만 더 붙은 것까지 차량칸으로 본다('3 3 2 9 서달막 김안자 김덕모').
+     '2026-12-15' 같은 날짜가 차량 번호로 읽히지 않게 한글·빈칸만 허용한다. */
+  var m = /^(\d{4})(?!\d)([가-힣]*)$/.exec(s);
+  return m ? m[1] : '';
+}
+/* 병합이 뭉쳐 온 차량 머리글 수 — 0 이면 정상 */
+function smushedCells(grid) {
+  var n = 0, r, c, row, s;
+  if (!grid || !grid.length) return 0;
+  for (r = 0; r < Math.min(8, grid.length); r++) {
+    row = grid[r] || [];
+    for (c = 0; c < row.length; c++) {
+      s = normVeh(row[c]);
+      if (/^\d{4}[가-힣]{4,}$/.test(s)) n++;      /* '3329서달막김안자김덕모' — 이름이 2~3명 붙었다 */
+    }
+  }
+  return n;
+}
+/* 뭉친 글자를 배차 이름으로 읽었는지 — 이름에 숫자가 있거나 8자를 넘으면 사람 이름이 아니다 */
+function roughedName(s) {
+  var v = String(s == null ? '' : s).replace(/\s+/g, '');
+  if (!v) return false;
+  if (PHONE_RE.test(v)) return false;                 /* 전화번호가 이름칸에 적힌 줄은 예전부터 있다 */
+  return v.length > 8 || /\d/.test(v);
+}
+/* '' 이면 화면에 써도 되는 응답, 아니면 이유('empty' · 'smushed' · 'mangled') */
+function gridDefect(kind, grid, prevKind) {
+  if (!grid || grid.length <= 1) return 'empty';
+  if (kind === 'dispatch') {
+    if (smushedCells(grid)) return 'smushed';         /* 병합이 풀린 응답 — 이름이 사라졌다 */
+    var p = parseDispatch(grid), i, j, okv = 0, r;
+    for (i = 0; i < p.vehicles.length; i++) if (/^\d{4}$/.test(p.vehicles[i].no)) okv++;
+    if (!okv) return 'mangled';                       /* 차량 번호를 하나도 못 읽었다 = 표가 아니다 */
+    if (prevKind === 'dispatch') {                    /* 예전에 배차표였는데 이름이 뭉쳐 오면 믿지 않는다 */
+      for (i = 0; i < p.vehicles.length; i++) {
+        for (j = 0; j < p.vehicles[i].runs.length; j++) {
+          r = p.vehicles[i].runs[j];
+          if (roughedName(r.name) || roughedName(r.ride)) return 'mangled';
+        }
+      }
+    }
+  }
+  if (kind === 'other' && prevKind === 'dispatch') return 'mangled';   /* 읽다 만 응답으로 배차 탭을 지우지 않는다 */
+  return '';
 }
 
 function sortRuns(runs) {
@@ -2963,8 +3087,9 @@ function loadAll(force) {
     for (i = 0; i < need.length; i++) {
       (function (nm) {
         fetchTab(nm, function (grid, err, via) {
-          if (grid) {
-            var kind = classifyGrid(grid);
+          var kind = grid ? classifyGrid(grid) : '';
+          /* v44: 뭉치거나 깨진 응답(병합이 풀린 gviz CSV 등)은 쓰지 않는다 — 마지막 정상 값 유지 */
+          if (grid && !gridDefect(kind, grid, (LD.map[nm] || {}).kind)) {
             var data = parseByKind(kind, grid);
             LD.map[nm] = putTab(nm, kind, data);
             storeTab(nm, kind, data);
@@ -3728,7 +3853,8 @@ function dropConfirmedEdits() {
 function refreshTabThen(tabName, cb) {
   if (!tabName) { if (cb) cb(false); return; }
   fetchTab(tabName, function (grid) {
-    if (!grid) { if (cb) cb(false); return; }
+    /* 방금 쓴 내용을 읽었는데 뭉치거나 깨진 응답이면 화면에 쓰지 않는다(마지막 정상 화면 유지) */
+    if (!grid || gridDefect(classifyGrid(grid), grid, (LD.map[tabName] || {}).kind)) { if (cb) cb(false); return; }
     var kind = classifyGrid(grid), data = parseByKind(kind, grid);
     LD.map[tabName] = putTab(tabName, kind, data);
     storeTab(tabName, kind, data);
@@ -3762,9 +3888,13 @@ function tabFingerprint(name) {
 /* 탭 하나를 모델 저장소에 넣는다 — 지문(sig)은 **지금 막 파싱한 그대로**를 남긴다.
    buildModel 이 run 객체에 key·ad·mq·ar 같은 필드를 덮어 붙이기 때문에, 나중에 다시 stringify 하면
    새로 파싱한 것과 영영 달라져 매 폴링마다 '바뀠다'고 보이고 화면을 다시 그리게 된다. */
-/* 읽기 실패로 빈 값이 오면 지우지 않는다 — 잠깐의 통신 실패로 목록이 통째로 비어 보이던 문제 */
+/* 읽기 실패로 빈 값이 오면 지우지 않는다 — 잠깐의 통신 실패로 목록이 통째로 비어 보이던 문제.
+   v44: **뭉치거나 깨진 응답**(병합이 풀린 gviz CSV 등)도 쓰지 않는다 — 화면은 마지막 정상 값을 그대로
+   두고 5초 폴링이 다시 읽는다. 쓸 수 있으면 true. */
 function keepIfEmpty(nm, grid) {
-  if (grid && grid.length > 1) return true;
+  if (grid && grid.length > 1) {
+    return !gridDefect(classifyGrid(grid), grid, (LD.map[nm] || {}).kind);
+  }
   var prev = LD.map[nm];
   return !(prev && prev.data && prev.data.length);
 }
@@ -6276,6 +6406,17 @@ function phoneOf(run) {
   if (c && c.p && c.p.length) return c.p[0];
   return '';
 }
+/* 이 배차에서 전화할 수 있는 사람들 — 대표 이름 + 동승자(번호 있는 사람만) */
+function callList(r) {
+  var ppl = peopleOf(r), out = [], i, nm, ph;
+  var main = String((r && r.name) || '').replace(/\s+/g, '');
+  for (i = 0; i < ppl.length; i++) {
+    nm = ppl[i];
+    ph = (nm === main) ? phoneOf(r) : phoneOf({ name: nm });
+    if (ph) out.push({ n: nm, ph: ph });
+  }
+  return out;
+}
 
 /* ═══ 지금 배차 (v38) — TV 관제와 **같은 규칙** ═════════════════════════
    출발 -10분 ~ +10분 창 안에 있는 그 차량의 배차를 **모두** 지금으로 본다.
@@ -7132,7 +7273,11 @@ function openRun(key) {
   OPEN.kind = 'run'; OPEN.key = key;
   var r = f.run, ph = phoneOf(r), c = M.byName[r.name] || null;
   /* 동승자가 함께 적힌 줄(노래교실)은 번호가 없을 때 동승자 번호로 대신한다 */
-  if (!ph && r.ride) { ph = phoneOf({ name: r.ride }); c = M.byName[r.ride] || c; }
+  var rides = ridesOf(r), i;
+  for (i = 0; i < rides.length && !ph; i++) {
+    ph = phoneOf({ name: rides[i] });
+    if (ph && !c) c = M.byName[rides[i]] || c;
+  }
   byId('d_eb').textContent = (r.time ? padTime(r.time) : '시간 없음') + ' · ' + f.veh;
   byId('d_name').textContent = r.name ? runLabel(r) : '(이름 없음)';
   byId('d_route').textContent = r.route ? String(r.route).replace(/\s*-\s*/g, ' → ') : '';
@@ -7143,13 +7288,44 @@ function openRun(key) {
   else { fareEl.textContent = ''; show(fareEl, false); }
 
   var phBlk = byId('d_phBlk');
-  if (ph) {
+  /* v44: 한 줄에 동승자가 둘 이상(노래교실 '유미대자 | 김동호')이면 사람마다 전화 버튼을 따로 놓는다.
+     한 명짜리 일반 배차는 예전과 완전히 같다(버튼 하나 · 번호 복사). */
+  var ppl = peopleOf(r), rows = [], any = false, nm, pp;
+  for (i = 0; i < ppl.length; i++) {
+    nm = ppl[i];
+    pp = (nm === String(r.name == null ? '' : r.name).replace(/\s+/g, '')) ? ph : phoneOf({ name: nm });
+    if (pp) any = true;
+    rows.push({ n: nm, ph: pp || '' });
+  }
+  var multi = rows.length > 1 && any;
+  var callsEl = byId('d_calls');
+  show(callsEl, multi);
+  var wrap = byId('d_callwrap');
+  if (wrap) show(wrap, !multi);
+  if (multi) {
+    var html = [];
+    for (i = 0; i < rows.length; i++) {
+      var one = rows[i];
+      if (one.ph) {
+        html.push('<a class="mcall" href="tel:' + esc(one.ph.replace(/[^0-9+]/g, '')) + '" data-copy="' + esc(one.ph) + '">' +
+          '<span class="cic">' + ICON.tel + '</span><span class="mn">' + esc(one.n) + '</span>' +
+          '<span class="mp">' + esc(one.ph) + '</span></a>');
+      } else {
+        html.push('<div class="mcall off"><span class="mn">' + esc(one.n) + '</span><span class="mp">번호 없음</span></div>');
+      }
+    }
+    callsEl.innerHTML = html.join('');
     show(phBlk, true);
-    var tel = byId('d_tel');
-    tel.textContent = ph;
-    tel.setAttribute('href', 'tel:' + ph.replace(/[^0-9+]/g, ''));
-    tel.setAttribute('data-copy', ph);
-  } else show(phBlk, false);
+  } else {
+    callsEl.innerHTML = '';
+    if (ph) {
+      show(phBlk, true);
+      var tel = byId('d_tel');
+      tel.textContent = ph;
+      tel.setAttribute('href', 'tel:' + ph.replace(/[^0-9+]/g, ''));
+      tel.setAttribute('data-copy', ph);
+    } else show(phBlk, false);
+  }
 
   var ad = r.ad || (c && c.ad) || '';
   var mq = r.mq || mapQuery(ad);
@@ -7892,7 +8068,13 @@ function onAction(act, el) {
   else if (act === 'cp1') { v = (byId('c_tel1') || {}).textContent; if (v) copyText(v, v); }
   else if (act === 'cp2') { v = (byId('c_tel2') || {}).textContent; if (v) copyText(v, v); }
   else if (act === 'cpaddr2') { v = (byId('c_addr') || {}).textContent; if (v) copyText(v, '주소'); }
-  else if (act === 'callask') openCall(el.getAttribute('data-key'));
+  else if (act === 'callask') {
+    /* v44: 동승자가 둘 이상인 줄(노래교실)은 누구에게 걸지 고를 수 있게 상세 시트를 연다.
+       한 명짜리 일반 배차는 예전과 같이 바로 확인 시트. */
+    var ck = el.getAttribute('data-key'), cf = findRun(ck);
+    if (cf && peopleOf(cf.run).length > 1 && callList(cf.run).length) openRun(ck);
+    else openCall(ck);
+  }
   /* 날짜 칸은 아래 상자(그 날 일정·연차)만 그 날짜로 바꾼다 — 입력 시트는 '일정 · 연차 추가 / 고치기'를 눌러야 연다 */
   else if (act === 'calday') { S.sel = el.getAttribute('data-d'); renderCal(); }
   else if (act === 'calopen') openCalDay(el.getAttribute('data-d') || S.sel);
