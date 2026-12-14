@@ -1747,11 +1747,13 @@ function fitPanel(col) {
 }
 /* 예약 줄이 가로로 잘리는가 — 글씨 설정(크게·특대)에서도 날짜·구간이 끝까지 보이게 */
 function panelOver(col) {
-  var els = col.querySelectorAll ? col.querySelectorAll('.rrow .rn,.rrow .rr,.rnote') : [], i, w;
+  var els = col.querySelectorAll ? col.querySelectorAll('.rrow .rn,.rrow .rr,.rnote') : [], i, w, slack;
   for (i = 0; i < els.length; i++) {
     if (!els[i].clientWidth) continue;
+    /* 이름 칸(auto)은 글자 폭과 거의 같다 — 2px 넘게 삐져나올 때만 넘침으로 본다 */
+    slack = (els[i].className === 'rn') ? -2 : 2;
     w = textW(els[i]);
-    if (w > els[i].clientWidth - 2) return true;
+    if (w > els[i].clientWidth - slack) return true;
   }
   return false;
 }
