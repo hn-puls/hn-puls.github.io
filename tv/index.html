@@ -82,26 +82,37 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .past .pbar{flex:1 1 auto;height:2px;background:var(--ln2)}
 .past i{font-style:normal;font-variant-numeric:tabular-nums}
 .prow{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);font-weight:700;color:#64748B;padding:.2rem .7rem}
-/* 배차 한 줄 — 시간 · 이름 · 목적지가 **바로 옆에** 붙는다(가운데 빈 공간 없음) */
-/* 배차 한 줄 — 시간 · 이름 · 목적지를 **한 줄에 같은 크기**로 (40인치 TV 원거리) */
-.run{flex:1 1 0;min-height:3.4rem;max-height:5.4rem;display:flex;align-items:center;gap:.75rem;
-  padding:.4rem .85rem;border-radius:.7rem;background:var(--card2);border:1px solid var(--ln2);
-  font-size:clamp(20px,1.62vw,31px);color:#0F172A;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
-.run .tm{flex:0 0 auto;font-weight:900;letter-spacing:-.02em;min-width:2.7em}
-.run .nm{flex:0 0 auto;font-weight:900;letter-spacing:-.03em}
-.run .rt{flex:0 0 auto;font-weight:700;color:#1E293B}
-.run .tag{margin-left:auto}
-.run.old{background:#F1F5F9;border-color:var(--ln)}
+/* 배차 카드 — 두 줄 구조 (40인치 TV 원거리에서도 읽히게)
+   1줄: 시간 · 이름 (크게 굵게)   ·  오른쪽 끝에 지금 / 다음 배지
+   2줄: 이름 **바로 아래** 목적지 (출발 → 도착, 이름과 비슷한 크기의 진한 글씨)
+   --r1 = 시간·이름 크기, --r2 = 목적지 크기, --k = 칸이 넘칠 때 줄이는 배율(JS fitCols) */
+.run{flex:1 0 auto;min-height:0;max-height:8rem;display:grid;
+  grid-template-columns:3em minmax(0,1fr) auto;grid-template-rows:auto auto;
+  column-gap:.5em;row-gap:.04em;align-content:center;align-items:baseline;
+  padding:.42rem .8rem;border-radius:.7rem;background:var(--card2);border:1px solid var(--ln2);
+  font-variant-numeric:tabular-nums;overflow:hidden;
+  --r1:clamp(25px,1.72vw,34px);--r2:clamp(21px,1.5vw,29px);
+  font-size:calc(var(--r1)*var(--k,1))}
+.run .tm{grid-area:1/1;font-weight:900;letter-spacing:-.02em;color:#0F172A;white-space:nowrap;text-align:right}
+.run .nm{grid-area:1/2;min-width:0;font-weight:900;letter-spacing:-.035em;color:#0F172A;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.run .rt{grid-area:2/2;min-width:0;font-size:calc(var(--r2)*var(--k,1));font-weight:800;color:#1E293B;
+  letter-spacing:-.02em;line-height:1.18;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.run .tag{grid-area:1/3;align-self:center;margin-left:.15em}
+.run.old{--r1:clamp(19px,1.36vw,26px);--r2:clamp(17px,1.2vw,23px);background:#F4F7FA;border-color:var(--ln);padding:.26rem .75rem;max-height:6.2rem}
 .run.old .tm,.run.old .nm{color:#334155}
-.run.old .rt{color:#475569;font-weight:650}
-.run.now{background:#E8F1FF;border:3px solid #2563EB;box-shadow:0 8px 22px rgba(37,99,235,.18)}
+.run.old .rt{color:#475569;font-weight:700}
+.run.now{--r1:clamp(31px,2.4vw,46px);--r2:clamp(26px,1.9vw,36px);max-height:11rem;padding:.5rem .9rem;
+  background:linear-gradient(180deg,#E3EEFF,#EFF6FF);border-color:#2563EB;
+  box-shadow:inset 0 0 0 3px #2563EB,0 10px 26px rgba(37,99,235,.16)}
 .run.now .tm,.run.now .nm{color:#1D4ED8}
-.run.now .rt{color:#1E3A6E;font-weight:800}
-.run.next{background:#EDF4FF;border:3px solid #3182F6;box-shadow:0 6px 18px rgba(49,130,246,.14)}
+.run.now .rt{color:#12326B;font-weight:900}
+.run.next{--r1:clamp(24px,1.72vw,32px);--r2:clamp(20px,1.45vw,27px);background:#EDF4FF;border-color:rgba(49,130,246,.55);
+  box-shadow:inset 0 0 0 2px rgba(49,130,246,.35)}
 .run.next .tm,.run.next .nm{color:#1D4ED8}
-.run.next .rt{color:#2B4A7E;font-weight:750}
+.run.next .rt{color:#2B4A7E;font-weight:800}
 .tag{flex:0 0 auto;font-size:clamp(12px,.8vw,15px);font-weight:900;letter-spacing:0;padding:.22rem .5rem;border-radius:.45rem;background:var(--acc);color:#fff;line-height:1.2}
 .tag.nx{background:var(--acc);color:#fff}
+.run.now .tag{font-size:clamp(15px,1.05vw,20px);padding:.26rem .62rem}
 .vempty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:clamp(18px,1.3vw,24px);font-weight:800;text-align:center;padding:1rem}
 .vnote{flex:0 0 auto;margin-top:auto;padding:.55rem .7rem;border-radius:.6rem;background:rgba(247,144,9,.08);border:1px solid rgba(247,144,9,.22);color:#8A4B00;font-size:clamp(14px,.95vw,18px);font-weight:700;line-height:1.45;word-break:keep-all}
 .foot{flex:0 0 auto;display:flex;align-items:center;gap:.8rem;font-size:clamp(13px,.9vw,17px);color:#64748B;font-weight:700;padding:0 .2rem}
@@ -109,10 +120,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .foot .led{width:.5rem;height:.5rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(18,183,106,.14)}
 .foot .led.bad{background:var(--warn);box-shadow:0 0 0 4px rgba(240,68,82,.14)}
 .foot .sp{margin-left:auto}
-.vcol.lvl1 .vbody{gap:.3rem}
-.vcol.lvl1 .run{min-height:2.9rem;padding:.28rem .7rem;font-size:clamp(18px,1.22vw,23px)}
-.vcol.lvl2 .vbody{gap:.22rem}
-.vcol.lvl2 .run{min-height:2.4rem;padding:.18rem .6rem;font-size:clamp(15px,1.02vw,19px)}
+.vcol.lvl1 .vbody{gap:.34rem}
+.vcol.lvl1 .run{--r1:clamp(19px,1.3vw,25px);--r2:clamp(16px,1.15vw,21px);padding:.3rem .7rem;max-height:6rem}
+.vcol.lvl2 .vbody{gap:.24rem}
+.vcol.lvl2 .run{--r1:clamp(16px,1.05vw,20px);--r2:clamp(15px,.98vw,18px);padding:.18rem .6rem;max-height:5rem}
 .vcol.lvl2 .past,.vcol.lvl2 .run.old,.vcol.lvl2 .prow{display:none}
 /* 반응형 ──
    · 가로 와이드(가로가 세로보다 긴 화면): 차량 수만큼 가로로 꽉 차게 (기본 3대 = 3단).
@@ -123,7 +134,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 }
 /* 낮은 화면(720p TV·노트북) — 줄 높이와 글씨를 한 단 줄여 10~12건이 스크롤 없이 들어간다 */
 @media (max-height:860px){
-  .run{min-height:2.8rem;max-height:4rem;padding:.3rem .7rem;font-size:clamp(17px,1.55vw,26px);gap:.6rem}
+  .run{max-height:6.4rem;padding:.3rem .7rem;--r1:clamp(21px,1.7vw,27px);--r2:clamp(18px,1.45vw,23px)}
+  .run.now{--r1:clamp(26px,2.3vw,34px);--r2:clamp(22px,1.9vw,28px);max-height:8.4rem;padding:.38rem .8rem}
+  .run.old{--r1:clamp(16px,1.2vw,21px);--r2:clamp(15px,1.05vw,19px);max-height:5rem}
   .plate{font-size:clamp(18px,1.6vw,26px);padding:.2rem .6rem}
   .vhd{padding:.55rem .8rem}
   .clk .hm{font-size:clamp(1.8rem,2.3vw,2.4rem)}
@@ -136,7 +149,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
   .cols{grid-auto-rows:auto}
   .vcol{min-height:14rem}
   .vbody{overflow:visible}
-  .run{flex:0 0 auto;max-height:none;white-space:normal}
+  .run{flex:0 0 auto;max-height:none;white-space:normal;--r1:clamp(19px,4.4vw,30px);--r2:clamp(17px,3.9vw,26px)}
+  .run.now{--r1:clamp(22px,5.2vw,34px);--r2:clamp(19px,4.5vw,29px)}
+  .run.old{--r1:clamp(16px,3.5vw,23px);--r2:clamp(15px,3.2vw,21px)}
 }
 @media (orientation:portrait) and (max-width:900px),
        (max-width:760px){
@@ -1403,54 +1418,47 @@ function drawCols() {
   box.innerHTML = html.join('');
   fitCols();
 }
-/* 넘치는 컬럼은 한 단씩 밀도를 올려 **스크롤 없이** 전부 보이게 한다.
-   lvl1 = 여백·지난줄 축소, lvl2 = 배차를 한 줄로, lvl3 = 지난줄 숨김(마지막 수단) */
+/* 넘치는 칸은 글씨 배율(--k)을 낮춰 **스크롤 없이** 전부 보이게 한다.
+   그래도 넘치면 lvl1 → lvl2(지난 배차 줄 접기) 순으로 한 단씩 더 조인다. */
 function fitCols() {
   var box = $('cols');
   if (!box || !box.children || !box.children.length) return;
-  var i, k, col, body, lvl;
-  fitRuns(box);
+  var i, k, col, body, guard;
   for (i = 0; i < box.children.length; i++) {
     col = box.children[i];
-    if (!col || !col.querySelector) continue;
+    if (!col || !col.querySelector || !col.style || !col.style.setProperty) continue;
     body = col.querySelector('.vbody');
     if (!body) continue;
     col.className = 'vcol';
-    for (k = 0; k < 2; k++) {
-      if (body.scrollHeight <= body.clientHeight + 1) break;
-      lvl = k + 1;
-      col.className = 'vcol lvl' + lvl;
+    col.style.setProperty('--k', '1');
+    for (guard = 0; guard < 30 && !colFits(col, body); guard++) {
+      k = parseFloat(col.style.getPropertyValue('--k')) || 1;
+      if (k <= 0.6) break;
+      col.style.setProperty('--k', String(Math.max(0.6, Math.round((k - 0.04) * 100) / 100)));
     }
+    if (!colFits(col, body)) col.className = 'vcol lvl1';
+    if (!colFits(col, body)) col.className = 'vcol lvl2';
   }
 }
-/* 한 줄(시간·이름·목적지)이 칸 너비를 넘으면 **그 컬럼 배차 전체**를 같은 크기로 줄여 잘리지 않게 한다 */
-function fitRuns(box) {
-  if (!box.children || !box.children.length) return;
-  var i, j, col, rows, fs, need, guard;
-  for (i = 0; i < box.children.length; i++) {
-    col = box.children[i];
-    if (!col.querySelectorAll) continue;
-    rows = col.querySelectorAll('.run');
-    if (!rows.length) continue;
-    for (j = 0; j < rows.length; j++) if (rows[j].style) rows[j].style.fontSize = '';
-    fs = parseFloat(window.getComputedStyle ? window.getComputedStyle(rows[0]).fontSize : 0) || 24;
-    for (guard = 0; guard < 16 && fs > 13; guard++) {
-      need = false;
-      for (j = 0; j < rows.length; j++) {
-        if (rows[j].clientWidth && rows[j].scrollWidth > rows[j].clientWidth + 1) { need = true; break; }
-      }
-      if (!need) break;
-      fs = fs - 1;
-      for (j = 0; j < rows.length; j++) if (rows[j].style) rows[j].style.fontSize = fs + 'px';
-    }
+/* 이 칸이 스크롤 없이 다 보이는가 — 세로(칸·카드)와 목적지 줄 가로 잘림을 함께 본다 */
+function colFits(col, body) {
+  if (body.scrollHeight > body.clientHeight + 1) return false;
+  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], j, rt;
+  for (j = 0; j < runs.length; j++) {
+    if (runs[j].scrollHeight > runs[j].clientHeight + 1) return false;
+    rt = runs[j].querySelector ? runs[j].querySelector('.rt') : null;
+    if (rt && rt.scrollWidth > rt.clientWidth + 1) return false;
   }
+  return true;
 }
-/* 배차 한 줄 — 시간 · 이름 · 목적지가 붙어 한눈에 읽힌다(가운데 빈 공간 없음) */
+/* 배차 카드 두 줄 — 1줄 시간 · 이름(크게) + 오른쪽 끝 지금/다음, 2줄 이름 아래 목적지(크게) */
 function runHtml(r, cls) {
   var tag = cls === 'now' ? '<span class="tag">지금</span>' : (cls === 'next' ? '<span class="tag nx">다음</span>' : '');
   return '<div class="run ' + cls + '">' +
-    '<span class="tm">' + esc(r.time || '--:--') + '</span><span class="nm">' + esc(r.name || '(이름 없음)') + '</span>' +
-    (r.route ? '<span class="rt">' + esc(String(r.route).replace(/\s*-\s*/g, ' → ')) + '</span>' : '') + tag + '</div>';
+    '<span class="tm">' + esc(r.time || '--:--') + '</span>' +
+    '<span class="nm">' + esc(r.name || '(이름 없음)') + '</span>' +
+    tag +
+    (r.route ? '<span class="rt">' + esc(String(r.route).replace(/\s*-\s*/g, ' → ')) + '</span>' : '') + '</div>';
 }
 /* 차량 담당(vehicles.v1 의 driver) — 3329 박대리 · 5988 김팀장 · 3439 김주임 */
 function drvOf(no) {
