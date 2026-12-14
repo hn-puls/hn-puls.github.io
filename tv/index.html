@@ -87,7 +87,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
    2줄: 이름 **바로 아래** 목적지 (출발 → 도착, 이름과 비슷한 크기의 진한 글씨)
    --r1 = 시간·이름 크기, --r2 = 목적지 크기, --k = 칸이 넘칠 때 줄이는 배율(JS fitCols) */
 .run{flex:1 0 auto;min-height:0;max-height:8rem;display:grid;
-  grid-template-columns:3em minmax(0,1fr) auto;grid-template-rows:auto auto;
+  grid-template-columns:var(--tw,3em) minmax(0,1fr) auto;grid-template-rows:auto auto;
   column-gap:.5em;row-gap:.04em;align-content:center;align-items:baseline;
   padding:.42rem .8rem;border-radius:.7rem;background:var(--card2);border:1px solid var(--ln2);
   font-variant-numeric:tabular-nums;overflow:hidden;
@@ -1431,14 +1431,31 @@ function fitCols() {
     if (!body) continue;
     col.className = 'vcol';
     col.style.setProperty('--k', '1');
-    for (guard = 0; guard < 30 && !colFits(col, body); guard++) {
+    for (guard = 0; guard < 30; guard++) {
+      syncTw(col);
+      if (colFits(col, body)) break;
       k = parseFloat(col.style.getPropertyValue('--k')) || 1;
       if (k <= 0.6) break;
       col.style.setProperty('--k', String(Math.max(0.6, Math.round((k - 0.04) * 100) / 100)));
     }
-    if (!colFits(col, body)) col.className = 'vcol lvl1';
-    if (!colFits(col, body)) col.className = 'vcol lvl2';
+    syncTw(col);
+    if (!colFits(col, body)) { col.className = 'vcol lvl1'; syncTw(col); }
+    if (!colFits(col, body)) { col.className = 'vcol lvl2'; syncTw(col); }
   }
+}
+/* 시간 칿 폭을 칸마다 **행 크기와 상관없이 하나로** — 시간·이름·목적지의 왼쪽 끝이
+   줄마다 들쭉날쭉하지 않게. (지금 카드의 큰 시간까지 들어가는 폭으로 잡는다) */
+function syncTw(col) {
+  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], j, tm, w = 0, bw;
+  for (j = 0; j < runs.length; j++) {
+    tm = runs[j].querySelector ? runs[j].querySelector('.tm') : null;
+    if (!tm || !document.createRange) continue;
+    var rg = document.createRange();
+    rg.selectNodeContents(tm);
+    bw = rg.getBoundingClientRect().width;
+    if (bw > w) w = bw;
+  }
+  if (w > 0) col.style.setProperty('--tw', Math.ceil(w + 2) + 'px');
 }
 /* 이 칸이 스크롤 없이 다 보이는가 — 세로(칸·카드)와 목적지 줄 가로 잘림을 함께 본다 */
 function colFits(col, body) {
