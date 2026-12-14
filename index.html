@@ -89,6 +89,21 @@ svg{display:block}
 .topbar{display:flex;align-items:center;gap:.5rem;padding:.14rem .75rem .2rem;min-width:0}
 .topbar .pres{flex:1 1 auto;min-width:0;padding:0}
 .topbar .wx{flex:0 0 auto;margin-left:auto}
+/* 다른 직원이 입력 중(v33) — 헤더 아래 얇은 한 줄. 레이아웃을 밀지 않게 헤더 안에 둔다 */
+.editbar{
+  display:flex;align-items:center;gap:.34rem;min-width:0;
+  margin:0 .75rem .1rem;padding:.3rem .6rem;border-radius:.62rem;
+  background:linear-gradient(180deg,#FFF8E6,#FFFBEF);border:1px solid rgba(240,160,20,.28);
+  color:#8A5A00;font-size:.76rem;font-weight:750;letter-spacing:-.01em;
+  animation:ebIn .24s ease-out;
+}
+.editbar .ebi{flex:0 0 auto;font-size:.8rem;line-height:1}
+.editbar .ebt{flex:0 0 auto;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.editbar .ebd{flex:1 1 auto;min-width:0;text-align:right;font-size:.66rem;font-weight:600;color:#A97C22;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes ebIn{from{opacity:0;transform:translateY(-2px)}to{opacity:1;transform:none}}
+html[data-theme="dark"] .editbar{background:linear-gradient(180deg,rgba(240,160,20,.14),rgba(240,160,20,.07));border-color:rgba(240,180,60,.26);color:#F2C879}
+html[data-theme="dark"] .editbar .ebd{color:#C9A55B}
+@media (prefers-reduced-motion: reduce){.editbar{animation:none}}
 .pres{display:flex;align-items:center;gap:.34rem;padding:.14rem .75rem .2rem;min-width:0}
 .pres .pdot{flex:0 0 auto;width:.44rem;height:.44rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2.5px rgba(18,183,106,.15)}
 html[data-theme="dark"] .pres .pdot{box-shadow:0 0 0 2.5px rgba(57,217,138,.18)}
@@ -194,6 +209,45 @@ main{max-width:40rem;margin:0 auto;padding:0 .75rem}
 .r .ck:active{transform:scale(.9);background:var(--fill2)}
 .r .ck svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
 .r .ck.no{color:var(--t3);border-style:dashed}
+/* 같은 차량 시간 겹침 경고 줄 (v33) — 저장 버튼 바로 위, 한 번 더 누르면 저장 */
+.warnline{
+  display:flex;align-items:flex-start;gap:.45rem;
+  margin:.1rem 0 .5rem;padding:.62rem .7rem;border-radius:.7rem;
+  background:rgba(240,68,82,.08);border:1px solid rgba(240,68,82,.28);
+  color:#B3261E;font-size:.8rem;font-weight:650;line-height:1.45;letter-spacing:-.01em;
+}
+.warnline .wi{
+  flex:0 0 auto;width:1.05rem;height:1.05rem;border-radius:50%;
+  background:#F04452;color:#fff;font-size:.72rem;font-weight:900;
+  display:inline-flex;align-items:center;justify-content:center;line-height:1;
+}
+html[data-theme="dark"] .warnline{background:rgba(255,107,115,.12);border-color:rgba(255,107,115,.32);color:#FFB4B8}
+.btn.pri.ovw{background:linear-gradient(180deg,#F0653F,#E5482C);box-shadow:0 6px 16px rgba(229,72,44,.26),inset 0 1px 0 rgba(255,255,255,.16)}
+
+/* 지금 배차 (v33) — 은은하고 깔끔한 펄스. 테두리·배경·그림자만 움직여 레이아웃(폭·높이)은 그대로 */
+.r.now{
+  background:linear-gradient(180deg,#EFF6FF,#F8FBFF);
+  border-color:rgba(37,99,235,.55);
+  animation:nowPulse 2s ease-in-out infinite;
+}
+@keyframes nowPulse{
+  0%,100%{box-shadow:0 0 0 0 rgba(37,99,235,.05),0 1px 1px rgba(15,23,42,.03);border-color:rgba(37,99,235,.42)}
+  50%{box-shadow:0 0 0 .18rem rgba(37,99,235,.13),0 4px 14px rgba(37,99,235,.16);border-color:rgba(37,99,235,.9)}
+}
+.r.now .t{color:var(--acc-d)}
+.r.now .n{color:#0B2E6B}
+.r .nw{
+  flex:0 0 auto;display:inline-flex;align-items:center;height:1.1rem;padding:0 .32rem;border-radius:.45rem;
+  background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;font-size:.58rem;font-weight:800;
+  letter-spacing:-.01em;line-height:1;box-shadow:0 1px 3px rgba(37,99,235,.3);
+}
+html[data-theme="dark"] .r.now{background:linear-gradient(180deg,rgba(37,99,235,.17),rgba(37,99,235,.07));border-color:rgba(96,165,250,.55)}
+html[data-theme="dark"] .r.now .t{color:#8FB9FF}
+html[data-theme="dark"] .r.now .n{color:#E8F1FF}
+html[data-theme="dark"] .r .nw{background:#2F6FE0;color:#fff}
+@media (prefers-reduced-motion: reduce){
+  .r.now{animation:none;box-shadow:0 0 0 .16rem rgba(37,99,235,.14),0 3px 12px rgba(37,99,235,.13)}
+}
 html[data-theme="dark"] .r .ck{border-color:rgba(255,255,255,.22)}
 /* 전화 확인 시트의 확인 버튼은 <a href="tel:"> — 앱과 같은 파란 버튼 모양 */
 .row2 a.call{flex:1 1 0;height:3.05rem;border-radius:.95rem;font-size:.98rem;text-decoration:none}
@@ -902,6 +956,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
     </div>
     <span class="wx" id="hWx" hidden></span>
   </div>
+  <div class="editbar" id="editBar" hidden aria-live="polite"></div>
   <div class="hdrow">
     <div class="hd-l">
       <h1 class="ttl"><span class="yr" id="hYr"></span> <span id="hDate">배차 일정표</span> <span class="wd" id="hWd"></span></h1>
@@ -1024,7 +1079,8 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   <div class="favwrap" id="e_favs"></div>
 
   <div class="blk">
-    <button class="btn pri wide" data-act="saveedit">저장</button>
+    <div class="warnline" id="e_warn" hidden role="alert"></div>
+    <button class="btn pri wide" id="e_save" data-act="saveedit">저장</button>
     <button class="ghost wide" id="e_round" data-act="eround" hidden>왕복 추가</button>
     <button class="btn wide danger" id="e_del" data-act="askdel" hidden>삭제</button>
   </div>
@@ -3091,6 +3147,7 @@ function fillEditForm(title, eb) {
   show(byId('e_del'), EDIT.mode === 'edit' && !isReadonly());
   show(byId('e_round'), EDIT.mode === 'edit' && !isReadonly());
   disarmDelete();
+  hideOverlapWarn();
 }
 function openAdd() {
   if (isReadonly()) { toast('읽기 전용 직책입니다 · 배차를 넣을 수 없어요'); return; }
@@ -3135,6 +3192,43 @@ function openRound(key) {
   fillEditForm('왕복 추가', '출발·도착을 바꿔 넣었어요 · 시간만 골라 저장하세요');
   openSheet('eSheet');
 }
+/* ═══ 같은 차량 시간 겹침 (v33) ═══════════════════════════════════
+   저장하기 전에 같은 차량(3329·5988·3439)의 그 날 배차와 15분 이내(동일 시간 포함)로
+   붙어 있으면 한 번 확인을 받는다. 막지는 않는다 — '그래도 저장'을 한 번 더 누르면 그대로 저장한다.
+   수정 중인 배차 자신은 겹침에서 뺀다(같은 행을 고치는 것). */
+var OV_WINDOW = 15;              /* 분 */
+var OVW = { sig: '' };           /* 이미 확인을 받은 조합(같은 값으로 또 저장을 누르면 통과) */
+function overlapRun(dateISO, veh, time, exceptKey) {
+  var d = M.byId[dateISO], m = runMinutes(time), i, j;
+  if (!d || !veh || m < 0) return null;
+  for (i = 0; i < d.vehicles.length; i++) {
+    var v = d.vehicles[i];
+    if (String(v.no) !== String(veh)) continue;
+    for (j = 0; j < v.runs.length; j++) {
+      var r = v.runs[j], k = runMinutes(r.time);
+      if (k < 0 || r.key === exceptKey) continue;
+      if (Math.abs(k - m) <= OV_WINDOW) return { run: r, veh: String(v.no), gap: Math.abs(k - m) };
+    }
+  }
+  return null;
+}
+function ovSig(dateISO, veh, time, key) { return [dateISO, veh, time, key || ''].join('|'); }
+function ovText(ov, veh) {
+  return '같은 차량(' + veh + ') ' + padTime(ov.run.time) + ' ' + (ov.run.name || '(이름 없음)') +
+    ' 배차와 시간이 겹칩니다. 그래도 저장할까요?';
+}
+function showOverlapWarn(text) {
+  var box = byId('e_warn'), btn = byId('e_save');
+  if (box) { box.innerHTML = '<span class="wi">!</span><span>' + esc(text) + '</span>'; box.hidden = false; }
+  if (btn) { btn.textContent = '그래도 저장'; btn.className = 'btn pri wide ovw'; }
+}
+function hideOverlapWarn() {
+  var box = byId('e_warn'), btn = byId('e_save');
+  if (box) { box.hidden = true; box.innerHTML = ''; }
+  if (btn) { btn.textContent = '저장'; btn.className = 'btn pri wide'; }
+  OVW.sig = '';
+}
+
 function saveEdit() {
   if (isReadonly()) { toast('읽기 전용 직책입니다 · 배차를 고칠 수 없어요'); return; }
   var date = String((byId('e_date') || {}).value || '');
@@ -3157,6 +3251,21 @@ function saveEdit() {
     return;
   }
   var val = { time: time, name: name, route: route, memo: memo };
+  /* 같은 차량에 15분 이내 배차가 있으면 한 번 확인 — 강제하지 않는다(두 번째 누름에서 저장).
+     수정에서 날짜·차량·시간을 그대로 두고 이름·구간만 고칠 때는 시트에 이미 있던 배치이므로 묻지 않는다. */
+  var sameSlot = (EDIT.mode === 'edit') && date === String(EDIT.date || '') &&
+    String(EDIT.veh) === String(EDIT.veh) && runMinutes(time) === runMinutes(EDIT.time);
+  var ov = sameSlot ? null : overlapRun(date, EDIT.veh, time, (EDIT.mode === 'edit' ? EDIT.key : ''));
+  if (ov) {
+    var sig = ovSig(date, EDIT.veh, time, ov.run.key);
+    if (OVW.sig !== sig) {
+      OVW.sig = sig;
+      showOverlapWarn(ovText(ov, EDIT.veh));
+      toast('시간이 겹칩니다 · 한 번 더 누르면 저장');
+      return;
+    }
+  }
+  hideOverlapWarn();
   var snap = JSON.stringify(EDITS.items);     /* 저장 전 상태 — 시트에 못 들어가면 이리로 되돌린다 */
   var rec = null, op;
   if (EDIT.mode === 'edit' && EDIT.key) {
@@ -3619,14 +3728,15 @@ function presenceTick() {
       if (nm && !seen[nm]) { seen[nm] = 1; list.push(nm); }
     }
     if (me && !seen[me]) list.unshift(me);
-    setPresence(list);
+    /* '입력 중' 목록을 먼저 채운 뒤에 그린다(그리기 순서가 바뀌면 한 번 놓친다) */
     var ed = [], ei, en;
     for (ei = 0; ei < ((j.editing || []).length); ei++) {
       en = cleanNick(j.editing[ei]);
-      if (!en || en === ADMIN_ROLE) continue;          /* 관리자는 '입력 중'에도 뜨지 않는다(스텔스) */
-      if (adm || en !== me || editingNow()) ed.push(en);
+      if (!en || en === ADMIN_ROLE || en === me) continue;   /* 관리자(스텔스)·나 자신은 '입력 중'에 뜨지 않는다 */
+      ed.push(en);
     }
     PRES.editing = ed;
+    setPresence(list);
   });
 }
 
@@ -3672,6 +3782,7 @@ function renderPresence() {
     for (ai = 0; ai < alist.length; ai++) aout.push('<span class="pchip">' + esc(alist[ai]) + '</span>');
     box.innerHTML = aout.join('');
     show(bar, true);
+    renderEditBar();
     syncTopbar();
     paintAdmPres();                 /* 관리자 화면이 열려 있으면 그 맨 위 요약도 같이 맞춘다 */
     return;
@@ -3686,11 +3797,33 @@ function renderPresence() {
       (nm === me ? '<i>(나)</i>' : '') + '</span>');
   }
   var edl = PRES.editing || [];
-  for (i = 0; i < edl.length; i++) out.push('<span class="pchip ed">' + esc(edl[i]) + ' 입력 중…</span>');
+  for (i = 0; i < edl.length; i++) {
+    nm = edl[i];
+    if (!nm || nm === ADMIN_ROLE || nm === me) continue;   /* 관리자·나 자신은 절대 표시하지 않는다(이중 안전장치) */
+    out.push('<span class="pchip ed">✏️ ' + esc(nm) + ' 입력 중</span>');
+  }
   box.innerHTML = out.join('');
   if (cnt) cnt.textContent = String(list.length);
   show(bar, out.length > 0);
+  renderEditBar();
   syncTopbar();
+}
+
+/* 헤더 아래 한 줄 — 다른 직원이 배차 입력·수정 창으로 지금 입력 중임을 알린다(v33).
+   관리자(스텔스)와 나 자신은 절대 뜨지 않는다. 창을 닫거나 저장하거나 30초가 지나면 서버 목록에서 빠져 사라진다. */
+function renderEditBar() {
+  var bar = byId('editBar');
+  if (!bar) return;
+  var ed = PRES.editing || [], me = nick(), out = [], i, nm;
+  for (i = 0; i < ed.length; i++) {
+    nm = ed[i];
+    if (!nm || nm === ADMIN_ROLE || nm === me) continue;
+    out.push(esc(nm));
+  }
+  if (!out.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+  bar.innerHTML = '<span class="ebi" aria-hidden="true">✏️</span><span class="ebt">' + out.join(' · ') +
+    ' 입력 중</span><span class="ebd">저장하면 사라집니다</span>';
+  bar.hidden = false;
 }
 
 /* 관리자 화면 맨 위 — 지금 접속 중인 직원 요약(관리자 자신은 넣지 않는다) */
@@ -5906,6 +6039,31 @@ function phoneOf(run) {
   return '';
 }
 
+/* ═══ 지금 배차 (v33) — TV 관제와 같은 규칙 ═══════════════════════════
+   차량마다 '출발했고 40분이 안 지난 가장 최근 배차' 하나를 지금으로 본다(TV 의 RUN_MIN=40 과 같다).
+   오늘 탭을 보고 있을 때만 강조한다 — 다른 날짜의 '지금'은 뜻이 없다. */
+var NOW_MIN = 40;                 /* 초 — TV 관제와 같은 값(배차 하나를 진행 중으로 보는 시간) */
+function nowMinutes() {
+  if (typeof window !== 'undefined' && window && window.__NOWMIN != null) return parseInt(window.__NOWMIN, 10) || 0;
+  var d = new Date(Date.now() + 9 * 3600 * 1000);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+function nowKeys(day, nowMin) {
+  var out = {}, i, j, best, m;
+  if (!day || nowMin == null || nowMin < 0) return out;
+  for (i = 0; i < day.vehicles.length; i++) {
+    var runs = day.vehicles[i].runs || [];
+    best = null;
+    for (j = 0; j < runs.length; j++) {
+      m = runMinutes(runs[j].time);
+      if (m < 0 || m > nowMin) continue;
+      if (!best || m >= best.m) best = { r: runs[j], m: m };
+    }
+    if (best && nowMin < best.m + NOW_MIN && best.r.key) out[best.r.key] = 1;
+  }
+  return out;
+}
+
 /* ── 진행률 카드·메타 캡션 줄은 v9에서 화면에서 걷어냈다(사용자 요청: 쓸모없음) ── */
 function renderBus() {
   var el = byId('pBus');
@@ -5929,8 +6087,9 @@ function renderBus() {
   }
   var out = [], i, n = 0, sepAm = false, sepOut = false;
   var rows = listRuns(d, S.veh);
+  var nowMap = (d.id === (M.today || todayISO())) ? nowKeys(d, nowMinutes()) : {};
   for (i = 0; i < rows.length; i++) {
-    var r = rows[i].run, vno = rows[i].veh, ph = phoneOf(r);
+    var r = rows[i].run, vno = rows[i].veh, ph = phoneOf(r), isNow = !!nowMap[r.key];
     /* 오전/오후 칸막이: 각 묶음의 첫 행 바로 위에 그 묶음 이름을 단다.
        오전(< 12:00)만 있으면 '오전' 한 줄, 오후(>= 12:00·시간 없음)만 있으면 '오후' 한 줄,
        둘 다 있으면 맨 위 '오전' + 오전→오후 경계에 '오후'. */
@@ -5943,8 +6102,10 @@ function renderBus() {
       out.push('<li class="sep" role="presentation"><span>오후</span></li>');
       sepOut = true;
     }
-    out.push('<li class="r" role="button" data-act="open" data-key="' + esc(r.key) + '">' +
+    out.push('<li class="r' + (isNow ? ' now' : '') + '" role="button" data-act="open" data-key="' + esc(r.key) + '"' +
+      (isNow ? ' aria-current="true"' : '') + '>' +
       '<b class="t">' + esc(r.time ? padTime(r.time) : '—') + '</b>' +
+      (isNow ? '<span class="nw">지금</span>' : '') +
       '<span class="n">' + esc(r.name || '(이름 없음)') + '</span>' +
       (r.route ? '<span class="g">' + esc(String(r.route).replace(/\s*-\s*/g, ' → ')) + '</span>' : '<span class="g"></span>') +
       (S.veh === 'all' ? '<span class="v"><span class="dot v' + vcolor(vno) + '"></span>' + esc(vno) + '</span>' : '') +
@@ -6681,6 +6842,7 @@ function closeSheets() {
   var wasEditing = editingNow();
   OPEN.kind = '';
   ACCT.mode = ''; ACCT.arm = ''; ACCT.busy = false;
+  hideOverlapWarn();
   if (wasEditing) { PRES.editing = []; renderPresence(); presenceTick(); }
   if (PENDING_RENDER) { PENDING_RENDER = false; renderAll(); }
   pollSoon();                     /* 시트가 막고 있던 시트 변경을 닫자마자 맞춘다 */
@@ -7346,7 +7508,7 @@ function onAction(act, el) {
   else if (act === 'addrun') openAdd();
   else if (act === 'editrun') { if (OPEN.key) openEdit(OPEN.key); }
   else if (act === 'saveedit') saveEdit();
-  else if (act === 'eveh') { EDIT.veh = el.getAttribute('data-v'); renderEditVeh(); }
+  else if (act === 'eveh') { EDIT.veh = el.getAttribute('data-v'); renderEditVeh(); hideOverlapWarn(); }
   else if (act === 'askdel') armDelete('e_del', EDIT.key);
   else if (act === 'delrun') armDelete('d_del', OPEN.key);
   else if (act === 'savescript') saveScriptUrl();

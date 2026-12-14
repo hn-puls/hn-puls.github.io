@@ -135,8 +135,8 @@ var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v19';
-var BUILD = 'v18-2026-12-14b';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v20';
+var BUILD = 'v20-2026-12-14a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -1971,6 +1971,15 @@ function coveredIn(sh, r1, r2, col1) {
   return blocked;
 }
 
+/* 읽기 안전장치 — 마지막 주는 화면값 그리드보다 아래까지 열어 두므로, 그리드 밖 행은 '빈 칸'으로 본다.
+   (예전에는 grid[r-1][col] 이 그리드 밖을 읽어 TypeError: cannot read property '1' of undefined 가 났다) */
+function calCellAt_(grid, r, c) {
+  var row = grid[r - 1];
+  if (!row) return '';
+  var v = row[c];
+  return (v == null) ? '' : v;
+}
+
 function applyCalendar(b) {
   var ss = SpreadsheetApp.openById(SHEET_ID);
   var sh = findSheet(ss, b.tab);
@@ -2048,12 +2057,12 @@ function applyCalendar(b) {
 
   if (match) {
     for (r = r1; r <= r2; r++) {
-      cur = normText(grid[r - 1][loc.col]);
+      cur = normText(calCellAt_(grid, r, loc.col));
       if (cur && cur === match) { found = r; break; }
     }
     if (found < 0) {
       for (r = r1; r <= r2; r++) {
-        cur = normText(grid[r - 1][loc.col]);
+        cur = normText(calCellAt_(grid, r, loc.col));
         if (cur && normKey(cur) === normKey(match)) { found = r; break; }
       }
     }
@@ -2061,7 +2070,7 @@ function applyCalendar(b) {
 
   if (b.op === 'del') {
     if (found < 0) return { ok: true, op: 'del', tab: b.tab, created: made, note: 'entry not found (already gone)' };
-    var old = normText(grid[found - 1][loc.col]);
+    var old = normText(calCellAt_(grid, found, loc.col));
     var og = owners[keyFor(match)] || owners[keyFor(old)] || '';
     if (og && !isAdm && writer !== og) return { ok: false, error: 'not_owner', owner: og };
     writeCell(sh, found, col1, '');
@@ -2075,7 +2084,7 @@ function applyCalendar(b) {
 
   if (b.op === 'edit') {
     if (found < 0) return { ok: false, error: 'entry not found (edit)' };
-    var was = normText(grid[found - 1][loc.col]);
+    var was = normText(calCellAt_(grid, found, loc.col));
     var eg = owners[keyFor(match)] || owners[keyFor(was)] || '';
     if (eg && !isAdm && writer !== eg) return { ok: false, error: 'not_owner', owner: eg };
     writeCell(sh, found, col1, text);
@@ -2090,13 +2099,13 @@ function applyCalendar(b) {
 
   /* add: 같은 내용이 그 날짜 칸에 이미 있으면 한 번 더 넣지 않는다 */
   for (r = r1; r <= r2; r++) {
-    if (normText(grid[r - 1][loc.col]) === text) {
+    if (normText(calCellAt_(grid, r, loc.col)) === text) {
       return { ok: true, op: 'add', tab: b.tab, created: made, row: r, note: 'already exists' };
     }
   }
   for (r = r1; r <= r2; r++) {
     if (covered[r + ',' + col1]) continue;             /* 병합에 가려진 칸은 건너뛴다 */
-    if (normText(grid[r - 1][loc.col])) continue;
+    if (normText(calCellAt_(grid, r, loc.col))) continue;
     writeCell(sh, r, col1, text);
     SpreadsheetApp.flush();
     owners[keyFor(text)] = writer;

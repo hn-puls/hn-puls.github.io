@@ -460,7 +460,7 @@ function parseDispatch(grid) {
   for (i = 0; i < notes.length; i++) (FIXED_RE.test(notes[i]) ? fixed : etc).push(notes[i]);
 
   for (vi = 0; vi < vehicles.length; vi++) sortRuns(vehicles[vi].runs);
-  /* 차량 순서는 시트에 적힌 왼쪽→오른쪽 그대로 둔다(3329 · 5988 · 3439). 숫자 정렬하면 5988·3439 자리가 뒤바뀐다. */
+  vehicles.sort(function (a, b) { return a.no < b.no ? -1 : (a.no > b.no ? 1 : 0); });
 
   /* 날짜가 잡힌 출처 — 여기서는 표 안의 날짜 칸이다. 탭 이름이 날짜 모양이면 buildModel 이 그 이름을 먼저 믿는다. */
   return { month: month, day: day, weekday: weekday, date_from: (month ? 'cell' : ''),
@@ -496,22 +496,28 @@ function parseCalendar(grid) {
   var days = {}, boards = [], weekRows = [], hdr = null;
   var r, c, i, row, v, m;
 
+  /* 요일 줄을 찾아 그 줄에서 '일~토'가 나란히 있는 첫 열을 쓴다.
+     비고 열이 있던 옛 시트(요일 B~H)와 비고를 없앤 지금 시트(요일 A~G)가 모두 읽힌다. */
+  var col0 = -1;
   for (r = 0; r < grid.length; r++) {
     row = grid[r] || [];
-    var marks = 0;
-    for (c = 1; c < 8; c++) {
-      v = cellOf(row, c);
-      if (v === '일' || v === '월' || v === '화' || v === '수' || v === '목' || v === '금' || v === '토') marks++;
+    for (c = 0; c + 6 < Math.max(row.length, 8); c++) {
+      var ok7 = true;
+      for (i = 0; i < 7; i++) {
+        if ((cellOf(row, c + i) || '') !== WD[i]) { ok7 = false; break; }
+      }
+      if (ok7) { hdr = r; col0 = c; break; }
     }
-    if (marks >= 5) { hdr = r; break; }
+    if (hdr !== null) break;
   }
+  if (col0 < 0) col0 = 1;
   var start = hdr !== null ? hdr + 1 : 0, nxt = 1;
 
   for (r = 0; r < grid.length; r++) {
     if (r < start) continue;
     row = grid[r] || [];
     var nums = [];
-    for (c = 1; c < 8; c++) {
+    for (c = col0; c < col0 + 7; c++) {
       v = cellOf(row, c);
       m = /^(\d{1,2})(?:\s+(.*))?$/.exec(v);
       if (m && parseInt(m[1], 10) >= 1 && parseInt(m[1], 10) <= 31) {
@@ -922,7 +928,8 @@ function buildModel(map, order, todayIso) {
     } else if (kind === 'calendar' && data.year) {
       cals.push({ tab: name, year: data.year, month: data.month, days: data.days || {}, boards: data.boards || [] });
     } else if (kind === 'reserve') {
-      var rr = parseReserve(data, today);
+      /* parseByKind 가 이미 parseReserve 로 읽어 둔 배열이면 그대로, 아니면(그리드) 여기서 읽는다 */
+      var rr = (Object.prototype.toString.call(data) === '[object Array]') ? data : parseReserve(data, today);
       for (j = 0; j < rr.length; j++) reserves.push(rr[j]);
     } else if (kind === 'roster') {
       var grp = name.indexOf('시각') >= 0 ? '시각회원' : '이용자';
@@ -1069,6 +1076,9 @@ function digitsOf(s) { return String(s == null ? '' : s).replace(/[^0-9]/g, '');
 var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r/exec';
 var AUTH_SALT = ':hn-puls-auth-2026';
 var LS_AUTH = 'tv.auth.v1';
+/* 마지막 정상 화면(배차·공지·차량 메모·날씨)을 기기에 저장해 둔다 —
+   첫 로딩이나 갱신 중에 script.google.com 이 끊겨도 벽 화면이 빈 화면으로 바뀌지 않는다(v33). */
+var LS_CACHE = 'tv.data.v1';
 var LS_WX = 'tv.wx.v1';
 var WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=34.5735&longitude=126.5992&current=temperature_2m,weather_code&timezone=Asia%2FSeoul';
 var WX_CODE = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️', 48: '🌫️', 51: '🌦️', 53: '🌦️', 55: '🌦️',
@@ -1077,6 +1087,7 @@ var WX_CODE = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️',
 var RUN_MIN = 40;              /* 배차 하나를 '진행 중'으로 보는 시간(분) */
 
 var T = { auth: '', role: '', isAdmin: false, ver: 0, tabs: [], tab: '', calTab: '', grid: null,
+  csv: '', calCsv: '', cached: false, savedCsv: '', savedNotice: '',
   cal: {}, notices: [], notes: {}, notice: { text: '' }, vehs: [], wx: { t: null, code: null, at: 0 },
   at: 0, busy: false, busyAt: 0, bad: false, lock: true };
 
@@ -1264,6 +1275,44 @@ function calTabForMonth(tabs, y, m) {
   return '';
 }
 
+/* ── 마지막 정상 화면 캐시 (v33) ────────────────────────────
+   script.google.com 이 끊기면 첫 로딩에서 화면이 "0건 · 오늘 배차 탭 없음" 으로 비던 문제.
+   성공한 마지막 배차 CSV·달력·공지·차량 메모를 localStorage 에 두고, 첫 화면과 실패 시에 그대로 그린다.
+   **오늘 날짜의 캐시만** 복원한다 — 어제 배차를 오늘처럼 벽에 걸어 두면 안 된다. */
+function cacheLoad() {
+  var raw = lsGet(LS_CACHE), o = null;
+  if (!raw) return false;
+  try { o = JSON.parse(raw); } catch (e) { return false; }
+  if (!o || !o.csv || !o.date || String(o.date) !== todayISO()) return false;
+  var g = gridFromCsv(String(o.csv));
+  if (!g || !g.length) return false;
+  T.grid = g; T.csv = String(o.csv);
+  T.tab = String(o.tab || ''); T.calTab = String(o.calTab || '');
+  var cg = o.calCsv ? gridFromCsv(String(o.calCsv)) : null;
+  T.calCsv = o.calCsv ? String(o.calCsv) : '';
+  T.cal = (cg && cg.length) ? parseCalendar(cg) : {};
+  if (o.notice && typeof o.notice.text === 'string') T.notice = o.notice;
+  if (o.vehs && o.vehs.length) T.vehs = o.vehs;
+  if (o.notes) T.notes = o.notes;
+  T.at = parseInt(o.at, 10) || 0;
+  T.cached = true;
+  T.savedCsv = T.csv;
+  T.savedNotice = String((T.notice && T.notice.text) || '');
+  return true;
+}
+function cacheSave() {
+  if (!T.grid || !T.csv || !T.tab) return;
+  var ntx = String((T.notice && T.notice.text) || '');
+  if (T.csv === T.savedCsv && ntx === T.savedNotice) return;    /* 바뀐 게 없으면 안 쓴다 */
+  var o = { v: 1, date: todayISO(), at: T.at || Date.now(), tab: T.tab, csv: T.csv,
+    calTab: T.calTab, calCsv: T.calCsv || '', notice: T.notice || { text: '' }, vehs: T.vehs || [], notes: T.notes || {} };
+  try {
+    lsSet(LS_CACHE, JSON.stringify(o));
+    T.savedCsv = T.csv; T.savedNotice = ntx; T.cached = false;
+  } catch (e) {}                       /* 저장 공간이 모자라도 화면은 그대로 쓴다 */
+}
+function cacheDrop() { try { lsDel(LS_CACHE); } catch (e) {} T.savedCsv = ''; T.savedNotice = ''; }
+
 /* ── 읽기 ── */
 function loadAll() {
   if (!T.auth) return;
@@ -1275,6 +1324,7 @@ function loadAll() {
   getJson(base + '&action=tabs&_=' + Date.now(), function (j) {
     if (j && j.ok === false && /unauthorized/i.test(String(j.error || ''))) { T.busy = false; relock('다시 로그인해 주세요'); return; }
     if (j && j.ok && j.tabs) {
+      /* 목록을 정상으로 받았을 때만 오늘 탭을 다시 정한다 — 실패한 응답으로 화면을 비우지 않는다 */
       T.tabs = j.tabs;
       T.tab = '';
       var i;
@@ -1284,8 +1334,12 @@ function loadAll() {
       var d = kstNow();
       T.calTab = calTabForMonth(T.tabs, d.getUTCFullYear(), d.getUTCMonth() + 1);
       T.bad = false;
-    } else if (!j) {
+      if (!T.tab) { T.grid = null; T.csv = ''; cacheDrop(); }   /* 정상 응답에 오늘 탭이 없다 = 오늘 배차 없음 */
+    } else {
+      /* 네트워크 끊김·서버 오류·에러 JSON — 마지막 화면(없으면 캐시)을 그대로 두고 5초 뒤 다시 시도한다 */
       T.bad = true;
+      if (!T.grid) cacheLoad();
+      if (!T.tab && T.tabLast) T.tab = T.tabLast;
     }
     afterGrid();
   });
@@ -1293,9 +1347,10 @@ function loadAll() {
 function afterGrid() {
   var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
   if (T.tab) {
+    T.tabLast = T.tab;                 /* 다음 갱신이 실패해도 읽을 탭을 잊지 않는다 */
     /* 배차 탭은 CSV 로 온다 — JSON 이 아니라 그대로 받는다 */
     xhrText(base + '&action=read&tab=' + encodeURIComponent(T.tab) + '&_=' + Date.now(), function (text, err) {
-      T.bad = !!err;
+      if (err) T.bad = true;
       readDone(text, T.tab);
     });
   } else {
@@ -1306,27 +1361,32 @@ function readDone(csv, tab) {
   var txt = (csv == null) ? '' : String(csv);
   /* 빈 응답·오류 JSON 은 "오늘 배차 없음"이 아니라 통신 실패다 — 벽에 걸린 화면이 비지 않게 마지막 배차를 그대로 둔다 */
   if (!txt || txt.charAt(0) === '{') {
-    if (txt) T.bad = true;
+    if (txt || tab) T.bad = true;        /* 탭은 있는데 빈 응답·오류 JSON = 통신 실패 */
   } else {
     var grid = gridFromCsv(txt);
-    T.grid = (grid && grid.length) ? grid : null;
+    if (grid && grid.length) { T.grid = grid; T.csv = txt; }
+    else if (!T.grid) { T.grid = null; T.csv = ''; }
   }
   var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
   getJson(base + '&action=notice&_=' + Date.now(), function (j) {
-    T.notice = (j && j.ok && j.notice) ? j.notice : { text: '' };
+    if (j && j.ok && j.notice) T.notice = j.notice;
+    else if (!T.grid) T.notice = { text: '' };
     var calTab = T.calTab;
     if (calTab) {
       xhrText(base + '&action=read&tab=' + encodeURIComponent(calTab) + '&_=' + Date.now(), function (ct) {
         var cg = ct ? gridFromCsv(String(ct)) : null;
-        T.cal = (cg && cg.length) ? parseCalendar(cg) : {};
+        if (cg && cg.length) { T.cal = parseCalendar(cg); T.calCsv = String(ct); }
+        else if (!T.cal || !Object.keys(T.cal).length) T.cal = {};
         T.busy = false;
-        T.at = Date.now();
+        if (!T.bad) T.at = Date.now();        /* 성공한 순간만 '마지막 갱신' 시각으로 */
+        cacheSave();
         render();
       });
     } else {
-      T.cal = {};
+      if (!T.grid) T.cal = {};
       T.busy = false;
-      T.at = Date.now();
+      if (!T.bad) T.at = Date.now();
+      cacheSave();
       render();
     }
   });
@@ -1386,11 +1446,15 @@ function drawCols() {
   var box = $('cols');
   if (!box) return;
   var day = dayRuns(), now = minOf(hmNow()), i, j;
-  var order = [];
-  /* 컬럼 순서는 시트에 적힌 차량 순서(3329 · 5988 · 3439)를 따른다 — 새로 고쳐도 자리가 바뀌지 않게 */
-  for (i = 0; i < day.vehs.length; i++) order.push(day.vehs[i]);
-  for (i = 0; i < T.vehs.length; i++) if (order.indexOf(String(T.vehs[i].no)) < 0) order.push(String(T.vehs[i].no));
-  if (!order.length) order = ['3329', '5988', '3439'];
+  var order = [], seenO = {}, ono;
+  /* 컬럼 순서는 차량 목록(vehicles.v1: 3329 · 5988 · 3439) 순서를 따른다 — 새로 고쳐도 자리가 바뀌지 않게.
+     차량 목록을 아직 못 받았으면 기본 순서를 쓴다(파서가 숫자로 정렬해도 화면 자리는 고정). */
+  var onums = [], DEF_ORDER = ['3329', '5988', '3439'];
+  for (i = 0; i < (T.vehs || []).length; i++) onums.push(String(T.vehs[i].no));
+  if (!onums.length) onums = DEF_ORDER.slice();
+  for (i = 0; i < onums.length; i++) { ono = onums[i]; if (ono && !seenO[ono]) { seenO[ono] = 1; order.push(ono); } }
+  for (i = 0; i < day.vehs.length; i++) { ono = String(day.vehs[i]); if (!seenO[ono]) { seenO[ono] = 1; order.push(ono); } }
+  if (!order.length) order = DEF_ORDER.slice();
   box.className = 'cols n' + Math.min(6, Math.max(1, order.length));
   var html = [];
   for (i = 0; i < order.length; i++) {
@@ -1496,9 +1560,13 @@ function drvOf(no) {
   return '';
 }
 function drawFoot() {
-  var ok = !T.bad && T.at;
+  /* 마지막 갱신이 25초를 넘기면(응답이 멈춘 경우 포함) 재연결 중으로 조용히 표시한다 */
+  var stale = !!(T.at && (Date.now() - T.at > 25000));
+  var ok = !T.bad && !stale && T.at;
+  var hasData = !!T.grid;
   $('led').className = 'led' + (ok ? '' : ' bad');
-  $('conn').textContent = ok ? '연결됨 · 5초마다 자동 갱신' : '연결이 끊겼습니다 · 다시 시도 중';
+  $('conn').textContent = ok ? '연결됨 · 5초마다 자동 갱신'
+    : (hasData ? '연결이 끊겼습니다 · 마지막 화면 유지 · 다시 연결 중' : '연결이 끊겼습니다 · 다시 시도 중');
   var d = T.at ? new Date(T.at + 9 * 3600000) : null;
   $('upd').textContent = d ? ('마지막 갱신 ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds())) : '';
   $('role').textContent = T.role ? ('접속 직책 · ' + T.role) : '';
@@ -1538,7 +1606,7 @@ function loadVehInfo() {
         T.notes = notes;
       }
       VEHS_AT = Date.now();
-      if (!T.lock && T.at) render();
+      if (!T.lock && T.at) { cacheSave(); render(); }
     });
   });
 }
@@ -1550,6 +1618,11 @@ function start() {
   show('wrap', true);
   $('role').textContent = T.role ? ('접속 직책 · ' + T.role) : '';
   wxLoad();
+  /* 첫 요청이 끊겨도 벽 화면이 비지 않게 — 오늘 날짜의 마지막 정상 화면을 먼저 그린다 */
+  if (!T.grid && cacheLoad()) {
+    T.bad = true;                       /* 아직 서버 확인 전 — 상태 줄만 재연결 중으로 */
+    render();
+  }
   loadVehInfo();
   loadAll();
   if (T.pollTimer) clearInterval(T.pollTimer);
