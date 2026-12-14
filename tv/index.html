@@ -119,9 +119,22 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
   --r:clamp(20px,1.44vw,29px);
   font-size:calc(var(--r)*var(--k,1)*var(--l,1)*var(--fs,1))}
 .run .tm{font-weight:900;letter-spacing:-.02em;color:#0F172A;white-space:nowrap;text-align:right}
+/* ── 이름 아래 배지 — 수급자 · 재가 (시트 '이용자 입력셀' 이름 뒤쪽 칸에서 자동) ──
+   배지가 있는 줄만 이름이 두 줄이 된다(나머지 줄은 높이·모양 그대로). */
+.run .nm.hb{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:.1em;overflow:visible}
+.rrow .rn.hb{display:inline-flex;flex-direction:column;align-items:flex-start;gap:.08em;overflow:visible}
+.tgs{display:inline-flex;align-items:center;gap:.18em;line-height:1}
+.tg{font-style:normal;font-weight:900;letter-spacing:-.01em;line-height:1.12;white-space:nowrap;
+  font-size:.44em;padding:.08em .36em;border-radius:.4em}
+.run .nm .tg{font-size:.42em}
+.tg.ts{background:#EDE7FF;color:#5334CC;box-shadow:inset 0 0 0 1px rgba(83,52,204,.22)}
+.tg.tj{background:#DCF5E8;color:#07683E;box-shadow:inset 0 0 0 1px rgba(7,104,62,.20)}
+.run.now .nm .tg.ts{background:#F1EBFF;color:#4628BE}
+.run.now .nm .tg.tj{background:#DCF5E4;color:#055E37}
+.run.old .nm .tg.ts{background:#E6E1F7;color:#4A3AA8}
+.run.old .nm .tg.tj{background:#D8EEE2;color:#0A6142}
 /* 이름·구간은 **자르지 않는다** — 글씨 배율(--k)이 칸에 맞춰 줄어든다(…로 생략하지 않는다) */
-.run .nm{min-width:0;font-weight:900;letter-spacing:-.035em;color:#0F172A;white-space:nowrap;overflow:hidden}
-.run .rt{min-width:0;font-size:.94em;font-weight:800;color:#1E293B;word-spacing:.08em;
+.run .nm{min-width:0;font-weight:900;letter-spacing:-.035em;color:#0F172A;white-space:nowrap;overflow:hidden}.run .rt{min-width:0;font-size:.94em;font-weight:800;color:#1E293B;word-spacing:.08em;
   letter-spacing:-.015em;white-space:nowrap;overflow:hidden}
 .run .tag{align-self:center}
 /* 지난 배차 — 한 단 작은 글씨 1줄, 그러나 읽히게 */
@@ -831,8 +844,8 @@ function phonePartsOf(cell) {
   return { phones: phones, guards: guards };
 }
 
-function parseRoster(grid) {
-  var out = {}, header = null, r, i, row;
+function parseRoster(grid, today) {
+  var out = {}, header = null, r, i, row, tagToday = today || todayISO();
   for (r = 0; r < Math.min(3, grid.length); r++) {
     var c0 = cellOf(grid[r], 0);
     if (c0.indexOf('성명') === 0 || c0.indexOf('이름') === 0) { header = r; break; }
@@ -874,18 +887,92 @@ function parseRoster(grid) {
       var am = /^(?:전남\s*)?(?:해남군\s*)?(\S+?(?:읍|면))/.exec(cand);
       if (am) { area = am[1]; break; }
     }
+    var tg = tagsOfRow(row, tagToday);
     if (out[name]) {
       for (i = 0; i < phones.length; i++) if (indexOf(out[name].phones, phones[i]) < 0) out[name].phones.push(phones[i]);
       if (!out[name].guards) out[name].guards = [];
       for (i = 0; i < guards.length; i++) if (indexOf(out[name].guards, guards[i]) < 0) out[name].guards.push(guards[i]);
       if (!out[name].addr && addr) { out[name].addr = addr; out[name].addr2 = addr2; }
       if (!out[name].area && area) out[name].area = area;
+      if (tg.s) out[name].s = 1;            /* 동명이인·같은 이름 두 줄 — 하나라도 해당하면 붙인다 */
+      if (tg.j) out[name].j = 1;
       delete out[name].raw;
     } else {
-      out[name] = { phones: phones, guards: guards, addr: addr, addr2: addr2, area: area };
+      out[name] = { phones: phones, guards: guards, addr: addr, addr2: addr2, area: area, s: tg.s, j: tg.j };
     }
   }
   return out;
+}
+
+/* ═══ 이름 태그 — 수급자 · 재가 (2026-12-14) ═══════════════════════════════
+   '이용자 입력셀'·'시각회원 입력셀' 의 이름 **뒤쪽 칸 전부**(메모·비고 열 포함)를 읽어
+   `수급`(수급자) 과 `재가`(재가·재가의료·재가의료급여) 를 이름별로 모은다.
+   · `3월 21일까지 재가 끝` 처럼 **끝났다고 적힌 칸**은 재가에서 뺀다.
+   · `재가 25.08.29 26.08.28` 처럼 기간 끝 날짜가 **이미 지난** 칸도 뺀다(`연장`·`~` 가 적혀 있으면 남긴다).
+   · 같은 이름이 두 줄 이상(동명이인)이면 태그를 **합친다** — 한 줄이라도 해당하면 그 태그가 붙는다. */
+var TAG_END_RE = /재가[^\n]{0,12}?(?:끝|종료|중단|해지|종결|아님|아니|미해당|제외|해제)/;
+var TAG_SUP_END_RE = /수급[^\n]{0,12}?(?:끝|종료|중단|해지|종결|아님|아니|미해당|제외|해제)/;
+var TAG_DAY_RE = /(?:20)?(\d{2})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})\.?/g;
+/* 한 칸에 적힌 날짜들 — 26.08.28 · 25.06.12 · 2024.04.02 (오늘과 비교할 8자리 숫자) */
+function tagDates(s) {
+  var out = [], m, re = new RegExp(TAG_DAY_RE.source, 'g');
+  var txt = String(s == null ? '' : s);
+  while ((m = re.exec(txt))) {
+    var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+    if (!(y >= 20 && y <= 99) || !(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) continue;
+    out.push((2000 + y) * 10000 + mo * 100 + d);
+  }
+  return out;
+}
+function tagDayKey(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  return m ? (parseInt(m[1], 10) * 10000 + parseInt(m[2], 10) * 100 + parseInt(m[3], 10)) : 0;
+}
+/* 칸 하나 → {s: 수급자, j: 재가} */
+function tagsOfText(text, today) {
+  var s = String(text == null ? '' : text), out = { s: 0, j: 0 };
+  if (!s || !/수급|재가/.test(s)) return out;
+  if (/수급/.test(s) && !TAG_SUP_END_RE.test(s)) out.s = 1;
+  if (/재가/.test(s) && !TAG_END_RE.test(s)) {
+    var ds = tagDates(s);
+    if (ds.length < 2 || /연장|까지|부터|~|∼/.test(s)) out.j = 1;      /* 기간이 열려 있거나 연장 — 그대로 재가 */
+    else if (ds[ds.length - 1] >= tagDayKey(today || todayISO())) out.j = 1;   /* 기간 끝이 아직 안 지났다 */
+  }
+  return out;
+}
+/* 이름 줄 하나 → 뒤쪽 칸 전부를 본 태그 */
+function tagsOfRow(row, today) {
+  var out = { s: 0, j: 0 }, i, t;
+  for (i = 1; i < (row ? row.length : 0); i++) {
+    t = tagsOfText(cellOf(row, i), today);
+    if (t.s) out.s = 1;
+    if (t.j) out.j = 1;
+  }
+  return out;
+}
+/* 명부 그리드 → { 이름(공백 제거): {s, j} } — TV·앱이 이름으로 바로 찾는다 */
+function rosterTags(grid, today) {
+  var out = {}, roster = parseRoster(grid, today), k, v, nm, cur;
+  for (k in roster) {
+    if (!roster.hasOwnProperty(k)) continue;
+    v = roster[k];
+    if (!v || (!v.s && !v.j)) continue;
+    nm = String(k).replace(/\s+/g, '');
+    if (!nm) continue;
+    cur = out[nm] || { s: 0, j: 0 };
+    if (v.s) cur.s = 1;
+    if (v.j) cur.j = 1;
+    out[nm] = cur;
+  }
+  return out;
+}
+/* 이름 아래 배지 — 해당 없으면 빈 문자열(줄 높이·모양 그대로) */
+function tagBadges(tg) {
+  if (!tg || (!tg.s && !tg.j)) return '';
+  var out = '';
+  if (tg.s) out += '<i class="tg ts">수급자</i>';
+  if (tg.j) out += '<i class="tg tj">재가</i>';
+  return '<span class="tgs">' + out + '</span>';
 }
 
 function parseHolidays(grid) {
@@ -1041,10 +1128,12 @@ function buildModel(map, order, todayIso) {
           if (!cur.addr && v.addr) { cur.addr = v.addr; cur.addr2 = v.addr2 || ''; }
           else if (!cur.addr2 && v.addr2 && (cur.addr || '') === (v.addr || '')) cur.addr2 = v.addr2;
           if (!cur.area && v.area) cur.area = v.area;
+          if (v.s) cur.s = 1;                 /* 수급자·재가 — 두 명부 중 하나라도 해당하면 붙인다 */
+          if (v.j) cur.j = 1;
           delete cur.raw;
         } else {
           roster[nm] = { phones: slice(v.phones), guards: slice(v.guards || []), addr: v.addr || '', addr2: v.addr2 || '',
-            area: v.area || '', g: grp };
+            area: v.area || '', g: grp, s: v.s ? 1 : 0, j: v.j ? 1 : 0 };
           if (v.raw) roster[nm].raw = 1;
         }
       }
@@ -1077,7 +1166,7 @@ function buildModel(map, order, todayIso) {
     var rv = roster[k];
     var ad = cleanAddr(rv.addr, rv.addr2);
     var c = { id: 's:' + k, n: k, p: slice(rv.phones), gd: slice(rv.guards || []), ad: ad, mq: mapQuery(ad),
-      a: rv.area || '', g: rv.g || '이용자' };
+      a: rv.area || '', g: rv.g || '이용자', s: rv.s ? 1 : 0, j: rv.j ? 1 : 0 };
     contacts.push(c);
     byName[k] = c;
   }
@@ -1100,6 +1189,8 @@ function buildModel(map, order, todayIso) {
         var cc = byName[run.name];
         if (cc) {
           if (cc.ad) { run.ad = cc.ad; run.mq = cc.mq; if (cc.a) run.ar = cc.a; }
+          if (cc.s) run.s = 1;              /* 이름 아래 수급자·재가 배지 */
+          if (cc.j) run.j = 1;
         }
       }
       d.vehicles[j].runs = vv.runs;
@@ -1202,7 +1293,7 @@ var NEXT_AT = 16 * 60 + 30;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = '20261214T165159-96e91b16d1';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = '20261214T172828-da55cfc889';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -1218,6 +1309,7 @@ var SS_RECHECK = 'tv.recheck18.';
 var T = { auth: '', role: '', isAdmin: false, ver: 0, tabs: [], tab: '', calTab: '', grid: null,
   csv: '', calCsv: '', cached: false, savedCsv: '', savedNotice: '', savedDate: '',
   cal: {}, notices: [], notes: {}, notice: { text: '' }, vehs: [], wx: { t: null, code: null, at: 0 },
+  tags: {}, tagsAt: 0,                                                   /* 명부의 수급자·재가 (이용자 입력셀) */
   fs: 1, wantISO: '', gridISO: '',
   at: 0, busy: false, busyAt: 0, bad: false, lock: true, verTimer: null, reloads: 0 };
 
@@ -1491,6 +1583,58 @@ function relock(msg) {
   showLock(msg || '다시 비밀번호를 넣어 주세요');
 }
 
+/* ── 명부의 이름 태그 (수급자 · 재가) ────────────────────────────────
+   '이용자 입력셀'·'시각회원 입력셀' 의 이름 **뒤쪽 칸**(메모·비고 포함)에서 읽어
+   배차·예약의 **이름 아래**에 배지를 붙인다. 명부는 자주 안 바뀌니 10분에 한 번만 읽는다. */
+var ROSTER_TABS = ['이용자 입력셀', '시각회원 입력셀'];
+var ROSTER_MS = 600000;
+function tagOf(name) {
+  var n = String(name == null ? '' : name).replace(/\s+/g, '');
+  if (!n) return null;
+  var t = T.tags && T.tags[n];
+  return (t && (t.s || t.j)) ? t : null;
+}
+function loadRoster(force) {
+  if (!T.auth) return;
+  if (!force && T.tagsAt && (Date.now() - T.tagsAt < ROSTER_MS)) return;
+  var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
+  var want = [], i, nm;
+  for (i = 0; i < ROSTER_TABS.length; i++) {
+    nm = ROSTER_TABS[i];
+    /* 탭 목록을 받았으면 있는 탭만 (없는 탭을 읽어 응답을 기다리지 않게) */
+    if (!T.tabs.length || indexOf(T.tabs, nm) >= 0) want.push(nm);
+  }
+  if (!want.length) { T.tagsAt = Date.now(); return; }
+  var k = 0, done = false;
+  function step() {
+    if (done) return;
+    if (k >= want.length) {
+      done = true; T.tagsAt = Date.now();
+      if (!T.lock) { cacheSave(); render(); }      /* 받자마자 배지가 바로 보이게 */
+      return;
+    }
+    var tab = want[k++];
+    xhrText(base + '&action=read&tab=' + encodeURIComponent(tab) + '&_=' + Date.now(), function (txt) {
+      if (txt && String(txt).charAt(0) !== '{') {
+        var g = gridFromCsv(String(txt));
+        if (g && g.length) {
+          var rm = rosterTags(g, todayISO()), key, v;
+          for (key in rm) {
+            if (!rm.hasOwnProperty(key)) continue;
+            v = rm[key];
+            var cur = T.tags[key] || { s: 0, j: 0 };
+            if (v.s) cur.s = 1;
+            if (v.j) cur.j = 1;
+            T.tags[key] = cur;
+          }
+        }
+      }
+      step();
+    });
+  }
+  step();
+}
+
 /* ── 오늘 탭 · 달력 탭 찾기 ── */
 function dayFromName(name) {
   var today = todayISO();
@@ -1531,6 +1675,7 @@ function cacheLoad() {
   if (o.notice && typeof o.notice.text === 'string') T.notice = o.notice;
   if (o.vehs && o.vehs.length) T.vehs = o.vehs;
   if (o.notes) T.notes = o.notes;
+  if (o.tags) T.tags = o.tags;
   T.at = parseInt(o.at, 10) || 0;
   T.cached = true;
   T.savedCsv = T.csv;
@@ -1544,7 +1689,8 @@ function cacheSave() {
   /* 날짜도 함께 본다 — 16:30 에 내일 배차표로 넘어가면 내용이 같아도 날짜가 달라진다 */
   if (T.csv === T.savedCsv && ntx === T.savedNotice && dte === T.savedDate) return;
   var o = { v: 1, date: dte, at: T.at || Date.now(), tab: T.tab, csv: T.csv,
-    calTab: T.calTab, calCsv: T.calCsv || '', notice: T.notice || { text: '' }, vehs: T.vehs || [], notes: T.notes || {} };
+    calTab: T.calTab, calCsv: T.calCsv || '', notice: T.notice || { text: '' }, vehs: T.vehs || [], notes: T.notes || {},
+    tags: T.tags || {} };
   try {
     lsSet(LS_CACHE, JSON.stringify(o));
     T.savedCsv = T.csv; T.savedNotice = ntx; T.savedDate = dte; T.cached = false;
@@ -1913,7 +2059,10 @@ function over(cells) {
 var __MEAS = null;                 /* 글자 폭을 재는 보이지 않는 칸 */
 function textW(el) {
   if (!el || typeof document === 'undefined' || !document.createElement) return 0;
-  var txt = el.textContent || '';
+  /* 이름 칸에 배지(수급자·재가)가 붙어도 폭은 **이름만** 잰다 — 배지 글자까지 넣으면
+     넘침으로 잘못 보여 글씨를 괜히 줄인다. */
+  var nn = (el && el.querySelector) ? el.querySelector('.nn') : null;
+  var txt = nn ? (nn.textContent || '') : (el.textContent || '');
   if (!txt) return 0;
   var cs = null;
   try { cs = window.getComputedStyle(el); } catch (e) { cs = null; }
@@ -1961,7 +2110,7 @@ function panelOver(col) {
   for (i = 0; i < els.length; i++) {
     if (!els[i].clientWidth) continue;
     /* 이름 칸(auto)은 글자 폭과 거의 같다 — 2px 넘게 삐져나올 때만 넘침으로 본다 */
-    slack = (els[i].className === 'rn') ? -2 : 2;
+    slack = (String(els[i].className).indexOf('rn') === 0) ? -2 : 2;
     w = textW(els[i]);
     if (w > els[i].clientWidth - slack) return true;
   }
@@ -2296,18 +2445,20 @@ function resRowHtml(r, cls) {
   var p = dateParts(r.date), dd = p.m + '/' + p.d + '(' + p.w + ')';
   var tm = padHHMM(r.time) || String(r.time || '').trim();
   var rt = routeDisp(r.route), mk = [], memo = String(r.memo || ''), i;
+  var ni = nameInner(r.name), nj = !!ni.tgs;          /* 이름 아래 수급자·재가 */
   if (/가예약/.test(memo)) mk.push(' <i class="b-pre">가예약</i>');
-  else if (memo) mk.push(' <i>(' + esc(memo) + ')</i>');
+  /* 시트에 이미 '(재가)' 라고 적혀 있어도 배지와 겹쳐 두 번 뜨지 않게 — 배지가 있으면 괄호는 감춘다 */
+  else if (memo && !(nj && /^재가(?:의료|의료급여)?$/.test(memo.replace(/\s+/g, '')))) mk.push(' <i>(' + esc(memo) + ')</i>');
   if (r.end) mk.push(' <i>~' + esc(r.end) + ' 종료</i>');
   if (r.done) mk.push(' <i class="b-done">배차됨</i>');
   return '<div class="rrow' + (cls ? ' ' + cls : '') + '">' +
     '<span class="rd">' + (cls === 'today' ? sheetLabel() : esc(dd)) + '</span>' +
     '<span class="rtm">' + esc(tm) + '</span>' +
-    '<b class="rn">' + esc(r.name || '') + '</b>' +
+    '<b class="rn' + (nj ? ' hb' : '') + '">' + ni.h + '</b>' +
     '<span class="rr">' + esc(rt) + mk.join('') + '</span></div>';
 }
 function reserveHtml(rv) {
-  var out = [], i, f;
+  var out = [], i, f, fi;
   out.push('<div class="rescol"><div class="reshd"><span class="ri">📌</span><b>예약 · 전달</b><span class="rcnt">' +
     (rv.total ? rv.total + '건' : '없음') + '</span></div><div class="resbody">');
   if (rv.today.length) {
@@ -2330,10 +2481,11 @@ function reserveHtml(rv) {
     /* 한 건도 접지 않는다 — 넘치면 fitPanel 이 글씨를 줄여 다 보여 준다 */
     for (i = 0; i < rv.fixed.length; i++) {
       f = rv.fixed[i];
+      fi = nameInner(f.name);
       out.push('<div class="rrow' + (f.done ? ' dim' : '') + '">' +
         '<span class="rd">' + (f.done ? '배차됨' : sheetLabel()) + '</span>' +
         '<span class="rtm">' + esc((f.times || []).join('·')) + '</span>' +
-        '<b class="rn">' + esc(f.name) + '</b>' +
+        '<b class="rn' + (fi.b ? ' hb' : '') + '">' + fi.h + '</b>' +
         '<span class="rr">' + esc(routeDisp(f.route)) + '</span></div>');
     }
     out.push('</div>');
@@ -2356,13 +2508,20 @@ function reserveHtml(rv) {
   out.push('</div></div>');
   return out.join('');
 }
+/* 이름 칸 — 배지가 있으면 두 줄(이름 + 배지), 없으면 한 줄. runHtml·resRowHtml·고정 운행이 함께 쓴다. */
+function nameInner(name, label) {
+  var tgs = tagBadges(tagOf(name)), text = (label == null ? name : label);
+  if (!tgs) return { h: esc(text || ''), b: 0, tgs: '' };
+  return { h: '<span class="nn">' + esc(text || '') + '</span>' + tgs, b: 1, tgs: tgs };
+}
 /* 배차 카드 한 줄 — 시간 · 이름 · 구간(출발→도착) + 오른쪽 끝 지금/다음 */
 function runHtml(r, cls) {
   /* 배지는 지금 줄에만 — '다음' 은 바로 뒤에 오는 줄이라 굳이 폭을 쓰지 않는다(테두리로 구분) */
   var tag = cls === 'now' ? '<span class="tag">지금</span>' : '';
+  var ni = nameInner(r.name, r.name ? runLabel(r) : '(이름 없음)');
   return '<div class="run' + (cls ? ' ' + cls : '') + '">' +
     '<span class="tm">' + esc(padHHMM(r.time) || '') + '</span>' +
-    '<span class="nm">' + esc(r.name ? runLabel(r) : '(이름 없음)') + '</span>' +
+    '<span class="nm' + (ni.b ? ' hb' : '') + '">' + ni.h + '</span>' +
     '<span class="rt">' + esc(String(r.route || '').replace(/\s*-\s*/g, '→')) + '</span>' +
     tag + '</div>';
 }
@@ -2476,6 +2635,7 @@ function start() {
     render();
   }
   loadVehInfo();
+  loadRoster();                        /* 수급자·재가 배지 — 명부(이용자 입력셀)를 10분마다 */
   loadAll();
   if (T.pollTimer) clearInterval(T.pollTimer);
   T.pollTimer = setInterval(function () { loadAll(); }, 5000);
