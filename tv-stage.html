@@ -1,0 +1,2017 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>hn-puls TV 관제</title>
+<meta name="theme-color" content="#F5F7FA">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+[hidden]{display:none!important}
+*,*:before,*:after{box-sizing:border-box}
+/* ── 라이트 모드 (앱과 같은 톤) ── */
+:root{
+  --fs:1;                                  /* 화면 글씨 설정 배율 — 상단 가−/가+ 가 바꾼다(tv.fs.v1) */
+  --gold:#E8B43C; --golddk:#6A4200;
+  --bg:#F5F7FA; --card:#FFFFFF; --card2:#FBFCFE;
+  --t1:#0F172A; --t2:#5A6474; --t3:#95A0B0;
+  --ln:rgba(15,23,42,.07); --ln2:rgba(15,23,42,.12);
+  --acc:#3182F6; --acc2:#2563EB; --ok:#12B76A; --warn:#F04452; --amber:#B54708;
+  --v1:#3182F6; --v2:#F79009; --v3:#12B76A; --v4:#7A5AF8;
+  --sh:0 1px 2px rgba(15,23,42,.04),0 8px 24px rgba(15,23,42,.06);
+}
+html,body{height:100%}
+body{
+  margin:0;background:var(--bg);color:var(--t1);
+  font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",Arial,sans-serif;
+  letter-spacing:-0.02em;-webkit-font-smoothing:antialiased;
+  overflow:hidden;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
+/* ── 잠금 ── */
+.lock{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(245,247,250,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.lockcard{width:min(92vw,30rem);background:var(--card);border:1px solid var(--ln);border-radius:1.4rem;padding:2.2rem 2rem 1.8rem;box-shadow:0 24px 70px rgba(15,23,42,.14);text-align:center}
+.lockmark{width:3.4rem;height:3.4rem;margin:0 auto .9rem;border-radius:1rem;display:flex;align-items:center;justify-content:center;background:rgba(49,130,246,.10);border:1px solid rgba(49,130,246,.24)}
+.lockmark svg{width:1.9rem;height:1.9rem;stroke:var(--acc);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.lockeb{font-size:.82rem;font-weight:700;color:var(--t2);letter-spacing:0}
+.lockttl{margin:.25rem 0 .1rem;font-size:1.65rem;font-weight:800;letter-spacing:-.04em}
+.locksub{margin:.2rem 0 1.2rem;font-size:.9rem;color:var(--t3);line-height:1.5}
+.lockin{width:100%;height:3.1rem;border-radius:.85rem;border:1px solid var(--ln2);background:#fff;color:var(--t1);font-size:1.1rem;text-align:center;letter-spacing:.18em;outline:0}
+.lockin:focus{border-color:rgba(49,130,246,.7);box-shadow:0 0 0 3px rgba(49,130,246,.16)}
+.lockbtn{width:100%;height:3.1rem;margin-top:.6rem;border-radius:.85rem;font-size:1.02rem;font-weight:800;color:#fff;background:linear-gradient(180deg,#3E8BFF,#2563EB);box-shadow:0 10px 24px rgba(37,99,235,.26)}
+.lockbtn[disabled]{opacity:.6}
+.lockmsg{min-height:1.2rem;margin-top:.7rem;font-size:.85rem;color:var(--warn)}
+.locknote{margin-top:1rem;font-size:.75rem;color:var(--t3);line-height:1.6}
+/* ── 관제 ── */
+.wrap{height:100vh;display:flex;flex-direction:column;padding:.9rem 1.1rem .8rem;gap:.55rem}
+.top{display:flex;align-items:center;gap:1rem;flex:0 0 auto;padding:.1rem .2rem .1rem;flex-wrap:nowrap;min-height:0}
+.clockbox{margin-left:auto;text-align:right;display:flex;align-items:center;gap:1.1rem;flex:0 0 auto}
+.wx{display:flex;align-items:center;gap:.55rem;padding:.45rem .9rem;border-radius:.85rem;background:var(--card);border:1px solid var(--ln2);box-shadow:var(--sh)}
+.wx b{font-size:clamp(22px,1.5vw,30px);font-weight:900;color:#0F172A;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.wx span{font-size:clamp(24px,1.7vw,34px);line-height:1}
+.wx i{font-style:normal;font-size:clamp(12px,.8vw,16px);font-weight:800;color:#475569;display:block;margin-top:-.1rem}
+/* 화면 글씨 크기 — TV 리모컨·마우스·터치로 누르기 쉽게 큰 버튼 */
+.fsz{flex:0 0 auto;display:flex;align-items:center;gap:.12rem;padding:.16rem;border-radius:.8rem;background:var(--card);border:1px solid var(--ln2);box-shadow:var(--sh)}
+.fsb{display:inline-flex;align-items:center;justify-content:center;min-width:clamp(40px,2.7vw,54px);height:clamp(32px,2.2vw,44px);border-radius:.62rem;font-size:clamp(14px,1.05vw,20px);font-weight:900;color:#334155;letter-spacing:-.02em}
+.fsb:hover{background:#F1F5F9}
+.fsb:active{background:#E6ECF3}
+.fsb[disabled]{opacity:.32}
+.fsl{min-width:clamp(36px,2.5vw,54px);text-align:center;font-size:clamp(12px,.85vw,16px);font-weight:900;color:#64748B;font-variant-numeric:tabular-nums}
+.clk{display:flex;align-items:baseline;gap:.75rem}
+.clk .hm{font-size:clamp(2.1rem,2.9vw,3rem);font-weight:900;letter-spacing:-.045em;font-variant-numeric:tabular-nums;line-height:1;color:#0F172A}
+.clk .dt{font-size:clamp(16px,1.1vw,22px);font-weight:750;color:#334155;font-variant-numeric:tabular-nums;white-space:nowrap}
+.clk .dt b{color:var(--t1);font-weight:800}
+.notice{flex:0 0 auto;display:flex;align-items:center;gap:.6rem;padding:.6rem .95rem;border-radius:.75rem;background:rgba(247,144,9,.10);border:1px solid rgba(247,144,9,.30);color:#8A4B00;font-size:clamp(16px,1.15vw,22px);font-weight:800}
+.notice svg{width:1.3rem;height:1.3rem;stroke:#B54708;fill:none;stroke-width:1.9;stroke-linecap:round;flex:0 0 auto}
+.sum{flex:0 1 auto;display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;min-width:0}
+/* 상단 바 가운데 — 센터 이름(세로 높이를 늘리지 않고 남는 가로 공간만 쓴다) */
+.ctr{flex:1 1 auto;min-width:0;text-align:center;padding:0 .8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:clamp(19px,1.45vw,28px);font-weight:850;color:#0F172A;letter-spacing:-.03em;line-height:1.1}
+.pill{display:inline-flex;align-items:center;gap:.4rem;padding:.38rem .85rem;border-radius:999px;background:var(--card);border:1px solid var(--ln2);font-size:clamp(16px,1.05vw,22px);font-weight:800;color:#334155;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+.pill b{color:#0F172A;font-weight:900;font-size:1.06em;font-variant-numeric:tabular-nums}
+.pill.LV{background:rgba(18,183,106,.10);border-color:rgba(18,183,106,.26);color:#067647}
+.pill.LV b{color:#05603A}
+/* 3단(차량 수만큼) — 화면을 꽉 채운다 */
+.cols{flex:1 1 auto;display:grid;gap:.85rem;min-height:0;grid-auto-rows:minmax(0,1fr)}
+.cols.n1{grid-template-columns:1fr}
+.cols.n2{grid-template-columns:repeat(2,1fr)}
+.cols.n3{grid-template-columns:repeat(3,1fr)}
+.cols.n4{grid-template-columns:repeat(4,minmax(0,1fr))}
+/* 차량 3대 + 예약 패널 — 예약 칸이 조금 넓다 */
+.cols.res.n4{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.06fr)}
+.cols.n5{grid-template-columns:repeat(5,1fr)}
+.cols.n6{grid-template-columns:repeat(6,1fr)}
+.vcol{min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--ln);border-left:.45rem solid var(--vc,var(--ln2));border-radius:1rem;overflow:hidden;box-shadow:var(--sh)}
+.vhd{flex:0 0 auto;display:flex;align-items:center;gap:.7rem;padding:.85rem 1rem;border-bottom:2px solid var(--ln2);background:linear-gradient(180deg,#F7F9FC,#FFFFFF)}
+.plate{display:inline-flex;align-items:center;gap:.5rem;padding:.28rem .7rem;border-radius:.6rem;background:#EEF2F7;border:1px solid var(--ln2);font-size:clamp(22px,2.1vw,34px);font-weight:900;color:#0F172A;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.dot{width:.78rem;height:.78rem;border-radius:50%;flex:0 0 auto}
+.dot.v1{background:var(--v1)}.dot.v2{background:var(--v2)}.dot.v3{background:var(--v3)}.dot.v4{background:var(--v4)}
+.drv{font-size:clamp(16px,1.15vw,24px);font-weight:800;color:#334155;letter-spacing:-.02em}
+.vcnt{margin-left:auto;font-size:clamp(15px,1.05vw,22px);font-weight:900;color:#475569;font-variant-numeric:tabular-nums}
+.vbody{flex:1 1 auto;min-height:0;overflow:auto;padding:.6rem .6rem .7rem;display:flex;flex-direction:column;gap:.36rem;scrollbar-width:none;justify-content:flex-start}
+.vbody::-webkit-scrollbar{display:none}
+.past{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);color:#475569;font-weight:900;padding:.3rem .25rem .1rem;display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
+.past .pbar{flex:1 1 auto;height:2px;background:var(--ln2)}
+.past i{font-style:normal;font-variant-numeric:tabular-nums}
+.prow{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);font-weight:700;color:#64748B;padding:.2rem .7rem}
+/* 배차 카드 — **한 줄**: 시간 · 이름 · 출발→도착  (+ 오른쪽 끝 지금·다음 배지)
+   · --r = 그 줄의 기준 글씨 크기 — 지난 < 보통 < 지금
+   · --k = **그 줄만** 넘칠 때 줄이는 배율(JS fitRows) — 한 줄이 길다고 칸 전체를 작게 만들지 않는다
+   · --l = 칸 전체 단계(lvl1·lvl2), --fs = 화면 글씨 설정(작게·보통·크게·특대) */
+.run{flex:0 0 auto;display:grid;position:relative;
+  grid-template-columns:var(--tw,3.05em) minmax(0,auto) minmax(0,1fr) auto;
+  align-items:baseline;column-gap:.5em;
+  padding:.3rem .7rem;border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
+  font-variant-numeric:tabular-nums;overflow:hidden;
+  --r:clamp(19px,1.34vw,26px);--k:1;
+  font-size:calc(var(--r)*var(--k,1)*var(--l,1)*var(--fs,1))}
+.run .tm{font-weight:900;letter-spacing:-.02em;color:#0F172A;white-space:nowrap;text-align:right}
+.run .nm{min-width:0;font-weight:900;letter-spacing:-.035em;color:#0F172A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.run .rt{min-width:0;font-size:.94em;font-weight:800;color:#1E293B;word-spacing:.08em;
+  letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.run .tag{align-self:center}
+/* 지난 배차 — 한 단 작은 글씨 1줄, 그러나 읽히게 */
+.run.old{--r:clamp(13px,.92vw,18px);background:#F4F7FA;border-color:var(--ln);padding:.2rem .7rem}
+.run.old .tm,.run.old .nm{color:#38445A;font-weight:800}
+.run.old .rt{color:#586577;font-weight:700}
+/* 다음 배차 — 보통보다 조금 크게, 색은 차분하게(파랑 없음) */
+.run.next{--r:clamp(20px,1.4vw,27px);background:#FFFFFF;border-color:rgba(15,23,42,.20);
+  box-shadow:inset 0 0 0 1.5px rgba(15,23,42,.08)}
+/* 지금 배차 — 가장 큰 글씨 + 따뜻한 골드가 은은하게 반짝인다(파랑 강조 없음) */
+.run.now{--r:clamp(24px,1.82vw,36px);padding:.42rem .8rem;
+  background:linear-gradient(105deg,#FFFCF3 0%,#FFF4D9 38%,#FFFAEC 64%,#FFF2CF 100%);
+  background-size:240% 100%;border-color:#EFC65E;
+  box-shadow:0 8px 22px rgba(196,145,37,.20),inset 0 0 0 2px rgba(235,182,66,.55);
+  animation:nowGlow 4.8s ease-in-out infinite,nowSheen 11s ease-in-out infinite}
+.run.now .tm,.run.now .nm{color:#6A4200}
+.run.now .rt{color:#7C5212;font-weight:900}
+.run.now::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(100deg,rgba(255,255,255,0) 33%,rgba(255,255,255,.80) 50%,rgba(255,255,255,0) 67%);
+  transform:translateX(-135%);animation:nowSweep 7.2s ease-in-out infinite}
+@keyframes nowGlow{
+  0%,100%{box-shadow:0 5px 15px rgba(196,145,37,.15),inset 0 0 0 2px rgba(235,182,66,.42)}
+  50%{box-shadow:0 12px 30px rgba(196,145,37,.30),inset 0 0 0 2px rgba(235,182,66,.80)}}
+@keyframes nowSheen{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes nowSweep{0%{transform:translateX(-135%)}52%,100%{transform:translateX(135%)}}
+/* 배지 */
+.tag{flex:0 0 auto;font-size:clamp(11px,.78vw,15px);font-weight:900;letter-spacing:0;padding:.2rem .5rem;border-radius:.42rem;background:#1E293B;color:#fff;line-height:1.15}
+.tag.nx{background:#E4E9F0;color:#334155}
+.run.now .tag{font-size:clamp(13px,.92vw,19px);padding:.24rem .6rem;background:linear-gradient(180deg,#F8CD52,#E3A71A);color:#442C00}
+@media (prefers-reduced-motion:reduce){.run.now{animation:none}.run.now::after{display:none}}
+.vempty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:clamp(18px,1.3vw,24px);font-weight:800;text-align:center;padding:1rem}
+.vnote{flex:0 0 auto;margin-top:auto;padding:.55rem .7rem;border-radius:.6rem;background:rgba(247,144,9,.08);border:1px solid rgba(247,144,9,.22);color:#8A4B00;font-size:clamp(14px,.95vw,18px);font-weight:700;line-height:1.45;word-break:keep-all}
+/* ── 오른쪽 예약·전달 패널 — 시트 '예약현황' 탭 + 오늘 배차 탭 전달사항 ──
+   항목은 모두 **한 줄**(넘치면 끝만 …), 칸이 모자라면 글씨를 줄이고 그래도 넘치면 아래쪽 줄부터 접는다 */
+.rescol{--k:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--ln);border-radius:1rem;overflow:hidden;box-shadow:var(--sh)}
+.reshd{flex:0 0 auto;display:flex;align-items:center;gap:.5rem;padding:.7rem .9rem .6rem;border-bottom:1px solid var(--ln2);background:linear-gradient(180deg,#FFFDF7,#FFFFFF)}
+.reshd .ri{font-size:clamp(14px,1vw,19px);line-height:1}
+.reshd b{font-size:clamp(15px,1.08vw,22px);font-weight:900;letter-spacing:-.03em;color:#0F172A}
+.reshd .rcnt{margin-left:auto;font-size:clamp(12px,.85vw,16px);font-weight:900;padding:.1rem .55rem;border-radius:999px;
+  background:rgba(235,182,66,.16);border:1px solid rgba(235,182,66,.38);color:#8A5A00;font-variant-numeric:tabular-nums}
+.resbody{flex:1 1 auto;min-height:0;overflow:hidden;padding:.5rem .6rem .55rem;display:flex;flex-direction:column;gap:.5rem}
+.rsec{display:flex;flex-direction:column;gap:.14rem;min-width:0}
+.rsh{display:flex;align-items:center;gap:.4rem;padding:0 .12rem .06rem;color:#8FA0B4;
+  font-size:calc(clamp(10px,.72vw,13px)*var(--fs,1));font-weight:900;letter-spacing:.02em}
+.rsh .ln{flex:1 1 auto;height:1px;background:var(--ln2)}
+.rsh b{color:#B0BAC7;font-weight:900}
+.rrow{display:grid;grid-template-columns:auto auto minmax(0,auto) minmax(0,1fr);column-gap:.36em;align-items:baseline;
+  padding:.1rem .26rem;border-radius:.36rem;line-height:1.34;font-variant-numeric:tabular-nums;
+  font-size:calc(clamp(12px,.94vw,18px)*var(--k,1)*var(--fs,1))}
+.rrow .rd{color:#6B7A8D;font-weight:800;white-space:nowrap}
+.rrow .rtm{font-weight:900;color:#0F172A;white-space:nowrap}
+.rrow .rn{min-width:0;font-weight:900;color:#0F172A;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rrow .rr{min-width:0;color:#3D4A5C;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rrow .rr i{font-style:normal;font-size:.82em;font-weight:900;color:#B54708}
+.rrow.today{background:rgba(235,182,66,.13)}
+.rrow.today .rd{color:#8A5A00}
+.rrow.dim .rtm,.rrow.dim .rn{color:#7A8698}
+.rrow.dim .rr{color:#93A0B1}
+.rleave{display:flex;flex-wrap:wrap;gap:.28rem;padding:.05rem .1rem}
+.rleave span{font-size:calc(clamp(11px,.86vw,16px)*var(--k,1)*var(--fs,1));font-weight:900;color:#067647;font-variant-numeric:tabular-nums;
+  background:rgba(18,183,106,.10);border:1px solid rgba(18,183,106,.28);border-radius:.42rem;padding:.06rem .42rem}
+.rnote{font-size:calc(clamp(11px,.9vw,17px)*var(--k,1)*var(--fs,1));font-weight:700;color:#46536A;line-height:1.42;
+  padding:.06rem .26rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rempty{color:#93A0B1;font-size:calc(clamp(12px,.9vw,16px)*var(--k,1));font-weight:800;padding:.6rem .3rem;text-align:center}
+.foot{flex:0 0 auto;display:flex;align-items:center;gap:.8rem;font-size:clamp(13px,.9vw,17px);color:#64748B;font-weight:700;padding:0 .2rem}
+.foot .live{display:inline-flex;align-items:center;gap:.35rem}
+.foot .led{width:.5rem;height:.5rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(18,183,106,.14)}
+.foot .led.bad{background:var(--warn);box-shadow:0 0 0 4px rgba(240,68,82,.14)}
+.foot .sp{margin-left:auto}
+/* 한 단 더 조이는 단계 — 크기 변수를 갈아치우지 않고 배율(--l)만 곱해 **지금>일반>지난 계층을 지킨다** */
+.vcol.lvl1{--l:.88}
+.vcol.lvl1 .vbody{gap:.28rem}
+.vcol.lvl1 .run{padding-block:.24rem}
+.vcol.lvl2{--l:.76}
+.vcol.lvl2 .vbody{gap:.2rem}
+.vcol.lvl2 .run{padding-block:.16rem}
+.vcol.lvl2 .past,.vcol.lvl2 .run.old,.vcol.lvl2 .prow{display:none}
+/* 반응형 ──
+   · 가로 와이드(가로가 세로보다 긴 화면): 차량 수만큼 가로로 꽉 차게 (기본 3대 = 3단).
+   · 세로 모니터(portrait): 1~2단으로 자동 변환하고 위아래로 이어 붙인다.
+   · 좁은 화면(폰·작은 모니터): 1~2단. */
+@media (max-width:1100px) and (orientation:landscape){
+  .cols.n3,.cols.n4,.cols.n5,.cols.n6{grid-template-columns:repeat(2,1fr)}
+}
+/* 낮은 화면(720p TV·노트북) — 한 단 줄여 스크롤 없이 들어간다 */
+@media (max-height:860px){
+  .run{--r:clamp(16px,1.26vw,21px);padding:.22rem .6rem}
+  .run.now{--r:clamp(20px,1.7vw,27px);padding:.3rem .7rem}
+  .run.old{--r:clamp(12px,.86vw,16px);padding:.14rem .6rem}
+  .fsb{min-width:clamp(34px,2.4vw,44px);height:clamp(28px,2vw,36px)}
+  .plate{font-size:clamp(18px,1.6vw,26px);padding:.2rem .6rem}
+  .vhd{padding:.55rem .8rem}
+  .clk .hm{font-size:clamp(1.8rem,2.3vw,2.4rem)}
+  .prow{font-size:clamp(13px,.95vw,16px)}
+}
+@media (orientation:portrait){
+  .cols.n3,.cols.n4,.cols.n5,.cols.n6{grid-template-columns:repeat(2,1fr)}
+  body{overflow-y:auto}
+  .wrap{height:auto;min-height:100vh}
+  .cols{grid-auto-rows:auto}
+  .vcol{min-height:14rem}
+  .vbody{overflow:visible}
+  .run{flex:0 0 auto;--r:clamp(18px,4.1vw,28px)}
+  .run.now{--r:clamp(22px,4.9vw,33px)}
+  .run.old{--r:clamp(14px,3.2vw,21px)}
+}
+@media (orientation:portrait) and (max-width:900px),
+       (max-width:760px){
+  .cols.n2,.cols.n3,.cols.n4,.cols.n5,.cols.n6{grid-template-columns:1fr}
+  .wrap{padding:.8rem .8rem .7rem}
+  .clockbox .wx{display:none}
+  .clk .dt{display:none}
+  .ctr{display:none}
+}
+</style>
+</head>
+<body>
+<div class="lock" id="lock" hidden>
+  <div class="lockcard">
+    <div class="lockmark"><svg viewBox="0 0 24 24"><rect x="3.2" y="4.4" width="17.6" height="12.2" rx="2.6"/><path d="M8.4 20.1h7.2M12 16.6v3.5"/></svg></div>
+    <div class="lockeb">해남군시각장애인플러스지원센터</div>
+    <h1 class="lockttl">TV 관제 화면</h1>
+    <p class="locksub">처음 한 번만 직책 비밀번호를 넣으면<br>이 TV에서는 계속 열려 있습니다.</p>
+    <input class="lockin" id="lk" type="password" inputmode="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="비밀번호">
+    <button class="lockbtn" id="lkbtn">화면 열기</button>
+    <div class="lockmsg" id="lkmsg"></div>
+    <div class="locknote">직원·관리자 비밀번호로 열립니다. 이 기기에만 저장되며, 지우려면 설정에서 브라우저 데이터를 지우면 됩니다.</div>
+  </div>
+</div>
+
+<div class="wrap" id="wrap" hidden>
+  <div class="top">
+    <div class="sum" id="sum"></div>
+    <div class="ctr" id="ctr">해남군시각장애인플러스지원센터</div>
+    <div class="clockbox">
+      <div class="fsz" id="fsz" title="화면 글씨 크기">
+        <button class="fsb" id="fszDn" aria-label="글씨 작게">가−</button>
+        <span class="fsl" id="fszLb">보통</span>
+        <button class="fsb" id="fszUp" aria-label="글씨 크게">가+</button>
+      </div>
+      <div class="clk"><div class="dt" id="dt">–</div><div class="hm" id="clk">--:--</div></div>
+      <div class="wx" id="wx" hidden><span id="wxE">☀️</span><i id="wxL">해남</i><b id="wxT">–°</b></div>
+    </div>
+  </div>
+  <div class="notice" id="notice" hidden><svg viewBox="0 0 24 24"><path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4M12 17h.01"/></svg><span id="noticeTx"></span></div>
+  <div class="cols n3" id="cols"></div>
+  <div class="foot">
+    <span class="live"><span class="led" id="led"></span><span id="conn">연결 중</span></span>
+    <span id="upd"></span>
+    <span class="sp" id="role"></span>
+  </div>
+</div>
+
+<script id="core">
+
+/* ═══════════════════════════════════════════════════════════════
+   시트 파싱 코어 (순수 함수) — work/app/sheetparse.py, app.py 이식
+   의존: 없음 (DOM·네트워크 없이 동작)
+   ═══════════════════════════════════════════════════════════════ */
+var TITLE_RE = /(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*\(\s*([일월화수목금토])\s*\)/;
+var VEH_RE = /^\d{4}$/;
+var TIME_RE = /^\d{1,2}[:：]\d{2}$/;
+var PHONE_RE = /0\d{1,2}-\d{3,4}-\d{4}/;
+var ONLY_PHONE_RE = /^0\d{1,2}-\d{3,4}-\d{4}$/;
+var FIXED_RE = /^\(\s*(?:[월화수목금토일]\s*[,·]?\s*)+\)|^\(\s*매일\s*\)|^\(\s*월\s*[~-]/;
+var BAD_NAME_RE = /[\u203b\n\r\d()\[\]\/·,]/;
+var OUTSIDE = ['전남', '광주', '목포', '해남군', '영암', '완도', '강진', '장흥', '진도', '순천', '나주', '무안', '함평', '신안'];
+/* 예약현황의 관내/장거리 판정 — 관외 지명이 출발·도착에 있으면 장거리. 해남·해남군은 관내라 넣지 않는다.
+   (Apps Script 의 LONG_PLACES 와 같은 목록 — 서버가 자동 분류한 값과 앱이 고친 값이 어긋나지 않게) */
+var LONG_PLACES = ['목포', '광주', '영암', '강진', '완도', '진도', '화순', '나주', '순천', '여수', '담양',
+  '장흥', '보성', '무안', '함평', '신안', '장성', '곡성', '구례', '고흥', '광양', '전주', '남원', '순창',
+  '부산', '서울', '대구', '대전', '울산', '제주', '창원', '진주', '김해', '익산', '군산', '정읍', '보령'];
+
+function longPlaceHit(text) {
+  var s = String(text == null ? '' : text).replace(/\s+/g, '');
+  if (!s) return '';
+  for (var i = 0; i < LONG_PLACES.length; i++) if (s.indexOf(LONG_PLACES[i]) >= 0) return LONG_PLACES[i];
+  return '';
+}
+
+/* 관내/장거리 — 사람이 고른 값(kind)이 있으면 그것을 먼저 믿는다 */
+function reserveKind(kind, from, to) {
+  var k = String(kind == null ? '' : kind).trim();
+  if (k === '장거리' || k === '관내') return k;
+  return (longPlaceHit(from) || longPlaceHit(to)) ? '장거리' : '관내';
+}
+
+/* '11시', '11시 30분', '오후 3시', '9:05' → 'HH:MM' (못 읽으면 '') */
+function reserveTime(s) {
+  var t = String(s == null ? '' : s).trim();
+  if (!t) return '';
+  var pm = /오후/.test(t), am = /오전/.test(t);
+  var m = /(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/.exec(t);
+  if (m) {
+    var h = parseInt(m[1], 10), mi = m[2] ? parseInt(m[2], 10) : 0;
+    if (!(h >= 0 && h <= 23) || !(mi >= 0 && mi <= 59)) return '';
+    if (pm && h < 12) h += 12;
+    if (am && h === 12) h = 0;
+    return (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi;
+  }
+  var q = /^(\d{1,2}):(\d{2})$/.exec(t);
+  return q ? ((parseInt(q[1], 10) < 10 ? '0' : '') + parseInt(q[1], 10) + ':' + q[2]) : '';
+}
+
+/* 달력 일정의 성격 — 연차(초록) · 출장·교육(파랑) · 행사·회의(보라). 그 밖은 '' */
+function calKindOf(text) {
+  var s = String(text == null ? '' : text);
+  if (/연차|휴가|반차|병가|월차|대체휴무/.test(s)) return 'lv';
+  if (/출장|교육|연수|세미나|워크숍|직무/.test(s)) return 'bs';
+  if (/행사|회의|총회|송년회|신년회|간담회|축제|체육|모임|행사|발표/.test(s)) return 'ev';
+  return '';
+}
+var WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+/* 대한민국 법정공휴일·대체공휴일(2025~2027) — 시트 '공휴일' 탭을 읽지 못해도 달력에 빨간 날과 이름을
+   바로 칠하려고 앱 안에도 같은 목록을 둔다(Apps Script 의 CAL_HOLIDAYS 와 같은 내용).
+   시트 탭에 같은 날짜가 있으면 그 이름이 이긴다 — 임시공휴일처럼 시트에서만 정하는 날은 탭에서 온다.
+   2027년은 우주항공청 '2027년 월력요항'(2026-06-29) 과 개정된 관공서 공휴일 규정 기준 24일. */
+var HOLIDAYS = {
+  '2025-01-01': '신정', '2025-01-27': '임시공휴일', '2025-01-28': '설날연휴', '2025-01-29': '설날',
+  '2025-01-30': '설날연휴', '2025-03-01': '삼일절', '2025-03-03': '대체공휴일(삼일절)',
+  '2025-05-05': '어린이날·부처님오신날', '2025-05-06': '대체공휴일', '2025-06-06': '현충일',
+  '2025-08-15': '광복절', '2025-10-03': '개천절', '2025-10-05': '추석연휴', '2025-10-06': '추석',
+  '2025-10-07': '추석연휴', '2025-10-08': '대체공휴일(추석)', '2025-10-09': '한글날',
+  '2025-12-25': '크리스마스',
+  '2026-01-01': '신정', '2026-02-16': '설날연휴', '2026-02-17': '설날', '2026-02-18': '설날연휴',
+  '2026-03-01': '삼일절', '2026-03-02': '대체공휴일(삼일절)', '2026-05-01': '노동절',
+  '2026-05-05': '어린이날', '2026-05-24': '부처님오신날', '2026-05-25': '대체공휴일(부처님오신날)',
+  '2026-06-06': '현충일', '2026-07-17': '제헌절', '2026-08-15': '광복절',
+  '2026-08-17': '대체공휴일(광복절)', '2026-09-24': '추석연휴', '2026-09-25': '추석',
+  '2026-09-26': '추석연휴', '2026-10-03': '개천절', '2026-10-05': '대체공휴일(개천절)',
+  '2026-10-09': '한글날', '2026-12-25': '크리스마스',
+  '2027-01-01': '신정', '2027-02-06': '설날연휴', '2027-02-07': '설날', '2027-02-08': '설날연휴',
+  '2027-02-09': '대체공휴일(설날)', '2027-03-01': '삼일절', '2027-05-01': '노동절',
+  '2027-05-03': '대체공휴일(노동절)', '2027-05-05': '어린이날', '2027-05-13': '부처님오신날',
+  '2027-06-06': '현충일', '2027-07-17': '제헌절', '2027-07-19': '대체공휴일(제헌절)',
+  '2027-08-15': '광복절', '2027-08-16': '대체공휴일(광복절)', '2027-09-14': '추석연휴',
+  '2027-09-15': '추석', '2027-09-16': '추석연휴', '2027-10-03': '개천절',
+  '2027-10-04': '대체공휴일(개천절)', '2027-10-09': '한글날', '2027-10-11': '대체공휴일(한글날)',
+  '2027-12-25': '크리스마스', '2027-12-27': '대체공휴일(크리스마스)'
+};
+
+/* 달력 칸에 붙일 짧은 이름 — '대체공휴일(설날)' → '대체공휴일' */
+function holShort(name) {
+  return String(name == null ? '' : name).replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim();
+}
+
+/* ── CSV 그리드 ── */
+function gridFromCsv(text) {
+  var rows = [], row = [], cell = '', inQ = false, i, n, ch;
+  text = String(text || '');
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  n = text.length;
+  for (i = 0; i < n; i++) {
+    ch = text.charAt(i);
+    if (inQ) {
+      if (ch === '"') {
+        if (text.charAt(i + 1) === '"') { cell += '"'; i++; } else { inQ = false; }
+      } else { cell += ch; }
+    } else if (ch === '"') { inQ = true; }
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else if (ch === '\r') { /* skip */ }
+    else { cell += ch; }
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+/* gviz JSONP 응답(table) → CSV와 같은 모양의 그리드 */
+function gridFromGvizJson(obj) {
+  var t = obj && obj.table, cols, grid = [], head = [], r, c, cells, out;
+  if (!t) return [];
+  cols = t.cols || [];
+  for (c = 0; c < cols.length; c++) head.push(cols[c] && cols[c].label != null ? String(cols[c].label) : '');
+  grid.push(head);
+  for (r = 0; r < (t.rows || []).length; r++) {
+    cells = (t.rows[r] && t.rows[r].c) || [];
+    out = [];
+    for (c = 0; c < cols.length; c++) {
+      var cl = cells[c];
+      if (cl == null) out.push('');
+      else if (cl.f != null) out.push(String(cl.f));
+      else out.push(cl.v == null ? '' : String(cl.v));
+    }
+    grid.push(out);
+  }
+  return grid;
+}
+
+function cellOf(row, i) {
+  if (!row || i < 0 || i >= row.length) return '';
+  var v = row[i];
+  return (v == null ? '' : String(v)).trim();
+}
+
+function normVeh(s) { return String(s == null ? '' : s).replace(/\s+/g, ''); }
+
+function headText(grid, n) {
+  var out = [], r, c, row;
+  for (r = 0; r < Math.min(n || 3, grid.length); r++) {
+    row = grid[r] || [];
+    for (c = 0; c < row.length; c++) out.push(row[c] == null ? '' : String(row[c]));
+  }
+  return out.join(' ');
+}
+
+function isDispatchTab(grid) {
+  if (!grid || !grid.length) return false;
+  for (var r = 0; r < Math.min(6, grid.length); r++) {
+    var row = grid[r] || [];
+    for (var c = 0; c < row.length; c++) if (TITLE_RE.test(String(row[c] == null ? '' : row[c]))) return true;
+  }
+  return false;
+}
+
+function isCalendarTab(grid) {
+  if (!grid || !grid.length) return false;
+  return headText(grid, 3).indexOf('일정 및 예약 현황표') >= 0;
+}
+
+function isReserveTab(grid) {
+  if (!grid || !grid.length) return false;
+  var head = headText(grid, 2).replace(/\s+/g, '');
+  return head.indexOf('날짜') >= 0 && head.indexOf('이용자') >= 0 && head.indexOf('출발') >= 0;
+}
+
+function classifyGrid(grid) {
+  if (isDispatchTab(grid)) return 'dispatch';
+  if (isCalendarTab(grid)) return 'calendar';
+  if (isReserveTab(grid)) return 'reserve';
+  var head = headText(grid, 3);
+  if (head.indexOf('성명') >= 0 && head.indexOf('전화번호') >= 0) return 'roster';
+  if (head.indexOf('날짜') >= 0 && head.indexOf('명칭') >= 0) return 'holiday';
+  return 'other';
+}
+
+/* ── 배차 탭 ── */
+function parseDispatch(grid) {
+  var month = null, day = null, weekday = '', titleRow = null;
+  var r, c, m, row, i, vi;
+  for (r = 0; r < Math.min(8, grid.length); r++) {
+    row = grid[r] || [];
+    for (c = 0; c < row.length; c++) {
+      m = TITLE_RE.exec(String(row[c] == null ? '' : row[c]));
+      if (m) { month = parseInt(m[1], 10); day = parseInt(m[2], 10); weekday = m[3]; titleRow = r; break; }
+    }
+    if (titleRow !== null) break;
+  }
+
+  var vehCols = [], headerRow = null, cols;
+  for (r = 0; r < Math.min(8, grid.length); r++) {
+    row = grid[r] || []; cols = [];
+    for (c = 0; c < row.length; c++) if (VEH_RE.test(normVeh(row[c]))) cols.push(c);
+    if (cols.length >= 2) { vehCols = cols; headerRow = r; break; }
+  }
+  if (headerRow === null) headerRow = 0;
+  if (!vehCols.length) vehCols = [1, 5, 9];
+
+  var last = vehCols[vehCols.length - 1], notesStart = last + 4;
+  var vehicles = [];
+  for (vi = 0; vi < vehCols.length; vi++) {
+    vehicles.push({ no: normVeh(cellOf(grid[headerRow], vehCols[vi])), runs: [], memos: [] });
+  }
+
+  for (r = headerRow + 1; r < grid.length; r++) {
+    row = grid[r] || [];
+    for (vi = 0; vi < vehCols.length; vi++) {
+      c = vehCols[vi];
+      var name = cellOf(row, c), time = cellOf(row, c + 1), route = cellOf(row, c + 2), memo = cellOf(row, c + 3);
+      var isTime = TIME_RE.test(time.replace(/\s+/g, ''));
+      if (!(name || time || route || memo)) continue;
+      if (isTime || (name && route)) {
+        var item = { name: name, time: isTime ? time.replace(/\s+/g, '') : '', route: route };
+        if (memo) item.memo = memo;
+        if (PHONE_RE.test(name) || PHONE_RE.test(memo)) {
+          var mm = PHONE_RE.exec(name) || PHONE_RE.exec(memo);
+          if (mm) item.phone = mm[0];
+        }
+        vehicles[vi].runs.push(item);
+      } else {
+        var parts = [];
+        if (name) parts.push(name);
+        if (!isTime && time) parts.push(time);
+        if (route) parts.push(route);
+        if (memo) parts.push(memo);
+        var text = parts.join(' ');
+        if (!text) continue;
+        var only = ONLY_PHONE_RE.test(text.trim()) ? text.trim() : '';
+        var runs = vehicles[vi].runs;
+        if (only && runs.length && !runs[runs.length - 1].phone) runs[runs.length - 1].phone = only;
+        else vehicles[vi].memos.push(text);
+      }
+    }
+  }
+
+  var notes = [];
+  for (r = headerRow + 1; r < grid.length; r++) {
+    row = grid[r] || [];
+    var end = Math.max(row.length, notesStart);
+    for (c = notesStart; c < end; c++) {
+      var v = cellOf(row, c);
+      if (!v || v === '📝 공지사항') continue;
+      if (indexOf(notes, v) < 0) notes.push(v);
+    }
+  }
+
+  var fixed = [], etc = [];
+  for (i = 0; i < notes.length; i++) (FIXED_RE.test(notes[i]) ? fixed : etc).push(notes[i]);
+
+  for (vi = 0; vi < vehicles.length; vi++) sortRuns(vehicles[vi].runs);
+  vehicles.sort(function (a, b) { return a.no < b.no ? -1 : (a.no > b.no ? 1 : 0); });
+
+  /* 날짜가 잡힌 출처 — 여기서는 표 안의 날짜 칸이다. 탭 이름이 날짜 모양이면 buildModel 이 그 이름을 먼저 믿는다. */
+  return { month: month, day: day, weekday: weekday, date_from: (month ? 'cell' : ''),
+    vehicles: vehicles, fixed: fixed, notes: etc };
+}
+
+function runMinutes(t) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(t || '');
+  return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : -1;
+}
+
+function sortRuns(runs) {
+  var i, arr = [];
+  for (i = 0; i < runs.length; i++) arr.push({ r: runs[i], k: runMinutes(runs[i].time), i: i });
+  arr.sort(function (a, b) {
+    var ka = a.k < 0 ? 1e6 : a.k, kb = b.k < 0 ? 1e6 : b.k;
+    return ka === kb ? a.i - b.i : ka - kb;
+  });
+  for (i = 0; i < arr.length; i++) runs[i] = arr[i].r;
+  return runs;
+}
+
+/* ── 달력 탭 ── */
+function parseCalendarTitle(grid) {
+  var text = headText(grid, 2);
+  var m = /(\d{4})\s*년\s*(\d{1,2})\s*월/.exec(text);
+  if (m) return { year: parseInt(m[1], 10), month: parseInt(m[2], 10) };
+  return { year: null, month: null };
+}
+
+function parseCalendar(grid) {
+  var t = parseCalendarTitle(grid);
+  var days = {}, boards = [], weekRows = [], hdr = null;
+  var r, c, i, row, v, m;
+
+  /* 요일 줄을 찾아 그 줄에서 '일~토'가 나란히 있는 첫 열을 쓴다.
+     비고 열이 있던 옛 시트(요일 B~H)와 비고를 없앤 지금 시트(요일 A~G)가 모두 읽힌다. */
+  var col0 = -1;
+  for (r = 0; r < grid.length; r++) {
+    row = grid[r] || [];
+    for (c = 0; c + 6 < Math.max(row.length, 8); c++) {
+      var ok7 = true;
+      for (i = 0; i < 7; i++) {
+        if ((cellOf(row, c + i) || '') !== WD[i]) { ok7 = false; break; }
+      }
+      if (ok7) { hdr = r; col0 = c; break; }
+    }
+    if (hdr !== null) break;
+  }
+  if (col0 < 0) col0 = 1;
+  var start = hdr !== null ? hdr + 1 : 0, nxt = 1;
+
+  for (r = 0; r < grid.length; r++) {
+    if (r < start) continue;
+    row = grid[r] || [];
+    var nums = [];
+    for (c = col0; c < col0 + 7; c++) {
+      v = cellOf(row, c);
+      m = /^(\d{1,2})(?:\s+(.*))?$/.exec(v);
+      if (m && parseInt(m[1], 10) >= 1 && parseInt(m[1], 10) <= 31) {
+        nums.push({ c: c, d: parseInt(m[1], 10), label: (m[2] || '').trim() });
+      }
+    }
+    if (!nums.length) continue;
+    var has = false, mx = 0;
+    for (i = 0; i < nums.length; i++) { if (nums[i].d === nxt) has = true; if (nums[i].d > mx) mx = nums[i].d; }
+    if (has) { weekRows.push({ r: r, nums: nums }); nxt = mx + 1; }
+  }
+
+  for (var wi = 0; wi < weekRows.length; wi++) {
+    var wr = weekRows[wi];
+    var end = (wi + 1 < weekRows.length) ? weekRows[wi + 1].r : grid.length;
+    var colmap = {};
+    for (i = 0; i < wr.nums.length; i++) {
+      var nu = wr.nums[i];
+      colmap[nu.c] = nu.d;
+      if (nu.label) { if (!days[nu.d]) days[nu.d] = []; days[nu.d].push(nu.label); }
+    }
+    for (var rr = wr.r + 1; rr < end; rr++) {
+      for (var key in colmap) {
+        if (!colmap.hasOwnProperty(key)) continue;
+        var dd = colmap[key], vv = cellOf(grid[rr], parseInt(key, 10));
+        if (vv && indexOf(days[dd] || [], vv) < 0) { if (!days[dd]) days[dd] = []; days[dd].push(vv); }
+      }
+    }
+  }
+
+  for (var k in days) {
+    if (!days.hasOwnProperty(k)) continue;
+    var arr = [], list = days[k];
+    for (i = 0; i < list.length; i++) if (!/^[.\/\-·\s]*$/.test(list[i])) arr.push(list[i]);
+    if (arr.length) days[k] = arr; else delete days[k];
+  }
+
+  var groups = {};
+  for (r = 0; r < grid.length; r++) {
+    row = grid[r] || [];
+    for (c = 8; c < row.length; c++) {
+      v = cellOf(row, c);
+      if (!v) continue;
+      var gk = Math.floor((c - 8) / 4);
+      if (!groups[gk]) groups[gk] = [];
+      groups[gk].push(v);
+    }
+  }
+  var keys = [];
+  for (var g in groups) if (groups.hasOwnProperty(g)) keys.push(parseInt(g, 10));
+  keys.sort(function (a, b) { return a - b; });
+  for (i = 0; i < keys.length; i++) {
+    var vals = [], src = groups[keys[i]];
+    for (var j = 0; j < src.length; j++) if (src[j] !== '📝 공지사항') vals.push(src[j]);
+    if (vals.length) boards.push(vals);
+  }
+
+  var outDays = {};
+  var dkeys = [];
+  for (k in days) if (days.hasOwnProperty(k)) dkeys.push(parseInt(k, 10));
+  dkeys.sort(function (a, b) { return a - b; });
+  for (i = 0; i < dkeys.length; i++) outDays[String(dkeys[i])] = days[dkeys[i]];
+
+  return { year: t.year, month: t.month, days: outDays, boards: boards };
+}
+
+/* ── 예약현황 탭 ──
+   열: 날짜 | 구분 | 시간 | 이용자 | 출발 | 도착 | 차량 | 비고 | 상태  (머리글 이름으로 열을 찾는다)
+   날짜는 'YYYY-MM-DD' 와 '12/16' 둘 다 읽는다. 못 읽은 줄은 버린다. */
+function parseReserve(grid, todayIso) {
+  var out = [], cols = null, hdr = -1, r, c, row, v, name, i;
+  for (r = 0; r < Math.min(4, grid.length); r++) {
+    row = grid[r] || [];
+    var has = { date: -1, kind: -1, time: -1, name: -1, from: -1, to: -1, veh: -1, memo: -1, status: -1 };
+    var n = 0;
+    for (c = 0; c < row.length; c++) {
+      v = cellOf(row, c).replace(/\s+/g, '');
+      if (v === '날짜') { has.date = c; n++; }
+      else if (v === '구분') { has.kind = c; n++; }
+      else if (v === '시간') { has.time = c; n++; }
+      else if (v === '이용자' || v === '이름' || v === '성명') { has.name = c; n++; }
+      else if (v === '출발' || v === '출발지') { has.from = c; n++; }
+      else if (v === '도착' || v === '도착지' || v === '목적지') { has.to = c; n++; }
+      else if (v === '차량') { has.veh = c; n++; }
+      else if (v === '비고') { has.memo = c; n++; }
+      else if (v === '상태') { has.status = c; n++; }
+    }
+    if (has.date >= 0 && has.name >= 0 && n >= 4) { cols = has; hdr = r; break; }
+  }
+  if (!cols) return out;
+  var today = todayIso || todayISO();
+  for (r = hdr + 1; r < grid.length; r++) {
+    row = grid[r] || [];
+    name = cellOf(row, cols.name);
+    var dateRaw = cellOf(row, cols.date);
+    if (!name && !dateRaw) continue;
+    var iso = reserveIso(dateRaw, today);
+    if (!iso) continue;
+    var from = cols.from >= 0 ? cellOf(row, cols.from) : '';
+    var to = cols.to >= 0 ? cellOf(row, cols.to) : '';
+    out.push({
+      n: r + 1,                                   /* 시트 줄 번호(1부터) — 수정·삭제가 이 줄을 쓴다 */
+      date: iso, name: name,
+      kind: reserveKind(cols.kind >= 0 ? cellOf(row, cols.kind) : '', from, to),
+      time: reserveTime(cols.time >= 0 ? cellOf(row, cols.time) : '') || (cols.time >= 0 ? cellOf(row, cols.time) : ''),
+      from: from, to: to,
+      veh: (cols.veh >= 0 ? cellOf(row, cols.veh) : '') || '미정',
+      memo: cols.memo >= 0 ? cellOf(row, cols.memo) : '',
+      status: (cols.status >= 0 ? cellOf(row, cols.status) : '') || '예약'
+    });
+  }
+  out.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    var ka = runMinutes(a.time), kb = runMinutes(b.time);
+    if (ka < 0) ka = 1e6;
+    if (kb < 0) kb = 1e6;
+    if (ka !== kb) return ka - kb;
+    return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+  });
+  return out;
+}
+
+/* 'YYYY-MM-DD' · '12/16' · '12-16' · '2026.12.16' → 'YYYY-MM-DD' */
+function reserveIso(v, todayIso) {
+  var s = String(v == null ? '' : v).trim();
+  var m = /^(\d{4})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{1,2})/.exec(s);
+  if (m) return isoOf(parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10));
+  m = /^(\d{1,2})\s*[-\/.]\s*(\d{1,2})\s*일?/.exec(s);
+  if (m) {
+    var mo = parseInt(m[1], 10), dd = parseInt(m[2], 10);
+    if (!(mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31)) return '';
+    return isoOf(inferYear(mo, dd, todayIso || todayISO()), mo, dd);
+  }
+  return '';
+}
+
+/* ── 고정 운행 ──
+   시트 전달사항의 '(월,수,금) 이성근 11시,15:30 황산 옥동 - 우리병원' 을 요일·이름·시간·구간으로 나눈다.
+   '(매일)' 은 일~토 모두. 시간이 없는 줄은 고정 운행으로 보지 않는다. */
+var FIXED_DAY_CHARS = '일월화수목금토';
+function parseFixedRun(text) {
+  var s = String(text == null ? '' : text).trim();
+  if (!s || s.charAt(0) !== '(') return null;
+  var m = /^\(([^)]*)\)\s*(.*)$/.exec(s);
+  if (!m) return null;
+  var spec = m[1].replace(/\s+/g, ''), rest = m[2], days = [], i;
+  if (spec.indexOf('매일') >= 0) { for (i = 0; i < 7; i++) days.push(i); }
+  else {
+    if (/[~-]/.test(spec)) {                       /* (월~금) */
+      var p = spec.split(/[~-]/);
+      var a = FIXED_DAY_CHARS.indexOf(p[0]), b = FIXED_DAY_CHARS.indexOf(p[1] || p[0]);
+      if (a >= 0 && b >= 0) {
+        for (i = a; ; i = (i + 1) % 7) { days.push(i); if (i === b) break; }
+      }
+    } else {
+      for (i = 0; i < spec.length; i++) {
+        var d = FIXED_DAY_CHARS.indexOf(spec.charAt(i));
+        if (d >= 0 && indexOf(days, d) < 0) days.push(d);
+      }
+    }
+  }
+  if (!days.length) return null;
+  /* 시간 — '11시' · '15:30' · '오후 13:05' */
+  var times = [], re = /(오전|오후)?\s*(\d{1,2})\s*(?::\s*(\d{1,2})|시(?:\s*(\d{1,2})\s*분)?)/g, tm;
+  var first = -1, lastEnd = -1;
+  while ((tm = re.exec(rest))) {
+    var h = parseInt(tm[2], 10), mi = parseInt(tm[3] || tm[4] || '0', 10);
+    if (!(h >= 0 && h <= 23) || !(mi >= 0 && mi <= 59)) continue;
+    if (tm[1] === '오후' && h < 12) h += 12;
+    if (tm[1] === '오전' && h === 12) h = 0;
+    times.push((h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi);
+    if (first < 0) first = tm.index;
+    lastEnd = tm.index + tm[0].length;
+  }
+  if (!times.length) return null;
+  var namePart = String(rest.slice(0, first)).replace(/^\s+|\s+$/g, '').replace(/[,·]+$/, '');
+  var route = String(rest.slice(lastEnd)).replace(/^\s+|\s+$/g, '').replace(/^[,·\s]+/, '');
+  var name = namePart.split(/\s+/)[0] || '';
+  if (!name) return null;
+  return { days: days, name: name, times: times, route: route, raw: s };
+}
+
+/* 그 날(요일 dow)에 해야 하는 고정 운행 중 오늘 배차표에 없는 것 — [{name,time,route,raw}] */
+function fixedMissing(day, dow) {
+  if (!day) return [];
+  var out = [], i, j, k, v;
+  for (i = 0; i < (day.fixed || []).length; i++) {
+    var f = parseFixedRun(day.fixed[i]);
+    if (!f || indexOf(f.days, dow) < 0) continue;
+    for (j = 0; j < f.times.length; j++) {
+      var hit = false;
+      for (k = 0; k < (day.vehicles || []).length && !hit; k++) {
+        var runs = day.vehicles[k].runs || [];
+        for (v = 0; v < runs.length; v++) {
+          if (runMinutes(runs[v].time) === runMinutes(f.times[j]) &&
+              String(runs[v].name || '').replace(/\s+/g, '') === f.name.replace(/\s+/g, '')) { hit = true; break; }
+        }
+      }
+      if (!hit) out.push({ name: f.name, time: f.times[j], route: f.route, raw: f.raw });
+    }
+  }
+  return out;
+}
+
+/* ── 명부 탭 ── */
+/* 한 칸에 적힌 전화번호들 — '010-9003-7317(보호자)' 처럼 괄호 이름이 붙은 것은 보호자 번호로 나눈다 */
+function phonePartsOf(cell) {
+  var text = String(cell == null ? '' : cell), phones = [], guards = [];
+  var re = /(0\d{1,2}-\d{3,4}-\d{4})\s*(?:\(([^)]*)\))?/g, m;
+  while ((m = re.exec(text))) {
+    var label = String(m[2] || '');
+    if (/보호|어머니|아버지|모친|부친|가족|배우자|요양|언니|누나|형제|자녀|딸|아들/.test(label)) guards.push(m[1]);
+    else if (indexOf(phones, m[1]) < 0 && indexOf(guards, m[1]) < 0) phones.push(m[1]);
+  }
+  return { phones: phones, guards: guards };
+}
+
+function parseRoster(grid) {
+  var out = {}, header = null, r, i, row;
+  for (r = 0; r < Math.min(3, grid.length); r++) {
+    var c0 = cellOf(grid[r], 0);
+    if (c0.indexOf('성명') === 0 || c0.indexOf('이름') === 0) { header = r; break; }
+  }
+  var start = header !== null ? header + 1 : 0;
+
+  if (header !== null) {
+    var head = cellOf(grid[header], 0).split('성명').join(' ');
+    var toks = head.split(/\s+/);
+    for (i = 0; i < toks.length; i++) {
+      if (/^[가-힣]{2,5}$/.test(toks[i]) && !out[toks[i]]) {
+        out[toks[i]] = { phones: [], guards: [], addr: '', addr2: '', area: '', raw: 1 };
+      }
+    }
+  }
+
+  for (r = start; r < grid.length; r++) {
+    row = grid[r] || [];
+    var name = cellOf(row, 0);
+    if (!name || name.length > 12 || PHONE_RE.test(name)) continue;
+    var phones = [], guards = [], j, k2, pp;
+    for (j = 1; j <= 3; j += 2) {
+      pp = phonePartsOf(cellOf(row, j));
+      for (k2 = 0; k2 < pp.phones.length; k2++) if (indexOf(phones, pp.phones[k2]) < 0) phones.push(pp.phones[k2]);
+      for (k2 = 0; k2 < pp.guards.length; k2++) if (indexOf(guards, pp.guards[k2]) < 0) guards.push(pp.guards[k2]);
+    }
+    var addr = '', addr2 = '';
+    var a = cellOf(row, 2);
+    if (a) {
+      var lines = a.split('\n'), clean = [];
+      for (i = 0; i < lines.length; i++) if (lines[i].trim()) clean.push(lines[i].trim());
+      if (clean.length) { addr = clean[0]; if (clean.length > 1) addr2 = clean[1]; }
+    }
+    var area = '';
+    var cands = [addr, cellOf(row, 3)];
+    for (i = 0; i < cands.length; i++) {
+      var cand = cands[i];
+      if (!cand || PHONE_RE.test(cand)) continue;
+      var am = /^(?:전남\s*)?(?:해남군\s*)?(\S+?(?:읍|면))/.exec(cand);
+      if (am) { area = am[1]; break; }
+    }
+    if (out[name]) {
+      for (i = 0; i < phones.length; i++) if (indexOf(out[name].phones, phones[i]) < 0) out[name].phones.push(phones[i]);
+      if (!out[name].guards) out[name].guards = [];
+      for (i = 0; i < guards.length; i++) if (indexOf(out[name].guards, guards[i]) < 0) out[name].guards.push(guards[i]);
+      if (!out[name].addr && addr) { out[name].addr = addr; out[name].addr2 = addr2; }
+      if (!out[name].area && area) out[name].area = area;
+      delete out[name].raw;
+    } else {
+      out[name] = { phones: phones, guards: guards, addr: addr, addr2: addr2, area: area };
+    }
+  }
+  return out;
+}
+
+function parseHolidays(grid) {
+  var out = {};
+  for (var r = 1; r < grid.length; r++) {
+    var d = cellOf(grid[r], 0), n = cellOf(grid[r], 1);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && n) out[d] = n;
+  }
+  return out;
+}
+
+/* ── 문자열·날짜 유틸 ── */
+function indexOf(arr, v) {
+  for (var i = 0; i < arr.length; i++) if (arr[i] === v) return i;
+  return -1;
+}
+
+function cleanName(name) {
+  var n = String(name == null ? '' : name).trim();
+  if (!n || n.length > 12 || BAD_NAME_RE.test(n) || PHONE_RE.test(n)) return '';
+  return n;
+}
+
+function cleanAddr(addr, addr2) {
+  var a = String(addr == null ? '' : addr).replace(/\s+/g, ' ').trim();
+  if (!a) return '';
+  a = a.split(/\s*[-–~→]\s*/)[0].trim();
+  var d2 = String(addr2 == null ? '' : addr2).trim();
+  if (/^\d{1,4}\s*(동|호|번지)$/.test(d2)) a = a + ' ' + d2.replace(/\s+/g, '');
+  return a;
+}
+
+function mapQuery(addr) {
+  var a = String(addr == null ? '' : addr).trim();
+  if (!a) return '';
+  var toks = a.split(/\s+/), i, pref = false;
+  if (toks.length && toks[0] === '해남') {
+    toks.shift(); a = toks.join(' ');
+  } else if (toks.length && /(시|군|구)$/.test(toks[0])) {
+    return a;
+  } else {
+    for (i = 0; i < Math.min(2, toks.length); i++) {
+      for (var j = 0; j < OUTSIDE.length; j++) {
+        if (toks[i] && toks[i].indexOf(OUTSIDE[j]) === 0) pref = true;
+      }
+    }
+    if (pref && /(시|군)/.test(a)) return a;
+  }
+  return '전남 해남군 ' + a;
+}
+
+function todayISO() {
+  if (typeof window !== 'undefined' && window && window.__TODAY) return String(window.__TODAY);
+  var d = new Date(Date.now() + 9 * 3600 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
+function dateParts(iso) {
+  var p = String(iso).split('-');
+  var y = parseInt(p[0], 10), m = parseInt(p[1], 10), d = parseInt(p[2], 10);
+  var dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return { y: y, m: m, d: d, dow: dow, w: WD[dow] };
+}
+
+function isoOf(y, m, d) {
+  return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d;
+}
+
+function addDays(iso, n) {
+  var p = dateParts(iso);
+  var t = Date.UTC(p.y, p.m - 1, p.d) + n * 86400000;
+  var dt = new Date(t);
+  return isoOf(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+
+/* 탭 이름에 적힌 날짜 — '12-15', '12/15', '12.15', '12월 15일', '12월15일', '12-15 (사본)' 같은 모양.
+   시트에서 탭을 복사해 이름만 바꾸면 안의 제목('12월 14일 (월)')이 예전 날짜로 남기 때문에,
+   탭 이름에 날짜가 있으면 그 날짜를 먼저 믿는다. (날짜가 없는 이름 — '12월달력', '27년 01월', '스케줄 사본' — 은 '') */
+function dayFromTabName(name, todayIso) {
+  var s = String(name == null ? '' : name);
+  var re = /(\d{1,2})\s*[-\/.월]\s*(\d{1,2})\s*일?/g, m;
+  while ((m = re.exec(s))) {
+    var mo = parseInt(m[1], 10), dd = parseInt(m[2], 10);
+    if (!(mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31)) continue;
+    var probe = new Date(Date.UTC(2000, mo - 1, dd));
+    if (probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== dd) continue;
+    return isoOf(inferYear(mo, dd, todayIso || todayISO()), mo, dd);
+  }
+  return '';
+}
+
+function inferYear(month, day, todayIso) {
+  var t = dateParts(todayIso), best = null, ys = [t.y - 1, t.y, t.y + 1], i;
+  var base = Date.UTC(t.y, t.m - 1, t.d);
+  for (i = 0; i < ys.length; i++) {
+    var y = ys[i], probe = new Date(Date.UTC(y, month - 1, day));
+    if (probe.getUTCDate() !== day || probe.getUTCMonth() !== month - 1) continue;
+    var dist = Math.abs(probe.getTime() - base);
+    if (best === null || dist < best[0]) best = [dist, y];
+  }
+  return best ? best[1] : t.y;
+}
+
+function sheetRunKey(date, veh, time, name) {
+  return 's|' + date + '|' + (veh || '') + '|' + (time || '').trim() + '|' + (name || '').trim();
+}
+
+/* ── 모델 조립 (read_sheet + merge_days + contacts_of) ── */
+function buildModel(map, order, todayIso) {
+  var today = todayIso || todayISO();
+  var days = [], cals = [], roster = {}, holidays = {}, newest = 0, reserves = [];
+  var i, j, k, name, kind, data;
+  for (k in HOLIDAYS) if (HOLIDAYS.hasOwnProperty(k)) holidays[k] = HOLIDAYS[k];
+
+  for (i = 0; i < order.length; i++) {
+    name = order[i];
+    var t = map[name];
+    if (!t || !t.data) continue;
+    kind = t.kind; data = t.data;
+
+    if (kind === 'dispatch' && (dayFromTabName(name, today) || (data.month && data.day))) {
+      /* 탭 이름에 날짜가 있으면 그 날짜를 먼저 믿는다(복사한 탭은 안의 제목이 예전 날짜로 남는다) */
+      var iso = dayFromTabName(name, today);
+      if (!iso) iso = isoOf(inferYear(data.month, data.day, today), data.month, data.day);
+      var p = dateParts(iso);
+      var veh = [];
+      for (j = 0; j < (data.vehicles || []).length; j++) {
+        if (String(data.vehicles[j].no || '').trim()) veh.push(data.vehicles[j]);
+      }
+      if (t.ts > newest) newest = t.ts || 0;
+      days.push({
+        id: iso, tab: name, copy: name.indexOf('사본') >= 0,
+        month: p.m, day: p.d, w: p.w,
+        vehicles: veh, fixed: data.fixed || [], notes: data.notes || []
+      });
+    } else if (kind === 'calendar' && data.year) {
+      cals.push({ tab: name, year: data.year, month: data.month, days: data.days || {}, boards: data.boards || [] });
+    } else if (kind === 'reserve') {
+      /* parseByKind 가 이미 parseReserve 로 읽어 둔 배열이면 그대로, 아니면(그리드) 여기서 읽는다 */
+      var rr = (Object.prototype.toString.call(data) === '[object Array]') ? data : parseReserve(data, today);
+      for (j = 0; j < rr.length; j++) reserves.push(rr[j]);
+    } else if (kind === 'roster') {
+      var grp = name.indexOf('시각') >= 0 ? '시각회원' : '이용자';
+      for (k in data) {
+        if (!data.hasOwnProperty(k)) continue;
+        var nm = cleanName(k);
+        if (!nm) continue;
+        var v = data[k], cur = roster[nm];
+        if (cur) {
+          for (j = 0; j < (v.phones || []).length; j++) if (indexOf(cur.phones, v.phones[j]) < 0) cur.phones.push(v.phones[j]);
+          if (!cur.guards) cur.guards = [];
+          for (j = 0; j < (v.guards || []).length; j++) if (indexOf(cur.guards, v.guards[j]) < 0) cur.guards.push(v.guards[j]);
+          if (!cur.addr && v.addr) { cur.addr = v.addr; cur.addr2 = v.addr2 || ''; }
+          else if (!cur.addr2 && v.addr2 && (cur.addr || '') === (v.addr || '')) cur.addr2 = v.addr2;
+          if (!cur.area && v.area) cur.area = v.area;
+          delete cur.raw;
+        } else {
+          roster[nm] = { phones: slice(v.phones), guards: slice(v.guards || []), addr: v.addr || '', addr2: v.addr2 || '',
+            area: v.area || '', g: grp };
+          if (v.raw) roster[nm].raw = 1;
+        }
+      }
+    } else if (kind === 'holiday') {
+      for (k in data) if (data.hasOwnProperty(k)) holidays[k] = data[k];
+    }
+  }
+
+  days.sort(function (a, b) { return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0); });
+  reserves.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    var ka = runMinutes(a.time), kb = runMinutes(b.time);
+    if (ka < 0) ka = 1e6;
+    if (kb < 0) kb = 1e6;
+    return ka - kb;
+  });
+  cals.sort(function (a, b) { return a.year === b.year ? a.month - b.month : a.year - b.year; });
+
+  var ty = dateParts(today).y, hol = {};
+  for (k in holidays) {
+    if (!holidays.hasOwnProperty(k)) continue;
+    var yy = parseInt(k.slice(0, 4), 10);
+    if (yy === ty - 1 || yy === ty || yy === ty + 1) hol[k] = holidays[k];
+  }
+
+  var byName = {};
+  var contacts = [];
+  for (k in roster) {
+    if (!roster.hasOwnProperty(k)) continue;
+    var rv = roster[k];
+    var ad = cleanAddr(rv.addr, rv.addr2);
+    var c = { id: 's:' + k, n: k, p: slice(rv.phones), gd: slice(rv.guards || []), ad: ad, mq: mapQuery(ad),
+      a: rv.area || '', g: rv.g || '이용자' };
+    contacts.push(c);
+    byName[k] = c;
+  }
+  contacts.sort(function (a, b) { return a.n < b.n ? -1 : (a.n > b.n ? 1 : 0); });
+
+  var used = {}, vehicles = [];
+  for (i = 0; i < days.length; i++) {
+    var d = days[i];
+    d.sheet = 1;
+    var kept = [];
+    for (j = 0; j < d.vehicles.length; j++) {
+      var vv = d.vehicles[j];
+      vv.runs = sortRuns(vv.runs);
+      for (k = 0; k < vv.runs.length; k++) {
+        var run = vv.runs[k];
+        if (!(run.name || run.time || run.route)) continue;
+        run.key = sheetRunKey(d.id, vv.no, run.time, run.name);
+        run.src = 'sheet';
+        run.ad = ''; run.mq = ''; run.ar = '';
+        var cc = byName[run.name];
+        if (cc) {
+          if (cc.ad) { run.ad = cc.ad; run.mq = cc.mq; if (cc.a) run.ar = cc.a; }
+        }
+      }
+      d.vehicles[j].runs = vv.runs;
+      kept.push(vv);
+      used[vv.no] = 1;
+    }
+    kept.sort(vehCmp);
+    d.vehicles = kept;
+    d.total = 0; d.donen = 0;
+    for (j = 0; j < kept.length; j++) d.total += kept[j].runs.length;
+  }
+
+  var vlist = [];
+  for (k in used) if (used.hasOwnProperty(k)) vlist.push(k);
+  vlist.sort(vehCmp);
+  if (!vlist.length) vlist = VENDOR_ORDER.slice();
+
+  /* 예약현황 — 탭을 못 읽었으면 빈 배열(예약 탭은 '불러오는 중'으로 안내) */
+  var resTab = '', i2;
+  for (i2 = 0; i2 < order.length; i2++) {
+    var t2 = map[order[i2]];
+    if (t2 && t2.kind === 'reserve') { resTab = order[i2]; break; }
+  }
+
+  return {
+    today: today, days: days, cals: cals, contacts: contacts, byName: byName,
+    holidays: hol, vehicles: vlist, newest: newest, reserves: reserves, resTab: resTab
+  };
+}
+
+function slice(a) { return Array.prototype.slice.call(a || []); }
+
+var VENDOR_ORDER = ['3329', '5988', '3439'];
+function vehCmp(a, b) {
+  var x = String(a.no != null ? a.no : a), y = String(b.no != null ? b.no : b);
+  var ia = indexOf(VENDOR_ORDER, x), ib = indexOf(VENDOR_ORDER, y);
+  if (ia < 0) ia = 99;
+  if (ib < 0) ib = 99;
+  return ia === ib ? (x < y ? -1 : (x > y ? 1 : 0)) : ia - ib;
+}
+
+/* ── 검색용 초성 ── */
+var CHO = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+function choOf(s) {
+  var out = '', i, code, idx;
+  s = String(s == null ? '' : s);
+  for (i = 0; i < s.length; i++) {
+    code = s.charCodeAt(i);
+    if (code >= 0xAC00 && code <= 0xD7A3) {
+      idx = Math.floor((code - 0xAC00) / 588);
+      out += CHO[idx] || '';
+    } else if (code >= 0x3131 && code <= 0x314E) {
+      out += s.charAt(i);
+    } else if (/\s/.test(s.charAt(i))) {
+      out += ' ';
+    }
+  }
+  return out;
+}
+function digitsOf(s) { return String(s == null ? '' : s).replace(/[^0-9]/g, ''); }
+
+</script>
+<script id="tv">
+/* ═══ hn-puls TV 관제 ═══════════════════════════════════════════════
+   사무실 TV·대형 모니터 전용. 직원 앱과 **같은 서버 인증**을 쓴다.
+   · 처음 한 번 직책 비밀번호를 넣으면 이 기기(localStorage tv.auth.v1)에 저장되고,
+     다음부터 새로고침해도 잠금 화면 없이 바로 뜬다.
+   · 5초마다 오늘 배차 탭·달력·긴급 공지를 다시 읽어 화면을 맞춘다.
+   · 날씨는 해남(34.5735, 126.5992)을 Open-Meteo 에서 10분에 한 번 받는다. */
+var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r/exec';
+var AUTH_SALT = ':hn-puls-auth-2026';
+var LS_AUTH = 'tv.auth.v1';
+/* 마지막 정상 화면(배차·공지·차량 메모·날씨)을 기기에 저장해 둔다 —
+   첫 로딩이나 갱신 중에 script.google.com 이 끊겨도 벽 화면이 빈 화면으로 바뀌지 않는다(v33). */
+var LS_CACHE = 'tv.data.v1';
+var LS_WX = 'tv.wx.v1';
+var LS_FS = 'tv.fs.v1';
+/* 화면 글씨 크기 — 4단계. 기기에 저장해 새로고침해도 그대로 */
+var FS_STEPS = [['작게', 0.86], ['보통', 1], ['크게', 1.14], ['특대', 1.3]];
+var WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=34.5735&longitude=126.5992&current=temperature_2m,weather_code&timezone=Asia%2FSeoul';
+var WX_CODE = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️', 48: '🌫️', 51: '🌦️', 53: '🌦️', 55: '🌦️',
+  56: '🌧️', 57: '🌧️', 61: '🌧️', 63: '🌧️', 65: '🌧️', 66: '🌧️', 67: '🌧️', 71: '❄️', 73: '❄️', 75: '❄️',
+  77: '❄️', 80: '🌦️', 81: '🌧️', 82: '⛈️', 85: '🌨️', 86: '🌨️', 95: '⛈️', 96: '⛈️', 99: '⛈️' };
+var RUN_MIN = 40;              /* 배차 하나를 '진행 중'으로 보는 시간(분) */
+
+var T = { auth: '', role: '', isAdmin: false, ver: 0, tabs: [], tab: '', calTab: '', grid: null,
+  csv: '', calCsv: '', cached: false, savedCsv: '', savedNotice: '',
+  cal: {}, notices: [], notes: {}, notice: { text: '' }, vehs: [], wx: { t: null, code: null, at: 0 },
+  reserves: [], resAt: 0, fs: 1,
+  at: 0, busy: false, busyAt: 0, bad: false, lock: true };
+
+function $(id) { return (typeof document !== 'undefined') ? document.getElementById(id) : null; }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function kstNow() { return new Date(Date.now() + 9 * 3600000); }
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function todayISO() {
+  var d = kstNow();
+  return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+}
+function hmNow() {
+  var d = kstNow();
+  return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
+}
+function minOf(t) {
+  var m = /^(\d{1,2}):(\d{2})/.exec(String(t == null ? '' : t));
+  if (!m) return -1;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+function lsDel(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
+
+/* ── SHA-256 (서버에 보내는 2차 토큰 — 앱과 같은 규칙) ── */
+function sha256Pure(s) {
+  var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+  var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+  var bytes = [], i, c;
+  for (i = 0; i < s.length; i++) {
+    c = s.charCodeAt(i);
+    if (c < 128) bytes.push(c);
+    else if (c < 2048) { bytes.push(192 | (c >> 6), 128 | (c & 63)); }
+    else { bytes.push(224 | (c >> 12), 128 | ((c >> 6) & 63), 128 | (c & 63)); }
+  }
+  var bitLen = bytes.length * 8, ml = bytes.length;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  for (i = 7; i >= 0; i--) bytes.push((i >= 4 ? 0 : (bitLen >>> (i * 8))) & 255);
+  var w = [], j, a, b, cc, d, e, f, g, h, t1, t2;
+  for (j = 0; j < bytes.length; j += 64) {
+    for (i = 0; i < 16; i++) w[i] = (bytes[j + i * 4] << 24) | (bytes[j + i * 4 + 1] << 16) | (bytes[j + i * 4 + 2] << 8) | bytes[j + i * 4 + 3];
+    for (i = 16; i < 64; i++) {
+      var s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      var s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    a = H[0]; b = H[1]; cc = H[2]; d = H[3]; e = H[4]; f = H[5]; g = H[6]; h = H[7];
+    for (i = 0; i < 64; i++) {
+      t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ ((~e) & g)) + K[i] + w[i]) | 0;
+      t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & cc) ^ (b & cc))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = cc; cc = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + cc) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  var out = '';
+  for (i = 0; i < 8; i++) out += ('00000000' + (H[i] >>> 0).toString(16)).slice(-8);
+  return out;
+}
+function authOfPw(pw) { return sha256Pure(String(pw == null ? '' : pw) + AUTH_SALT); }
+
+function xhrText(url, cb, ms) {
+  var done = false, x;
+  function fin(body, err) { if (done) return; done = true; cb(body, err || null); }
+  try { x = new XMLHttpRequest(); } catch (e) { fin(null, e); return; }
+  try {
+    x.open('GET', url, true);
+    x.timeout = ms || 12000;
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      if (x.status >= 200 && x.status < 300 && x.responseText) fin(x.responseText, null);
+      else fin(null, new Error('http ' + x.status));
+    };
+    x.onerror = function () { fin(null, new Error('network')); };
+    x.ontimeout = function () { fin(null, new Error('timeout')); };
+    x.send();
+  } catch (e2) { fin(null, e2); }
+}
+function getJson(url, cb) {
+  xhrText(url, function (text, err) {
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    cb(j, err);
+  });
+}
+
+/* ── 날씨 ── */
+function wxEmoji(code) {
+  var k = parseInt(code, 10);
+  if (isNaN(k)) return '🌡️';
+  if (WX_CODE.hasOwnProperty(k)) return WX_CODE[k];
+  if (k >= 95) return '⛈️';
+  if (k >= 80) return '🌧️';
+  if (k >= 71) return '❄️';
+  if (k >= 61) return '🌧️';
+  if (k >= 45) return '🌫️';
+  return '☀️';
+}
+function wxRender() {
+  var box = $('wx');
+  if (!box) return;
+  if (T.wx.t == null) { box.hidden = true; return; }
+  box.hidden = false;
+  $('wxE').textContent = wxEmoji(T.wx.code);
+  $('wxT').textContent = Math.round(Number(T.wx.t)) + '°';
+}
+function wxLoad() {
+  var raw = lsGet(LS_WX), o = null;
+  if (raw) { try { o = JSON.parse(raw); } catch (e) { o = null; } }
+  if (o && o.t != null) { T.wx = o; wxRender(); }
+  if (o && o.t != null && (Date.now() - (parseInt(o.at, 10) || 0) < 600000)) return;
+  xhrText(WX_URL, function (body) {
+    var j = null;
+    if (body) { try { j = JSON.parse(body); } catch (e) { j = null; } }
+    var cur = j && j.current;
+    if (cur && cur.temperature_2m != null) {
+      T.wx = { t: Number(cur.temperature_2m), code: cur.weather_code, at: Date.now() };
+      lsSet(LS_WX, JSON.stringify(T.wx));
+      wxRender();
+    }
+  }, 8000);
+}
+
+/* ── 잠금 · 로그인 ── */
+function showLock(msg) {
+  T.lock = true;
+  show('lock', true);
+  show('wrap', false);
+  $('lkmsg').textContent = msg || '';
+  try { if ($('lk') && $('lk').focus) $('lk').focus(); } catch (e) {}
+}
+function show(id, on) { var el = $(id); if (el) el.hidden = !on; }
+function login() {
+  var inp = $('lk'), pw = inp ? String(inp.value || '') : '';
+  if (!pw) { $('lkmsg').textContent = '비밀번호를 넣어 주세요'; return; }
+  $('lkbtn').disabled = true;
+  $('lkmsg').textContent = '확인 중…';
+  var tok = authOfPw(pw);
+  getJson(SCRIPT_URL + '?action=login&auth=' + encodeURIComponent(tok), function (j, err) {
+    $('lkbtn').disabled = false;
+    if (!j) { $('lkmsg').textContent = '서버에 연결하지 못했습니다'; return; }
+    if (!j.ok) { $('lkmsg').textContent = '비밀번호가 맞지 않습니다'; return; }
+    T.auth = tok; T.role = j.role || ''; T.isAdmin = !!j.isAdmin; T.ver = parseInt(j.ver, 10) || 0;
+    lsSet(LS_AUTH, JSON.stringify({ role: T.role, auth: T.auth, ver: T.ver, isAdmin: T.isAdmin }));
+    $('lkmsg').textContent = '';
+    start();
+  }, 15000);
+}
+function relock(msg) {
+  lsDel(LS_AUTH);
+  T.auth = ''; T.role = ''; T.lock = true;
+  if (T.pollTimer) { clearInterval(T.pollTimer); T.pollTimer = null; }
+  showLock(msg || '다시 비밀번호를 넣어 주세요');
+}
+
+/* ── 오늘 탭 · 달력 탭 찾기 ── */
+function dayFromName(name) {
+  var today = todayISO();
+  return dayFromTabName(name, today);
+}
+function calTabForMonth(tabs, y, m) {
+  var i, nm, mm;
+  for (i = 0; i < tabs.length; i++) {
+    nm = tabs[i];
+    if (nm.indexOf('사본') >= 0) continue;
+    mm = /(\d{4})\s*년\s*(\d{1,2})\s*월/.exec(nm);
+    if (mm && parseInt(mm[1], 10) === y && parseInt(mm[2], 10) === m) return nm;
+    mm = /^(\d{1,2})월\s*달력/.exec(nm);
+    if (mm && parseInt(mm[1], 10) === m) return nm;
+    mm = /^달력$/.exec(nm);
+    if (mm) return nm;
+  }
+  return '';
+}
+
+/* ── 마지막 정상 화면 캐시 (v33) ────────────────────────────
+   script.google.com 이 끊기면 첫 로딩에서 화면이 "0건 · 오늘 배차 탭 없음" 으로 비던 문제.
+   성공한 마지막 배차 CSV·달력·공지·차량 메모를 localStorage 에 두고, 첫 화면과 실패 시에 그대로 그린다.
+   **오늘 날짜의 캐시만** 복원한다 — 어제 배차를 오늘처럼 벽에 걸어 두면 안 된다. */
+function cacheLoad() {
+  var raw = lsGet(LS_CACHE), o = null;
+  if (!raw) return false;
+  try { o = JSON.parse(raw); } catch (e) { return false; }
+  if (!o || !o.csv || !o.date || String(o.date) !== todayISO()) return false;
+  var g = gridFromCsv(String(o.csv));
+  if (!g || !g.length) return false;
+  T.grid = g; T.csv = String(o.csv);
+  T.tab = String(o.tab || ''); T.calTab = String(o.calTab || '');
+  var cg = o.calCsv ? gridFromCsv(String(o.calCsv)) : null;
+  T.calCsv = o.calCsv ? String(o.calCsv) : '';
+  T.cal = (cg && cg.length) ? parseCalendar(cg) : {};
+  if (o.notice && typeof o.notice.text === 'string') T.notice = o.notice;
+  if (o.vehs && o.vehs.length) T.vehs = o.vehs;
+  if (o.notes) T.notes = o.notes;
+  if (o.res && o.res.length) T.reserves = o.res;      /* 예약현황도 함께 — 끊겨도 오른쪽 패널이 빈 채로 남지 않게 */
+  T.at = parseInt(o.at, 10) || 0;
+  T.cached = true;
+  T.savedCsv = T.csv;
+  T.savedNotice = String((T.notice && T.notice.text) || '');
+  return true;
+}
+function cacheSave() {
+  if (!T.grid || !T.csv || !T.tab) return;
+  var ntx = String((T.notice && T.notice.text) || '');
+  var rj = JSON.stringify(T.reserves || []);
+  if (T.csv === T.savedCsv && ntx === T.savedNotice && rj === T.savedRes) return;    /* 바뀐 게 없으면 안 쓴다 */
+  var o = { v: 1, date: todayISO(), at: T.at || Date.now(), tab: T.tab, csv: T.csv,
+    calTab: T.calTab, calCsv: T.calCsv || '', notice: T.notice || { text: '' }, vehs: T.vehs || [], notes: T.notes || {},
+    res: T.reserves || [] };
+  try {
+    lsSet(LS_CACHE, JSON.stringify(o));
+    T.savedCsv = T.csv; T.savedNotice = ntx; T.savedRes = rj; T.cached = false;
+  } catch (e) {}                       /* 저장 공간이 모자라도 화면은 그대로 쓴다 */
+}
+function cacheDrop() { try { lsDel(LS_CACHE); } catch (e) {} T.savedCsv = ''; T.savedNotice = ''; T.savedRes = ''; }
+
+/* ── 읽기 ── */
+function loadAll() {
+  if (!T.auth) return;
+  /* 응답이 영영 안 오는 요청 하나가 5초 갱신을 통째로 멈추지 않게 — 25초 넘으면 버리고 다시 건다 */
+  if (T.busy) { if (T.busyAt && Date.now() - T.busyAt < 25000) return; T.busy = false; }
+  T.busy = true;
+  T.busyAt = Date.now();
+  var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
+  getJson(base + '&action=tabs&_=' + Date.now(), function (j) {
+    if (j && j.ok === false && /unauthorized/i.test(String(j.error || ''))) { T.busy = false; relock('다시 로그인해 주세요'); return; }
+    if (j && j.ok && j.tabs) {
+      /* 목록을 정상으로 받았을 때만 오늘 탭을 다시 정한다 — 실패한 응답으로 화면을 비우지 않는다 */
+      T.tabs = j.tabs;
+      T.tab = '';
+      var i;
+      for (i = 0; i < T.tabs.length; i++) {
+        if (dayFromName(T.tabs[i]) === todayISO()) { T.tab = T.tabs[i]; break; }
+      }
+      var d = kstNow();
+      T.calTab = calTabForMonth(T.tabs, d.getUTCFullYear(), d.getUTCMonth() + 1);
+      T.bad = false;
+      if (!T.tab) { T.grid = null; T.csv = ''; cacheDrop(); }   /* 정상 응답에 오늘 탭이 없다 = 오늘 배차 없음 */
+    } else {
+      /* 네트워크 끊김·서버 오류·에러 JSON — 마지막 화면(없으면 캐시)을 그대로 두고 5초 뒤 다시 시도한다 */
+      T.bad = true;
+      if (!T.grid) cacheLoad();
+      if (!T.tab && T.tabLast) T.tab = T.tabLast;
+    }
+    afterGrid();
+  });
+}
+function afterGrid() {
+  var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
+  if (T.tab) {
+    T.tabLast = T.tab;                 /* 다음 갱신이 실패해도 읽을 탭을 잊지 않는다 */
+    /* 배차 탭은 CSV 로 온다 — JSON 이 아니라 그대로 받는다 */
+    xhrText(base + '&action=read&tab=' + encodeURIComponent(T.tab) + '&_=' + Date.now(), function (text, err) {
+      if (err) T.bad = true;
+      readDone(text, T.tab);
+    });
+  } else {
+    readDone(null, '');
+  }
+}
+function readDone(csv, tab) {
+  var txt = (csv == null) ? '' : String(csv);
+  /* 빈 응답·오류 JSON 은 "오늘 배차 없음"이 아니라 통신 실패다 — 벽에 걸린 화면이 비지 않게 마지막 배차를 그대로 둔다 */
+  if (!txt || txt.charAt(0) === '{') {
+    if (txt || tab) T.bad = true;        /* 탭은 있는데 빈 응답·오류 JSON = 통신 실패 */
+  } else {
+    var grid = gridFromCsv(txt);
+    if (grid && grid.length) { T.grid = grid; T.csv = txt; }
+    else if (!T.grid) { T.grid = null; T.csv = ''; }
+  }
+  var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
+  getJson(base + '&action=notice&_=' + Date.now(), function (j) {
+    if (j && j.ok && j.notice) T.notice = j.notice;
+    else if (!T.grid) T.notice = { text: '' };
+    var calTab = T.calTab;
+    if (calTab) {
+      xhrText(base + '&action=read&tab=' + encodeURIComponent(calTab) + '&_=' + Date.now(), function (ct) {
+        var cg = ct ? gridFromCsv(String(ct)) : null;
+        if (cg && cg.length) { T.cal = parseCalendar(cg); T.calCsv = String(ct); }
+        else if (!T.cal || !Object.keys(T.cal).length) T.cal = {};
+        T.busy = false;
+        if (!T.bad) T.at = Date.now();        /* 성공한 순간만 '마지막 갱신' 시각으로 */
+        cacheSave();
+        render();
+      });
+    } else {
+      if (!T.grid) T.cal = {};
+      T.busy = false;
+      if (!T.bad) T.at = Date.now();
+      cacheSave();
+      render();
+    }
+  });
+}
+
+/* ── 그리기 ── */
+function render() {
+  if (T.lock) return;
+  drawClock();
+  drawNotice();
+  drawSummary();
+  drawCols();
+  drawFoot();
+}
+function drawClock() {
+  var d = kstNow(), wd = ['일', '월', '화', '수', '목', '금', '토'][d.getUTCDay()];
+  $('clk').textContent = pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds());
+  $('dt').innerHTML = '<b>' + d.getUTCFullYear() + '년 ' + (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일</b> (' + wd + ')';
+}
+function drawNotice() {
+  var t = String((T.notice && T.notice.text) || '').replace(/^\s+|\s+$/g, '');
+  show('notice', !!t);
+  if (t) $('noticeTx').textContent = t;
+}
+function dayRuns() {
+  var dow = kstNow().getUTCDay();
+  if (!T.grid) return { total: 0, byVeh: {}, vehs: [], vehicles: [], fixed: [], notes: [], day: 0, dow: dow };
+  var p = parseDispatch(T.grid), total = 0, byVeh = {}, vehs = [], i, j;
+  for (i = 0; i < p.vehicles.length; i++) {
+    var v = p.vehicles[i], runs = [];
+    for (j = 0; j < v.runs.length; j++) {
+      runs.push(v.runs[j]);
+      total++;
+    }
+    byVeh[v.no] = runs;
+    vehs.push(v.no);
+  }
+  /* fixed = 요일별 고정 운행 · notes = 그 밖의 전달사항 — 오른쪽 예약·전달 패널이 그대로 쓴다 */
+  return { total: total, byVeh: byVeh, vehs: vehs, vehicles: p.vehicles, fixed: p.fixed, notes: p.notes, day: p.day, dow: dow };
+}
+function leaveToday() {
+  var d = kstNow(), list = (T.cal && T.cal.days) ? (T.cal.days[String(d.getUTCDate())] || []) : [];
+  var out = [], i;
+  for (i = 0; i < list.length; i++) if (String(list[i]).replace(/\s+/g, '')) out.push(String(list[i]));
+  return out;
+}
+/* 차량 보이는 순서 — 차량 목록(vehicles.v1: 3329 · 5988 · 3439) 순서, 없으면 기본 순서.
+   요약 배지도 컬럼과 같은 순서로 놓는다(파서가 번호순으로 정렬해도 화면 자리가 흔들리지 않게). */
+function orderVehs(day, vehs) {
+  var order = [], seen = {}, i, no;
+  var nums = [], DEF_ORDER = ['3329', '5988', '3439'];
+  for (i = 0; i < (vehs || []).length; i++) nums.push(String(vehs[i].no));
+  if (!nums.length) nums = DEF_ORDER.slice();
+  for (i = 0; i < nums.length; i++) { no = nums[i]; if (no && !seen[no]) { seen[no] = 1; order.push(no); } }
+  for (i = 0; i < day.vehs.length; i++) { no = String(day.vehs[i]); if (!seen[no]) { seen[no] = 1; order.push(no); } }
+  return order.length ? order : DEF_ORDER.slice();
+}
+function drawSummary() {
+  var day = dayRuns(), lv = leaveToday(), out = [], i;
+  var ord = orderVehs(day, T.vehs);
+  out.push('<span class="pill"><b>' + day.total + '</b>건 배차</span>');
+  for (i = 0; i < ord.length; i++) {
+    var no = ord[i];
+    out.push('<span class="pill">' + esc(no) + ' <b>' + ((day.byVeh[no] || []).length) + '</b></span>');
+  }
+  for (i = 0; i < lv.length; i++) out.push('<span class="pill LV">연차·일정 <b>' + esc(lv[i]) + '</b></span>');
+  if (!T.grid) out.push('<span class="pill">오늘 배차 탭 없음</span>');
+  $('sum').innerHTML = out.join('');
+}
+function drawCols() {
+  var box = $('cols');
+  if (!box) return;
+  var day = dayRuns(), now = minOf(hmNow()), i, j;
+  var order = orderVehs(day, T.vehs);
+  var rv = reserveModel(day);
+  /* 차량 칸 + **오른쪽 예약·전달 칸**(항상 마지막 칸) */
+  box.className = 'cols n' + Math.min(6, Math.max(1, order.length + 1)) + (order.length === 3 ? ' res' : '');
+  var html = [];
+  for (i = 0; i < order.length; i++) {
+    var no = order[i], runs = day.byVeh[no] || [];
+    var past = [], up = [], cur = null, nxt = null;
+    for (j = 0; j < runs.length; j++) {
+      var m = minOf(runs[j].time);
+      if (m < 0) continue;
+      if (m + RUN_MIN <= now) { past.push(runs[j]); continue; }
+      if (m <= now) { if (cur) past.push(cur); cur = runs[j]; continue; }
+      up.push(runs[j]);
+    }
+    if (up.length && !cur) { nxt = up.shift(); }
+    else if (up.length) { nxt = up[0]; }
+    html.push('<div class="vcol" style="--vc:' + vcolHex(no) + '"><div class="vhd"><span class="plate"><span class="dot v' + vcol(no) + '"></span>' + esc(no) + '</span>' +
+      (drvOf(no) ? '<span class="drv">' + esc(drvOf(no)) + '</span>' : '') +
+      '<span class="vcnt">' + runs.length + '건</span></div><div class="vbody">');
+    if (past.length) {
+      html.push('<div class="past"><span>지난 ' + past.length + '건</span><span class="pbar"></span></div>');
+      for (j = 0; j < past.length && j < 6; j++) html.push(runHtml(past[j], 'old'));
+      if (past.length > 6) html.push('<div class="prow">… ' + (past.length - 6) + '건 더</div>');
+    }
+    if (cur) html.push(runHtml(cur, 'now'));
+    if (nxt) html.push(runHtml(nxt, 'next'));
+    for (j = 0; j < up.length; j++) {
+      if (nxt && up[j] === nxt) continue;
+      html.push(runHtml(up[j], ''));
+    }
+    if (!runs.length) html.push('<div class="vempty">오늘 배차 없음</div>');
+    var notes = T.notes && T.notes[no];
+    if (notes) html.push('<div class="vnote">' + esc(notes) + '</div>');
+    html.push('</div></div>');
+  }
+  html.push(reserveHtml(rv));
+  box.innerHTML = html.join('');
+  fitCols();
+}
+/* ── 자동 맞춤 ───────────────────────────────────────────────
+   한 줄 배차에서는 **가로가 걸린다**(구간이 길면 그 줄만 넘친다). 그래서
+   · fitRows: 줄마다 자기 --k 만 낮춘다 — 한 줄이 길다고 칸 전체가 작아지지 않는다.
+   · fitCol : 세로가 넘치면 칸 전체를 lvl1 → lvl2(지난 줄 접기)로 한 단씩 조인다.
+   · fitPanel: 예약 칸은 글씨를 줄이고, 그래도 넘치면 아래쪽 줄(전달·연차)부터 접는다. */
+function fitCols() {
+  var box = $('cols');
+  if (!box || !box.children || !box.children.length) return;
+  var i, col;
+  for (i = 0; i < box.children.length; i++) {
+    col = box.children[i];
+    if (!col || !col.className || !col.querySelector) continue;
+    if (String(col.className).indexOf('rescol') >= 0) fitPanel(col);
+    else fitCol(col);
+  }
+}
+function fitCol(col) {
+  var body = col.querySelector('.vbody');
+  if (!body) return;
+  col.className = 'vcol';
+  syncTw(col);
+  fitRows(col);
+  syncTw(col);
+  if (!colFits(col, body)) { col.className = 'vcol lvl1'; fitRows(col); }
+  if (!colFits(col, body)) { col.className = 'vcol lvl2'; fitRows(col); }
+}
+/* 줄마다 — 시간·이름·구간 중 넘치는 것이 있으면 그 줄의 --k 만 0.62 까지 낮춘다 */
+function fitRows(col) {
+  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, cells, row, k, guard;
+  for (i = 0; i < runs.length; i++) {
+    row = runs[i];
+    if (!row.style || !row.style.setProperty) continue;
+    row.style.setProperty('--k', '1');
+    cells = [row.querySelector('.rt'), row.querySelector('.nm')];
+    for (guard = 0; guard < 24; guard++) {
+      if (!row.clientWidth) break;                 /* 숨은 화면·DOM 스텁 */
+      if (!over(cells)) break;
+      k = parseFloat(row.style.getPropertyValue('--k')) || 1;
+      if (k <= 0.62) break;
+      row.style.setProperty('--k', String(Math.max(0.62, Math.round((k - 0.04) * 100) / 100)));
+    }
+  }
+}
+function over(cells) {
+  var i, c;
+  for (i = 0; i < cells.length; i++) {
+    c = cells[i];
+    if (!c) continue;
+    if (c.clientWidth && c.scrollWidth > c.clientWidth + 1) return true;
+  }
+  return false;
+}
+/* 시간 칸 폭 — 이름·구간의 왼쪽 끝이 줄마다 같은 선에 오게. 지금 줄은 글씨가 커서 자기 폭을 따로 쓴다 */
+function syncTw(col) {
+  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], j, tm, w = 0, bw, cur;
+  for (j = 0; j < runs.length; j++) {
+    tm = runs[j].querySelector ? runs[j].querySelector('.tm') : null;
+    if (!tm || !document.createRange) continue;
+    var rg = document.createRange();
+    rg.selectNodeContents(tm);
+    bw = rg.getBoundingClientRect().width;
+    if (runs[j].classList && runs[j].classList.contains('now')) {
+      cur = runs[j];
+      if (bw > 0 && cur.style) cur.style.setProperty('--tw', Math.ceil(bw + 2) + 'px');
+    } else if (bw > w) w = bw;
+  }
+  if (w > 0 && col.style) col.style.setProperty('--tw', Math.ceil(w + 2) + 'px');
+}
+/* 이 칸이 스크롤 없이 다 보이는가 — 세로만 본다(가로는 fitRows 가 줄마다 잡는다) */
+function colFits(col, body) {
+  if (body.scrollHeight > body.clientHeight + 1) return false;
+  return true;
+}
+/* 예약 칸 — 글씨를 0.68 까지 줄이고, 그래도 넘치면 data-min 이 아닌 줄을 아래에서부터 접는다 */
+function fitPanel(col) {
+  var body = col.querySelector('.resbody');
+  if (!body || !col.style || !col.style.setProperty) return;
+  var guard, k, secs, i;
+  col.style.setProperty('--k', '1');
+  for (guard = 0; guard < 16; guard++) {
+    if (!body.clientHeight) return;                          /* 숨은 화면·DOM 스텁 */
+    if (body.scrollHeight <= body.clientHeight + 1) return;
+    k = parseFloat(col.style.getPropertyValue('--k')) || 1;
+    if (k <= 0.68) break;
+    col.style.setProperty('--k', String(Math.max(0.68, Math.round((k - 0.05) * 100) / 100)));
+  }
+  secs = col.querySelectorAll ? col.querySelectorAll('.rsec') : [];
+  for (i = secs.length - 1; i >= 0; i--) {
+    if (!secs[i].getAttribute || secs[i].getAttribute('data-min') === '1') continue;
+    secs[i].style.display = 'none';
+    if (body.scrollHeight <= body.clientHeight + 1) break;
+  }
+}
+/* ── 오른쪽 예약·전달 패널 ────────────────────────────────────
+   시트 '예약현황' 탭(서버 action=reserve) + 오늘 배차 탭 오른쪽 전달사항을 한 칸에 모은다.
+   오늘 예약 / 장거리 예약 / 관내 예약 / 고정 운행 / 전달 / 연차 — 모두 **한 항목 한 줄**. */
+var NOTE_STOP = ['오전', '오후', '까지', '이용', '연차', '입원', '종료', '출발', '도착', '오늘', '내일'];
+var SERIAL_RE = /^\d{5}$/;
+var DATE_HEAD_RE = /^(\d{4}\s*[-.\/]\s*\d{1,2}\s*[-.\/]\s*\d{1,2}|\d{1,2}\s*[\/.]\s*\d{1,2}\s*일?|\d{1,2}\s*월\s*\d{1,2}\s*일)\s*(?:\(\s*[일월화수목금토]\s*\))?\s*/;
+function padHHMM(t) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(t == null ? '' : t).trim());
+  if (!m) return '';
+  var h = parseInt(m[1], 10);
+  return (h < 10 ? '0' : '') + h + ':' + m[2];
+}
+function routeOfRes(r) {
+  var a = String(r.from || '').trim(), b = String(r.to || '').trim();
+  if (a && b) return a + '→' + b;
+  return a || b || '';
+}
+/* 시트 칸이 날짜를 46387 같은 엑셀 일련번호로 남긴 경우(전달사항에 가끔 생긴다) */
+function serialIso(t) {
+  var n = parseInt(t, 10);
+  if (!(n >= 20000 && n <= 80000)) return '';
+  var d = new Date(Date.UTC(1899, 11, 30) + n * 86400000);
+  return isoOf(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+}
+/* '12/18(금) 송철섭 09:40 현산 - 우리병원' → {iso, name, time} */
+function noteDated(txt) {
+  var t = String(txt == null ? '' : txt).trim();
+  var m = DATE_HEAD_RE.exec(t);
+  if (!m) return null;
+  var head = m[1], iso = '', mm = /^(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(head);
+  if (mm) {
+    var mo = parseInt(mm[1], 10), dd = parseInt(mm[2], 10);
+    if (mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31) iso = isoOf(inferYear(mo, dd, todayISO()), mo, dd);
+  } else iso = reserveIso(head, todayISO());
+  if (!iso) return null;
+  var rest = t.slice(m[0].length);
+  var nm = /^([가-힣]{2,5})/.exec(rest), name = nm ? nm[1] : '';
+  if (name && indexOf(NOTE_STOP, name) >= 0) name = '';
+  return { iso: iso, name: name, time: reserveTime(rest), rest: rest };
+}
+/* 예약현황에 같은 날짜·같은 이름이 이미 있는가 — 전달사항의 같은 줄을 두 번 보이지 않게 */
+function resHasDate(iso, name) {
+  var list = T.reserves || [], i, nm = String(name || '').replace(/\s+/g, '');
+  if (!nm) return false;
+  for (i = 0; i < list.length; i++) {
+    if (String(list[i].date) !== iso) continue;
+    var rn = String(list[i].name || '').replace(/\s+/g, '');
+    if (rn && (rn === nm || rn.indexOf(nm) === 0 || nm.indexOf(rn) === 0)) return true;
+  }
+  return false;
+}
+/* 오늘 배차표에 이미 들어 있는 전달사항 — 같은 이름(있으면 시간까지)의 그 날 배차가 있다 */
+function dayHasRun(day, nd) {
+  if (!nd || nd.iso !== todayISO()) return false;
+  var nm = String(nd.name || '').replace(/\s+/g, ''), i, j, runs, rn;
+  if (!nm) return false;
+  for (i = 0; i < ((day && day.vehicles) || []).length; i++) {
+    runs = day.vehicles[i].runs || [];
+    for (j = 0; j < runs.length; j++) {
+      rn = String(runs[j].name || '').replace(/\s+/g, '');
+      if (!rn || rn.indexOf(nm) < 0) continue;
+      if (!nd.time || runMinutes(runs[j].time) === runMinutes(nd.time)) return true;
+    }
+  }
+  return false;
+}
+/* 고정 운행이 오늘 배차표에 이미 들어 있는가 */
+function fixedDone(day, f) {
+  var times = f.times || [], i, j, k, runs, hit = 0;
+  if (!times.length) return false;
+  for (i = 0; i < ((day && day.vehicles) || []).length; i++) {
+    runs = day.vehicles[i].runs || [];
+    for (j = 0; j < times.length; j++) {
+      for (k = 0; k < runs.length; k++) {
+        if (runMinutes(runs[k].time) === runMinutes(times[j]) &&
+            String(runs[k].name || '').replace(/\s+/g, '') === String(f.name || '').replace(/\s+/g, '')) { hit++; break; }
+      }
+    }
+  }
+  return hit >= times.length;
+}
+function leaveSort(list, today) {
+  var out = [], seen = {}, i, iso;
+  for (i = 0; i < list.length; i++) {
+    iso = list[i];
+    if (!iso || iso < today || seen[iso]) continue;
+    seen[iso] = 1; out.push(iso);
+  }
+  out.sort();
+  return out;
+}
+function reserveModel(day) {
+  var today = todayISO(), dow = (day && day.dow != null) ? day.dow : kstNow().getUTCDay();
+  var out = { today: [], far: [], near: [], fixed: [], notes: [], leave: [], total: 0 };
+  var list = T.reserves || [], i, r, ds, f, t, nd, m, rs;
+
+  for (i = 0; i < list.length; i++) {
+    r = list[i]; ds = String(r.date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ds) || ds < today) continue;
+    if (ds === today) out.today.push(r);
+    else if (String(r.kind) === '장거리') out.far.push(r);
+    else out.near.push(r);
+  }
+  out.total = out.today.length + out.far.length + out.near.length;
+
+  /* 오늘 요일의 고정 운행 — 이미 배차표에 있으면 흐리게(done) */
+  for (i = 0; i < ((day && day.fixed) || []).length; i++) {
+    f = parseFixedRun(day.fixed[i]);
+    if (!f || indexOf(f.days, dow) < 0) continue;
+    out.fixed.push({ name: f.name, times: f.times, route: f.route, done: fixedDone(day, f) });
+  }
+
+  /* 배차 탭 오른쪽 전달사항 — 예약현황·오늘 배차에 이미 있는 줄은 뺀다. 연차·날짜칸은 따로 */
+  for (i = 0; i < ((day && day.notes) || []).length; i++) {
+    t = String(day.notes[i] || '').trim();
+    if (!t) continue;
+    if (SERIAL_RE.test(t)) { rs = serialIso(t); if (rs) out.leave.push(rs); continue; }
+    if (/연차/.test(t)) {
+      var re = /(\d{1,2})\s*(?:월|[\/.\-])\s*(\d{1,2})\s*일?/g;
+      while ((m = re.exec(t))) {
+        var mo = parseInt(m[1], 10), dd = parseInt(m[2], 10);
+        if (mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31) out.leave.push(isoOf(inferYear(mo, dd, today), mo, dd));
+      }
+      continue;
+    }
+    nd = noteDated(t);
+    if (nd && nd.name && (resHasDate(nd.iso, nd.name) || dayHasRun(day, nd))) continue;
+    out.notes.push(t);
+  }
+  out.leave = leaveSort(out.leave, today);
+  return out;
+}
+function resRowHtml(r, cls) {
+  var p = dateParts(r.date), dd = p.m + '/' + p.d + '(' + p.w + ')';
+  var tm = padHHMM(r.time) || String(r.time || '').trim();
+  var rt = routeOfRes(r);
+  if (!rt) rt = String(r.memo || '').trim() || (r.veh && r.veh !== '미정' ? String(r.veh) : '');
+  var mk = /가예약/.test(String(r.memo || '')) ? ' <i>가예약</i>' : '';
+  return '<div class="rrow' + (cls ? ' ' + cls : '') + '">' +
+    '<span class="rd">' + (cls === 'today' ? '오늘' : esc(dd)) + '</span>' +
+    '<span class="rtm">' + esc(tm) + '</span>' +
+    '<b class="rn">' + esc(r.name || '') + '</b>' +
+    '<span class="rr">' + esc(rt) + mk + '</span></div>';
+}
+function reserveHtml(rv) {
+  var out = [], i, f;
+  out.push('<div class="rescol"><div class="reshd"><span class="ri">📌</span><b>예약 · 전달</b><span class="rcnt">' +
+    (rv.total ? rv.total + '건' : '없음') + '</span></div><div class="resbody">');
+  if (rv.today.length) {
+    out.push('<div class="rsec" data-min="1"><div class="rsh"><span>오늘</span><span class="ln"></span></div>');
+    for (i = 0; i < rv.today.length && i < 4; i++) out.push(resRowHtml(rv.today[i], 'today'));
+    out.push('</div>');
+  }
+  if (rv.far.length) {
+    out.push('<div class="rsec" data-min="1"><div class="rsh"><span>장거리 예약</span><span class="ln"></span><b>' + rv.far.length + '</b></div>');
+    for (i = 0; i < rv.far.length && i < 8; i++) out.push(resRowHtml(rv.far[i], ''));
+    out.push('</div>');
+  }
+  if (rv.near.length) {
+    out.push('<div class="rsec" data-min="1"><div class="rsh"><span>관내 예약</span><span class="ln"></span><b>' + rv.near.length + '</b></div>');
+    for (i = 0; i < rv.near.length && i < 4; i++) out.push(resRowHtml(rv.near[i], ''));
+    out.push('</div>');
+  }
+  if (rv.fixed.length) {
+    out.push('<div class="rsec"><div class="rsh"><span>고정 운행</span><span class="ln"></span></div>');
+    for (i = 0; i < rv.fixed.length && i < 4; i++) {
+      f = rv.fixed[i];
+      out.push('<div class="rrow' + (f.done ? ' dim' : '') + '">' +
+        '<span class="rd">' + (f.done ? '배차됨' : '오늘') + '</span>' +
+        '<span class="rtm">' + esc((f.times || []).join('·')) + '</span>' +
+        '<b class="rn">' + esc(f.name) + '</b>' +
+        '<span class="rr">' + esc(String(f.route || '').replace(/\s*-\s*/g, '→')) + '</span></div>');
+    }
+    out.push('</div>');
+  }
+  if (rv.notes.length) {
+    out.push('<div class="rsec"><div class="rsh"><span>전달</span><span class="ln"></span></div>');
+    for (i = 0; i < rv.notes.length && i < 5; i++) out.push('<div class="rnote">' + esc(rv.notes[i]) + '</div>');
+    out.push('</div>');
+  }
+  if (rv.leave.length) {
+    out.push('<div class="rsec"><div class="rsh"><span>연차</span><span class="ln"></span></div><div class="rleave">');
+    for (i = 0; i < rv.leave.length && i < 8; i++) {
+      var p = dateParts(rv.leave[i]);
+      out.push('<span>' + p.m + '/' + p.d + '</span>');
+    }
+    out.push('</div></div>');
+  }
+  if (!rv.total && !rv.fixed.length && !rv.notes.length && !rv.leave.length)
+    out.push('<div class="rempty">예약·전달사항 없음</div>');
+  out.push('</div></div>');
+  return out.join('');
+}
+/* 배차 카드 한 줄 — 시간 · 이름 · 구간(출발→도착) + 오른쪽 끝 지금/다음 */
+function runHtml(r, cls) {
+  var tag = cls === 'now' ? '<span class="tag">지금</span>' : (cls === 'next' ? '<span class="tag nx">다음</span>' : '');
+  return '<div class="run' + (cls ? ' ' + cls : '') + '">' +
+    '<span class="tm">' + esc(padHHMM(r.time) || r.time || '--:--') + '</span>' +
+    '<span class="nm">' + esc(r.name || '(이름 없음)') + '</span>' +
+    '<span class="rt">' + esc(String(r.route || '').replace(/\s*-\s*/g, '→')) + '</span>' +
+    tag + '</div>';
+}
+/* 차량 담당(vehicles.v1 의 driver) — 3329 박대리 · 5988 김팀장 · 3439 김주임 */
+function drvOf(no) {
+  var n = String(no || ''), i;
+  for (i = 0; i < (T.vehs || []).length; i++) if (String(T.vehs[i].no) === n) return String(T.vehs[i].driver || '');
+  if (n === '3329') return '박대리';
+  if (n === '5988') return '김팀장';
+  if (n === '3439') return '김주임';
+  return '';
+}
+function drawFoot() {
+  /* 마지막 갱신이 25초를 넘기면(응답이 멈춘 경우 포함) 재연결 중으로 조용히 표시한다 */
+  var stale = !!(T.at && (Date.now() - T.at > 25000));
+  var ok = !T.bad && !stale && T.at;
+  var hasData = !!T.grid;
+  $('led').className = 'led' + (ok ? '' : ' bad');
+  $('conn').textContent = ok ? '연결됨 · 5초마다 자동 갱신'
+    : (hasData ? '연결이 끊겼습니다 · 마지막 화면 유지 · 다시 연결 중' : '연결이 끊겼습니다 · 다시 시도 중');
+  var d = T.at ? new Date(T.at + 9 * 3600000) : null;
+  $('upd').textContent = d ? ('마지막 갱신 ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds())) : '';
+  $('role').textContent = T.role ? ('접속 직책 · ' + T.role) : '';
+}
+function vcol(no) {
+  var i, n = String(no || '');
+  for (i = 0; i < T.vehs.length; i++) if (String(T.vehs[i].no) === n && T.vehs[i].color) return parseInt(T.vehs[i].color, 10) || 1;
+  if (n === '3329') return 1;
+  if (n === '5988') return 2;
+  if (n === '3439') return 3;
+  var s = 0;
+  for (i = 0; i < n.length; i++) s += n.charCodeAt(i);
+  return (s % 3) + 1;
+}
+/* 컬럼 왼쪽 차량 색상 바(--vc) — 차량 색을 진하게 크게 보이게 */
+function vcolHex(no) {
+  var c = ['#3182F6', '#F79009', '#12B76A', '#7A5AF8'];
+  return c[vcol(no) - 1] || c[0];
+}
+
+/* 차량 목록·메모(vehicles.v1 · vehicle.notes.v1)는 하루에 몇 번만 받아 둔다 */
+var VEHS_AT = 0;
+function loadVehInfo() {
+  if (!T.auth) return;
+  if (VEHS_AT && Date.now() - VEHS_AT < 600000 && T.vehs.length) return;
+  var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
+  getJson(base + '&action=vehicles&_=' + Date.now(), function (j) {
+    if (j && j.ok && j.vehicles && j.vehicles.length) T.vehs = j.vehicles;
+    getJson(base + '&action=vnotes&_=' + Date.now(), function (k) {
+      if (k && k.ok && k.notes) {
+        var notes = {}, key;
+        for (key in k.notes) {
+          if (!k.notes.hasOwnProperty(key)) continue;
+          var tx = String((k.notes[key] || {}).text || '').replace(/^\s+|\s+$/g, '');
+          if (tx) notes[key] = tx;
+        }
+        T.notes = notes;
+      }
+      VEHS_AT = Date.now();
+      if (!T.lock && T.at) { cacheSave(); render(); }
+    });
+  });
+}
+
+/* 예약현황(예약현황 탭) — 오른쪽 패널. 자주 안 바뀌니 30초에 한 번만 다시 읽는다 */
+var RES_AT = 0;
+function loadReserve(force) {
+  if (!T.auth) return;
+  if (!force && RES_AT && Date.now() - RES_AT < 30000) return;
+  var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
+  getJson(base + '&action=reserve&_=' + Date.now(), function (j) {
+    if (!j || !j.ok || !j.rows) return;
+    T.reserves = j.rows;
+    RES_AT = Date.now();
+    if (!T.lock) { cacheSave(); render(); }
+  });
+}
+
+/* ── 화면 글씨 크기 (작게 · 보통 · 크게 · 특대) ── */
+function fsLevel() {
+  var i = parseInt(T.fs, 10);
+  if (isNaN(i) || i < 0 || i >= FS_STEPS.length) i = 1;
+  return i;
+}
+function fsApply() {
+  var i = fsLevel(), v = FS_STEPS[i][1], lb, dn, up;
+  T.fs = i;
+  try {
+    if (typeof document !== 'undefined' && document.documentElement && document.documentElement.style)
+      document.documentElement.style.setProperty('--fs', String(v));
+  } catch (e) {}
+  lb = $('fszLb'); if (lb) lb.textContent = FS_STEPS[i][0];
+  dn = $('fszDn'); if (dn) dn.disabled = (i === 0);
+  up = $('fszUp'); if (up) up.disabled = (i === FS_STEPS.length - 1);
+}
+function fsStep(d) {
+  var i = fsLevel() + d;
+  if (i < 0) i = 0;
+  if (i >= FS_STEPS.length) i = FS_STEPS.length - 1;
+  T.fs = i;
+  lsSet(LS_FS, String(i));
+  fsApply();
+  if (!T.lock) fitCols();
+}
+
+/* ── 시작 ── */
+function start() {
+  T.lock = false;
+  show('lock', false);
+  show('wrap', true);
+  $('role').textContent = T.role ? ('접속 직책 · ' + T.role) : '';
+  wxLoad();
+  /* 첫 요청이 끊겨도 벽 화면이 비지 않게 — 오늘 날짜의 마지막 정상 화면을 먼저 그린다 */
+  if (!T.grid && cacheLoad()) {
+    T.bad = true;                       /* 아직 서버 확인 전 — 상태 줄만 재연결 중으로 */
+    render();
+  }
+  loadVehInfo();
+  loadReserve(true);
+  loadAll();
+  if (T.pollTimer) clearInterval(T.pollTimer);
+  T.pollTimer = setInterval(function () { loadAll(); loadReserve(false); }, 5000);
+  if (!T.clockTimer) T.clockTimer = setInterval(drawClock, 1000);
+}
+function boot() {
+  var raw = lsGet(LS_AUTH), o = null;
+  if (raw) { try { o = JSON.parse(raw); } catch (e) { o = null; } }
+  var btn = $('lkbtn'), inp = $('lk');
+  if (btn) btn.onclick = login;
+  if (inp) inp.onkeydown = function (e) { if (e && e.key === 'Enter') login(); };
+  /* 화면 글씨 크기 — 저장된 단계로 시작하고, 버튼은 잠금 화면에서도 미리 붙여 둔다 */
+  var fsv = parseInt(lsGet(LS_FS), 10);
+  T.fs = (isNaN(fsv) || fsv < 0 || fsv >= FS_STEPS.length) ? 1 : fsv;
+  fsApply();
+  var dn = $('fszDn'), up = $('fszUp');
+  if (dn) dn.onclick = function () { fsStep(-1); };
+  if (up) up.onclick = function () { fsStep(1); };
+  /* 화면이 바뀌거나(창 크기·확대) 웹폰트가 늦게 도착해도 한 칸에 다 들어가게 다시 맞춘다 */
+  function refit() { if (!T.lock) fitCols(); }
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', refit);
+  if (typeof document !== 'undefined' && document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(refit);
+  if (o && o.auth) {
+    T.auth = o.auth; T.role = o.role || ''; T.isAdmin = !!o.isAdmin; T.ver = parseInt(o.ver, 10) || 0;
+    start();
+  } else {
+    showLock('');
+  }
+}
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+}
+</script>
+</body>
+</html>
