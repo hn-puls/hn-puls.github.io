@@ -1450,7 +1450,7 @@ var NEXT_AT = 16 * 60 + 30;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261215T063326-5b42de14f6';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T064431-c8d0b6445a';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -1761,31 +1761,38 @@ function loadRoster(force) {
     /* 탭 목록을 받았으면 있는 탭만 (없는 탭을 읽어 응답을 기다리지 않게) */
     if (!T.tabs.length || indexOf(T.tabs, nm) >= 0) want.push(nm);
   }
-  if (!want.length) { T.tagsAt = Date.now(); return; }
-  var k = 0, done = false;
+  if (!want.length) { T.tags = {}; T.tagsAt = Date.now(); return; }
+  var k = 0, done = false, allOk = true, got = 0, nt = {};
   function step() {
     if (done) return;
     if (k >= want.length) {
-      done = true; T.tagsAt = Date.now();
+      done = true;
+      /* 받은 것만으로 **통째로 갈아 끼운다**(v48) — 예전에는 있는 태그에 합치기만 해서
+         시트에서 '수급' 글자를 지워도 배지가 영원히 남았다(박찬영·임평규 오표시).
+         · 아무 탭도 못 읽었으면(서버 끊김) 캐시에 있던 태그를 그대로 지킨다.
+         · 한 탭이라도 못 읽었으면 다음 갱신에 다시 받도록 tagsAt 을 그대로 둔다. */
+      if (got || allOk) T.tags = nt;
+      if (allOk) T.tagsAt = Date.now();
       if (!T.lock) { cacheSave(); render(); }      /* 받자마자 배지가 바로 보이게 */
       return;
     }
     var tab = want[k++];
     xhrText(base + '&action=read&tab=' + encodeURIComponent(tab) + '&_=' + Date.now(), function (txt) {
-      if (txt && String(txt).charAt(0) !== '{') {
+      if (txt == null) allOk = false;              /* 못 받았다 — 다음 갱신에 다시 */
+      else if (String(txt).charAt(0) !== '{') {    /* CSV 본문(빈 탭이면 빈 글자 — 그것도 정상) */
         var g = gridFromCsv(String(txt));
-        if (g && g.length) {
-          var rm = rosterTags(g, todayISO()), key, v;
+        if (g && g.length) { got++;
+          var rm = rosterTags(g, todayISO()), key, v, cur;
           for (key in rm) {
             if (!rm.hasOwnProperty(key)) continue;
             v = rm[key];
-            var cur = T.tags[key] || { s: 0, j: 0 };
+            cur = nt[key] || { s: 0, j: 0 };
             if (v.s) cur.s = 1;
             if (v.j) cur.j = 1;
-            T.tags[key] = cur;
+            nt[key] = cur;
           }
         }
-      }
+      } else allOk = false;                        /* 서버 오류 응답 — 다음 갱신에 다시 */
       step();
     });
   }
@@ -1832,7 +1839,11 @@ function cacheLoad() {
   if (o.notice && typeof o.notice.text === 'string') T.notice = o.notice;
   if (o.vehs && o.vehs.length) T.vehs = o.vehs;
   if (o.notes) T.notes = o.notes;
-  if (o.tags) T.tags = o.tags;
+  /* 캐시의 태그는 **방금 받은 것만** 되살린다(v48) — 예전엔 나이를 안 보고 그대로 썼다.
+     한 번 잘못 붙은 배지가 캐시에 눌러앉아 새로고침해도 안 사라지던 원인.
+     되살려도 tagsAt 은 0 그대로 두고 바로 명부를 새로 읽어 갈아 끼운다. */
+  var ta = parseInt(o.tagsAt, 10) || 0;
+  if (o.tags && ta && (Date.now() - ta < ROSTER_MS)) T.tags = o.tags;
   T.at = parseInt(o.at, 10) || 0;
   T.cached = true;
   T.savedCsv = T.csv;
@@ -1847,7 +1858,7 @@ function cacheSave() {
   if (T.csv === T.savedCsv && ntx === T.savedNotice && dte === T.savedDate) return;
   var o = { v: 1, date: dte, at: T.at || Date.now(), tab: T.tab, csv: T.csv,
     calTab: T.calTab, calCsv: T.calCsv || '', notice: T.notice || { text: '' }, vehs: T.vehs || [], notes: T.notes || {},
-    tags: T.tags || {} };
+    tags: T.tags || {}, tagsAt: T.tagsAt || 0 };
   try {
     lsSet(LS_CACHE, JSON.stringify(o));
     T.savedCsv = T.csv; T.savedNotice = ntx; T.savedDate = dte; T.cached = false;
