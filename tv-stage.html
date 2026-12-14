@@ -1625,14 +1625,14 @@ function fitRows(col) {
     row = runs[i];
     if (!row.style || !row.style.setProperty) continue;
     row.style.setProperty('--k', '1');
-    setCells(row);
+    cells = setCells(row);
     if (!over(cells)) continue;                    /* 대부분은 1 에서 그대로 들어간다 */
     /* 넘치면 이분 탐색 — 칸 폭이 글씨에 따라 같이 변해도 5번이면 제자리를 찾는다 */
     lo = 0.62; hi = 1;
     for (j = 0; j < 5; j++) {
       mid = Math.round(((lo + hi) / 2) * 100) / 100;
       row.style.setProperty('--k', String(mid));
-      setCells(row);
+      cells = setCells(row);
       if (over(cells)) hi = mid; else lo = mid;
     }
     k = Math.round(lo * 100) / 100;
