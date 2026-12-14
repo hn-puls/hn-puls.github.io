@@ -4198,26 +4198,15 @@ function renderEditBar() {
   bar.hidden = false;
 }
 
-/* 관리자 화면 맨 위 — 지금 접속 중인 직원 요약(관리자 자신은 넣지 않는다) */
-function admPresHtml() {
-  var list = PRES.online || [], i, out = [];
-  if (!list.length) {
-    return '<span class="pdot off"></span><span class="admpv">지금 접속 중인 직원 없음</span>';
-  }
-  out.push('<span class="pdot"></span><span class="admpk">지금 접속 중</span><b class="admpn">' +
-    list.length + '</b>');
-  for (i = 0; i < list.length; i++) out.push('<span class="pchip">' + esc(list[i]) + '</span>');
-  var ed = PRES.editing || [];
-  for (i = 0; i < ed.length; i++) out.push('<span class="pchip ed">' + esc(ed[i]) + ' 입력 중…</span>');
-  return out.join('');
+/* 관리자 화면 요약의 '접속 직원' 칸 (관리자 자신은 세지 않는다 — 이름은 맨 위 접속 중 알약에 있다) */
+function admOnlineHtml() {
+  return '<em>접속 직원</em><b>' + ((PRES.online || []).length) + '<i>명</i></b>';
 }
-/* 접속 목록이 갱신될 때 관리자 화면의 그 줄만 다시 그린다(화면 전체를 다시 그리면 스크롤이 튄다) */
+/* 접속 목록이 갱신될 때 관리자 화면의 그 칸만 다시 그린다(화면 전체를 다시 그리면 스크롤이 튄다) */
 function paintAdmPres() {
-  var el = byId('admPres');
+  var el = byId('admOnlineN');
   if (!el) return;
-  var n = (PRES.online || []).length;
-  el.className = 'admpres' + (n ? '' : ' none');
-  el.innerHTML = admPresHtml();
+  el.innerHTML = admOnlineHtml();
 }
 
 /* ═══ 직원 시간별 접속 기록 보내기 (access) ══════════════════
@@ -4397,7 +4386,7 @@ function admNumsHtml() {
     '</em><b>' + dc.total + '<i>건</i></b></div>');
   out.push('<div class="nstat"><em>남은 건수</em><b>' + left + '<i>건</i></b></div>');
   out.push('<div class="nstat"><em>내일 예약</em><b>' + rN + '<i>건</i></b></div>');
-  out.push('<div class="nstat"><em>접속 직원</em><b>' + ((PRES.online || []).length) + '<i>명</i></b></div>');
+  out.push('<div class="nstat" id="admOnlineN">' + admOnlineHtml() + '</div>');
   return '<div class="admnum">' + out.join('') + '</div>' +
     '<div class="admsub"><span>' + esc(sub) + '</span><em>' + esc(nowHM()) + ' 기준</em></div>';
 }
