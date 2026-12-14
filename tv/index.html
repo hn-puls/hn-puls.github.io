@@ -1169,7 +1169,9 @@ function digitsOf(s) { return String(s == null ? '' : s).replace(/[^0-9]/g, '');
      다음부터 새로고침해도 잠금 화면 없이 바로 뜬다.
    · 5초마다 오늘 배차 탭·달력·긴급 공지를 다시 읽어 화면을 맞춘다.
    · **16:30 이 지나면 내일 배차 탭으로 스스로 넘어간다**(00:00~16:29 오늘 · 16:30~23:59 내일).
-   · 날씨는 해남(34.5735, 126.5992)을 Open-Meteo 에서 10분에 한 번 받는다. */
+   · 날씨는 해남(34.5735, 126.5992)을 Open-Meteo 에서 10분에 한 번 받는다.
+   · 60초마다 /tv-ver.json 을 확인해 새 판이면 스스로 새로고침한다(F5 불필요).
+   · 18:00 에도 화면이 오늘 배차표(내일 탭 없음)면 하루 한 번만 새로고침해 새 내일 시트를 다시 건다. */
 var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r/exec';
 var AUTH_SALT = ':hn-puls-auth-2026';
 var LS_AUTH = 'tv.auth.v1';
@@ -1193,11 +1195,31 @@ var NOW_AFTER = 10;            /* … 시작 **10분 후**에 꺼진다(총 20�
    화면은 5초마다 도는 loadAll() 이 스스로 날짜를 다시 정하므로 새로고침이 필요 없다. */
 var NEXT_AT = 16 * 60 + 30;
 
+/* ── 새 버전 자동 감지 (2026-12-14) ──────────────────────────────────
+   빌드할 때마다 새 TV_VER 이 tv.html 에 박히고, **같은 값**이 50바이트짜리 /tv-ver.json 으로도 올라간다.
+   열려 있는 TV 는 60초마다 그 파일만 받아 보고, 값이 다를 때 **한 번** 새로고침한다(F5 를 누르지 않아도 된다).
+   · 응답 실패 · 빈 값 · JSON 아님 · v 없음 → 절대 새로고침하지 않는다.
+   · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
+     계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
+   · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
+var TV_VER = '20261214T165040-96e91b16d1';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var VER_URL = '/tv-ver.json';
+var VER_MS = 60000;            /* 확인 주기 — 60초 */
+var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
+var VER_MAX = 3;                     /* 같은 버전으로 새로고침을 시도하는 최대 횟수 */
+var SS_VER = 'tv.ver.try.v1';
+
+/* 18:00 내일 배차표 재감지 (2026-12-14 지시) — 16:30 에 내일 탭이 없어 오늘 배차표로 버티고 있으면,
+   18:00 에 **하루 한 번** 새로고침해 그 사이 생긴 내일 시트를 깔끔하게 다시 건다.
+   18:00 에도 없으면(금요일 저녁 · 주말 전) 새로고침으로 깜빡이지 않도록 'tv.recheck18.<오늘>' 을 남긴다. */
+var RECHECK_AT = 18 * 60;
+var SS_RECHECK = 'tv.recheck18.';
+
 var T = { auth: '', role: '', isAdmin: false, ver: 0, tabs: [], tab: '', calTab: '', grid: null,
   csv: '', calCsv: '', cached: false, savedCsv: '', savedNotice: '', savedDate: '',
   cal: {}, notices: [], notes: {}, notice: { text: '' }, vehs: [], wx: { t: null, code: null, at: 0 },
   fs: 1, wantISO: '', gridISO: '',
-  at: 0, busy: false, busyAt: 0, bad: false, lock: true };
+  at: 0, busy: false, busyAt: 0, bad: false, lock: true, verTimer: null, reloads: 0 };
 
 function $(id) { return (typeof document !== 'undefined') ? document.getElementById(id) : null; }
 function esc(s) {
@@ -1231,6 +1253,103 @@ function minOf(t) {
 function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
 function lsDel(k) { try { window.localStorage.removeItem(k); } catch (e) {} }
+/* sessionStorage — 막힌 브라우저(사생활 보호 모드)에서도 터지지 않게 메모로 대신한다.
+   여기 남기는 것은 '오늘 이미 새로고침했다' 같은 실행 표시뿐이라 메모로 대신해도 안전하다. */
+var SS_MEM = {};
+function ssGet(k) {
+  try { var v = window.sessionStorage.getItem(k); if (v != null) return String(v); } catch (e) {}
+  return (SS_MEM[k] == null) ? null : SS_MEM[k];
+}
+function ssSet(k, v) {
+  SS_MEM[k] = String(v);
+  try { window.sessionStorage.setItem(k, String(v)); } catch (e) {}
+}
+
+/* ── 새 버전 확인 ─────────────────────────────────────────────────
+   tv-ver.json 은 {"v":"20261214T163000-ab12cd34ef"} 한 줄이다. 여기서는 **버전 글자만** 뽑는다.
+   형식이 아니면 null — 부르는 쪽은 null 이면 아무것도 하지 않는다(빈 응답·오류 JSON 으로 새로고침하는 일이 없다). */
+function verOf(text) {
+  if (typeof text !== 'string') return null;
+  var t = text.replace(/^\s+|\s+$/g, '');
+  if (!t) return null;
+  var o = null;
+  try { o = JSON.parse(t); } catch (e) { return null; }
+  if (!o || typeof o.v !== 'string') return null;
+  var v = o.v.replace(/^\s+|\s+$/g, '');
+  /* 빌드가 안 된 자리표시자가 그대로 왔거나 말이 안 되게 길면 버전으로 치지 않는다 */
+  if (!v || v.indexOf('@@') === 0 || v.length > 64) return null;
+  return v;
+}
+/* 새로고침해도 되는가 — 'keep' 이면 그대로 둔다, 'reload' 면 한 번 새로고침한다.
+   같은 버전으로 도는 루프는 sessionStorage 기록으로 막는다(10분 안 재시도 금지 · 최대 3회). */
+function verDecide(text) {
+  var v = verOf(text);
+  if (!v || v === TV_VER) return 'keep';
+  var now = Date.now(), rec = null;
+  try { rec = JSON.parse(ssGet(SS_VER) || 'null'); } catch (e) { rec = null; }
+  var n = 1;
+  if (rec && rec.v === v) {
+    n = parseInt(rec.n, 10) || 1;
+    if (now - (parseInt(rec.t, 10) || 0) < VER_GUARD_MS) return 'keep';   /* 방금 시도한 버전 — CDN 이 풀릴 때까지 기다린다 */
+    if (n >= VER_MAX) return 'keep';                                      /* 세 번 시도해도 안 바뀌면 그만(계속 깜빡이지 않게) */
+    n = n + 1;
+  }
+  ssSet(SS_VER, JSON.stringify({ v: v, t: now, n: n }));
+  return 'reload';
+}
+function tvReload(why) {
+  T.reloads = (T.reloads || 0) + 1;
+  try { if (typeof console !== 'undefined' && console.log) console.log('[hn-puls TV] 새로고침 — ' + why); } catch (e) {}
+  try { location.reload(); } catch (e2) {}
+}
+/* 60초마다 한 번 — fetch 가 없는 옛 TV 브라우저는 같은 XHR 로 확인한다(둘 다 실패하면 아무것도 하지 않는다) */
+function verCheck() {
+  var url = VER_URL + '?_=' + Date.now();
+  function got(text) {
+    if (verDecide(text) !== 'reload') return;
+    tvReload('새 버전 ' + verOf(text));
+  }
+  try {
+    if (typeof fetch === 'function') {
+      fetch(url, { cache: 'no-store' }).then(function (r) {
+        if (!r || r.ok === false) return '';
+        return r.text();
+      }).then(got)['catch'](function () {});
+      return;
+    }
+  } catch (e) {}
+  try {
+    var x = new XMLHttpRequest();
+    x.open('GET', url, true);
+    x.timeout = 10000;
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      got((x.status >= 200 && x.status < 300) ? x.responseText : '');
+    };
+    x.onerror = function () {};
+    x.send();
+  } catch (e2) {}
+}
+function verStart() {
+  if (T.verTimer) return;
+  T.verTimer = setInterval(verCheck, VER_MS);
+  if (typeof setTimeout === 'function') setTimeout(verCheck, 5000);   /* 켜 둔 채 오래된 채로 남지 않게 첫 확인은 5초 뒤 */
+}
+/* 18:00 재감지 대상인가 — 16:30 은 지났는데(내일 차례) 화면에 걸린 배차표는 아직 오늘이고, 오늘 처음이면 */
+function recheck18Due() {
+  var d = kstNow(), m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  if (m < RECHECK_AT) return false;
+  if (targetISO() === todayISO()) return false;          /* 00:00~16:29 — 아직 오늘 차례 */
+  if (T.bad) return false;                               /* 방금 응답이 실패 — 살아난 뒤에 한다(끊긴 화면으로 새로고침하지 않는다) */
+  if (sheetISO() !== todayISO()) return false;           /* 이미 내일(또는 그 뒤) 배차표를 걸었다 */
+  return !ssGet(SS_RECHECK + todayISO());
+}
+function recheck18() {
+  if (!recheck18Due()) return false;
+  ssSet(SS_RECHECK + todayISO(), String(Date.now()));    /* 하루 한 번 — 18:00 에 내일 시트가 끝내 없어도 다시 깜빡이지 않는다 */
+  tvReload('18:00 내일 배차표 재감지');
+  return true;
+}
 
 /* ── SHA-256 (서버에 보내는 2차 토큰 — 앱과 같은 규칙) ── */
 function sha256Pure(s) {
@@ -1508,6 +1627,7 @@ function readDone(csv, tab) {
         if (!T.bad) T.at = Date.now();        /* 성공한 순간만 '마지막 갱신' 시각으로 */
         cacheSave();
         render();
+        recheck18();                          /* 18:00 — 아직 오늘 배차표면 하루 한 번만 새로고침 */
       });
     } else {
       if (!T.grid) T.cal = {};
@@ -1515,6 +1635,7 @@ function readDone(csv, tab) {
       if (!T.bad) T.at = Date.now();
       cacheSave();
       render();
+      recheck18();
     }
   });
 }
@@ -2385,6 +2506,7 @@ function boot() {
   } else {
     showLock('');
   }
+  verStart();        /* 잠금 화면이든 관제 화면이든 60초마다 새 버전 확인 — 새 판이면 스스로 새로고침 */
 }
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
