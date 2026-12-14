@@ -522,18 +522,13 @@ html[data-theme="dark"] .chip.on{box-shadow:0 1px 2px rgba(0,0,0,.4)}
 .chip.danger{color:var(--warn)}
 .chip.danger.on{background:var(--warn);color:#fff;box-shadow:0 3px 10px rgba(240,68,82,.26)}
 .setrow .chip[disabled]{opacity:.55;pointer-events:none}
-/* ── 관리자 화면 (관리자에게만) ── */
-.adminbar{display:flex;align-items:center;justify-content:space-between;gap:.6rem;margin:.8rem 0 0}
-.adminmask{font-size:.7rem;font-weight:750;color:var(--v4);background:rgba(122,90,248,.11);padding:.3rem .52rem;border-radius:.5rem;letter-spacing:.01em}
-/* 관리자 화면 맨 위 '지금 접속 중' 요약 — 초록 점 + 직원 칩 */
-.admpres{display:flex;align-items:center;gap:.34rem;margin:.55rem 0 0;padding:.5rem .62rem;background:var(--card);border:1px solid var(--ln);border-radius:.8rem;box-shadow:0 1px 1px rgba(15,23,42,.03);min-width:0;overflow-x:auto;overflow-y:hidden;white-space:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-.admpres::-webkit-scrollbar{display:none}
-.admpres .pdot{flex:0 0 auto;width:.44rem;height:.44rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2.5px rgba(18,183,106,.15)}
-.admpres .pdot.off{background:var(--t3);opacity:.4;box-shadow:none}
-.admpres .admpk{flex:0 0 auto;font-size:.78rem;font-weight:750;color:var(--t2);letter-spacing:-.02em}
-.admpres .admpn{flex:0 0 auto;font-size:.8rem;font-weight:750;color:var(--t1);font-variant-numeric:tabular-nums;margin-left:-.12rem}
-.admpres .admpv{flex:0 0 auto;font-size:.78rem;color:var(--t3);letter-spacing:-.01em}
-.admpres .pchip{font-size:.74rem;margin-left:.02rem}
+/* ── 관리자 화면 (관리자에게만) ──
+   v46: '관리자 전용' 칩과 '지금 접속 중인 직원 없음' 줄은 맨 위 접속 중 알약과 겹쳐 없앴다.
+   새로고침은 관리자 헤더 오른쪽(⚙ 왼쪽) 아이콘 하나로 옮겼다. */
+.ico[disabled]{opacity:.38;pointer-events:none}
+.ico.spin svg{animation:aspin .9s linear infinite}
+@keyframes aspin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.ico.spin svg{animation:none}}
 .admnote{font-size:.78rem;color:var(--t3);margin:.55rem 0 0;line-height:1.5;letter-spacing:-.01em}
 .admnote b{color:var(--t2);font-weight:700;font-variant-numeric:tabular-nums}
 .admnote.bad{color:var(--warn)}
@@ -809,14 +804,20 @@ html[data-theme="dark"] .notice .ni{color:#FFC078}
 .vta{width:100%;box-sizing:border-box;border:1px solid var(--ln2);background:var(--seg);border-radius:.85rem;padding:.7rem .85rem;color:var(--t1);font:inherit;font-size:.96rem;line-height:1.5;letter-spacing:-.01em;outline:none;resize:vertical;min-height:5rem}
 .vta:focus{border-color:var(--acc);background:var(--card);box-shadow:0 0 0 3px var(--acc-weak)}
 
-/* ── 관리자: 긴급 공지 카드 ── */
-.admcard{margin:.55rem 0 0;background:var(--card);border:1px solid var(--ln);border-radius:.85rem;padding:.62rem .72rem .66rem;box-shadow:0 1px 1px rgba(15,23,42,.03)}
-.admcard .achd{display:flex;align-items:baseline;gap:.5rem}
-.admcard .alb{font-size:.78rem;font-weight:750;letter-spacing:-.01em;color:var(--v4)}
-.admcard .am{margin-left:auto;font-size:.68rem;color:var(--t3);font-variant-numeric:tabular-nums}
-.admcard .atx{margin-top:.35rem;font-size:.88rem;font-weight:600;color:var(--t1);line-height:1.45;word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.015em}
-.admcard .atx.none{font-size:.78rem;font-weight:500;color:var(--t3)}
-.admcard .acctbtns{margin-top:.5rem}
+/* ── 관리자: 긴급 공지 — 평소엔 1줄 슬림 바, 공지가 걸렸을 때만 카드로 펼친다 ──
+   (v46: 예전에는 클래스 이름이 메뉴 타일 .admcard 와 같아 서로의 모양을 덮어썼다 → .ntbar/.ntcard) */
+.ntbar{display:flex;align-items:center;gap:.36rem;margin:.5rem 0 0;padding:.32rem .4rem .32rem .56rem;
+  background:var(--card);border:1px solid var(--ln);border-radius:.7rem;box-shadow:0 1px 1px rgba(15,23,42,.03);min-width:0}
+.ntbar .nti{flex:0 0 auto;font-size:.74rem;line-height:1}
+.ntbar .ntl{flex:0 0 auto;font-size:.72rem;font-weight:750;color:var(--v4);letter-spacing:-.01em}
+.ntbar .ntt{flex:1 1 auto;min-width:0;font-size:.72rem;font-weight:650;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}
+.ntbar .chip{flex:0 0 auto;height:1.52rem;padding:0 .5rem;font-size:.7rem;background:var(--fill);border-radius:.5rem;color:var(--t2);font-weight:700}
+.ntcard{margin:.5rem 0 0;background:var(--card);border:1px solid var(--ln);border-radius:.8rem;padding:.56rem .68rem .6rem;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+.ntcard .achd{display:flex;align-items:baseline;gap:.5rem}
+.ntcard .alb{font-size:.76rem;font-weight:750;letter-spacing:-.01em;color:var(--v4)}
+.ntcard .am{margin-left:auto;font-size:.66rem;color:var(--t3);font-variant-numeric:tabular-nums}
+.ntcard .atx{margin-top:.3rem;font-size:.86rem;font-weight:600;color:var(--t1);line-height:1.45;word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.015em}
+.ntcard .acctbtns{margin-top:.42rem}
 
 /* ── 관리자: 계정 카드의 읽기 전용 표시 ── */
 .acctcard.ro{border-color:rgba(247,144,9,.34);background:linear-gradient(180deg,rgba(247,144,9,.05),transparent 60%)}
@@ -947,26 +948,37 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
 .cbadge.rv{color:#B54708;background:rgba(247,144,9,.15)}
 .notes li{display:flex;align-items:center;gap:.1rem}
 
-/* ══ 관리자 — 오늘 요약 + 메뉴 격자 ═════════════════ */
-.admhero{display:flex;flex-direction:column;gap:.5rem;margin-top:.55rem}
-.admnum{display:grid;grid-template-columns:1fr 1fr;gap:.42rem}
-.nstat{background:var(--card);border:1px solid var(--ln);border-radius:.86rem;padding:.58rem .68rem;box-shadow:var(--sh);min-width:0}
-.nstat em{font-style:normal;display:block;font-size:.7rem;font-weight:700;color:var(--t3);letter-spacing:-.01em}
-.nstat b{display:block;margin-top:.1rem;font-size:1.32rem;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1.15}
-.nstat b i{font-style:normal;font-size:.7rem;font-weight:700;color:var(--t3);margin-left:.18rem;letter-spacing:0}
-.nstat small{display:block;font-size:.66rem;color:var(--t3);font-weight:650;margin-top:.05rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.admgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin-top:.5rem}
-@media (min-width:430px){ .admgrid{grid-template-columns:repeat(4,1fr)} }
-.admcard{display:flex;flex-direction:column;align-items:flex-start;gap:.26rem;background:var(--card);border:1px solid var(--ln);
-  border-radius:.8rem;padding:.52rem .52rem .48rem;box-shadow:0 1px 1px rgba(15,23,42,.03);text-align:left;min-width:0;
-  transition:border-color .15s ease,background .15s ease}
-.admcard svg{width:1.02rem;height:1.02rem;stroke:var(--acc);fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.admcard b{font-size:.77rem;font-weight:750;letter-spacing:-.025em;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.admcard span{font-size:.63rem;color:var(--t3);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;letter-spacing:-.02em}
+/* ══ 관리자 — 요약 스트립 + 메뉴 격자 (v46 컴팩트) ═════════════════
+   · 요약 4칸은 2×2 카드에서 '가로 4칸 한 줄'로 — 세로 70px 가까이 줄었다.
+   · 메뉴는 5열 슬림 타일 두 줄(10종) + 맨 아래 전체 폭 '운영' 한 줄. 접속·새로고침 줄은 헤더로 옮겼다. */
+.admnum{display:grid;grid-template-columns:repeat(4,1fr);gap:.3rem;margin-top:.5rem}
+.nstat{background:var(--card);border:1px solid var(--ln);border-radius:.7rem;padding:.36rem .2rem .34rem;box-shadow:0 1px 1px rgba(15,23,42,.03);min-width:0;text-align:center}
+.nstat em{font-style:normal;display:block;font-size:.62rem;font-weight:700;color:var(--t3);letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nstat b{display:block;margin-top:.02rem;font-size:1.02rem;font-weight:800;letter-spacing:-.045em;font-variant-numeric:tabular-nums;line-height:1.2}
+.nstat b i{font-style:normal;font-size:.58rem;font-weight:700;color:var(--t3);margin-left:.08rem;letter-spacing:0}
+.admsub{display:flex;align-items:baseline;gap:.4rem;margin:.24rem .14rem 0;font-size:.64rem;font-weight:650;color:var(--t3);letter-spacing:-.01em;min-width:0}
+.admsub span{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.admsub em{flex:0 0 auto;font-style:normal;font-variant-numeric:tabular-nums;color:var(--t3);opacity:.9}
+.admgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:.3rem;margin-top:.45rem}
+.admcard{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.18rem;background:var(--card);
+  border:1px solid var(--ln);border-radius:.66rem;padding:.44rem .1rem .4rem;text-align:center;min-width:0;
+  box-shadow:0 1px 1px rgba(15,23,42,.03);transition:border-color .15s ease,background .15s ease}
+.admcard svg{width:.96rem;height:.96rem;stroke:var(--acc);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.admcard b{font-size:.63rem;font-weight:750;letter-spacing:-.03em;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .admcard.on{border-color:rgba(49,130,246,.55);background:var(--acc-weak)}
-.admcard .cnt{position:absolute;right:.4rem;top:.36rem;font-size:.62rem;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums}
-.admcard{position:relative}
-.admbody{margin-top:.7rem}
+.admcard .cnt{position:absolute;right:.24rem;top:.2rem;font-size:.55rem;font-weight:800;color:var(--acc);font-variant-numeric:tabular-nums;line-height:1}
+/* 맨 아래 '운영' — 한 줄 전체 폭 */
+.admcard.wide{grid-column:1/-1;flex-direction:row;justify-content:flex-start;gap:.36rem;padding:.4rem .6rem;border-radius:.68rem}
+.admcard.wide b{flex:0 0 auto;font-size:.7rem}
+.admcard.wide span{flex:1 1 auto;min-width:0;text-align:left;font-size:.64rem;color:var(--t3);font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.02em}
+.admcard.wide .cv{flex:0 0 auto;width:.78rem;height:.78rem;stroke:var(--t3);stroke-width:2.2}
+@media (min-width:520px){
+  .admcard{padding:.58rem .24rem .54rem;gap:.22rem}
+  .admcard svg{width:1.14rem;height:1.14rem}
+  .admcard b{font-size:.76rem}
+  .nstat b{font-size:1.2rem}
+}
+.admbody{margin-top:.6rem}
 
 /* ══ 관리자 — 월별 보고서 · 연간 결산 · 감사 증빙 ══════ */
 .repcard{background:var(--card);border:1px solid var(--ln);border-radius:.95rem;padding:.78rem .82rem;margin-top:.55rem;box-shadow:var(--sh)}
@@ -1042,6 +1054,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
         <button id="bPrev" data-act="prev" aria-label="이전 날짜"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
         <button id="bNext" data-act="next" aria-label="다음 날짜"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
       </div>
+      <button class="ico" id="bAdmRefr" data-act="arefr" aria-label="관리자 새로고침" hidden><svg viewBox="0 0 24 24"><path d="M19.6 12a7.6 7.6 0 1 1-2.5-5.6"/><path d="M19.9 4.8v4.3h-4.3"/></svg></button>
       <button class="ico" id="bSet" data-act="settings" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4.5 7.5h9.5M18.5 7.5h1M4.5 16.5h4M12.5 16.5h7"/><circle cx="16.2" cy="7.5" r="2.1"/><circle cx="10.2" cy="16.5" r="2.1"/></svg></button>
     </div>
   </div>
@@ -4343,7 +4356,7 @@ function admSecList() {
     { v: 'cal', t: '달력 시트', s: '규격·다음 달', ic: 'cal' },
     { v: 'veh', t: '차량 관리', s: '번호·색·담당', ic: 'car' },
     { v: 'acct', t: '계정 관리', s: '직책·비밀번호', ic: 'key', n: (ADM.accounts || []).length },
-    { v: 'ops', t: '운영', s: '숨김·동기화·TV', ic: 'gear' }
+    { v: 'ops', t: '운영', s: '지난 날짜 숨김 · 시트 지금 동기화 · TV 관제 주소 · 날짜·달력 시트 새로고침', ic: 'gear' }
   ];
 }
 function admSecName(v) {
@@ -4375,20 +4388,27 @@ function admNumsHtml() {
     rN++;
     if (M.reserves[k].kind === '장거리') rFar++;
   }
-  out.push('<div class="nstat"><em>오늘 배차</em><b>' + dc.total + '<i>건</i></b><small>' + esc(vehTxt.join(' · ') || '배차 탭 없음') + '</small></div>');
-  out.push('<div class="nstat"><em>남은 건수</em><b>' + left + '<i>건</i></b><small>' + (d ? esc(nowHM()) + ' 이후' : '—') + '</small></div>');
-  out.push('<div class="nstat"><em>접속 직원</em><b>' + ((PRES.online || []).length) + '<i>명</i></b><small>' + esc((PRES.online || []).slice(0, 3).join(' · ') || '없음') + '</small></div>');
-  out.push('<div class="nstat"><em>내일 예약</em><b>' + rN + '<i>건</i></b><small>' + (rFar ? '장거리 ' + rFar + '건' : dateParts(tmw).m + '/' + dateParts(tmw).d + ' (' + dateParts(tmw).w + ')') + '</small></div>');
-  return '<div class="admnum">' + out.join('') + '</div>';
+  var sub = vehTxt.join(' · ') || '오늘 배차 탭 없음';
+  if (rFar) sub += ' · 내일 장거리 ' + rFar + '건';
+  out.push('<div class="nstat"><em>오늘 배차</em><b>' + dc.total + '<i>건</i></b></div>');
+  out.push('<div class="nstat"><em>남은 건수</em><b>' + left + '<i>건</i></b></div>');
+  out.push('<div class="nstat"><em>내일 예약</em><b>' + rN + '<i>건</i></b></div>');
+  out.push('<div class="nstat"><em>접속 직원</em><b>' + ((PRES.online || []).length) + '<i>명</i></b></div>');
+  return '<div class="admnum">' + out.join('') + '</div>' +
+    '<div class="admsub"><span>' + esc(sub) + '</span><em>' + esc(nowHM()) + ' 기준</em></div>';
 }
 
 function admGridHtml() {
   var list = admSecList(), out = [], i, x;
   for (i = 0; i < list.length; i++) {
     x = list[i];
-    out.push('<button class="admcard' + (ADM.seg === x.v ? ' on' : '') + '" data-act="aseg" data-v="' + x.v + '">' +
+    /* 앞의 10종은 5열 슬림 타일 두 줄, '운영'은 맨 아래 한 줄 전체 폭 */
+    out.push('<button class="admcard' + (x.v === 'ops' ? ' wide' : '') + (ADM.seg === x.v ? ' on' : '') +
+      '" data-act="aseg" data-v="' + x.v + '">' +
       (x.n ? '<span class="cnt">' + x.n + '</span>' : '') +
-      ADM_ICON[x.ic] + '<b>' + esc(x.t) + '</b><span>' + esc(x.s) + '</span></button>');
+      ADM_ICON[x.ic] + '<b>' + esc(x.t) + '</b>' +
+      (x.v === 'ops' ? '<span>' + esc(x.s) + '</span><svg class="cv" viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>' : '') +
+      '</button>');
   }
   return '<div class="admgrid">' + out.join('') + '</div>';
 }
@@ -4398,17 +4418,16 @@ function renderAdmin() {
   if (!el) return;
   if (!isAdmin()) { el.innerHTML = ''; return; }
   var out = [];
-  out.push('<div class="adminbar"><span class="adminmask">관리자 전용</span>' +
-    '<button class="chip" data-act="arefr">' + (ADM.busy ? '불러오는 중' : '새로고침') + '</button></div>');
-  out.push('<div class="admpres' + ((PRES.online && PRES.online.length) ? '' : ' none') +
-    '" id="admPres">' + admPresHtml() + '</div>');
-  out.push('<div class="admhero">' + noticeAdminHtml() + admNumsHtml() + '</div>');
+  /* 위에서부터: 긴급 공지 1줄 → 요약 4칸 한 줄 → 메뉴 5열 격자 → 고른 구역 본문.
+     접속 중인 직원·새로고침·기준 시각은 헤더(맨 위 접속 중 알약·↻ 버튼·기준 알약)로 옮겼다. */
+  out.push(noticeAdminHtml());
+  out.push(admNumsHtml());
   out.push(admGridHtml());
   if (ADM.err) out.push('<div class="admnote bad">관리자 자료를 불러오지 못했습니다 (' + esc(ADM.err) + ')</div>');
-  else if (!ADM.ok) out.push('<div class="admnote">' + (ADM.busy ? '불러오는 중…' : '아직 불러오지 않았습니다. 새로고침을 눌러 주세요.') + '</div>');
-  else out.push('<div class="admnote">마지막 ' + esc(admShort(ADM.at)) + ' 기준</div>');
+  else if (!ADM.ok) out.push('<div class="admnote">' + (ADM.busy ? '불러오는 중…' : '아직 불러오지 않았습니다. 오른쪽 위 ↻ 를 눌러 주세요.') + '</div>');
   out.push('<div class="admbody">' + admBodyHtml() + '</div>');
   el.innerHTML = out.join('');
+  renderHeader();          /* 헤더의 ↻ 버튼 상태와 '기준' 시각을 지금 값으로 맞춘다 */
 }
 
 function admBodyHtml() {
@@ -5359,14 +5378,19 @@ function vehAddRun() {
    서버 스크립트 속성 notice.v1 에 한 줄을 둔다. 직원 앱은 presence 응답으로 5초 안에 받는다. */
 function noticeAdminHtml() {
   var t = String(NOTICE.text || '').replace(/^\s+|\s+$/g, '');
-  return '<div class="admcard ntccard">' +
+  if (!t) {
+    /* 평소 — 한 줄 슬림 바. 등록하면 모든 직원 앱 맨 위에 바로 뜬다. */
+    return '<div class="ntbar"><span class="nti" aria-hidden="true">📢</span>' +
+      '<span class="ntl">긴급 공지</span><span class="ntt">걸린 공지 없음</span>' +
+      '<button class="chip" data-act="noticeset">쓰기</button></div>';
+  }
+  return '<div class="ntcard">' +
     '<div class="achd"><span class="alb">긴급 공지</span>' +
-      (t ? '<span class="am">' + esc(NOTICE.at ? admStamp(NOTICE.at) : '') + '</span>' : '') + '</div>' +
-    '<div class="atx' + (t ? '' : ' none') + '">' +
-      (t ? esc(t) : '걸린 공지가 없습니다 · 등록하면 모든 직원 앱 맨 위에 바로 뜹니다') + '</div>' +
+      '<span class="am">' + esc(NOTICE.at ? admStamp(NOTICE.at) : '') + '</span></div>' +
+    '<div class="atx">' + esc(t) + '</div>' +
     '<div class="acctbtns">' +
-      '<button class="chip" data-act="noticeset">' + (t ? '공지 고치기' : '공지 쓰기') + '</button>' +
-      (t ? '<button class="chip danger" data-act="noticedel">공지 삭제</button>' : '') +
+      '<button class="chip" data-act="noticeset">공지 고치기</button>' +
+      '<button class="chip danger" data-act="noticedel">공지 삭제</button>' +
     '</div></div>';
 }
 function applyNotice(o) {
@@ -6299,6 +6323,8 @@ function stampOf(ts) {
 function renderHeader() {
   var el = byId('hDate'), wd = byId('hWd'), yr = byId('hYr'), now = byId('hNow');
   var prev = byId('bPrev'), next = byId('bNext'), memo = byId('bMemo'), add = byId('bAdd');
+  var refr = byId('bAdmRefr');
+  if (refr) { show(refr, S.tab === 'admin'); if (S.tab === 'admin') { refr.disabled = !!ADM.busy; refr.className = 'ico' + (ADM.busy ? ' spin' : ''); } }
   if (S.tab === 'tel') {
     el.textContent = '연락처'; wd.textContent = ''; if (yr) yr.textContent = ''; now.textContent = '';
     show(prev, false); show(next, false); show(memo, false); show(add, false);
@@ -6310,7 +6336,8 @@ function renderHeader() {
     return;
   }
   if (S.tab === 'admin') {
-    el.textContent = '관리자'; wd.textContent = ''; if (yr) yr.textContent = ''; now.textContent = '';
+    el.textContent = '관리자'; wd.textContent = ''; if (yr) yr.textContent = '';
+    now.textContent = ADM.busy ? '불러오는 중…' : ((ADM.ok && ADM.at) ? admShort(ADM.at) + ' 기준' : '');
     show(prev, false); show(next, false); show(memo, false); show(add, false);
     return;
   }
