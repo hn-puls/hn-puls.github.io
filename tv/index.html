@@ -1072,7 +1072,7 @@ var RUN_MIN = 40;              /* 배차 하나를 '진행 중'으로 보는 시
 
 var T = { auth: '', role: '', isAdmin: false, ver: 0, tabs: [], tab: '', calTab: '', grid: null,
   cal: {}, notices: [], notes: {}, notice: { text: '' }, vehs: [], wx: { t: null, code: null, at: 0 },
-  at: 0, busy: false, bad: false, lock: true };
+  at: 0, busy: false, busyAt: 0, bad: false, lock: true };
 
 function $(id) { return (typeof document !== 'undefined') ? document.getElementById(id) : null; }
 function esc(s) {
@@ -1260,8 +1260,11 @@ function calTabForMonth(tabs, y, m) {
 
 /* ── 읽기 ── */
 function loadAll() {
-  if (T.busy || !T.auth) return;
+  if (!T.auth) return;
+  /* 응답이 영영 안 오는 요청 하나가 5초 갱신을 통째로 멈추지 않게 — 25초 넘으면 버리고 다시 건다 */
+  if (T.busy) { if (T.busyAt && Date.now() - T.busyAt < 25000) return; T.busy = false; }
   T.busy = true;
+  T.busyAt = Date.now();
   var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
   getJson(base + '&action=tabs&_=' + Date.now(), function (j) {
     if (j && j.ok === false && /unauthorized/i.test(String(j.error || ''))) { T.busy = false; relock('다시 로그인해 주세요'); return; }
