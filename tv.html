@@ -1609,18 +1609,20 @@ function fitCol(col) {
   if (!body.clientHeight) return;                     /* 숨은 화면·DOM 스텁 — 잴 수 없다 */
   if (!colOver(col, rows, body)) return;
 
-  /* 1) 세로가 모자라면 **맨 위 지난 배차부터 하나씩** 걷어 낸다(예정·지금 줄은 건드리지 않는다) */
-  var olds = [], pastBox = col.querySelector('.past');
-  for (i = 0; i < rows.length; i++) if (rows[i].classList && rows[i].classList.contains('old')) olds.push(rows[i]);
-  for (i = 0; i < olds.length; i++) {
-    if (olds[i].style && olds[i].style.setProperty) olds[i].style.display = 'none';
-    syncPastHead(col, rows.length);
+  /* 1) **세로가** 모자랄 때만 — 맨 위 지난 배차부터 하나씩 걷어 낸다(예정·지금 줄은 건드리지 않는다) */
+  if (colTall(col, rows, body)) {
+    var olds = [], pastBox = col.querySelector('.past');
+    for (i = 0; i < rows.length; i++) if (rows[i].classList && rows[i].classList.contains('old')) olds.push(rows[i]);
+    for (i = 0; i < olds.length; i++) {
+      if (olds[i].style && olds[i].style.setProperty) olds[i].style.display = 'none';
+      syncPastHead(col, rows.length);
+      if (!colTall(col, rows, body)) break;
+    }
+    if (colTall(col, rows, body) && pastBox && pastBox.style) pastBox.style.display = 'none';   /* 다 걷어 냈으면 머리글도 */
     if (!colOver(col, rows, body)) return;
   }
-  if (pastBox && pastBox.style) pastBox.style.display = 'none';   /* 지난 배차를 다 걷어 냈으면 머리글도 */
-  if (!colOver(col, rows, body)) return;
 
-  /* 2) 그래도 넘치는 드문 경우에만 — 글씨와 여백을 함께 줄인다 */
+  /* 2) 가로(이름·구간)가 남아 넘치거나, 지난 배차를 다 걷어 내고도 세로가 넘치는 드문 경우 — 글씨·여백을 줄인다 */
   var fits = function (k) {
     col.style.setProperty('--k', String(k));
     return !colOver(col, rows, body);
@@ -1644,6 +1646,19 @@ function syncPastHead(col, total) {
   var lb = head.querySelector ? head.querySelector('span') : null;
   if (lb) lb.textContent = '지난 ' + n + '건';
   if (head.style) head.style.display = n ? '' : 'none';
+}
+/* 세로로 넘치는가(칸 넘침·카드 안 잘림) — 가로는 보지 않는다(가로는 글씨를 줄여 맞춘다) */
+function colTall(col, rows, body) {
+  if (!body) body = col.querySelector('.vbody');
+  if (body && body.scrollHeight > body.clientHeight + 1) return true;
+  var i, r;
+  rows = rows || (col.querySelectorAll ? col.querySelectorAll('.run') : []);
+  for (i = 0; i < rows.length; i++) {
+    r = rows[i];
+    if (r.style && r.style.display === 'none') continue;
+    if (r.scrollHeight > r.clientHeight + 1) return true;
+  }
+  return false;
 }
 /* 이 칸이 스크롤·잘림 없이 다 보이는가 — 세로(칸·카드 안속)와 가로(이름·구간) 모두 */
 function colOver(col, rows, body) {
