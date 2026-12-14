@@ -1967,16 +1967,36 @@ function loadVehInfo() {
   });
 }
 
-/* 예약현황(예약현황 탭) — 오른쪽 패널. 자주 안 바뀌니 30초에 한 번만 다시 읽는다 */
-var RES_AT = 0;
+/* 예약현황(예약현황 탭) — 오른쪽 패널. **배차와 같은 5초 주기**로 읽는다(30초 스로틀 없음).
+   시트의 예약현황·전달사항을 고치면 다음 폴링(≈5초)에 바로 뜬다.
+   · 응답이 늦어 요청이 겹치지 않게 RES_BUSY 로 막고, 25초가 지나면 버리고 다시 건다(배차 갱신과 같은 규칙).
+   · 줄이 하나도 안 바뀌었으면 화면을 다시 그리지 않는다(5초마다 통째로 다시 그리면 깜빡이고 느려진다). */
+var RES_AT = 0, RES_SIG = '', RES_BUSY = false, RES_BUSY_AT = 0;
+var RES_EVERY = 5000;             /* 배차 폴링(loadAll)과 같은 5초 */
+var RES_GAP = RES_EVERY - 1500;   /* 폴링 지터 여유 — 5초마다 한 번은 반드시 읽는다 */
+/* 예약현황 줄의 지문 — 날짜·구분·시간·이름·구간·차량·비고·상태가 하나라도 바뀌면 달라진다 */
+function resSig(rows) {
+  var out = [], i, r;
+  rows = rows || [];
+  for (i = 0; i < rows.length; i++) {
+    r = rows[i] || {};
+    out.push([r.date, r.kind, r.time, r.name, r.from, r.to, r.veh, r.memo, r.status].join('|'));
+  }
+  return out.join('\n');
+}
 function loadReserve(force) {
   if (!T.auth) return;
-  if (!force && RES_AT && Date.now() - RES_AT < 30000) return;
+  if (RES_BUSY) { if (RES_BUSY_AT && Date.now() - RES_BUSY_AT < 25000) return; RES_BUSY = false; }
+  if (!force && RES_AT && Date.now() - RES_AT < RES_GAP) return;
+  RES_BUSY = true; RES_BUSY_AT = RES_AT = Date.now();
   var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
   getJson(base + '&action=reserve&_=' + Date.now(), function (j) {
+    RES_BUSY = false;
     if (!j || !j.ok || !j.rows) return;
+    var sig = resSig(j.rows);
+    if (sig === RES_SIG) return;               /* 그대로 — 5초마다 다시 그리지 않는다 */
+    RES_SIG = sig;
     T.reserves = j.rows;
-    RES_AT = Date.now();
     if (!T.lock) { cacheSave(); render(); }
   });
 }
