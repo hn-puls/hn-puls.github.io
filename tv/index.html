@@ -1901,6 +1901,7 @@ function splitDown(ev) {
   for (i = 0; i < cols.length; i++) w0.push(Math.round(cols[i].getBoundingClientRect().width));
   cur = w0.slice();
   h.className = 'split on';
+  if (h.focus) { try { h.focus(); } catch (e) {} }   /* preventDefault 가 초점을 막으므로 직접 준다(← → 조절) */
   function mv(e2) {
     moved = true;
     cur = dragWidths(w0, idx, e2.clientX - sx);
