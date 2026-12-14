@@ -6444,7 +6444,9 @@ function resCard(r) {
     out.push('<div class="rleave' + (lvHard ? ' hard' : '') + '">⚠️ ' + esc(lvTxt) +
       (lvHard ? ' — 장거리 불가' : '') + '</div>');
   }
-  if (r.memo) out.push('<div class="rmemo">' + esc(r.memo) + '</div>');
+  /* 메모 — 배지가 이미 알려 주는 '재가' 한 마디는 두 번 쓰지 않는다(시트 예약현황 비고 칸) */
+  if (r.memo && !(nmB && /^재가(?:의료|의료급여)?$/.test(String(r.memo).replace(/\s+/g, ''))))
+    out.push('<div class="rmemo">' + esc(r.memo) + '</div>');
   out.push('<div class="ract">' +
     '<button class="btn go" data-act="rdispatch" data-n="' + r.n + '">배차로 넣기</button>' +
     '<button class="btn ghost" data-act="redit" data-n="' + r.n + '">수정</button>' +
