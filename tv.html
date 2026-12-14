@@ -136,7 +136,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 @media (max-height:860px){
   .run{max-height:6.4rem;padding:.3rem .7rem;--r1:clamp(21px,1.7vw,27px);--r2:clamp(18px,1.45vw,23px)}
   .run.now{--r1:clamp(26px,2.3vw,34px);--r2:clamp(22px,1.9vw,28px);max-height:8.4rem;padding:.38rem .8rem}
-  .run.old{--r1:clamp(16px,1.2vw,21px);--r2:clamp(15px,1.05vw,19px);max-height:5rem}
+  .run.old{--r1:clamp(17px,1.3vw,22px);--r2:clamp(16px,1.2vw,20px);max-height:5rem;padding:.2rem .7rem}
   .plate{font-size:clamp(18px,1.6vw,26px);padding:.2rem .6rem}
   .vhd{padding:.55rem .8rem}
   .clk .hm{font-size:clamp(1.8rem,2.3vw,2.4rem)}
@@ -1536,6 +1536,10 @@ function boot() {
   var btn = $('lkbtn'), inp = $('lk');
   if (btn) btn.onclick = login;
   if (inp) inp.onkeydown = function (e) { if (e && e.key === 'Enter') login(); };
+  /* 화면이 바뀌거나(창 크기·확대) 웹폰트가 늦게 도착해도 한 칸에 다 들어가게 다시 맞춘다 */
+  function refit() { if (!T.lock) fitCols(); }
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', refit);
+  if (typeof document !== 'undefined' && document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(refit);
   if (o && o.auth) {
     T.auth = o.auth; T.role = o.role || ''; T.isAdmin = !!o.isAdmin; T.ver = parseInt(o.ver, 10) || 0;
     start();
