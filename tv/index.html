@@ -210,6 +210,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .foot .led{width:.5rem;height:.5rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(18,183,106,.14)}
 .foot .led.bad{background:var(--warn);box-shadow:0 0 0 4px rgba(240,68,82,.14)}
 .foot .sp{margin-left:auto}
+/* 판 이름(tv261214) — 화면 아래 상태 줄 맨 끝, 눈에 거슬리지 않게 */
+.foot .tver{font-size:.86em;font-weight:700;color:#94A3B8;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.foot .tver:empty{display:none}
 /* 한 단 더 조이는 단계는 없앴다(2026-12-14 지시) — 어떤 경우에도 **모든 배차를 다 보여 주고**
    칸에 맞게 글씨·간격을 자동으로 줄인다(fitCol). 지난 줄을 숨기는 lvl2 같은 규칙은 두지 않는다. */
 /* 반응형 ──
@@ -286,6 +289,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
   <div class="foot">
     <span class="live"><span class="led" id="led"></span><span id="conn">연결 중</span></span>
     <span id="upd"></span>
+    <span class="tver" id="tver" title="TV 판 이름"></span>
     <span class="sp" id="role"></span>
   </div>
 </div>
@@ -1442,7 +1446,7 @@ var NEXT_AT = 16 * 60 + 30;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = '20261214T193343-6170081711';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261214T233144-29663c7051';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2804,6 +2808,9 @@ function boot() {
   if (raw) { try { o = JSON.parse(raw); } catch (e) { o = null; } }
   var btn = $('lkbtn'), inp = $('lk');
   if (btn) btn.onclick = login;
+  /* 판 이름 — TV 구석에 tv261214 처럼 보인다. 빌드마다 바뀌는 값(TV_VER)의 앞자리다 */
+  var tvn = $('tver');
+  if (tvn) { tvn.textContent = String(TV_VER).split('-')[0]; tvn.title = String(TV_VER); }
   if (inp) inp.onkeydown = function (e) { if (e && e.key === 'Enter') login(); };
   /* 화면 글씨 크기 — 저장된 단계로 시작하고, 버튼은 잠금 화면에서도 미리 붙여 둔다 */
   var fsv = parseInt(lsGet(LS_FS), 10);
