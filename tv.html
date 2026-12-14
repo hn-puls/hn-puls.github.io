@@ -125,8 +125,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .rrow .rn.hb{display:inline-flex;flex-direction:column;align-items:flex-start;gap:.08em;overflow:visible}
 .tgs{display:inline-flex;align-items:center;gap:.18em;line-height:1}
 .tg{font-style:normal;font-weight:900;letter-spacing:-.01em;line-height:1.12;white-space:nowrap;
-  font-size:.44em;padding:.08em .36em;border-radius:.4em}
-.run .nm .tg{font-size:.42em}
+  font-size:.5em;padding:.1em .38em;border-radius:.4em}
+.run .nm .tg{font-size:.5em}
+/* 오른쪽 예약·전달 칸은 줄 글씨가 작아 배지를 조금 더 크게(먼 거리에서도 읽히게) */
+.rrow .rn .tg{font-size:.82em;padding:.1em .42em}
 .tg.ts{background:#EDE7FF;color:#5334CC;box-shadow:inset 0 0 0 1px rgba(83,52,204,.22)}
 .tg.tj{background:#DCF5E8;color:#07683E;box-shadow:inset 0 0 0 1px rgba(7,104,62,.20)}
 .run.now .nm .tg.ts{background:#F1EBFF;color:#4628BE}
@@ -1293,7 +1295,7 @@ var NEXT_AT = 16 * 60 + 30;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = '20261214T172933-c4b50a76cb';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = '20261214T173403-4d973e2c13';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
