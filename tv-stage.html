@@ -126,7 +126,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
   box-shadow:0 8px 22px rgba(196,145,37,.20),inset 0 0 0 2px rgba(235,182,66,.55);
   animation:nowGlow 4.8s ease-in-out infinite,nowSheen 11s ease-in-out infinite}
 .run.now .tm,.run.now .nm{color:#6A4200}
-.run.now .rt{color:#7C5212;font-weight:900}
+.run.now .rt{color:#7C5212;font-weight:900;font-size:.9em}
 .run.now::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:linear-gradient(100deg,rgba(255,255,255,0) 33%,rgba(255,255,255,.80) 50%,rgba(255,255,255,0) 67%);
   transform:translateX(-135%);animation:nowSweep 7.2s ease-in-out infinite}
@@ -1648,7 +1648,7 @@ function over(cells) {
   for (i = 0; i < cells.length; i++) {
     c = cells[i];
     if (!c || !c.clientWidth) continue;
-    mar = (c.className === 'rt') ? 6 : 0;
+    mar = (c.className === 'rt') ? 6 : -2;      /* 이름 칸(auto)은 글자 폭과 늘 같아서 2px 여유를 둔다 */
     w = textW(c);
     if (w > c.clientWidth - mar) return true;
   }
@@ -1665,7 +1665,7 @@ function syncTw(col) {
     bw = rg.getBoundingClientRect().width;
     if (runs[j].classList && runs[j].classList.contains('now')) {
       cur = runs[j];
-      if (bw > 0 && cur.style) cur.style.setProperty('--tw', Math.ceil(bw + 2) + 'px');
+      if (cur.style) cur.style.setProperty('--tw', '2.9em');   /* 지금 줄은 자기 글씨에 맞춰 늘어난다 */
     } else if (bw > w) w = bw;
   }
   if (w > 0 && col.style) {
