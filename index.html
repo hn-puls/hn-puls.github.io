@@ -3168,6 +3168,8 @@ function openEdit(key) {
   var rec = recFor(key), sp = splitRoute(f.run.route || '');
   EDIT.mode = 'edit'; EDIT.key = key;
   EDIT.date = f.day.id; EDIT.veh = f.veh;
+  /* 처음 값(원래 날짜·처량·시간) — 저장할 때 '이름·구간만 고쳤는지'를 이것과 비교한다 */
+  EDIT.odate = f.day.id; EDIT.oveh = f.veh; EDIT.otime = f.run.time || '';
   EDIT.time = f.run.time || ''; EDIT.name = f.run.name || '';
   EDIT.from = sp.from; EDIT.to = sp.to; EDIT.memo = f.run.memo || '';
   FOCUS.fld = 'from';
@@ -3253,8 +3255,8 @@ function saveEdit() {
   var val = { time: time, name: name, route: route, memo: memo };
   /* 같은 차량에 15분 이내 배차가 있으면 한 번 확인 — 강제하지 않는다(두 번째 누름에서 저장).
      수정에서 날짜·차량·시간을 그대로 두고 이름·구간만 고칠 때는 시트에 이미 있던 배치이므로 묻지 않는다. */
-  var sameSlot = (EDIT.mode === 'edit') && date === String(EDIT.date || '') &&
-    String(EDIT.veh) === String(EDIT.veh) && runMinutes(time) === runMinutes(EDIT.time);
+  var sameSlot = (EDIT.mode === 'edit') && date === String(EDIT.odate || '') &&
+    String(EDIT.veh) === String(EDIT.oveh || '') && runMinutes(time) === runMinutes(EDIT.otime);
   var ov = sameSlot ? null : overlapRun(date, EDIT.veh, time, (EDIT.mode === 'edit' ? EDIT.key : ''));
   if (ov) {
     var sig = ovSig(date, EDIT.veh, time, ov.run.key);
