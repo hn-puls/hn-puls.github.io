@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>384 검증 프레임</title>
+<style>html,body{margin:0;background:#1b1f24}iframe{display:block;width:384px;height:821px;border:0;background:#fff}</style>
+</head><body>
+<iframe id="f" src="./"></iframe>
+<script>
+/* 임시 검증용(확인 후 삭제) — 앱을 384×821 로 띄운다.
+   ?t=1 이면 명부 태그를 화면에서만 임시로 넣어 '2회차 유료' 배지 모양을 본다(시트·명부는 건드리지 않는다). */
+var f = document.getElementById('f');
+var tag = /[?&]t=1/.test(location.search);
+f.onload = function () {
+  if (!tag) return;
+  var w = f.contentWindow, tries = 0;
+  var t = setInterval(function () {
+    tries++;
+    if (!w.M || !w.renderBus || !w.M.loaded) { if (tries > 60) clearInterval(t); return; }
+    var orig = w.nameTags;
+    w.nameTags = function (n) {
+      var nm = String(n == null ? '' : n).replace(/\s+/g, '');
+      if (nm === '임평규' || nm === '박찬영') return { s: 1, j: 0 };
+      return orig(n);
+    };
+    w.renderBus();
+    clearInterval(t);
+  }, 250);
+};
+</script>
+</body></html>
