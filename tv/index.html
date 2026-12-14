@@ -1843,12 +1843,38 @@ function ensureSplits(box, n) {
   while (list.length < want) {
     d = document.createElement('div');
     d.className = 'split';
-    d.setAttribute('aria-hidden', 'true');
+    d.setAttribute('role', 'separator');
+    d.setAttribute('aria-label', '칸 너비 조절');
+    d.setAttribute('title', '끌거나 ← → 로 칸 너비 조절');
+    d.tabIndex = 0;
     d.onpointerdown = splitDown;
+    d.onkeydown = splitKey;
     box.appendChild(d);
     list = box.querySelectorAll('.split');
   }
   return list;
+}
+/* 초점을 둔 손잡이에서 ← → 로도 너비를 바꿀 수 있다(리모컨·키보드) */
+function splitKey(ev) {
+  var key = ev && ev.key, d = (key === 'ArrowLeft') ? -16 : ((key === 'ArrowRight') ? 16 : 0);
+  if (!d) return;
+  var box = $('cols');
+  if (!box || !box.children) return;
+  var idx = parseInt(ev.currentTarget.getAttribute('data-i'), 10) || 0;
+  var cols = [], w = [], i, e;
+  for (i = 0; i < box.children.length; i++) {
+    e = box.children[i];
+    if (String(e.className || '').indexOf('split') >= 0) continue;
+    cols.push(e);
+  }
+  if (idx + 1 >= cols.length || !cols[idx].getBoundingClientRect) return;
+  for (i = 0; i < cols.length; i++) w.push(Math.round(cols[i].getBoundingClientRect().width));
+  w = dragWidths(w, idx, d);
+  applyColWidths(w);
+  colsSave(w);
+  fitCols();
+  layoutSplits();
+  if (ev.preventDefault) ev.preventDefault();
 }
 function splitDown(ev) {
   var box = $('cols');
