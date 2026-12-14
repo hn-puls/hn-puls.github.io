@@ -354,6 +354,11 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .crow .cn{flex:1 1 auto;min-width:0}
 .crow .cn b{font-weight:650;font-size:.96rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.02em}
 .crow .cn span{display:block;font-size:.79rem;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:.1rem;letter-spacing:-.01em}
+/* v45: 이름 옆 수급자·재가 배지 — 이름 한 줄 안에 나란히(긴 이름은 말줌임표) */
+.crow .cn .cnm{display:flex;align-items:center;gap:.26rem;min-width:0;margin-top:0;overflow:visible;text-overflow:clip;white-space:nowrap}
+.crow .cn .cnm b{min-width:0;flex:0 1 auto}
+.crow .cn .cnm .tgs{display:inline-flex;flex:0 0 auto;margin-top:0;overflow:visible}
+.crow .cn .cnm .tg{font-size:.54rem;padding:.12rem .26rem}
 .crow .cp{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:.06rem;max-width:46%;font-size:.85rem;color:var(--t2);font-variant-numeric:tabular-nums;text-align:right;letter-spacing:-.01em;line-height:1.25}
 .crow .cp a{display:block}
 .sect{padding:1.15rem .9rem .1rem;font-size:.72rem;font-weight:700;color:var(--t3);letter-spacing:.02em}
@@ -434,6 +439,11 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .sheet .grab{width:2.25rem;height:.28rem;border-radius:1rem;background:var(--ln2);margin:.55rem auto 1.05rem}
 .sheet .eyebrow{font-size:.76rem;color:var(--t3);font-weight:700;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .sheet h2{margin:.22rem 0 0;font-size:1.62rem;font-weight:750;letter-spacing:-.038em;line-height:1.2}
+/* 연락처 상세 — 이름 아래 수급자·재가 배지 (없으면 자리도 차지하지 않는다) */
+.ctags{margin-top:.34rem;display:inline-flex;align-items:center;gap:.24rem}
+.ctags:empty{display:none}
+.ctags .tgs{display:inline-flex;align-items:center;gap:.24rem;line-height:1}
+.ctags .tg{font-size:.62rem;padding:.16rem .34rem}
 .sheet .sub{font-size:.94rem;color:var(--t2);margin-top:.32rem;letter-spacing:-.015em}
 /* 상세 시트의 요금 안내 — 오늘 N회차 · 유료 대상 */
 .sheet .sub.fare{font-size:.86rem;font-weight:750;color:#C2410C}
@@ -853,37 +863,41 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 }
 
 /* ══ 예약현황판 (예약 탭) ══════════════════════════════ */
-.resbar{display:flex;align-items:center;gap:.4rem;margin:.6rem 0 0}
+.resbar{display:flex;align-items:center;gap:.4rem;margin:.5rem 0 0}
 .resbar .seg{margin:0;flex:1 1 auto}
-.resbar .addres{flex:0 0 auto;height:2.2rem;padding:0 .7rem;border-radius:.7rem;display:flex;align-items:center;gap:.24rem;
-  background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;font-size:.8rem;font-weight:750;box-shadow:0 4px 10px rgba(37,99,235,.24)}
-.resbar .addres svg{width:.9rem;height:.9rem;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
-.rsum{display:flex;align-items:center;gap:.35rem;margin:.62rem .2rem .1rem;font-size:.76rem;font-weight:650;color:var(--t3);flex-wrap:wrap}
+.resbar .addres{flex:0 0 auto;height:2rem;padding:0 .62rem;border-radius:.66rem;display:flex;align-items:center;gap:.22rem;
+  background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;font-size:.78rem;font-weight:750;box-shadow:0 4px 10px rgba(37,99,235,.24)}
+.resbar .addres svg{width:.86rem;height:.86rem;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
+.rsum{display:flex;align-items:center;gap:.35rem;margin:.44rem .2rem 0;font-size:.73rem;font-weight:650;color:var(--t3);flex-wrap:wrap}
 .rsum b{color:var(--t2);font-variant-numeric:tabular-nums}
 .rsum .out{color:#B54708}
-.rlist{list-style:none;margin:.42rem 0 0;padding:0;display:flex;flex-direction:column;gap:.42rem}
-.rcard{background:var(--card);border:1px solid var(--ln);border-radius:.88rem;padding:.6rem .7rem .55rem;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+/* v45: 한 화면에 6건 — 카드마다 1줄(날짜·시간·이름·배지) + 있을 때만 2줄(구간·비고) + 액션 1줄 */
+.rlist{list-style:none;margin:.32rem 0 0;padding:0;display:flex;flex-direction:column;gap:.3rem}
+.rcard{background:var(--card);border:1px solid var(--ln);border-radius:.8rem;padding:.44rem .55rem .4rem;box-shadow:0 1px 1px rgba(15,23,42,.03)}
 .rcard.done{border-color:rgba(18,183,106,.28)}
-.rhd{display:flex;align-items:center;gap:.36rem;min-width:0}
-.rdd{flex:0 0 auto;font-size:.68rem;font-weight:800;color:var(--acc);background:var(--acc-weak);border-radius:.42rem;padding:.15rem .4rem;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.rrow1{display:flex;align-items:center;gap:.3rem;min-width:0}
+.rdd{flex:0 0 auto;font-size:.66rem;font-weight:800;line-height:1.3;color:var(--acc);background:var(--acc-weak);border-radius:.4rem;padding:.1rem .32rem;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .rdd.t{color:#fff;background:linear-gradient(180deg,#3E8BFF,#2563EB)}
 .rdd.n{color:#8A4B00;background:rgba(247,144,9,.16)}
-.rdt{font-size:.78rem;font-weight:700;color:var(--t2);font-variant-numeric:tabular-nums}
-.rtg{margin-left:auto;flex:0 0 auto;font-size:.64rem;font-weight:750;padding:.14rem .4rem;border-radius:.4rem;background:var(--fill);color:var(--t3)}
+.rdt{flex:0 0 auto;font-size:.76rem;font-weight:700;color:var(--t2);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.rdt i{font-style:normal;font-weight:650;color:var(--t3);margin-left:.12rem}
+.rrow1 .rt{flex:0 0 auto;font-size:.86rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.rrow1 .rn{flex:0 1 auto;min-width:0;font-size:.92rem;font-weight:750;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow1 .tgs{flex:0 0 auto}
+.rrow1 .tg{font-size:.54rem;padding:.12rem .26rem}
+.rtg{flex:0 0 auto;margin-left:auto;font-size:.62rem;font-weight:750;line-height:1.3;padding:.1rem .34rem;border-radius:.38rem;background:var(--fill);color:var(--t3)}
 .rtg.out{color:#B54708;background:rgba(247,144,9,.14)}
-.rmain{display:flex;align-items:baseline;gap:.4rem;margin-top:.32rem;min-width:0}
-.rmain .rt{font-size:.9rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;flex:0 0 auto}
-.rmain b{font-size:.98rem;font-weight:750;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rmain b.hb{display:inline-flex;flex-direction:column;align-items:flex-start;gap:.14rem;white-space:normal;overflow:visible}
-.rmain b.hb .tg{font-size:.56rem}
-.rft{font-size:.8rem;color:var(--t2);margin-top:.16rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rft i{font-style:normal;color:var(--t3)}
-.rmeta{display:flex;align-items:center;gap:.3rem;margin-top:.34rem;font-size:.72rem;color:var(--t3);flex-wrap:wrap}
-.rveh{font-size:.68rem;font-weight:750;padding:.14rem .42rem;border-radius:.42rem;background:var(--fill);color:var(--t2);font-variant-numeric:tabular-nums}
+/* 2줄 — 구간 · 비고(종료 시간). 둘 다 없으면 줄 자체를 만들지 않는다 */
+.rsub{margin-top:.1rem;font-size:.75rem;font-weight:600;color:var(--t2);letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rsub i{font-style:normal;color:var(--t3)}
+.rsub .sep{margin:0 .26rem;color:var(--t3);font-weight:700}
+.rveh{font-size:.62rem;font-weight:750;line-height:1.3;padding:.1rem .34rem;border-radius:.38rem;background:var(--fill);color:var(--t2);font-variant-numeric:tabular-nums}
 .rveh.ok{color:#067647;background:rgba(18,183,106,.13)}
+.rst{font-size:.62rem;font-weight:750;line-height:1.3;padding:.1rem .3rem;border-radius:.38rem;color:#B54708;background:rgba(247,144,9,.14)}
+.rend{margin-left:auto;display:flex;align-items:center;gap:.22rem;flex:0 0 auto}
 /* 연차 경고 — 차량 담당(박대리·김팀장·김주임) 연차인 날 */
-.rleave{display:inline-flex;align-items:center;gap:.26rem;margin:.34rem 0 0;max-width:100%;
-  font-size:.71rem;font-weight:750;letter-spacing:-.02em;padding:.18rem .44rem;border-radius:.46rem;
+.rleave{display:inline-flex;align-items:center;gap:.24rem;margin:.22rem 0 0;max-width:100%;
+  font-size:.68rem;font-weight:750;letter-spacing:-.02em;padding:.1rem .36rem;border-radius:.4rem;
   color:#B54708;background:rgba(247,144,9,.14);border:1px solid rgba(247,144,9,.32);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rleave.hard{color:#B42318;background:rgba(240,68,82,.12);border-color:rgba(240,68,82,.34)}
@@ -895,13 +909,12 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 .crow.lv .cp{color:#B42318}
 .crow.lv{border-color:rgba(240,68,82,.3)}
 .lvtag{display:inline-block;margin-left:.28rem;font-size:.62rem;font-weight:800;color:#B42318;background:rgba(240,68,82,.14);border-radius:.36rem;padding:.1rem .3rem}
-.ract{display:flex;gap:.3rem;margin-top:.5rem;align-items:center}
-.ract .btn{height:1.95rem;border-radius:.62rem;font-size:.78rem;font-weight:750;padding:0 .62rem;display:flex;align-items:center;justify-content:center;gap:.24rem;box-shadow:none}
-.ract .go{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;box-shadow:0 4px 10px rgba(37,99,235,.22)}
+.ract{display:flex;gap:.26rem;margin-top:.32rem;align-items:center}
+.ract .btn{height:1.7rem;border-radius:.5rem;font-size:.76rem;font-weight:750;padding:0 .52rem;display:flex;align-items:center;justify-content:center;gap:.2rem;box-shadow:none}
+.ract .go{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;box-shadow:0 3px 8px rgba(37,99,235,.2)}
 .ract .ghost{background:var(--fill);color:var(--t2)}
 .ract .danger{background:transparent;color:var(--warn)}
-.rmemo{font-size:.73rem;color:var(--t3);margin-top:.3rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rpast{margin:.8rem .2rem 0;font-size:.74rem;color:var(--t3);text-align:center}
+.rpast{margin:.66rem .2rem 0;font-size:.72rem;color:var(--t3);text-align:center}
 .rpast button{color:var(--acc);font-weight:700}
 
 /* ══ 차량 담당 연차 · 입력 중 ═════════ */
@@ -1156,6 +1169,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   <div class="grab"></div>
   <div class="eyebrow" id="c_eb"></div>
   <h2 id="c_name">—</h2>
+  <div class="ctags" id="c_tags"></div>
 
   <div class="blk" id="c_phBlk1">
     <div class="lb">전화</div>
@@ -6624,6 +6638,8 @@ function crow(c) {
   var nm = String(c.n || '?'), sum = 0, j, last = lastRideText(c);
   for (j = 0; j < nm.length; j++) sum += nm.charCodeAt(j);
   var av = 'av' + (sum % 4 === 0 ? '' : ' v' + (sum % 4 + 1));
+  /* 이름 옆 배지 — 명부(이용자 입력셀)의 수급자·재가. 없으면 이름만(행 높이 그대로) */
+  var nmB = tagBadges((c.s || c.j) ? { s: c.s, j: c.j } : nameTags(c.n));
   /* 본인 번호가 없으면 '번호 없음' 대신 보호자 번호 한 줄만 — 행 높이를 다른 회원과 같게 둔다 */
   var cpHtml = '';
   if (ph) cpHtml += '<a href="tel:' + esc(ph.replace(/[^0-9+]/g, '')) + '">' + esc(ph) + '</a>';
@@ -6631,7 +6647,7 @@ function crow(c) {
   if (!cpHtml) cpHtml = '<span style="color:var(--t3)">번호 없음</span>';
   return '<div class="crow" role="button" data-act="copen" data-id="' + esc(c.id) + '">' +
     '<div class="' + av + '">' + esc(nm.charAt(0)) + '</div>' +
-    '<div class="cn"><b>' + esc(c.n) + '</b>' +
+    '<div class="cn"><span class="cnm"><b>' + esc(c.n) + '</b>' + nmB + '</span>' +
     '<span>' + esc(c.ad || (c.g || '')) + '</span>' +
     (last ? '<span class="last">최근 이용 ' + esc(last) + '</span>' : '') + '</div>' +
     '<div class="cp">' + cpHtml + '</div></div>';
@@ -6677,21 +6693,22 @@ function resDday(iso, today) {
 }
 
 function resCard(r) {
-  var p = dateParts(r.date), dd = resDday(r.date);
+  var p = dateParts(r.date), dd = resDday(r.date), st = String(r.status || '예약');
   var out = [];
-  out.push('<li class="rcard' + (r.status === '배차완료' ? ' done' : '') + '">');
-  out.push('<div class="rhd"><span class="rdd' + dd.c + '">' + esc(dd.t) + '</span>' +
-    '<span class="rdt">' + p.m + '/' + p.d + ' (' + p.w + ')</span>' +
+  out.push('<li class="rcard' + (st === '배차완료' ? ' done' : '') + '">');
+  var nmTg = nameTags(r.name), nmB = tagBadges(nmTg);     /* 이름 옆 수급자·재가 */
+  /* 1줄 — D-day · 날짜 · 시간 · 이름 · 배지 · 관내/장거리 */
+  out.push('<div class="rrow1"><span class="rdd' + dd.c + '">' + esc(dd.t) + '</span>' +
+    '<span class="rdt">' + p.m + '/' + p.d + '<i>(' + p.w + ')</i></span>' +
+    (r.time ? '<span class="rt">' + esc(padTime(r.time)) + '</span>' : '') +
+    '<b class="rn">' + esc(r.name || '(이름 없음)') + '</b>' + nmB +
     '<span class="rtg' + (r.kind === '장거리' ? ' out' : '') + '">' + esc(r.kind) + '</span></div>');
-  var nmTg = nameTags(r.name), nmB = tagBadges(nmTg);     /* 이름 아래 수급자·재가 */
-  out.push('<div class="rmain">' + (r.time ? '<span class="rt">' + esc(padTime(r.time)) + '</span>' : '') +
-    '<b' + (nmB ? ' class="hb"' : '') + '>' + esc(r.name || '(이름 없음)') + nmB + '</b></div>');
-  var ft = [];
-  if (r.from) ft.push(esc(r.from));
-  if (r.to) ft.push('<i>→</i> ' + esc(r.to));
-  if (ft.length) out.push('<div class="rft">' + ft.join(' ') + '</div>');
-  out.push('<div class="rmeta"><span class="rveh' + (r.veh && r.veh !== '미정' ? ' ok' : '') + '">' + esc(r.veh || '미정') + '</span>' +
-    '<span>' + esc(r.status || '예약') + '</span></div>');
+  /* 2줄 — 구간과 비고(종료 시간)가 있을 때만. 둘 다 없으면 줄을 만들지 않는다 */
+  var sub = [];
+  if (r.from || r.to) sub.push(esc(r.from || '') + (r.from && r.to ? ' <i>→</i> ' : '') + esc(r.to || ''));
+  /* 배지가 이미 알려 주는 '재가' 한 마디는 두 번 쓰지 않는다(시트 예약현황 비고 칸) */
+  if (r.memo && !(nmB && /^재가(?:의료|의료급여)?$/.test(String(r.memo).replace(/\s+/g, '')))) sub.push(esc(r.memo));
+  if (sub.length) out.push('<div class="rsub">' + sub.join('<i class="sep">·</i>') + '</div>');
   /* 차량 담당 연차인 날 — 카드에도 바로 보이게. 장거리면 빨간 "장거리 불가" */
   var lvTxt = drvLeaveText(r.date);
   if (lvTxt) {
@@ -6699,13 +6716,13 @@ function resCard(r) {
     out.push('<div class="rleave' + (lvHard ? ' hard' : '') + '">⚠️ ' + esc(lvTxt) +
       (lvHard ? ' — 장거리 불가' : '') + '</div>');
   }
-  /* 메모 — 배지가 이미 알려 주는 '재가' 한 마디는 두 번 쓰지 않는다(시트 예약현황 비고 칸) */
-  if (r.memo && !(nmB && /^재가(?:의료|의료급여)?$/.test(String(r.memo).replace(/\s+/g, ''))))
-    out.push('<div class="rmemo">' + esc(r.memo) + '</div>');
+  /* 액션 1줄 — 버튼 셋 + (필요할 때만) 상태·차량 */
   out.push('<div class="ract">' +
-    '<button class="btn go" data-act="rdispatch" data-n="' + r.n + '">배차로 넣기</button>' +
+    '<button class="btn go" data-act="rdispatch" data-n="' + r.n + '">배차 넣기</button>' +
     '<button class="btn ghost" data-act="redit" data-n="' + r.n + '">수정</button>' +
     '<button class="btn danger" data-act="rdelask" data-n="' + r.n + '">' + (RES.arm === String(r.n) ? '한 번 더' : '삭제') + '</button>' +
+    '<span class="rend">' + (!st || st === '예약' ? '' : '<span class="rst">' + esc(st) + '</span>') +
+    '<span class="rveh' + (r.veh && r.veh !== '미정' ? ' ok' : '') + '">' + esc(r.veh || '미정') + '</span></span>' +
     '</div>');
   out.push('</li>');
   return out.join('');
@@ -7367,6 +7384,9 @@ function openContact(cid) {
   OPEN.kind = 'contact'; OPEN.cid = cid;
   byId('c_eb').textContent = c.g || '이용자';
   byId('c_name').textContent = c.n;
+  /* 이름 아래 수급자·재가 — 연락처 카드와 같은 배지 */
+  var ct = byId('c_tags');
+  if (ct) ct.innerHTML = tagBadges((c.s || c.j) ? { s: c.s, j: c.j } : nameTags(c.n));
 
   var p1 = (c.p && c.p[0]) || '', p2 = (c.p && c.p[1]) || '';
   if (p1) {
@@ -7944,6 +7964,9 @@ function setTab(t) {
   }
   closeSheets();
   renderAll();
+  /* v45: 탭을 바꾸면 화면 맨 위부터. 예전에는 앞 탭에서 내려 둔 스크롤이 그대로 남아
+     예약 탭의 필터 칩(전체·관내·장거리)이 헤더에 반쯤 가려진 채 열렸다. */
+  try { window.scrollTo(0, 0); } catch (e) {}
   if (t === 'admin') { presenceTick(); loadAdmin(); }   /* 들어올 때 접속 목록부터 새로 읽는다 */
 }
 
