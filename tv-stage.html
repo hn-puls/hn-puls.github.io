@@ -126,7 +126,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
   box-shadow:0 8px 22px rgba(196,145,37,.20),inset 0 0 0 2px rgba(235,182,66,.55);
   animation:nowGlow 4.8s ease-in-out infinite,nowSheen 11s ease-in-out infinite}
 .run.now .tm,.run.now .nm{color:#6A4200}
-.run.now .rt{color:#7C5212;font-weight:900;font-size:.9em}
+.run.now .rt{color:#7C5212;font-weight:900;font-size:calc(.9em*var(--rk,1))}
 .run.now::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:linear-gradient(100deg,rgba(255,255,255,0) 33%,rgba(255,255,255,.80) 50%,rgba(255,255,255,0) 67%);
   transform:translateX(-135%);animation:nowSweep 7.2s ease-in-out infinite}
@@ -1620,13 +1620,25 @@ function textW(el) {
   } catch (e) { return 0; }
 }
 function fitRows(col) {
-  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, row, cells, j, cell, w, k, lo, hi, mid;
+  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, row, cells, j, k, lo, hi, mid, rk, fit;
   for (i = 0; i < runs.length; i++) {
     row = runs[i];
     if (!row.style || !row.style.setProperty) continue;
     row.style.setProperty('--k', '1');
+    row.style.setProperty('--rk', '1');
     cells = setCells(row);
     if (!over(cells)) continue;                    /* 대부분은 1 에서 그대로 들어간다 */
+    /* 지금 줄은 **이름·시간을 큰 채로** 두고 구간 글씨만 먼저 줄여 본다(구간이 가장 길어서 걸린다) */
+    if (row.classList && row.classList.contains('now')) {
+      fit = false;
+      for (rk = 0.9; rk >= 0.58; rk -= 0.06) {
+        row.style.setProperty('--rk', String(Math.round(rk * 100) / 100));
+        cells = setCells(row);
+        if (!over(cells)) { fit = true; break; }
+      }
+      if (fit) continue;
+      row.style.setProperty('--rk', '0.58');
+    }
     /* 넘치면 이분 탐색 — 칸 폭이 글씨에 따라 같이 변해도 5번이면 제자리를 찾는다 */
     lo = 0.62; hi = 1;
     for (j = 0; j < 5; j++) {
