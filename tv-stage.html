@@ -1619,7 +1619,7 @@ function textW(el) {
   } catch (e) { return 0; }
 }
 function fitRows(col) {
-  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, row, cells, j, cell, w, k, r, shrunk, guard;
+  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, row, cells, j, cell, w, k, r, mar, shrunk, guard;
   for (i = 0; i < runs.length; i++) {
     row = runs[i];
     if (!row.style || !row.style.setProperty) continue;
@@ -1630,8 +1630,11 @@ function fitRows(col) {
       for (j = 0; j < cells.length; j++) {
         cell = cells[j];
         if (!cell || !cell.clientWidth) continue;
+        /* 구간 칸(1fr)은 여백 6px 를 남기고, 이름 칸(auto)은 글자가 칸보다 길 때만 줄인다
+           — auto 칸은 늘 글자 폭과 같아서 여백을 두면 영원히 넘친다고 나온다 */
+        mar = (cell.className === 'rt') ? 6 : 0;
         w = textW(cell);
-        if (w > cell.clientWidth - 6) { shrunk = true; if ((cell.clientWidth - 4) / w < r) r = (cell.clientWidth - 4) / w; }
+        if (w > cell.clientWidth - mar) { shrunk = true; if ((cell.clientWidth - mar * 0.7) / w < r) r = Math.max(0.3, (cell.clientWidth - mar * 0.7) / w); }
       }
       if (!shrunk) break;
       k = parseFloat(row.style.getPropertyValue('--k')) || 1;
