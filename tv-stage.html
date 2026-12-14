@@ -138,7 +138,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 /* 배지 */
 .tag{flex:0 0 auto;font-size:clamp(11px,.78vw,15px);font-weight:900;letter-spacing:0;padding:.2rem .5rem;border-radius:.42rem;background:#1E293B;color:#fff;line-height:1.15}
 .tag.nx{background:#E4E9F0;color:#334155}
-.run.now .tag{font-size:clamp(13px,.92vw,19px);padding:.24rem .6rem;background:linear-gradient(180deg,#F8CD52,#E3A71A);color:#442C00}
+.run.now .tag{font-size:clamp(13px,.92vw,19px);padding:.24rem .6rem;background:linear-gradient(180deg,#FBD863,#E9B01F);color:#3B2600;box-shadow:0 1px 2px rgba(120,80,0,.25)}
 @media (prefers-reduced-motion:reduce){.run.now{animation:none}.run.now::after{display:none}}
 .vempty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:clamp(18px,1.3vw,24px);font-weight:800;text-align:center;padding:1rem}
 .vnote{flex:0 0 auto;margin-top:auto;padding:.55rem .7rem;border-radius:.6rem;background:rgba(247,144,9,.08);border:1px solid rgba(247,144,9,.22);color:#8A4B00;font-size:clamp(14px,.95vw,18px);font-weight:700;line-height:1.45;word-break:keep-all}
@@ -1591,6 +1591,7 @@ function fitCol(col) {
   syncTw(col);
   fitRows(col);
   syncTw(col);
+  fitRows(col);                 /* 시간 칸 폭이 다시 잡힌 뒤 한 번 더 — 지금 줄의 큰 시간이 반영된다 */
   if (!colFits(col, body)) { col.className = 'vcol lvl1'; fitRows(col); }
   if (!colFits(col, body)) { col.className = 'vcol lvl2'; fitRows(col); }
 }
@@ -1619,37 +1620,37 @@ function textW(el) {
   } catch (e) { return 0; }
 }
 function fitRows(col) {
-  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, row, cells, j, cell, w, k, r, mar, shrunk, guard;
+  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, row, cells, j, cell, w, k, lo, hi, mid;
   for (i = 0; i < runs.length; i++) {
     row = runs[i];
     if (!row.style || !row.style.setProperty) continue;
     row.style.setProperty('--k', '1');
-    cells = [row.querySelector('.rt'), row.querySelector('.nm')];
-    for (guard = 0; guard < 8; guard++) {
-      r = 1; shrunk = false;
-      for (j = 0; j < cells.length; j++) {
-        cell = cells[j];
-        if (!cell || !cell.clientWidth) continue;
-        /* 구간 칸(1fr)은 여백 6px 를 남기고, 이름 칸(auto)은 글자가 칸보다 길 때만 줄인다
-           — auto 칸은 늘 글자 폭과 같아서 여백을 두면 영원히 넘친다고 나온다 */
-        mar = (cell.className === 'rt') ? 6 : 0;
-        w = textW(cell);
-        if (w > cell.clientWidth - mar) { shrunk = true; if ((cell.clientWidth - mar * 0.7) / w < r) r = Math.max(0.3, (cell.clientWidth - mar * 0.7) / w); }
-      }
-      if (!shrunk) break;
-      k = parseFloat(row.style.getPropertyValue('--k')) || 1;
-      k = Math.max(0.62, Math.round(k * r * 100) / 100);
-      row.style.setProperty('--k', String(k));
-      if (k <= 0.62) break;
+    setCells(row);
+    if (!over(cells)) continue;                    /* 대부분은 1 에서 그대로 들어간다 */
+    /* 넘치면 이분 탐색 — 칸 폭이 글씨에 따라 같이 변해도 5번이면 제자리를 찾는다 */
+    lo = 0.62; hi = 1;
+    for (j = 0; j < 5; j++) {
+      mid = Math.round(((lo + hi) / 2) * 100) / 100;
+      row.style.setProperty('--k', String(mid));
+      setCells(row);
+      if (over(cells)) hi = mid; else lo = mid;
     }
+    k = Math.round(lo * 100) / 100;
+    row.style.setProperty('--k', String(k));
   }
 }
+function setCells(row) {
+  return [row.querySelector('.rt'), row.querySelector('.nm')];
+}
+/* 넘쳤는가 — 구간 칸(1fr)은 여백 6px, 이름 칸(auto)은 글자가 칸보다 길 때만 */
 function over(cells) {
-  var i, c;
+  var i, c, mar, w;
   for (i = 0; i < cells.length; i++) {
     c = cells[i];
-    if (!c) continue;
-    if (c.clientWidth && textW(c) > c.clientWidth + 0.5) return true;
+    if (!c || !c.clientWidth) continue;
+    mar = (c.className === 'rt') ? 6 : 0;
+    w = textW(c);
+    if (w > c.clientWidth - mar) return true;
   }
   return false;
 }
