@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<!-- 임시 검증 프레임(384×821) — 확인 후 삭제한다. 앱 자체를 그대로 띄우고,
+     ?today= · ?nowmin= 로 앱이 테스트에 쓰는 값만 바꿔 오후 화면을 재현한다. -->
+<title>hn-puls 384 검증</title>
+<style>
+html,body{margin:0;background:#0b0d12;color:#9aa4b2;font:12px/1.4 system-ui,sans-serif}
+#bar{padding:6px 10px;letter-spacing:-.01em}
+iframe{display:block;width:384px;height:821px;margin:0 auto;border:0;background:#fff}
+</style>
+<div id="bar">384×821 검증 프레임 — <span id="st">앱 기다리는 중…</span></div>
+<iframe id="f" src="./"></iframe>
+<script>
+var q = new URLSearchParams(location.search);
+var f = document.getElementById('f'), st = document.getElementById('st');
+var tried = 0;
+function apply() {
+  var w = f.contentWindow;
+  tried++;
+  try {
+    if (!w || !w.M || !w.M.loaded) { if (tried < 80) return setTimeout(apply, 250); st.textContent = '앱 데이터 없음'; return; }
+    if (q.get('today')) w.__TODAY = q.get('today');
+    if (q.get('nowmin')) w.__NOWMIN = parseInt(q.get('nowmin'), 10);
+    if (q.get('veh')) w.S.veh = q.get('veh');
+    w.rebuild();
+    w.renderAll();
+    st.textContent = 'today=' + (q.get('today') || '(실제)') + ' nowmin=' + (q.get('nowmin') || '(실제)');
+  } catch (e) { st.textContent = 'ERR ' + e.message; }
+}
+f.onload = function () { tried = 0; setTimeout(apply, 400); };
+</script>
+</html>
