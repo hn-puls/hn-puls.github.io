@@ -205,8 +205,11 @@ main{max-width:40rem;margin:0 auto;padding:0 .75rem}
 .tg{font-style:normal;font-size:.53rem;font-weight:850;letter-spacing:-.01em;line-height:1.05;padding:.14rem .27rem;border-radius:.34rem;white-space:nowrap}
 .tg.ts{background:rgba(122,90,248,.15);color:#5B3FD6}
 .tg.tj{background:rgba(18,183,106,.16);color:#0A7A4A}
+/* 수급자 2회차부터 유료 — 주황 계열로 한눈에 (요금 정산 실수 방지) */
+.tg.tf{background:rgba(249,115,22,.17);color:#C2410C}
 html[data-theme="dark"] .tg.ts{background:rgba(150,124,255,.22);color:#C9BBFF}
 html[data-theme="dark"] .tg.tj{background:rgba(42,207,134,.22);color:#8FEBC3}
+html[data-theme="dark"] .tg.tf{background:rgba(251,146,60,.26);color:#FFC08A}
 html[data-theme="dark"] .r .n.hb .tg.ts{color:#D3C8FF}
 html[data-theme="dark"] .r .n.hb .tg.tj{color:#9BF0C9}
 .r .g{flex:1 1 auto;min-width:0;font-size:.79rem;color:var(--t2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.01em}
@@ -432,6 +435,9 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .sheet .eyebrow{font-size:.76rem;color:var(--t3);font-weight:700;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .sheet h2{margin:.22rem 0 0;font-size:1.62rem;font-weight:750;letter-spacing:-.038em;line-height:1.2}
 .sheet .sub{font-size:.94rem;color:var(--t2);margin-top:.32rem;letter-spacing:-.015em}
+/* 상세 시트의 요금 안내 — 오늘 N회차 · 유료 대상 */
+.sheet .sub.fare{font-size:.86rem;font-weight:750;color:#C2410C}
+html[data-theme="dark"] .sheet .sub.fare{color:#FFC08A}
 .blk{margin-top:1.25rem}
 .blk .lb{font-size:.72rem;font-weight:700;color:var(--t3);letter-spacing:.02em;margin-bottom:.45rem}
 .blk .val2{font-size:.96rem;color:var(--t1);word-break:keep-all;line-height:1.5;letter-spacing:-.015em}
@@ -1061,6 +1067,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   <div class="eyebrow" id="d_eb"></div>
   <h2 id="d_name">—</h2>
   <div class="sub" id="d_route"></div>
+  <div class="sub fare" id="d_fare" hidden></div>
 
   <div class="blk" id="d_phBlk">
     <div class="lb">전화</div>
@@ -2110,13 +2117,53 @@ function rosterTags(grid, today) {
   }
   return out;
 }
-/* 이름 아래 배지 — 해당 없으면 빈 문자열(줄 높이·모양 그대로) */
-function tagBadges(tg) {
-  if (!tg || (!tg.s && !tg.j)) return '';
+/* 이름 아래 배지 — 해당 없으면 빈 문자열(줄 높이·모양 그대로).
+   fare 는 그날 몇 번째 탑승인지(수급자 2회차 유료) — 2 이상일 때만 배지를 붙인다. */
+function tagBadges(tg, fare) {
   var out = '';
-  if (tg.s) out += '<i class="tg ts">수급자</i>';
-  if (tg.j) out += '<i class="tg tj">재가</i>';
-  return '<span class="tgs">' + out + '</span>';
+  if (tg && tg.s) out += '<i class="tg ts">수급자</i>';
+  if (tg && tg.j) out += '<i class="tg tj">재가</i>';
+  if (fare >= 2 && !(tg && tg.j)) out += '<i class="tg tf">' + fare + '회차 유료</i>';
+  return out ? '<span class="tgs">' + out + '</span>' : '';
+}
+
+/* ═══ 수급자 2회차 유료 (v43) ═══════════════════════════════════════════
+   요금 규칙(2026-12-14 사용자 확인): **수급자는 하루 한 번 무료(2회차부터 유료), 재가는 무조건 무료**.
+   같은 날 배차표(**차량 3대 전체**)를 하루 시간순(오전 → 오후 → 시간 없음)으로 세어,
+   수급자(재가 아님)가 그날 두 번째 이상 타는 줄에 회차를 매긴다 — 첫 회차는 무료.
+   · 화면 정렬(v42 오후 우선)과 상관없이 **시간순**으로 센다 — 오후 귀가 건이 2회차가 된다.
+   · 시간 없이 이름만 적은 줄(화요일 노래교실)은 시트 순서 그대로 맨 뒤에서 센다.
+   · 재가는 몇 번을 타도 무료(배지 없음). 수급자이면서 재가면 재가를 따른다(무료).
+   · tagOf(이름) 로 명부 태그를 받고, 없으면 줄에 이미 붙은 r.s · r.j 를 쓴다.
+   반환 { 줄키: 회차 } · 줄마다 r.fare = 회차(수급자 아니면 0) 를 남겨 렌더가 바로 읽는다. */
+function fareMarks(vehicles, tagOf) {
+  var arr = [], cnt = {}, out = {}, i, j;
+  for (i = 0; i < (vehicles || []).length; i++) {
+    var runs = (vehicles[i] && vehicles[i].runs) || [], m;
+    for (j = 0; j < runs.length; j++) {
+      m = runMinutes(runs[j].time);
+      arr.push({ r: runs[j], k: m < 0 ? 1e6 : m, i: arr.length });   /* 시간 없는 줄은 맨 뒤 */
+    }
+  }
+  arr.sort(function (a, b) { return a.k === b.k ? a.i - b.i : a.k - b.k; });
+  for (i = 0; i < arr.length; i++) {
+    var r = arr[i].r;
+    var nm = String(r.name == null ? '' : r.name).replace(/\s+/g, '');
+    if (!nm) continue;
+    var tg = (typeof tagOf === 'function') ? tagOf(nm) : (tagOf ? tagOf[nm] : null);
+    var s = tg ? tg.s : r.s, jj = tg ? tg.j : r.j;
+    cnt[nm] = (cnt[nm] || 0) + 1;                    /* 그 사람의 그날 탑승 횟수 */
+    r.fare = (s && !jj) ? cnt[nm] : 0;               /* 수급자(재가 아님)만 회차를 센다 */
+    if (r.fare) out[r.key || ('#' + arr[i].i)] = r.fare;
+  }
+  return out;
+}
+
+/* 그 줄의 요금 안내 문구 — 상세 시트가 쓴다(해당 없으면 '') */
+function fareText(fare) {
+  if (fare >= 2) return '오늘 ' + fare + '회차 · 유료 대상';
+  if (fare === 1) return '오늘 1회차 · 무료';
+  return '';
 }
 
 function parseHolidays(grid) {
@@ -6268,7 +6315,7 @@ function nameTags(name) {
 }
 function nameCell(r, label) {
   var tg = (r && (r.s || r.j)) ? { s: r.s, j: r.j } : nameTags(r && r.name);
-  var b = tagBadges(tg);
+  var b = tagBadges(tg, r && r.fare);      /* 수급자·재가 + 수급자 2회차 유료 */
   if (!b) return '<span class="n">' + esc(label) + '</span>';
   return '<span class="n hb"><span class="nn">' + esc(label) + '</span>' + b + '</span>';
 }
@@ -6295,6 +6342,7 @@ function renderBus() {
   var out = [], i, n = 0, sepAm = false, sepOut = false, sepNone = false;
   /* v42: 오늘 오후(12:00~)에는 오후 배차가 위, 오전 배차가 아래. 다른 날짜·오전에는 예전 그대로. */
   var pmFirst = pmFirstOn(d.id);
+  fareMarks(d.vehicles, function (nm) { return nameTags(nm); });   /* 수급자 2회차 유료 — 시간순 */
   var rows = listRuns(d, S.veh, pmFirst);
   var nowMap = (d.id === (M.today || todayISO())) ? nowKeys(d, nowMinutes()) : {};
   for (i = 0; i < rows.length; i++) {
@@ -7088,6 +7136,11 @@ function openRun(key) {
   byId('d_eb').textContent = (r.time ? padTime(r.time) : '시간 없음') + ' · ' + f.veh;
   byId('d_name').textContent = r.name ? runLabel(r) : '(이름 없음)';
   byId('d_route').textContent = r.route ? String(r.route).replace(/\s*-\s*/g, ' → ') : '';
+  /* 수급자 요금 안내 — 하루 한 번 무료, 두 번째부터 유료(재가는 무료라 표시 없음) */
+  fareMarks(f.day.vehicles, function (nm) { return nameTags(nm); });
+  var fareEl = byId('d_fare'), fareTx = fareText(r.fare);
+  if (fareTx) { fareEl.textContent = fareTx; show(fareEl, true); }
+  else { fareEl.textContent = ''; show(fareEl, false); }
 
   var phBlk = byId('d_phBlk');
   if (ph) {

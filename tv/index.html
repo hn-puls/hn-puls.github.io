@@ -131,6 +131,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .rrow .rn .tg{font-size:.82em;padding:.1em .42em}
 .tg.ts{background:#EDE7FF;color:#5334CC;box-shadow:inset 0 0 0 1px rgba(83,52,204,.22)}
 .tg.tj{background:#DCF5E8;color:#07683E;box-shadow:inset 0 0 0 1px rgba(7,104,62,.20)}
+/* 수급자 2회차 유료 — 주황으로 또렷하게 */
+.tg.tf{background:#FFF0E2;color:#B4450B;box-shadow:inset 0 0 0 1px rgba(180,69,11,.22)}
 .run.now .nm .tg.ts{background:#F1EBFF;color:#4628BE}
 .run.now .nm .tg.tj{background:#DCF5E4;color:#055E37}
 .run.old .nm .tg.ts{background:#E6E1F7;color:#4A3AA8}
@@ -908,9 +910,9 @@ function parseRoster(grid, today) {
 
 /* ═══ 이름 태그 — 수급자 · 재가 (2026-12-14) ═══════════════════════════════
    '이용자 입력셀'·'시각회원 입력셀' 의 이름 **뒤쪽 칸 전부**(메모·비고 열 포함)를 읽어
-   `수급`(수급자) 과 `재가`(재가·재가의료·재가의료급여) 를 이름별로 모은다.
-   · `3월 21일까지 재가 끝` 처럼 **끝났다고 적힌 칸**은 재가에서 뺀다.
-   · `재가 25.08.29 26.08.28` 처럼 기간 끝 날짜가 **이미 지난** 칸도 뺀다(`연장`·`~` 가 적혀 있으면 남긴다).
+   '수급'(수급자) 과 '재가'(재가·재가의료·재가의료급여) 를 이름별로 모은다.
+   · '3월 21일까지 재가 끝' 처럼 **끝났다고 적힌 칸**은 재가에서 뺀다.
+   · '재가 25.08.29 26.08.28' 처럼 기간 끝 날짜가 **이미 지난** 칸도 뺀다('연장'·'~' 가 적혀 있으면 남긴다).
    · 같은 이름이 두 줄 이상(동명이인)이면 태그를 **합친다** — 한 줄이라도 해당하면 그 태그가 붙는다. */
 var TAG_END_RE = /재가[^\n]{0,12}?(?:끝|종료|중단|해지|종결|아님|아니|미해당|제외|해제)/;
 var TAG_SUP_END_RE = /수급[^\n]{0,12}?(?:끝|종료|중단|해지|종결|아님|아니|미해당|제외|해제)/;
@@ -968,13 +970,53 @@ function rosterTags(grid, today) {
   }
   return out;
 }
-/* 이름 아래 배지 — 해당 없으면 빈 문자열(줄 높이·모양 그대로) */
-function tagBadges(tg) {
-  if (!tg || (!tg.s && !tg.j)) return '';
+/* 이름 아래 배지 — 해당 없으면 빈 문자열(줄 높이·모양 그대로).
+   fare 는 그날 몇 번째 탑승인지(수급자 2회차 유료) — 2 이상일 때만 배지를 붙인다. */
+function tagBadges(tg, fare) {
   var out = '';
-  if (tg.s) out += '<i class="tg ts">수급자</i>';
-  if (tg.j) out += '<i class="tg tj">재가</i>';
-  return '<span class="tgs">' + out + '</span>';
+  if (tg && tg.s) out += '<i class="tg ts">수급자</i>';
+  if (tg && tg.j) out += '<i class="tg tj">재가</i>';
+  if (fare >= 2 && !(tg && tg.j)) out += '<i class="tg tf">' + fare + '회차 유료</i>';
+  return out ? '<span class="tgs">' + out + '</span>' : '';
+}
+
+/* ═══ 수급자 2회차 유료 (v43) ═══════════════════════════════════════════
+   요금 규칙(2026-12-14 사용자 확인): **수급자는 하루 한 번 무료(2회차부터 유료), 재가는 무조건 무료**.
+   같은 날 배차표(**차량 3대 전체**)를 하루 시간순(오전 → 오후 → 시간 없음)으로 세어,
+   수급자(재가 아님)가 그날 두 번째 이상 타는 줄에 회차를 매긴다 — 첫 회차는 무료.
+   · 화면 정렬(v42 오후 우선)과 상관없이 **시간순**으로 센다 — 오후 귀가 건이 2회차가 된다.
+   · 시간 없이 이름만 적은 줄(화요일 노래교실)은 시트 순서 그대로 맨 뒤에서 센다.
+   · 재가는 몇 번을 타도 무료(배지 없음). 수급자이면서 재가면 재가를 따른다(무료).
+   · tagOf(이름) 로 명부 태그를 받고, 없으면 줄에 이미 붙은 r.s · r.j 를 쓴다.
+   반환 { 줄키: 회차 } · 줄마다 r.fare = 회차(수급자 아니면 0) 를 남겨 렌더가 바로 읽는다. */
+function fareMarks(vehicles, tagOf) {
+  var arr = [], cnt = {}, out = {}, i, j;
+  for (i = 0; i < (vehicles || []).length; i++) {
+    var runs = (vehicles[i] && vehicles[i].runs) || [], m;
+    for (j = 0; j < runs.length; j++) {
+      m = runMinutes(runs[j].time);
+      arr.push({ r: runs[j], k: m < 0 ? 1e6 : m, i: arr.length });   /* 시간 없는 줄은 맨 뒤 */
+    }
+  }
+  arr.sort(function (a, b) { return a.k === b.k ? a.i - b.i : a.k - b.k; });
+  for (i = 0; i < arr.length; i++) {
+    var r = arr[i].r;
+    var nm = String(r.name == null ? '' : r.name).replace(/\s+/g, '');
+    if (!nm) continue;
+    var tg = (typeof tagOf === 'function') ? tagOf(nm) : (tagOf ? tagOf[nm] : null);
+    var s = tg ? tg.s : r.s, jj = tg ? tg.j : r.j;
+    cnt[nm] = (cnt[nm] || 0) + 1;                    /* 그 사람의 그날 탑승 횟수 */
+    r.fare = (s && !jj) ? cnt[nm] : 0;               /* 수급자(재가 아님)만 회차를 센다 */
+    if (r.fare) out[r.key || ('#' + arr[i].i)] = r.fare;
+  }
+  return out;
+}
+
+/* 그 줄의 요금 안내 문구 — 상세 시트가 쓴다(해당 없으면 '') */
+function fareText(fare) {
+  if (fare >= 2) return '오늘 ' + fare + '회차 · 유료 대상';
+  if (fare === 1) return '오늘 1회차 · 무료';
+  return '';
 }
 
 function parseHolidays(grid) {
@@ -1295,7 +1337,7 @@ var NEXT_AT = 16 * 60 + 30;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = '20261214T173728-4d973e2c13';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = '20261214T191734-bd1ad7667b';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -1836,6 +1878,8 @@ function dayRuns() {
     vehs.push(v.no);
   }
   /* fixed = 요일별 고정 운행 · notes = 그 밖의 전달사항 — 오른쪽 예약·전달 패널이 그대로 쓴다 */
+  /* 수급자 2회차 유료 — 하루 시간순으로 세어 2회차부터 줄에 r.fare 를 남긴다(재가는 제외) */
+  fareMarks(p.vehicles, tagOf);
   return { total: total, byVeh: byVeh, vehs: vehs, vehicles: p.vehicles, fixed: p.fixed, notes: p.notes, day: p.day, dow: dow };
 }
 function leaveToday() {
@@ -2511,9 +2555,10 @@ function reserveHtml(rv) {
   out.push('</div></div>');
   return out.join('');
 }
-/* 이름 칸 — 배지가 있으면 두 줄(이름 + 배지), 없으면 한 줄. runHtml·resRowHtml·고정 운행이 함께 쓴다. */
-function nameInner(name, label) {
-  var tgs = tagBadges(tagOf(name)), text = (label == null ? name : label);
+/* 이름 칸 — 배지가 있으면 두 줄(이름 + 배지), 없으면 한 줄. runHtml·resRowHtml·고정 운행이 함께 쓴다.
+   fare 는 그날 몇 번째 탑승인지 — 수급자 2회차부터 배지(2회차 유료). */
+function nameInner(name, label, fare) {
+  var tgs = tagBadges(tagOf(name), fare), text = (label == null ? name : label);
   if (!tgs) return { h: esc(text || ''), b: 0, tgs: '' };
   return { h: '<span class="nn">' + esc(text || '') + '</span>' + tgs, b: 1, tgs: tgs };
 }
@@ -2521,7 +2566,7 @@ function nameInner(name, label) {
 function runHtml(r, cls) {
   /* 배지는 지금 줄에만 — '다음' 은 바로 뒤에 오는 줄이라 굳이 폭을 쓰지 않는다(테두리로 구분) */
   var tag = cls === 'now' ? '<span class="tag">지금</span>' : '';
-  var ni = nameInner(r.name, r.name ? runLabel(r) : '(이름 없음)');
+  var ni = nameInner(r.name, r.name ? runLabel(r) : '(이름 없음)', r.fare);
   return '<div class="run' + (cls ? ' ' + cls : '') + '">' +
     '<span class="tm">' + esc(padHHMM(r.time) || '') + '</span>' +
     '<span class="nm' + (ni.b ? ' hb' : '') + '">' + ni.h + '</span>' +
