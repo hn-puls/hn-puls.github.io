@@ -1701,17 +1701,28 @@ function fitPanel(col) {
   col.style.setProperty('--k', '1');
   for (guard = 0; guard < 16; guard++) {
     if (!body.clientHeight) return;                          /* 숨은 화면·DOM 스텁 */
-    if (body.scrollHeight <= body.clientHeight + 1) return;
+    if (body.scrollHeight <= body.clientHeight + 1 && !panelOver(col)) return;
     k = parseFloat(col.style.getPropertyValue('--k')) || 1;
-    if (k <= 0.68) break;
-    col.style.setProperty('--k', String(Math.max(0.68, Math.round((k - 0.05) * 100) / 100)));
+    if (k <= 0.66) break;
+    col.style.setProperty('--k', String(Math.max(0.66, Math.round((k - 0.05) * 100) / 100)));
   }
+  if (body.scrollHeight <= body.clientHeight + 1) return;
   secs = col.querySelectorAll ? col.querySelectorAll('.rsec') : [];
   for (i = secs.length - 1; i >= 0; i--) {
     if (!secs[i].getAttribute || secs[i].getAttribute('data-min') === '1') continue;
     secs[i].style.display = 'none';
     if (body.scrollHeight <= body.clientHeight + 1) break;
   }
+}
+/* 예약 줄이 가로로 잘리는가 — 글씨 설정(크게·특대)에서도 날짜·구간이 끝까지 보이게 */
+function panelOver(col) {
+  var els = col.querySelectorAll ? col.querySelectorAll('.rrow .rr,.rnote') : [], i, w;
+  for (i = 0; i < els.length; i++) {
+    if (!els[i].clientWidth) continue;
+    w = textW(els[i]);
+    if (w > els[i].clientWidth - 2) return true;
+  }
+  return false;
 }
 /* ── 오른쪽 예약·전달 패널 ────────────────────────────────────
    시트 '예약현황' 탭(서버 action=reserve) + 오늘 배차 탭 오른쪽 전달사항을 한 칸에 모은다.
