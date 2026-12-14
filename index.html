@@ -4365,12 +4365,13 @@ function admNumsHtml() {
     if (d.vehicles[i].runs.length) { vehTxt.push(d.vehicles[i].no + ' ' + d.vehicles[i].runs.length); n++; }
   }
   var now = runMinutes(nowHM()), left = 0;
+  var ahead = d && String(d.id || '') > realToday;      /* 오늘 이후 날짜면 아직 안 지난 배차다 */
   if (d) {
     for (i = 0; i < d.vehicles.length; i++) {
       var runs = d.vehicles[i].runs || [];
       for (var j = 0; j < runs.length; j++) {
         var m = runMinutes(runs[j].time);
-        if (m < 0 || m >= now) left++;
+        if (ahead || m < 0 || m >= now) left++;
       }
     }
   }

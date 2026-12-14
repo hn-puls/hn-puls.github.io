@@ -11,6 +11,10 @@
 </style>
 </head>
 <body>
-<div class="wrap"><iframe id="fr" src="/?v=46" title="hn-puls 384x821 검증"></iframe></div>
+<div class="wrap"><iframe id="fr" src="/" title="hn-puls 384x821 검증"></iframe></div>
+<script>
+  /* 캐시에 걸린 옛 화면을 보지 않도록 매번 다른 주소로 연다 */
+  document.getElementById('fr').src = '/?f=' + Date.now();
+</script>
 </body>
 </html>
