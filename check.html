@@ -14,16 +14,17 @@
 </head>
 <body>
 <!-- 임시 검증 페이지 — 스크린샷을 찍은 뒤 저장소에서 지운다(2026-12-15) -->
-<iframe id="p" src="/index.html?v=chek4"></iframe>
-<div id="tw"><iframe id="t" src="/tv?v=chek4"></iframe></div>
+<iframe id="p" src="/index.html"></iframe>
+<div id="tw"><iframe id="t" src="/tv"></iframe></div>
 <script>
-var P = document.getElementById('p'), T = document.getElementById('t');
-var CSV = null, PW = null, TW = null;
-
-/* 12/14 검증 시트(저장소 tools/fixtures) — TV 두 줄 지금 카드를 보여 주려고 */
+/* 폰 앱(384×821) — 라이브 시트(12/15 노래교실) 그대로, 시각만 13:03.
+   13:00 임평규(5988) · 13:05 박찬영(3439) 이 같은 창에서 함께 반짝인다. */
+/* TV(1920×1080) — 오늘은 노래교실이라 시트에 출발지·목적지가 없다.
+   두 줄 지금 카드(출발지 - 목적지)를 보려고 저장소의 12/14 검증 시트(tools fixtures)로 그린다. */
+var CSV = null;
 (function () {
   var x = new XMLHttpRequest();
-  x.open('GET', '/tools/fixtures/tab-12-14.csv?_=' + Date.now(), true);
+  x.open('GET', '/tools/fixtures/tab-12-14.csv', true);
   x.onload = function () { CSV = x.responseText; };
   x.send();
 })();
@@ -31,43 +32,42 @@ var CSV = null, PW = null, TW = null;
 var n = 0;
 var iv = setInterval(function () {
   n++;
+  var P = document.getElementById('p'), T = document.getElementById('t');
 
-  /* 폰 앱(384×821) — 라이브 시트(12/15 노래교실) 그대로, 시각만 13:03.
-     13:00 임평규(5988) · 13:05 박찬영(3439) 이 같은 창에서 함께 반짝인다. */
   try {
-    PW = PW || P.contentWindow;
-    if (PW && PW.renderAll && PW.S) {
-      PW.__TODAY = '2026-12-15';
-      PW.__NOWMIN = 13 * 60 + 3;
-      PW.S.date = '2026-12-15';
-      PW.S.veh = 'all';
-      if (PW.M && PW.M.loaded) PW.renderAll();
+    var pw = P.contentWindow;
+    if (pw && pw.renderAll && pw.S && pw.M && pw.M.loaded) {
+      pw.__TODAY = '2026-12-15';
+      pw.__NOWMIN = 13 * 60 + 3;
+      pw.S.date = '2026-12-15';
+      pw.S.veh = 'all';
+      pw.renderAll();
     }
   } catch (e) { document.title = 'p:' + e.message; }
 
-  /* TV(1920×1080) — 12/14 검증 시트로 그리고, 타이머를 멈춰 화면을 고정한다. */
   try {
-    TW = TW || T.contentWindow;
-    if (TW && TW.T && TW.drawCols) {
+    var w = T.contentWindow;
+    if (w && w.T && w.drawCols && w.document.readyState === 'complete') {
       var base = new Date('2026-12-14T09:12:00+09:00').getTime();
-      if (TW.T.pollTimer) { TW.clearInterval(TW.T.pollTimer); TW.T.pollTimer = null; }
-      if (TW.T.clockTimer) { TW.clearInterval(TW.T.clockTimer); TW.T.clockTimer = null; }
-      if (TW.T.verTimer) { TW.clearInterval(TW.T.verTimer); TW.T.verTimer = null; }
-      if (CSV && TW.gridFromCsv) {
-        TW.Date.now = function () { return base; };
-        TW.T.tab = '12-14';
-        TW.T.gridISO = '2026-12-14';
-        TW.T.wantISO = '2026-12-14';
-        TW.T.grid = TW.gridFromCsv(CSV);
-        TW.T.at = base;
-        TW.drawClock(); TW.drawSummary(); TW.drawCols(); TW.drawFoot();
+      if (w.T.pollTimer) { w.clearInterval(w.T.pollTimer); w.T.pollTimer = null; }
+      if (w.T.clockTimer) { w.clearInterval(w.T.clockTimer); w.T.clockTimer = null; }
+      if (w.T.verTimer) { w.clearInterval(w.T.verTimer); w.T.verTimer = null; }
+      if (CSV && w.gridFromCsv) {
+        w.Date.now = function () { return base; };
+        w.T.tab = '12-14';
+        w.T.gridISO = '2026-12-14';
+        w.T.wantISO = '2026-12-14';
+        w.T.grid = w.gridFromCsv(CSV);
+        w.T.at = base;
+        w.T.bad = false;
+        w.drawClock(); w.drawSummary(); w.drawCols(); w.drawFoot();
         document.title = '검증 프레임 · TV 2줄 확인';
       }
     }
   } catch (e) { document.title = 't:' + e.message; }
 
-  if (n >= 60) clearInterval(iv);
-}, 200);
+  if (n >= 80) clearInterval(iv);
+}, 250);
 </script>
 </body>
 </html>
