@@ -1109,8 +1109,13 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   /* ── 달력 — 7열이 화면 끝까지 늘어나지 않게 가운데 960px ── */
   #pCal{max-width:960px;margin:0 auto}
   #pCal .calhd{padding:1.05rem .3rem .5rem}
-  #pCal .gh{font-size:.8rem}
-  #pCal .gd .n{min-width:1.72rem;height:1.72rem;font-size:.95rem}
+  #pCal .gh{font-size:.8rem;padding:.42rem 0 .5rem}
+  #pCal .calcard{padding:.45rem .8rem .85rem}
+  /* 칸이 넓어지면 1:1 이면 137px 씩 세로로 길어져 한 달이 화면을 넘는다 — 높이를 잡아 6줄이 한눈에 */
+  #pCal .gd{aspect-ratio:auto;height:5.6rem;border-radius:.9rem;padding:.24rem .08rem .12rem}
+  #pCal .gd .n{min-width:1.85rem;height:1.85rem;font-size:1.02rem}
+  #pCal .gd .hol{font-size:.66rem;height:1rem;line-height:1rem}
+  #pCal .gd .marks{height:.4rem;min-height:.4rem}
   #pCal .gd .marks i{width:.32rem;height:.32rem}
   #pCal .gd .wxi{width:.82rem;height:.82rem;font-size:.7rem}
 
@@ -1170,6 +1175,9 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   #eSheet .frm{display:grid;grid-template-columns:1fr 1fr;column-gap:1.5rem}
   #eSheet .frm .fld{min-width:0}
   #eSheet .frm .fld>span{flex:0 0 3.4rem;white-space:nowrap}
+  /* 넓은 2열 입력에서는 값을 오른쪽 끝에 붙이지 않고 라벨 옆에 붙여 읽는다 */
+  #eSheet .frm .fld input{text-align:left;padding-left:.1rem}
+  #eSheet .frm .fld .chips{margin-left:.35rem}
   #eSheet .blk .btn.wide,#eSheet .blk .ghost.wide{max-width:460px;margin-left:auto;margin-right:auto}
   #eSheet .favwrap{margin-top:.9rem}
   .lock-card{max-width:24rem}
