@@ -14,7 +14,8 @@
   var w = parseInt(q.get('w') || '1440', 10), h = parseInt(q.get('h') || '900', 10);
   var f = document.getElementById('f');
   f.style.width = w + 'px'; f.style.height = h + 'px';
-  f.src = '/?r=' + Date.now();
+  var src = q.get('src') || '/';
+  f.src = src + (src.indexOf('?') < 0 ? '?' : '&') + 'r=' + Date.now();
   window.ready = function () {
     try {
       var W = f.contentWindow, D = f.contentDocument;
