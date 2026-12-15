@@ -151,9 +151,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .run.now .nm .tg.tj{background:#DCF5E4;color:#055E37}
 .run.old .nm .tg.ts{background:#E6E1F7;color:#4A3AA8}
 .run.old .nm .tg.tj{background:#D8EEE2;color:#0A6142}
-/* 이름·구간은 **자르지 않는다** — 글씨 배율(--k)이 칸에 맞춰 줄어든다(…로 생략하지 않는다) */
+/* 이름·구간은 **자르지 않는다** — 글씨 배율(--k)이 칸에 맞춰 줄어든다(…로 생략하지 않는다)
+   단, 하한(G_ROW_MIN 0.45)까지 줄여도 안 들어가는 아주 긴 구간 **그 한 줄만** …로 생략한다. */
 .run .nm{min-width:0;font-weight:900;letter-spacing:-.035em;color:#0F172A;white-space:nowrap;overflow:hidden}.run .rt{min-width:0;font-size:calc(.94em*var(--g,1));font-weight:800;color:#1E293B;word-spacing:.08em;
   letter-spacing:-.015em;white-space:nowrap;overflow:hidden}
+/* 아주 긴 구간 한 줄 — 하한에서도 안 들어가면 그 줄만 …로 생략한다.
+   2026-12-15 지시: 그 한 줄 때문에 칸 전체의 시간·이름 크기(0.689배)와 칸 규격이 작아지면 안 된다. */
+.run[data-rtcut="1"] .rt{text-overflow:ellipsis}
 .run .tag{align-self:center}
 /* 지난 배차 — 한 단 작은 글씨 1줄, 그러나 읽히게 */
 .run.old{background:#F4F7FA;border-color:var(--ln)}
@@ -1485,7 +1489,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261215T171327-41a75966e4';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T174538-20428959e5';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2158,8 +2162,12 @@ function drawCols() {
 var K_FLOOR = 0.30;        /* 글씨를 아무리 줄여도 이 아래로는 내려가지 않는다(가독 하한) */
 var K_READ = 0.52;         /* 세로 맞춤에서 글씨를 줄일 때의 하한 — 이보다 작으면 벽에서 못 읽는다 */
 /* 구간(.rt)만 폭에 맞추는 배율의 상한·하한 — 짧은 구간이 시간·이름보다 지나치게 거대해지지 않게,
-   아주 긴 구간도 이 아래로는 줄이지 않는다(읽히게). 둘 다 넘으면 칸 전체 글씨를 줄인다(fitCol 2차). */
-var G_ROW_MAX = 1.3, G_ROW_MIN = 0.70;
+   아주 긴 구간도 이 아래로는 줄이지 않는다(읽히게).
+   하한 0.45(2026-12-15 3차 지시): 예전 0.70 은 `09:30 강성오 산이면초두길83→28→가나안요양원` 같은 한 줄이
+   하한에서도 넘쳐 **그 한 줄 때문에 칸 전체(시간·이름) 글씨가 0.689배로 깎였다** — 세 차량 칸 규격이
+   달라 보인 원인. 이제 그런 줄은 이 하한까지 줄이고(1920 기준 28.9px → 13px) 칸 글씨는 그대로 둔다.
+   하한까지 줄여도 넘치는 아주 긴 구간만 **그 줄 하나**를 …로 생략한다(칸 전체 글씨는 안 깎는다). */
+var G_ROW_MAX = 1.3, G_ROW_MIN = 0.45;
 /* 세로 맞춤 단계 — ① 여백·줄 간격 먼저(글씨 그대로) ② 그래도 모자랄 때만 글씨까지. */
 var GY_STEPS = [0.92, 0.84, 0.76, 0.68, 0.60, 0.52, 0.45];
 var K_STEPS = [0.96, 0.92, 0.88, 0.84, 0.80, 0.76, 0.72, 0.68, 0.64, 0.60, 0.56, 0.52];
@@ -2193,6 +2201,7 @@ function fitCol(col) {
   for (i = 0; i < rows.length; i++) {
     r = rows[i];
     if (r.style && r.style.removeProperty) { r.style.removeProperty('display'); r.style.removeProperty('--g'); }
+    cutRt(r, false);                      /* …로 생략하던 표시도 지우고 다시 잰다 */
   }
   syncSecHeads(col);
   if (!body.clientHeight) { if (fs !== 1) col.style.removeProperty('--fs'); return; }   /* 숨은 화면·DOM 스텁 — 잴 수 없다 */
@@ -2319,7 +2328,11 @@ function colOver(col, rows, body) {
     r = rows[i];
     if (r.style && r.style.display === 'none') continue;
     if (r.scrollHeight > r.clientHeight + 1) return true;   /* 카드 안에서 위아래로 잘림 */
-    if (over(setCells(r))) return true;                     /* 이름·구간이 가로로 잘림 */
+    /* 하한(G_ROW_MIN)까지 줄여도 안 들어가 **그 줄 하나만** …로 생략하기로 한 줄은 가로 넘침으로 보지
+       않는다 — 그 한 줄 때문에 칸 전체(시간·이름) 글씨를 깎지 않는다(2026-12-15 지시). 이름 넘침은 그대로 본다. */
+    if (r.getAttribute && r.getAttribute('data-rtcut') === '1') {
+      if (over([r.querySelector('.nm')])) return true;
+    } else if (over(setCells(r))) return true;               /* 이름·구간이 가로로 잘림 */
   }
   return false;
 }
@@ -2374,6 +2387,17 @@ function growRows(col, rows, body) {
       apply(lo);
     }
   }
+  /* 마지막으로 표시를 새로 매긴다 — 하한(G_ROW_MIN)까지 줄여도 넘치는 구간만 그 줄에서 …로 생략.
+     (세로 맞춤으로 배율을 되돌렸거나 칸 글씨가 다시 줄어든 뒤에도 실제 값으로 다시 잰다.) */
+  for (i = 0; i < rows.length; i++) if (rows[i] && rows[i].querySelector) cutRt(rows[i], routeOver(rows[i]));
+}
+/* 그 줄의 구간이 하한까지 줄여도 안 들어가면 **그 줄만** …로 생략한다는 표시(data-rtcut).
+   이 표시가 붙은 줄은 colOver 가 가로 넘침으로 보지 않는다 — 칸 전체 글씨(시간·이름)는 큰 그대로. */
+function cutRt(r, on) {
+  if (!r || !r.setAttribute) return;
+  if (on) {
+    if (!(r.getAttribute && r.getAttribute('data-rtcut') === '1')) r.setAttribute('data-rtcut', '1');
+  } else if (r.removeAttribute) r.removeAttribute('data-rtcut');
 }
 /* 그 줄의 구간(.rt)이 쓸 수 있는 폭에 맞는 배율 — 시간·이름은 보지 않는다(크기를 바꾸지 않는다) */
 function rowFill(r) {
