@@ -43,7 +43,8 @@ T.addEventListener('load', function () {
   x.onload = function () {
     try {
       var csv = x.responseText;
-      w.SCRIPT_URL = 'https://invalid.example/none';     /* 5초 폴링이 화면을 덮지 않게 끊는다 */
+      /* 5초 폴링만 멈춘다(연결은 그대로 — 화면 아래 '연결됨' 표시 유지) */
+      if (w.T.pollTimer) { w.clearInterval(w.T.pollTimer); w.T.pollTimer = null; }
       w.T.tab = '12-14';
       w.T.gridISO = '2026-12-14';
       w.T.wantISO = '2026-12-14';
