@@ -3309,7 +3309,9 @@ function findRunForRec(d, rec) {
   if (!st && !sn) return null;
   for (var i = 0; i < d.vehicles.length; i++) {
     var v = d.vehicles[i];
-    if (rec.veh && v.no !== rec.veh) continue;
+    /* 옮긴 기록은 새 차량(rec.veh)이 아니라 **원래 차량**(rec.oveh)에서 옛 행을 찾는다 */
+    if (rec.oveh && v.no !== rec.oveh) continue;
+    if (!rec.oveh && rec.veh && v.no !== rec.veh) continue;
     for (var j = 0; j < v.runs.length; j++) {
       var r = v.runs[j];
       if ((r.time || '') === st && (r.name || '') === sn) return { run: r, veh: v };
@@ -3637,15 +3639,26 @@ function saveEdit() {
   hideOverlapWarn();
   var snap = JSON.stringify(EDITS.items);     /* 저장 전 상태 — 시트에 못 들어가면 이리로 되돌린다 */
   var rec = null, op;
+  /* 차량·날짜를 바꿔 저장하면 그 행은 **다른 시트 칸으로 옮기는 것**이다.
+     Apps Script 의 edit 은 요청에 실린 차량 열에서만 행을 찾으므로 그대로 보내면
+     새 열에서 옛 행을 찾다가 'row not found' 로 되돌아간다(2026-12-15 제보: 박찬영 3329→3439).
+     옮길 때는 op 를 'move' 로 두고 새 자리에 add → 옛 자리에서 del 두 단계로 보낸다. */
   if (EDIT.mode === 'edit' && EDIT.key) {
+    var oDate = String(EDIT.odate || EDIT.date || '');
+    var oVeh = String(EDIT.oveh || '');
+    var moved = (date !== oDate) || (String(EDIT.veh) !== oVeh);
+    var oldDay = moved ? M.byId[oDate] : null;
+    var oldTab = moved ? ((oldDay && oldDay.tab) || '') : '';
     rec = recFor(EDIT.key);
     if (rec) {
       rec.date = date; rec.veh = EDIT.veh; rec.val = val; rec.tab = tab;
+      if (moved) { rec.from = oDate; rec.oveh = oVeh; rec.otab = oldTab; }
     } else {
-      rec = { id: newId(), op: 'edit', date: date, from: EDIT.date, tab: tab, veh: EDIT.veh, key: EDIT.key, src: EDIT.src || { time: EDIT.time, name: EDIT.name }, val: val };
+      rec = { id: newId(), op: 'edit', date: date, from: (moved ? oDate : EDIT.date), tab: tab, veh: EDIT.veh, key: EDIT.key, src: EDIT.src || { time: EDIT.time, name: EDIT.name }, val: val };
+      if (moved) { rec.oveh = oVeh; rec.otab = oldTab; }
       EDITS.items.push(rec);
     }
-    op = 'edit';
+    op = moved ? 'move' : 'edit';
   } else {
     var key = 'x|' + date + '|' + EDIT.veh + '|' + time + '|' + name, k2 = key, n = 1;
     while (recFor(k2)) { n++; k2 = key + '#' + n; }
@@ -3758,6 +3771,7 @@ function shortErr(e) {
 }
 function syncOut(op, rec, day, snap) {
   if (!SCRIPT_URL) { toast('시트 연동 주소가 없습니다 · 설정에서 연결해 주세요'); return; }
+  if (op === 'move') { moveOut(rec, day, snap); return; }
   var src = rec.src || { time: '', name: '' };
   var val = rec.val || { time: '', name: '' };
   var tabName = (day && day.tab) || rec.tab || '';
@@ -3833,6 +3847,122 @@ function syncOut(op, rec, day, snap) {
   }
   postScript(payload(op, null, null), function (state, res) { done(state, res, false); });
 }
+
+/* ═══ 차량·날짜 옮기기 — 새 자리에 먼저 넣고, 확인되면 옛 자리에서 지운다 ═════
+   Apps Script 의 dispatch(edit) 은 요청에 실린 차량 번호 열에서만 행을 찾는다.
+   차량(3329→3439)이나 날짜 탭을 바꿔 edit 을 보내면 새 열에서 옛 행을 찾다가
+   'row not found' 로 되돌아간다 — 배포된 v20 을 건드리지 않고 풀려면 두 단계로 옮긴다.
+   1) add(새 탭·새 차량)  → 성공해야만 2) del(옛 탭·옛 차량)
+   add 가 실패하면 옛 행은 그대로 두고 화면도 저장 전으로 되돌린다(이중 행 금지). */
+function dispatchBody(o, tabName, veh, val, src) {
+  var isDel = (o === 'del');
+  val = val || {}; src = src || {};
+  return {
+    secret: SCRIPT_SECRET,
+    action: 'dispatch',
+    op: o,
+    tab: tabName || '',
+    veh: veh || '',
+    name: (isDel ? (src.name || '') : (val.name || '')),
+    time: (isDel ? (src.time || '') : (val.time || '')),
+    route: (isDel ? '' : (val.route || '')),
+    matchTime: (isDel ? (src.time || '') : ''),
+    matchName: (isDel ? (src.name || '') : ''),
+    actor: nick()
+  };
+}
+/* 옮긴 기록은 시트가 새 자리에서 확인해 주면 더 할 일이 없다 — 화면은 시트만 보여 준다 */
+function dropMoveRec(id) {
+  var n = EDITS.items.length, i;
+  for (i = n - 1; i >= 0; i--) if (EDITS.items[i] && EDITS.items[i].id === id) EDITS.items.splice(i, 1);
+  if (EDITS.items.length !== n) { saveEdits(); renderEditCount(); }
+  rebuild();
+  renderAll();
+}
+function moveOut(rec, day, snap) {
+  var src = rec.src || { time: '', name: '' };
+  var val = rec.val || { time: '', name: '' };
+  var newTab = (day && day.tab) || rec.tab || '';
+  var newVeh = String(rec.veh || '');
+  var oldDate = rec.from || rec.date || '';
+  var oldDay = M.byId[oldDate];
+  var oldTab = (rec.otab != null && rec.otab !== '') ? rec.otab : ((oldDay && oldDay.tab) || '');
+  var oldVeh = String(rec.oveh || '');
+  var over = false;
+  if (!newTab) {
+    revertEdits(snap);
+    toast('옮길 날짜의 시트 탭이 없어 저장하지 못했어요 (시트 그대로 되돌렸어요)');
+    return;
+  }
+  function fail(why) {
+    if (over) return;
+    over = true;
+    revertEdits(snap);
+    toast(why);
+  }
+  /* 시트가 거절한 이유를 그대로 안내한다(권한·잠금은 그에 맞는 처리까지) */
+  function whyFail(state, res) {
+    if (state === 'denied') return '로그인이 필요합니다 · 다시 로그인해 주세요 (시트 그대로 되돌렸어요)';
+    if (state === 'fail') return '시트에 저장하지 못했어요 · 연결을 확인해 주세요 (시트 그대로 되돌렸어요)';
+    if (state === 'ok' && res && res.ok === false) {
+      var err = String(res.error || '');
+      if (/unauthorized/i.test(err)) { authLost(); return '로그인이 풀렸습니다 · 다시 로그인해 주세요 (시트 그대로 되돌렸어요)'; }
+      if (/readonly/i.test(err)) { setRoLocal(true); return '읽기 전용 직책입니다 · 시트에 쓰지 않았어요'; }
+      return '시트에 저장하지 못했어요 · ' + shortErr(err) + ' (시트 그대로 되돌렸어요)';
+    }
+    return '';
+  }
+  function msgOf() {
+    if (oldDate !== rec.date && oldVeh !== newVeh) return '날짜·차량을 옮겼어요';
+    if (oldDate !== rec.date) return '날짜를 옮겼어요';
+    return '차량을 ' + newVeh + '로 옮겼어요';
+  }
+  /* 두 탭을 다시 읽고, 옮긴 기록을 정리한다(화면 = 시트) */
+  function finish(delErr) {
+    over = true;
+    /* 새 자리에 들어간 값이 곧 시트의 원본이다 — 곧바로 또 고쳐도 그 값으로 행을 찾는다 */
+    rec.src = { time: val.time || '', name: val.name || '' };
+    var tabs = [], i = 0;
+    if (oldTab && oldTab !== newTab) tabs.push(oldTab);
+    tabs.push(newTab);
+    function next() {
+      if (i >= tabs.length) {
+        /* 두 탭이 다 새로 들어온 뒤에 기록을 지운다 — 중간에 행이 사라지거나 겹쳐 보이지 않게 */
+        dropMoveRec(rec.id);
+        if (delErr) toast('새 자리에는 넣었어요 · 옛 행은 지우지 못했어요 (' + shortErr(delErr) + ') · 양쪽을 다시 읽었어요');
+        else toast(msgOf());
+        return;
+      }
+      reloadTabThen(tabs[i++], next);
+    }
+    next();
+  }
+  /* 2단계: 옛 자리에서 지운다(옛 행이 이미 없으면 지울 것도 없다) */
+  function step2() {
+    if (!oldTab) { finish(''); return; }
+    postScript(dispatchBody('del', oldTab, oldVeh, val, src), function (state, res) {
+      var err = (state === 'ok' && res && res.ok === false) ? String(res.error || '') : '';
+      if (err && !/row not found/i.test(err)) { finish(err); return; }
+      if (state === 'denied') { finish('로그인이 필요합니다'); return; }
+      if (state === 'fail') { finish('연결을 확인해 주세요'); return; }
+      finish('');
+    });
+  }
+  /* 1단계: 새 자리에 넣는다 — 여기서 실패하면 아무것도 지우지 않는다 */
+  postScript(dispatchBody('add', newTab, newVeh, val, src), function (state, res) {
+    var why = whyFail(state, res);
+    if (why) { fail(why); return; }
+    if (state === 'sent') {
+      /* 응답을 읽지 못하는 환경 — 새 탭을 다시 읽어 실제로 들어갔는지 확인한 뒤에만 지운다 */
+      refreshTabThen(newTab, function (confirmed) {
+        if (confirmed) step2();
+        else fail('시트에 저장을 확인하지 못했어요 · 시트 그대로 되돌렸어요');
+      });
+      return;
+    }
+    step2();
+  });
+}
 function saveScriptUrl() {
   var v = trimStr((byId('set_script') || {}).value);
   SCRIPT_URL = v || DEFAULT_SCRIPT_URL || '';
@@ -3892,6 +4022,18 @@ function dropConfirmedEdits() {
   }
   if (dropped) EDITS.items = keep;
   return dropped;
+}
+/* 방금 쓴 탭 하나만 다시 읽어 모델만 바꾼다 — 기기 수정 기록은 건드리지 않는다.
+   (옮기기: 두 탭을 다 읽은 뒤에 기록을 지워 중간에 행이 사라지거나 겹쳐 보이지 않게) */
+function reloadTabThen(tabName, cb) {
+  if (!tabName) { if (cb) cb(false); return; }
+  fetchTab(tabName, function (grid) {
+    if (!grid || gridDefect(classifyGrid(grid), grid, (LD.map[tabName] || {}).kind)) { if (cb) cb(false); return; }
+    var kind = classifyGrid(grid), data = parseByKind(kind, grid);
+    LD.map[tabName] = putTab(tabName, kind, data);
+    storeTab(tabName, kind, data);
+    if (cb) cb(true);
+  });
 }
 /* 방금 쓴 탭 하나만 다시 읽어 시트 기준으로 모델을 맞춘다 */
 function refreshTabThen(tabName, cb) {
