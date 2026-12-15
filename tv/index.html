@@ -115,7 +115,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
    · --k = **칸에 맞출 때** 줄이는 배율(fitCol) — 이름·구간이 가로로 넘칠 때 쓴다
    · --gy = **세로만** 모자랄 때 먼저 줄이는 여백 배율(fitCol 2단계) — 카드 안쪽 여백·줄 간격만 조인다.
      글씨(--k)는 여백을 다 조여도 모자랄 때만 줄인다(이름 줄이 많아도 읽히게).
-   · --g = **그 줄이 제 폭을 채우는** 배율(growRows) — 글자가 적은 줄만 그만큼 커진다(줄마다 따로).
+   · --g = **그 줄의 구간(.rt)만** 제 폭에 맞추는 배율(growRows) — 시간·이름은 이 배율을 받지 않아
+     **모든 줄이 같은 크기**로 세로로 정갈하게 서고, 남는 가로 폭은 구간 글씨가 채운다(2026-12-15 지시).
    · --l = 칸 전체 단계(lvl1·lvl2), --fs = 화면 글씨 설정(작게·보통·크게·특대) */
 /* 카드는 **글씨에 딱 맞게**(flex:0 0 auto) — 위아래로 늘어나 빈 공백을 만들지 않는다(2026-12-15 지시).
    카드 안쪽 위아래 여백은 .34rem — 글씨에 딱 붙지 않고 숨 쉴 만큼만(2026-12-15 2차 지시). */
@@ -126,7 +127,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
   padding:calc(.34rem*var(--k,1)*var(--gy,1)) calc(.62rem*var(--k,1));border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
   font-variant-numeric:tabular-nums;overflow:hidden;
   --r:clamp(22px,1.6vw,33px);
-  font-size:calc(var(--r)*var(--k,1)*var(--g,1)*var(--l,1)*var(--fs,1))}
+  font-size:calc(var(--r)*var(--k,1)*var(--l,1)*var(--fs,1))}   /* 시간·이름 = 이 크기 그대로(줄마다 같다) */
 .run .tm{font-weight:900;letter-spacing:-.02em;color:#0F172A;white-space:nowrap;text-align:right}
 /* ── 이름 옆 배지 — 수급자 · 재가 (시트 '이용자 입력셀' 이름 뒤쪽 칸에서 자동) ──
    · 배차 카드(.run): 배지가 있는 줄만 이름이 두 줄이 된다(나머지 줄은 높이·모양 그대로).
@@ -151,7 +152,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .run.old .nm .tg.ts{background:#E6E1F7;color:#4A3AA8}
 .run.old .nm .tg.tj{background:#D8EEE2;color:#0A6142}
 /* 이름·구간은 **자르지 않는다** — 글씨 배율(--k)이 칸에 맞춰 줄어든다(…로 생략하지 않는다) */
-.run .nm{min-width:0;font-weight:900;letter-spacing:-.035em;color:#0F172A;white-space:nowrap;overflow:hidden}.run .rt{min-width:0;font-size:.94em;font-weight:800;color:#1E293B;word-spacing:.08em;
+.run .nm{min-width:0;font-weight:900;letter-spacing:-.035em;color:#0F172A;white-space:nowrap;overflow:hidden}.run .rt{min-width:0;font-size:calc(.94em*var(--g,1));font-weight:800;color:#1E293B;word-spacing:.08em;
   letter-spacing:-.015em;white-space:nowrap;overflow:hidden}
 .run .tag{align-self:center}
 /* 지난 배차 — 한 단 작은 글씨 1줄, 그러나 읽히게 */
@@ -178,7 +179,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .run.now .nm{grid-area:nm}
 .run.now .rt{grid-area:rt;align-self:center}
 .run.now .tm,.run.now .nm{color:#6A4200}
-.run.now .rt{color:#7C5212;font-weight:900;font-size:.9em}
+.run.now .rt{color:#7C5212;font-weight:900;font-size:calc(.9em*var(--g,1))}
 .run.now::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:linear-gradient(100deg,rgba(255,255,255,0) 33%,rgba(255,253,231,.85) 50%,rgba(255,255,255,0) 67%);
   transform:translateX(-135%);animation:nowSweep 7.2s ease-in-out infinite}
@@ -1484,7 +1485,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261215T170802-c364bfcbd5';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T171327-41a75966e4';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2156,8 +2157,9 @@ function drawCols() {
    · 가로(시간·이름·구간)와 오른쪽 예약·전달 칸도 잘리지 않게 맞춘다. */
 var K_FLOOR = 0.30;        /* 글씨를 아무리 줄여도 이 아래로는 내려가지 않는다(가독 하한) */
 var K_READ = 0.52;         /* 세로 맞춤에서 글씨를 줄일 때의 하한 — 이보다 작으면 벽에서 못 읽는다 */
-/* 줄마다 가로를 채우는 상한 — 짧은 줄이 지나치게 거대해지지 않게 */
-var G_ROW_MAX = 1.5;
+/* 구간(.rt)만 폭에 맞추는 배율의 상한·하한 — 짧은 구간이 시간·이름보다 지나치게 거대해지지 않게,
+   아주 긴 구간도 이 아래로는 줄이지 않는다(읽히게). 둘 다 넘으면 칸 전체 글씨를 줄인다(fitCol 2차). */
+var G_ROW_MAX = 1.3, G_ROW_MIN = 0.70;
 /* 세로 맞춤 단계 — ① 여백·줄 간격 먼저(글씨 그대로) ② 그래도 모자랄 때만 글씨까지. */
 var GY_STEPS = [0.92, 0.84, 0.76, 0.68, 0.60, 0.52, 0.45];
 var K_STEPS = [0.96, 0.92, 0.88, 0.84, 0.80, 0.76, 0.72, 0.68, 0.64, 0.60, 0.56, 0.52];
@@ -2194,8 +2196,15 @@ function fitCol(col) {
   }
   syncSecHeads(col);
   if (!body.clientHeight) { if (fs !== 1) col.style.removeProperty('--fs'); return; }   /* 숨은 화면·DOM 스텁 — 잴 수 없다 */
-  if (colOver(col, rows, body)) squeezeCol(col, body, rows);
-  growRows(col, rows, body);                          /* 줄마다 제 폭에 맞춰 글씨를 키운다 */
+  growRows(col, rows, body);          /* 구간(.rt)만 그 줄에 남은 폭에 맞춘다 — 시간·이름은 모든 줄 같은 크기 */
+  if (colOver(col, rows, body)) {
+    /* 구간을 상한·하한 안에서 맞춰도 넘치면(이름이 아주 길거나 구간이 너무 김) **칸 전체 글씨**를 줄인다.
+       구간 배율은 먼저 1로 되돌려 놓고 재야 기준 크기에서 맞춘다(맞춘 뒤 다시 한 번 폭에 맞춘다). */
+    for (i = 0; i < rows.length; i++)
+      if (rows[i].style && rows[i].style.setProperty) rows[i].style.setProperty('--g', '1');
+    squeezeCol(col, body, rows);
+    growRows(col, rows, body);
+  }
   if (fs !== 1) {
     col.style.removeProperty('--fs');
     /* '가+' — 곱하면 칸을 넘치므로 그만큼 글씨 배율을 되돌려 **가득에서 멈춘다** */
@@ -2314,14 +2323,17 @@ function colOver(col, rows, body) {
   }
   return false;
 }
-/* ── 줄마다 제 폭에 맞춰 글씨 키우기(growRows) — 2026-12-15 사용자 지시 ──
-   · 글자가 많은 줄은 작게, 적은 줄은 그 줄의 가로 폭을 가득 채우게 **줄마다 따로** 키운다(--g).
-   · 상한(G_ROW_MAX)을 두어 짧은 줄이 지나치게 거대해지지 않게 하고,
-     칸 높이(세로)가 모자라면 키운 만큼을 **같은 비율로** 줄여 한 번에 맞춘다(스크롤 없이 다 보이게).
-   · 넘침 판정은 기존 그대로(over·colTall) — 1px 이라도 넘치면 그 직전에서 멈춘다. */
+/* ── 줄마다 **구간(.rt)만** 제 폭에 맞추기(growRows) — 2026-12-15 사용자 지시 ──
+   사용자 지시: **"시간 이름은 동일한 크기로"** (줄마다 `--g` 를 곱해 09:05 박찬영과 09:30 강성오의
+   시간·이름 크기가 달라지던 것을 바로잡는다). 그래서 이제 `--g` 는 **구간에만** 걸린다.
+   · 시간(.tm)·이름(.nm) = 칸 공통 배율(--k·--l·--fs)만 따른다 → 모든 줄이 **같은 크기**로 세로로 나란히 선다.
+   · 구간(.rt)만 그 줄에 남은 가로 폭에 맞춘다 — 짧은 구간은 남는 곳을 채우게 키우고, 긴 구간은 넘치지 않게 줄인다.
+   · 상한 G_ROW_MAX·하한 G_ROW_MIN 을 두어 짧은 구간이 지나치게 거대해지거나 긴 구간이 안 읽히게 되지 않게 한다.
+   · 세로(칸 높이)가 모자라면 키운 만큼(1 초과분)만 같은 비율로 되돌려 스크롤 없이 다 보이게 한다.
+   · 넘침 판정은 기존 그대로(over·colTall) — 1px 이라도 넘치면 그 구간만 조금 되돌린다. */
 function growRows(col, rows, body) {
   if (!col || !col.style || !col.style.setProperty) return;
-  var i, r, gs = [];
+  var i, r, t, gs = [];
   for (i = 0; i < rows.length; i++) {
     r = rows[i];
     if (r && r.style && r.style.setProperty) r.style.setProperty('--g', '1');
@@ -2333,23 +2345,22 @@ function growRows(col, rows, body) {
     if (!r || !r.style || !r.style.setProperty) continue;
     if (r.style.display === 'none') continue;
     gs[i] = rowFill(r);
-    if (gs[i] > 1) {
+    r.style.setProperty('--g', String(gs[i]));
+    /* 반올림·자간 오차로 그 구간이 1px 이라도 넘치면 그 구간만 조금 되돌린다(넘침 0 유지) */
+    for (t = 0; t < 12 && gs[i] > G_ROW_MIN && routeOver(r); t++) {
+      gs[i] = Math.round((gs[i] - Math.max(0.01, gs[i] * 0.04)) * 1000) / 1000;
+      if (gs[i] < G_ROW_MIN) gs[i] = G_ROW_MIN;
       r.style.setProperty('--g', String(gs[i]));
-      /* 반올림·자간 오차로 1px 이라도 넘치면 그 줄만 조금 되돌린다(넘침 0 유지) */
-      for (var t = 0; t < 3 && over(setCells(r)); t++) {
-        gs[i] = Math.round((gs[i] - 0.03) * 1000) / 1000;
-        if (gs[i] <= 1) { gs[i] = 1; r.style.setProperty('--g', '1'); break; }
-        r.style.setProperty('--g', String(gs[i]));
-      }
     }
   }
-  /* 세로가 모자라면 키운 만큼(1 초과분)을 같은 비율로 줄인다 */
+  /* 세로가 모자라면 **키운 만큼만**(1 초과분) 같은 비율로 되돌린다 — 줄인 구간은 그대로 둔다 */
   if (colTall(col, rows, body)) {
     var lo = 0, hi = 1, mid, j, k;
     var apply = function (s) {
+      var g;
       for (k = 0; k < rows.length; k++) {
         if (!rows[k] || !rows[k].style || !rows[k].style.setProperty) continue;
-        var g = rows[k].style.display === 'none' ? 1 : (1 + (gs[k] - 1) * s);
+        g = gs[k] <= 1 ? gs[k] : (1 + (gs[k] - 1) * s);
         rows[k].style.setProperty('--g', String(Math.round(g * 1000) / 1000));
       }
     };
@@ -2364,34 +2375,23 @@ function growRows(col, rows, body) {
     }
   }
 }
-/* 그 줄이 가로로 가득 차는 배율 — 지금 글씨에서 필요한 폭(need)과 쓸 수 있는 폭(avail)의 비 */
+/* 그 줄의 구간(.rt)이 쓸 수 있는 폭에 맞는 배율 — 시간·이름은 보지 않는다(크기를 바꾸지 않는다) */
 function rowFill(r) {
-  var rt = r.querySelector('.rt'), nm = r.querySelector('.nm'), tm = r.querySelector('.tm');
-  if (!rt || !nm || !tm) return 1;
-  var cs = null;
-  try { cs = window.getComputedStyle(r); } catch (e) { cs = null; }
-  if (!cs) return 1;
-  var padL = parseFloat(cs.paddingLeft) || 0, padR = parseFloat(cs.paddingRight) || 0;
-  var gap = parseFloat(cs.columnGap) || 0;
-  var avail = r.clientWidth - padL - padR - 6;      /* 구간 칸에 두는 6px 여유(over 와 같게) */
-  /* 이름 칸은 배지(수급자·재가)가 이름 아래 붙으면 그만큼 넓다 — 칸 자체 폭도 함께 본다 */
-  var nmw = textW(nm), nmbox = nm.getBoundingClientRect ? nm.getBoundingClientRect().width : 0;
-  if (nmbox > nmw) nmw = nmbox;
-  var need = textW(tm) + nmw + gap * 2;
-  var now = r.className && String(r.className).indexOf('now') >= 0;
-  if (now) {
-    /* 지금 카드는 두 줄 — 1째 줄(시간·이름·배지)과 2째 줄(구간) 중 넓은 쪽이 한계 */
-    var tag = r.querySelector('.tag');
-    var l1 = textW(tm) + nmw + gap + (tag ? tag.getBoundingClientRect().width + gap : 0);
-    need = Math.max(l1, textW(rt));
-  } else {
-    need += textW(rt);
-  }
+  var rt = r.querySelector('.rt');
+  if (!rt || !rt.clientWidth) return 1;
+  var avail = rt.clientWidth - 6;          /* 구간 칸에 두는 6px 여유(over 와 같게) */
+  var need = textW(rt);
   if (!(need > 0) || !(avail > 0)) return 1;
   var g = avail / need;
-  if (!(g > 1)) return 1;
   if (g > G_ROW_MAX) g = G_ROW_MAX;
+  if (g < G_ROW_MIN) g = G_ROW_MIN;
   return Math.round(g * 1000) / 1000;
+}
+/* 그 줄의 구간 글씨가 칸 밖으로 넘쳤는가 */
+function routeOver(r) {
+  var rt = r.querySelector('.rt');
+  if (!rt || !rt.clientWidth) return false;
+  return textW(rt) > rt.clientWidth - 6;
 }
 function setCells(row) {
   return [row.querySelector('.rt'), row.querySelector('.nm')];
