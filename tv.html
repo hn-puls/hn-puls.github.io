@@ -120,7 +120,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 /* 카드는 **글씨에 딱 맞게**(flex:0 0 auto) — 위아래로 늘어나 빈 공백을 만들지 않는다(2026-12-15 지시).
    카드 안쪽 위아래 여백은 .34rem — 글씨에 딱 붙지 않고 숨 쉴 만큼만(2026-12-15 2차 지시). */
 .run{flex:0 0 auto;display:grid;position:relative;
-  grid-template-columns:2.6em minmax(0,auto) minmax(0,1fr) auto;    /* 시간 칸은 em — 글씨 배율에 함께 늘고 줄어 정렬이 유지된다 */
+  grid-template-columns:2.6em minmax(0,auto) minmax(0,1fr);    /* 시간 칸은 em — 글씨 배율에 함께 늘고 줄어 정렬이 유지된다.
+     배지 칸은 지금 카드에만 있으므로(.run.now) 보통 줄은 3칸 — 오른쪽 빈 칸·칸 사이 여백만큼 글씨가 더 넓게 쓴다(2026-12-15). */
   align-items:center;column-gap:.42em;line-height:1.16;
   padding:calc(.34rem*var(--k,1)*var(--gy,1)) calc(.62rem*var(--k,1));border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
   font-variant-numeric:tabular-nums;overflow:hidden;
@@ -1483,7 +1484,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261215T170400-130bf70dc5';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T170550-0af282691e';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
