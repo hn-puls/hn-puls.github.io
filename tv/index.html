@@ -101,23 +101,25 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .dot.v1{background:var(--v1)}.dot.v2{background:var(--v2)}.dot.v3{background:var(--v3)}.dot.v4{background:var(--v4)}
 .drv{font-size:clamp(16px,1.15vw,24px);font-weight:800;color:#334155;letter-spacing:-.02em}
 .vcnt{margin-left:auto;font-size:clamp(15px,1.05vw,22px);font-weight:900;color:#475569;font-variant-numeric:tabular-nums}
-.vbody{flex:1 1 auto;min-height:0;overflow:auto;padding:calc(.6rem*var(--k,1)) calc(.6rem*var(--k,1)) calc(.7rem*var(--k,1));display:flex;flex-direction:column;gap:calc(.4rem*var(--k,1));scrollbar-width:none;justify-content:flex-start}
+.vbody{flex:1 1 auto;min-height:0;overflow:auto;padding:calc(.6rem*var(--k,1)) calc(.6rem*var(--k,1)) calc(.7rem*var(--k,1));display:flex;flex-direction:column;gap:calc(.4rem*var(--k,1)*var(--gy,1));scrollbar-width:none;justify-content:flex-start}
 .vbody::-webkit-scrollbar{display:none}
 /* 오전 / 오후 구분선 (2026-12-15 지시) — 예전 건수 머리글과 **같은 크기·톤**으로 시간대만 나눈다.
    · 12:00 전에는 오전 → 오후, 12:00 이후에는 오후가 위로 올라간다(오늘 배차표). 내일 배차표는 늘 오전 → 오후.
    · 그 시간대 배차가 0건이면 머리글도 없다. 시간 없는 줄(노래교실 이름 줄)은 머리글 없이 맨 아래. */
-.sec{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);color:#475569;font-weight:900;padding:.3rem .25rem .1rem;display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
+.sec{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);color:#475569;font-weight:900;padding:calc(.3rem*var(--gy,1)) .25rem calc(.1rem*var(--gy,1));display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
 .sec .pbar{flex:1 1 auto;height:2px;background:var(--ln2)}
 .sec i{font-style:normal;font-variant-numeric:tabular-nums}
 .prow{display:none}   /* “… N건 더” — 이제 접지 않고 전부 보여 준다(자리만 남겨 둔다) */
 /* 배차 카드 — **한 줄**: 시간 · 이름 · 출발→도착  (+ 지금 줄은 오른쪽 끝에 배지)
    · --r = 그 줄의 기준 글씨 크기 — 지난 < 보통 < 지금
-   · --k = **그 줄만** 넘칠 때 줄이는 배율(JS fitRows) — 한 줄이 길다고 칸 전체를 작게 만들지 않는다
+   · --k = **칸에 맞출 때** 줄이는 배율(fitCol) — 이름·구간이 가로로 넘칠 때 쓴다
+   · --gy = **세로만** 모자랄 때 먼저 줄이는 여백 배율(fitCol 2단계) — 카드 안쪽 여백·줄 간격만 조인다.
+     글씨(--k)는 여백을 다 조여도 모자랄 때만 줄인다(이름 줄이 많아도 읽히게).
    · --l = 칸 전체 단계(lvl1·lvl2), --fs = 화면 글씨 설정(작게·보통·크게·특대) */
 .run{flex:1 1 auto;display:grid;position:relative;max-height:5.2rem;
   grid-template-columns:2.6em minmax(0,auto) minmax(0,1fr) auto;    /* 시간 칸은 em — 글씨 배율에 함께 늘고 줄어 정렬이 유지된다 */
   align-items:center;column-gap:.42em;
-  padding:calc(.3rem*var(--k,1)) calc(.62rem*var(--k,1));border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
+  padding:calc(.3rem*var(--k,1)*var(--gy,1)) calc(.62rem*var(--k,1));border-radius:.62rem;background:var(--card2);border:1px solid var(--ln2);
   font-variant-numeric:tabular-nums;overflow:hidden;
   --r:clamp(20px,1.44vw,29px);
   font-size:calc(var(--r)*var(--k,1)*var(--l,1)*var(--fs,1))}
@@ -158,7 +160,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 /* 지금 배차 — **이용자 카드만 두 줄**(2026-12-15 지시: "해당시간 이용자만 2칸 — 1째칸 시간·이름, 2째칸 출발지 - 목적지").
    나머지 카드(지난·보통·다음)는 한 줄 그대로 동결. 가장 큰 글씨 + 고급스러운 샴페인 골드가 은은하게 반짝인다(파랑 강조 없음).
    앱·피클 미니앱과 같은 팔레트(#FDEFC6 · #FFF8E1 · #E9B01F · #6A4200)로 통일했다. */
-.run.now{--r:clamp(26px,1.9vw,38px);max-height:8.4rem;padding:calc(.34rem*var(--k,1)) calc(.8rem*var(--k,1));
+.run.now{--r:clamp(26px,1.9vw,38px);max-height:8.4rem;padding:calc(.34rem*var(--k,1)*var(--gy,1)) calc(.8rem*var(--k,1));
   grid-template-columns:2.6em minmax(0,1fr) auto;
   grid-template-areas:"tm nm tag" "rt rt rt";
   row-gap:.1em;
@@ -191,7 +193,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .vempty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:clamp(18px,1.3vw,24px);font-weight:800;text-align:center;padding:1rem}
 .vnote{flex:0 0 auto;margin-top:auto;padding:.55rem .7rem;border-radius:.6rem;background:rgba(247,144,9,.08);border:1px solid rgba(247,144,9,.22);color:#8A4B00;font-size:clamp(14px,.95vw,18px);font-weight:700;line-height:1.45;word-break:keep-all}
 /* ── 오른쪽 예약·전달 패널 — 오늘 배차 탭 오른쪽 전달사항(O~R열)만 ──
-   항목은 모두 **한 줄**(넘치면 글씨를 줄인다), 접거나 숨기지 않고 다 보여 준다 */
+   항목은 모두 **한 줄**(넘치면 글씨를 줄인다). 세로로 넘칠 때는 **오늘 이미 끝난 건(배차됨·종료·지난 시각)부터**
+   오래된 순서로 화면에서만 감추고(display:none — 시트 데이터는 그대로), 그래도 넘치면 글씨를 줄인다. */
 .rescol{--k:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--ln);border-radius:1rem;overflow:hidden;box-shadow:var(--sh)}
 .reshd{flex:0 0 auto;display:flex;align-items:center;gap:.5rem;padding:.7rem .9rem .6rem;border-bottom:1px solid var(--ln2);background:linear-gradient(180deg,#FFFDF7,#FFFFFF)}
 .reshd .ri{font-size:clamp(14px,1vw,19px);line-height:1}
@@ -1477,7 +1480,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261215T103105-ede3c2e7d6';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T111405-4483e81f8a';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2140,13 +2143,18 @@ function drawCols() {
   layoutSplits();           /* 칸 사이 드래그 손잡이 자리 */
 }
 /* ── 자동 맞춤 ───────────────────────────────────────────────
-   원칙(2026-12-14 사용자 확정):
+   원칙(2026-12-14 사용자 확정 · 2026-12-15 세로 맞춤 보강):
    · “… N건 더” 같은 줄은 **절대 넣지 않는다**.
    · 예정·지금 배차는 **한 건도 숨기지 않는다**.
    · 세로가 모자라면 **맨 위 지난 배차부터 하나씩** 걷어 내 자리에 맞춘다.
-   · 지난 배차를 다 걷어 내고도 넘치면, 그때만 글씨·여백(--k)을 줄인다.
+   · 지난 배차를 다 걷어 내고도 넘치면(화요일 이름 줄처럼 지난 줄이 없는 날) **카드 안쪽 여백·줄 간격
+     (--gy)부터 단계적으로 조인다** — 그리고 그래도 모자랄 때만 글씨(--k)를 단계적으로 줄인다.
    · 가로(시간·이름·구간)와 오른쪽 예약·전달 칸도 잘리지 않게 맞춘다. */
 var K_FLOOR = 0.30;        /* 글씨를 아무리 줄여도 이 아래로는 내려가지 않는다(가독 하한) */
+var K_READ = 0.52;         /* 세로 맞춤에서 글씨를 줄일 때의 하한 — 이보다 작으면 벽에서 못 읽는다 */
+/* 세로 맞춤 단계 — ① 여백·줄 간격 먼저(글씨 그대로) ② 그래도 모자랄 때만 글씨까지. */
+var GY_STEPS = [0.92, 0.84, 0.76, 0.68, 0.60, 0.52, 0.45];
+var K_STEPS = [0.96, 0.92, 0.88, 0.84, 0.80, 0.76, 0.72, 0.68, 0.64, 0.60, 0.56, 0.52];
 function fitCols() {
   var box = $('cols');
   if (!box || !box.children || !box.children.length) return;
@@ -2164,6 +2172,7 @@ function fitCol(col) {
   var rows = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, r;
   col.className = 'vcol';
   col.style.setProperty('--k', '1');
+  col.style.setProperty('--gy', '1');
   /* 다시 그릴 때마다 처음 상태로 되돌린다(숨겼던 지난 줄·오전/오후 머리글 복구) */
   for (i = 0; i < rows.length; i++) {
     r = rows[i];
@@ -2186,12 +2195,33 @@ function fitCol(col) {
     if (!colOver(col, rows, body)) return;
   }
 
-  /* 2) 가로(이름·구간)가 남아 넘치거나, 지난 배차를 다 걷어 내고도 세로가 넘치는 드문 경우 — 글씨·여백을 줄인다 */
-  var fits = function (k) {
-    col.style.setProperty('--k', String(k));
+  /* 2) 지난 줄을 다 걷어 내고도 **세로가** 넘치면(화요일 이름 줄처럼 지난 줄이 아예 없는 날)
+     — 카드 안쪽 여백·줄 간격(--gy)부터 단계적으로 조인다. 줄은 하나도 숨기지 않는다. */
+  var gy, k, tall = colSqueezed(col, rows, body), i2;
+  if (tall) {
+    for (i2 = 0; i2 < GY_STEPS.length; i2++) {
+      col.style.setProperty('--gy', String(GY_STEPS[i2]));
+      if (!colSqueezed(col, rows, body)) { tall = false; break; }
+    }
+  }
+  /* 3) 여백을 끝까지 조여도 모자라면 그때만 글씨(--k)를 단계적으로 줄인다(줄은 그대로 다 보인다) */
+  if (tall) {
+    for (i2 = 0; i2 < K_STEPS.length; i2++) {
+      k = K_STEPS[i2];
+      if (k < K_READ) break;
+      col.style.setProperty('--k', String(k));
+      if (!colSqueezed(col, rows, body)) { tall = false; break; }
+    }
+  }
+  if (!tall && !colOver(col, rows, body)) return;      /* 세로도 가로도 맞았다 */
+
+  /* 4) 가로(이름·구간)가 남아 넘치는 줄은 글씨를 줄여 맞춘다(이진 탐색·기존 그대로) */
+  var fits = function (kk) {
+    col.style.setProperty('--k', String(kk));
     return !colOver(col, rows, body);
   };
-  var lo = K_FLOOR, hi = 1, mid, j;
+  var lo = K_FLOOR, hi = parseFloat(col.style.getPropertyValue('--k')) || 1, mid, j;
+  if (fits(hi)) return;
   for (j = 0; j < 7; j++) {
     mid = Math.round(((lo + hi) / 2) * 1000) / 1000;
     if (fits(mid)) lo = mid; else hi = mid;
@@ -2225,6 +2255,20 @@ function colTall(col, rows, body) {
     r = rows[i];
     if (r.style && r.style.display === 'none') continue;
     if (r.scrollHeight > r.clientHeight + 1) return true;
+  }
+  return false;
+}
+/* 여백·글씨 맞춤(2·3단계)의 합격 기준 — **넘침 0**. 1px 여유를 두지 않는다
+   (지난 줄을 걷어 낼 때만 반올림 여유 1px 을 둔다: colTall) */
+function colSqueezed(col, rows, body) {
+  if (!body) body = col.querySelector('.vbody');
+  if (body && body.scrollHeight > body.clientHeight) return true;
+  var i, r;
+  rows = rows || (col.querySelectorAll ? col.querySelectorAll('.run') : []);
+  for (i = 0; i < rows.length; i++) {
+    r = rows[i];
+    if (r.style && r.style.display === 'none') continue;
+    if (r.scrollHeight > r.clientHeight) return true;   /* 카드 안에서 글자가 1px 이라도 잘림 */
   }
   return false;
 }
@@ -2298,23 +2342,99 @@ function colFits(col, body) {
   if (body.scrollHeight > body.clientHeight + 1) return false;
   return !colOver(col, null, body);
 }
-/* 예약 칸 — 줄을 **접지 않고** 글씨를 K_FLOOR 까지 줄여 모두 보이게 한다 */
+/* 예약 칸 — 넘치면 **오래된 완료 건부터** 하나씩 화면에서만 감추고(display:none — 시트 값은 그대로),
+   그래도 넘치면 글씨를 K_FLOOR 까지 줄여 모두 보이게 한다. */
 function fitPanel(col) {
   var body = col.querySelector('.resbody');
   if (!body || !col.style || !col.style.setProperty) return;
   col.style.setProperty('--k', '1');
+  panelShowAll(col);                                      /* 다시 그릴 때마다 처음 상태로 */
   if (!body.clientHeight) return;                          /* 숨은 화면·DOM 스텁 */
+  if (panelFits(col, body)) return;
+  /* 1) 오늘 이미 끝난 건(배차됨·종료·지난 시각)부터 오래된 순서로 하나씩 화면에서 가린다.
+        앞으로 남은 예약·고정 운행·전달·연차는 건드리지 않는다. */
+  var list = panelHideOrder(col), i;
+  for (i = 0; i < list.length; i++) {
+    if (list[i].style) list[i].style.display = 'none';
+    panelHeads(col);                                      /* 비어 버린 구역은 소제목까지 감춘다 */
+    panelCounts(col);                                     /* 구역 숫자를 '보임/전체'로 */
+    if (panelFits(col, body)) return;
+  }
+  /* 2) 완료 건을 다 가리고도 넘치면 그때만 글씨·여백을 줄인다 */
   var fits = function (k) {
     col.style.setProperty('--k', String(k));
-    return body.scrollHeight <= body.clientHeight + 1 && !panelOver(col);
+    return panelFits(col, body);
   };
-  if (fits(1)) return;
   var lo = K_FLOOR, hi = 1, mid, j;
   for (j = 0; j < 7; j++) {
     mid = Math.round(((lo + hi) / 2) * 1000) / 1000;
     if (fits(mid)) lo = mid; else hi = mid;
   }
   col.style.setProperty('--k', String(lo));
+}
+function panelFits(col, body) {
+  return body.scrollHeight <= body.clientHeight && !panelOver(col);
+}
+/* 가렸던 줄·구역·숫자를 처음 상태로 되돌린다 */
+function panelShowAll(col) {
+  var rows = col.querySelectorAll ? col.querySelectorAll('.rrow') : [],
+    secs = col.querySelectorAll ? col.querySelectorAll('.rsec') : [], i;
+  for (i = 0; i < rows.length; i++) if (rows[i].style && rows[i].style.removeProperty) rows[i].style.removeProperty('display');
+  for (i = 0; i < secs.length; i++) if (secs[i].style) secs[i].style.display = '';
+  panelCounts(col);
+}
+/* 가릴 순서 — 오늘 이미 끝난 건만(data-hide = 그 줄의 시각), **오래된 시각부터**.
+   같은 시각이면 화면에 그려진 순서(오늘 구역은 이미 날짜·시각 순이다)를 지킨다. */
+function panelHideOrder(col) {
+  var rows = col.querySelectorAll ? col.querySelectorAll('.rrow') : [], picked = [], out = [], i, v;
+  for (i = 0; i < rows.length; i++) {
+    v = rows[i].getAttribute ? rows[i].getAttribute('data-hide') : null;
+    if (v == null || v === '') continue;
+    picked.push({ r: rows[i], v: parseInt(v, 10) || 0, i: i });
+  }
+  picked.sort(function (a, b) { return (a.v - b.v) || (a.i - b.i); });
+  for (i = 0; i < picked.length; i++) out.push(picked[i].r);
+  return out;
+}
+/* 구역(rsec) 소제목 — 그 구역에 보이는 항목이 하나도 없으면 소제목째 감춘다(빈 제목이 남지 않게) */
+function panelHeads(col) {
+  var secs = col.querySelectorAll ? col.querySelectorAll('.rsec') : [], i, j, kids, n;
+  for (i = 0; i < secs.length; i++) {
+    kids = secs[i].children || [];
+    n = 0;
+    for (j = 0; j < kids.length; j++) {
+      if (kids[j].className && String(kids[j].className).indexOf('rsh') >= 0) continue;   /* 소제목 자신 */
+      if (kids[j].style && kids[j].style.display === 'none') continue;
+      n++;
+    }
+    if (secs[i].style) secs[i].style.display = n ? '' : 'none';
+  }
+}
+/* 구역 머리글 숫자 — 일부를 가렸으면 '보임/전체'(2/5), 아니면 전체(5) 그대로.
+   패널 머리의 건수도 복같이 — 오늘 끝난 5건을 빼고 보이고 있으면 '13/18건' */
+function panelCounts(col) {
+  var secs = col.querySelectorAll ? col.querySelectorAll('.rsec') : [], i, j, kids, all, vis, b;
+  var rr = col.querySelectorAll ? col.querySelectorAll('.rrow') : [], rcAll = 0, rcVis = 0, tag;
+  for (i = 0; i < rr.length; i++) {
+    if (!rr[i].getAttribute || rr[i].getAttribute('data-rc') == null) continue;
+    rcAll++;
+    if (!(rr[i].style && rr[i].style.display === 'none')) rcVis++;
+  }
+  for (i = 0; i < secs.length; i++) {
+    kids = secs[i].children || [];
+    all = 0; vis = 0;
+    for (j = 0; j < kids.length; j++) {
+      if (!kids[j].className || String(kids[j].className).indexOf('rrow') < 0) continue;
+      all++;
+      if (!(kids[j].style && kids[j].style.display === 'none')) vis++;
+    }
+    if (!all) continue;
+    b = kids[0] && kids[0].querySelector ? kids[0].querySelector('b') : null;
+    if (!b) continue;
+    b.textContent = (vis === all) ? String(all) : (vis + '/' + all);
+  }
+  tag = col.querySelector ? col.querySelector('.rcnt') : null;
+  if (tag) tag.textContent = rcAll ? ((rcVis === rcAll) ? (rcAll + '건') : (rcVis + '/' + rcAll + '건')) : '없음';
 }
 /* 예약 줄이 가로로 잘리는가 — 글씨 설정(크게·특대)에서도 날짜·구간이 끝까지 보이게
    (.rnote 는 줄바꿈되므로 여기서 재지 않는다 — 세로 높이는 body.scrollHeight 가 본다) */
@@ -2641,6 +2761,7 @@ function reserveModel(day) {
     kind = reserveKind('', nd.route, '');
     r = { date: nd.iso, name: nd.name, time: nd.time, end: nd.end, route: nd.route,
       memo: nd.memo, kind: kind, done: (nd.iso === cur) ? dayHasRun(day, nd) : false };
+    r.hide = resHideRank(r, nd.iso === cur);      /* 오늘 이미 끝난 건 — 넘칠 때 먼저 가리는 순서 */
     if (nd.iso === cur) out.today.push(r);
     else if (kind === '장거리') out.far.push(r);
     else out.near.push(r);
@@ -2649,6 +2770,16 @@ function reserveModel(day) {
   out.total = out.today.length + out.far.length + out.near.length;
   out.leave = leaveSort(out.leave, today);
   return out;
+}
+/* 그 줄이 **오늘 이미 끝난 건**인가 — 넘칠 때 먼저 감출 순서(분). 끝난 건이 아니면 -1.
+   · 시트에 이미 배차돼 '배차됨' 배지가 붙은 건 · 끝나는 시각(~15:30 종료)이 지난 건 · 배차 시각이 이미 지난 건.
+   · 시간이 없는 오늘 건은 배차됨일 때만. 앞으로 남은 예약(다른 날·예정 시각)은 절대 가리지 않는다. */
+function resHideRank(r, isToday) {
+  if (!isToday) return -1;
+  var tm = minOf(r.time), en = minOf(r.end), now = minOf(hmNow());
+  if (tm < 0) return r.done ? 0 : -1;
+  if (r.done || (en >= 0 && en <= now) || tm < now) return tm;
+  return -1;
 }
 /* 오늘 배차표면 '오늘', 내일 배차표를 걸었으면 그 날짜(12/15) — 배지와 말이 어긋나지 않게 */
 function sheetLabel() {
@@ -2665,7 +2796,7 @@ function resRowHtml(r, cls) {
   else if (memo && !(nj && /^재가(?:의료|의료급여)?$/.test(memo.replace(/\s+/g, '')))) mk.push(' <i>(' + esc(memo) + ')</i>');
   if (r.end) mk.push(' <i>~' + esc(r.end) + ' 종료</i>');
   if (r.done) mk.push(' <i class="b-done">배차됨</i>');
-  return '<div class="rrow' + (cls ? ' ' + cls : '') + '">' +
+  return '<div class="rrow' + (cls ? ' ' + cls : '') + '"' + ' data-rc="1"' + ((r.hide != null && r.hide >= 0) ? ' data-hide="' + r.hide + '"' : '') + '>' +
     '<span class="rd">' + (cls === 'today' ? sheetLabel() : esc(dd)) + '</span>' +
     '<span class="rtm">' + esc(tm) + '</span>' +
     '<b class="rn' + (nj ? ' hb' : '') + '">' + ni.h + '</b>' +
