@@ -238,16 +238,16 @@ html[data-theme="dark"] .r .n.hb .tg.tj{color:#9BF0C9}
 html[data-theme="dark"] .warnline{background:rgba(255,107,115,.12);border-color:rgba(255,107,115,.32);color:#FFB4B8}
 .btn.pri.ovw{background:linear-gradient(180deg,#F0653F,#E5482C);box-shadow:0 6px 16px rgba(229,72,44,.26),inset 0 1px 0 rgba(255,255,255,.16)}
 
-/* 지금 배차 (v42) — 한눈에 확 띄게: 흐르는 광택 + 바깥 발광 + 왼쪽 파란 기둥 + 빛나는 '지금' 배지.
+/* 지금 배차 (v50) — 고급스러운 황금색(샴페인 골드): 흐르는 골드 광택 + 바깥 발광 + 왼쪽 골드 기둥 + 빛나는 골드 '지금' 배지.
    줄 높이·글자 크기·여백은 그대로 — 움직이는 것은 배경 위치·그림자·테두리 색·배지 발광뿐이다. */
 .r.now{
   background-image:
-    linear-gradient(100deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.95) 50%,rgba(255,255,255,0) 70%),
-    linear-gradient(115deg,#D7E8FF,#F5FAFF 46%,#C4DBFF);
+    linear-gradient(100deg,rgba(255,255,255,0) 30%,rgba(255,253,235,.95) 50%,rgba(255,255,255,0) 70%),
+    linear-gradient(115deg,#FFF8E1,#FFFDF4 46%,#FDEFC6);
   background-size:250% 100%,100% 100%;
   background-position:-150% 0,0 0;
   background-repeat:no-repeat,no-repeat;
-  border-color:#2563EB;
+  border-color:#E9B01F;
   animation:nowSheen 2.6s ease-in-out infinite, nowPulse 1.9s ease-in-out infinite;
 }
 /* 빛이 줄을 가로질러 지나간다(배경 위치만 움직인다) */
@@ -257,34 +257,34 @@ html[data-theme="dark"] .warnline{background:rgba(255,107,115,.12);border-color:
 }
 /* 테두리·그림자·왼쪽 기둥 — 레이아웃은 건드리지 않는다 */
 @keyframes nowPulse{
-  0%,100%{box-shadow:inset .19rem 0 0 0 #2563EB,0 0 0 .04rem rgba(37,99,235,.3),0 3px 10px rgba(37,99,235,.26);border-color:#4C86F5}
-  50%{box-shadow:inset .19rem 0 0 0 #1D4ED8,0 0 0 .2rem rgba(37,99,235,.26),0 0 26px 6px rgba(56,139,253,.42),0 8px 22px rgba(37,99,235,.34);border-color:#1D4ED8}
+  0%,100%{box-shadow:inset .19rem 0 0 0 #E9B01F,0 0 0 .04rem rgba(233,176,31,.30),0 3px 10px rgba(201,148,19,.22);border-color:#F0C34A}
+  50%{box-shadow:inset .19rem 0 0 0 #C99413,0 0 0 .2rem rgba(233,176,31,.24),0 0 26px 6px rgba(240,199,94,.48),0 8px 22px rgba(201,148,19,.32);border-color:#C99413}
 }
-.r.now .t{color:#1451D8}
-.r.now .n{color:#0B2E6B}
+.r.now .t{color:#8A5A00}
+.r.now .n{color:#3A2400}
 .r .nw{
   flex:0 0 auto;display:inline-flex;align-items:center;height:1.1rem;padding:0 .32rem;border-radius:.45rem;
-  background:linear-gradient(180deg,#4C93FF,#1D4ED8);color:#fff;font-size:.58rem;font-weight:800;
+  background:linear-gradient(180deg,#FBD863,#E9B01F);color:#3B2600;font-size:.58rem;font-weight:800;
   letter-spacing:-.01em;line-height:1;
-  box-shadow:0 1px 4px rgba(37,99,235,.45),inset 0 0 0 1px rgba(255,255,255,.5);
+  box-shadow:0 1px 4px rgba(201,148,19,.45),inset 0 0 0 1px rgba(255,255,255,.62);
   animation:nowBadge 1.9s ease-in-out infinite;
 }
 /* '지금' 배지도 같이 빛난다 */
 @keyframes nowBadge{
-  0%,100%{box-shadow:0 1px 4px rgba(37,99,235,.45),0 0 0 0 rgba(37,99,235,0),inset 0 0 0 1px rgba(255,255,255,.5)}
-  50%{box-shadow:0 1px 6px rgba(37,99,235,.6),0 0 0 .22rem rgba(37,99,235,.28),inset 0 0 0 1px rgba(255,255,255,.75)}
+  0%,100%{box-shadow:0 1px 4px rgba(201,148,19,.45),0 0 0 0 rgba(233,176,31,0),inset 0 0 0 1px rgba(255,255,255,.62)}
+  50%{box-shadow:0 1px 6px rgba(201,148,19,.62),0 0 0 .22rem rgba(233,176,31,.30),inset 0 0 0 1px rgba(255,255,255,.85)}
 }
 html[data-theme="dark"] .r.now{
   background-image:
-    linear-gradient(100deg,rgba(255,255,255,0) 30%,rgba(147,197,253,.32) 50%,rgba(255,255,255,0) 70%),
-    linear-gradient(115deg,rgba(37,99,235,.36),rgba(37,99,235,.12) 46%,rgba(37,99,235,.36));
-  border-color:rgba(147,197,253,.9);
+    linear-gradient(100deg,rgba(255,255,255,0) 30%,rgba(255,226,150,.26) 50%,rgba(255,255,255,0) 70%),
+    linear-gradient(115deg,rgba(233,176,31,.34),rgba(233,176,31,.13) 46%,rgba(233,176,31,.32));
+  border-color:rgba(245,208,116,.9);
 }
-html[data-theme="dark"] .r.now .t{color:#BBD7FF}
-html[data-theme="dark"] .r.now .n{color:#EAF3FF}
-html[data-theme="dark"] .r .nw{background:linear-gradient(180deg,#3E86F6,#1B4BC8);color:#fff}
+html[data-theme="dark"] .r.now .t{color:#FFE3A6}
+html[data-theme="dark"] .r.now .n{color:#FFF6E2}
+html[data-theme="dark"] .r .nw{background:linear-gradient(180deg,#F7CE63,#D9A21B);color:#2A1B00}
 @media (prefers-reduced-motion: reduce){
-  .r.now{animation:none;background-position:0 0,0 0;box-shadow:inset .19rem 0 0 0 #2563EB,0 0 0 .18rem rgba(37,99,235,.22),0 5px 16px rgba(37,99,235,.3)}
+  .r.now{animation:none;background-position:0 0,0 0;box-shadow:inset .19rem 0 0 0 #E9B01F,0 0 0 .18rem rgba(233,176,31,.22),0 5px 16px rgba(201,148,19,.28)}
   .r .nw{animation:none}
 }
 html[data-theme="dark"] .r .ck{border-color:rgba(255,255,255,.22)}
@@ -1525,6 +1525,14 @@ function longPlaceHit(text) {
   if (!s) return '';
   for (var i = 0; i < LONG_PLACES.length; i++) if (s.indexOf(LONG_PLACES[i]) >= 0) return LONG_PLACES[i];
   return '';
+}
+
+/* '지금' 창 — 해남 관내는 출발 전후 **15분**, 관외·장거리는 전후 **60분** (앱·TV·피클 미니앱 공통).
+   배차 한 건의 구간(route)으로 판정한다 — 같은 시각에 여러 명이면 그 창 안의 이용자가 전부 '지금'이다. */
+var NOW_WIN_IN = 15;             /* 관내: 출발 -15분 ~ +15분 */
+var NOW_WIN_OUT = 60;            /* 관외·장거리: 출발 -60분 ~ +60분 */
+function nowWinMin(route) {
+  return longPlaceHit(route) ? NOW_WIN_OUT : NOW_WIN_IN;
 }
 
 /* 관내/장거리 — 사람이 고른 값(kind)이 있으면 그것을 먼저 믿는다 */
@@ -6612,26 +6620,26 @@ function callList(r) {
   return out;
 }
 
-/* ═══ 지금 배차 (v38) — TV 관제와 **같은 규칙** ═════════════════════════
-   출발 -10분 ~ +10분 창 안에 있는 그 차량의 배차를 **모두** 지금으로 본다.
-   같은 15:10 에 김성님·전예은처럼 여러 건이 있으면 전부 강조한다(한 건만 고르지 않는다).
+/* ═══ 지금 배차 (v50) — TV 관제와 **같은 규칙** ═════════════════════════
+   배차 **한 건(이용자)씩** 그 줄의 구간으로 창을 정한다 — 해남 관내는 출발 전후 15분,
+   관외·장거리(목포·광주·영암 은광 등)는 전후 60분. 창 안에 있으면 전부 지금이다.
+   같은 15:10 에 김성님·전예은처럼 여러 건이 있으면 **모두** 강조한다(한 건만 고르지 않는다).
    오늘 탭을 보고 있을 때만 강조한다 — 다른 날짜의 '지금'은 뜻이 없다. */
-var NOW_BEFORE = 10;              /* 분 — TV 의 NOW_BEFORE 와 같은 값 */
-var NOW_AFTER = 10;               /* 분 — TV 의 NOW_AFTER 와 같은 값 */
 function nowMinutes() {
   if (typeof window !== 'undefined' && window && window.__NOWMIN != null) return parseInt(window.__NOWMIN, 10) || 0;
   var d = new Date(Date.now() + 9 * 3600 * 1000);
   return d.getUTCHours() * 60 + d.getUTCMinutes();
 }
 function nowKeys(day, nowMin) {
-  var out = {}, i, j, m;
+  var out = {}, i, j, m, win;
   if (!day || nowMin == null || nowMin < 0) return out;
   for (i = 0; i < day.vehicles.length; i++) {
     var runs = day.vehicles[i].runs || [];
     for (j = 0; j < runs.length; j++) {
       m = runMinutes(runs[j].time);
       if (m < 0) continue;                        /* 시간 없는 줄(노래교실)은 지금이 아니다 */
-      if (m >= nowMin - NOW_BEFORE && m <= nowMin + NOW_AFTER && runs[j].key) out[runs[j].key] = 1;
+      win = nowWinMin(runs[j].route);             /* 관내 ±15분 · 관외·장거리 ±60분 */
+      if (m >= nowMin - win && m <= nowMin + win && runs[j].key) out[runs[j].key] = 1;
     }
   }
   return out;

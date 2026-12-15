@@ -152,25 +152,38 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 /* 다음 배차 — 보통보다 조금 크게, 배지 없이 테두리로만 차분하게(파랑 없음) */
 .run.next{background:#FFFFFF;border-color:rgba(15,23,42,.20);
   box-shadow:inset 0 0 0 1.5px rgba(15,23,42,.08)}
-/* 지금 배차 — 가장 큰 글씨 + 따뜻한 골드가 은은하게 반짝인다(파랑 강조 없음) */
-.run.now{--r:clamp(26px,1.9vw,38px);max-height:6.8rem;padding:calc(.42rem*var(--k,1)) calc(.8rem*var(--k,1));
-  background:linear-gradient(105deg,#FFFCF3 0%,#FFF4D9 38%,#FFFAEC 64%,#FFF2CF 100%);
-  background-size:240% 100%;border-color:#EFC65E;
-  box-shadow:0 8px 22px rgba(196,145,37,.20),inset 0 0 0 2px rgba(235,182,66,.55);
+/* 지금 배차 — **이용자 카드만 두 줄**(2026-12-15 지시: "해당시간 이용자만 2칸 — 1째칸 시간·이름, 2째칸 출발지 - 목적지").
+   나머지 카드(지난·보통·다음)는 한 줄 그대로 동결. 가장 큰 글씨 + 고급스러운 샴페인 골드가 은은하게 반짝인다(파랑 강조 없음).
+   앱·피클 미니앱과 같은 팔레트(#FDEFC6 · #FFF8E1 · #E9B01F · #6A4200)로 통일했다. */
+.run.now{--r:clamp(26px,1.9vw,38px);max-height:8.4rem;padding:calc(.34rem*var(--k,1)) calc(.8rem*var(--k,1));
+  grid-template-columns:2.6em minmax(0,1fr) auto;
+  grid-template-areas:"tm nm tag" "rt rt rt";
+  row-gap:.1em;
+  background:linear-gradient(105deg,#FFFDF6 0%,#FFF8E1 38%,#FFFDF4 64%,#FDEFC6 100%);
+  background-size:240% 100%;border-color:#E9B01F;
+  box-shadow:0 8px 22px rgba(201,148,19,.20),inset 0 0 0 2px rgba(240,195,74,.55);
   animation:nowGlow 4.8s ease-in-out infinite,nowSheen 11s ease-in-out infinite}
+/* 구간이 빈 지금 줄은 한 줄로(빈 둘째 줄을 만들지 않는다) */
+.run.now.one{grid-template-areas:"tm nm tag"}
+.run.now .tm{grid-area:tm}
+.run.now .nm{grid-area:nm}
+.run.now .rt{grid-area:rt;align-self:center}
 .run.now .tm,.run.now .nm{color:#6A4200}
 .run.now .rt{color:#7C5212;font-weight:900;font-size:calc(.9em*var(--rk,1))}
 .run.now::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-  background:linear-gradient(100deg,rgba(255,255,255,0) 33%,rgba(255,255,255,.80) 50%,rgba(255,255,255,0) 67%);
+  background:linear-gradient(100deg,rgba(255,255,255,0) 33%,rgba(255,253,231,.85) 50%,rgba(255,255,255,0) 67%);
   transform:translateX(-135%);animation:nowSweep 7.2s ease-in-out infinite}
 @keyframes nowGlow{
-  0%,100%{box-shadow:0 5px 15px rgba(196,145,37,.15),inset 0 0 0 2px rgba(235,182,66,.42)}
-  50%{box-shadow:0 12px 30px rgba(196,145,37,.30),inset 0 0 0 2px rgba(235,182,66,.80)}}
+  0%,100%{box-shadow:0 5px 15px rgba(201,148,19,.15),inset 0 0 0 2px rgba(240,195,74,.42)}
+  50%{box-shadow:0 12px 30px rgba(201,148,19,.30),inset 0 0 0 2px rgba(240,195,74,.80)}}
 @keyframes nowSheen{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 @keyframes nowSweep{0%{transform:translateX(-135%)}52%,100%{transform:translateX(135%)}}
 /* 배지 */
 .tag{flex:0 0 auto;font-size:clamp(11px,.78vw,15px);font-weight:900;letter-spacing:0;padding:.2rem .5rem;border-radius:.42rem;background:#1E293B;color:#fff;line-height:1.15}
-.run.now .tag{position:absolute;top:7px;right:9px;font-size:clamp(11px,.8vw,16px);padding:.16rem .44rem;background:linear-gradient(180deg,#FBD863,#E9B01F);color:#3B2600;box-shadow:0 1px 2px rgba(120,80,0,.25)}
+/* 지금 배지 — 앱(.nw)과 같은 골드. TV 카드에서는 .tag.nwb 로 쓰고, 위치는 아래 .run.now .tag 가 잡는다 */
+.nwb{background:linear-gradient(180deg,#FBD863,#E9B01F);color:#3B2600;box-shadow:0 1px 2px rgba(120,80,0,.25)}
+.run.now .tag{grid-area:tag;position:static;justify-self:end;align-self:start;margin-top:.1em;
+  font-size:clamp(11px,.8vw,16px);padding:.16rem .44rem;background:linear-gradient(180deg,#FBD863,#E9B01F);color:#3B2600;box-shadow:0 1px 2px rgba(120,80,0,.25)}
 @media (prefers-reduced-motion:reduce){.run.now{animation:none}.run.now::after{display:none}}
 .vempty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;color:#64748B;font-size:clamp(18px,1.3vw,24px);font-weight:800;text-align:center;padding:1rem}
 .vnote{flex:0 0 auto;margin-top:auto;padding:.55rem .7rem;border-radius:.6rem;background:rgba(247,144,9,.08);border:1px solid rgba(247,144,9,.22);color:#8A4B00;font-size:clamp(14px,.95vw,18px);font-weight:700;line-height:1.45;word-break:keep-all}
@@ -323,6 +336,14 @@ function longPlaceHit(text) {
   if (!s) return '';
   for (var i = 0; i < LONG_PLACES.length; i++) if (s.indexOf(LONG_PLACES[i]) >= 0) return LONG_PLACES[i];
   return '';
+}
+
+/* '지금' 창 — 해남 관내는 출발 전후 **15분**, 관외·장거리는 전후 **60분** (앱·TV·피클 미니앱 공통).
+   배차 한 건의 구간(route)으로 판정한다 — 같은 시각에 여러 명이면 그 창 안의 이용자가 전부 '지금'이다. */
+var NOW_WIN_IN = 15;             /* 관내: 출발 -15분 ~ +15분 */
+var NOW_WIN_OUT = 60;            /* 관외·장거리: 출발 -60분 ~ +60분 */
+function nowWinMin(route) {
+  return longPlaceHit(route) ? NOW_WIN_OUT : NOW_WIN_IN;
 }
 
 /* 관내/장거리 — 사람이 고른 값(kind)이 있으면 그것을 먼저 믿는다 */
@@ -1437,8 +1458,9 @@ var WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=34.5735&longitude=
 var WX_CODE = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️', 48: '🌫️', 51: '🌦️', 53: '🌦️', 55: '🌦️',
   56: '🌧️', 57: '🌧️', 61: '🌧️', 63: '🌧️', 65: '🌧️', 66: '🌧️', 67: '🌧️', 71: '❄️', 73: '❄️', 75: '❄️',
   77: '❄️', 80: '🌦️', 81: '🌧️', 82: '⛈️', 85: '🌨️', 86: '🌨️', 95: '⛈️', 96: '⛈️', 99: '⛈️' };
-var NOW_BEFORE = 10;           /* '지금' 강조는 배차 시작 **10분 전**부터 켜진다 */
-var NOW_AFTER = 10;            /* … 시작 **10분 후**에 꺼진다(총 20분 구간, 그 안의 배차는 전부 '지금') */
+/* '지금' 창(v50) — 배차 **한 건(이용자)씩** 그 줄의 구간으로 정한다.
+   해남 관내는 출발 전후 **15분**, 관외·장거리(목포·광주·영암 은광 등)는 전후 **60분**.
+   판정은 core.js 의 nowWinMin()·longPlaceHit() 하나만 쓴다(앱·피클 미니앱과 100% 같은 기준). */
 /* TV 자동 전환 시각 — 00:00~16:29 는 오늘 배차표, **16:30~23:59 는 내일 배차표**(2026-12-14 지시).
    화면은 5초마다 도는 loadAll() 이 스스로 날짜를 다시 정하므로 새로고침이 필요 없다. */
 var NEXT_AT = 16 * 60 + 30;
@@ -1450,7 +1472,7 @@ var NEXT_AT = 16 * 60 + 30;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261215T064431-c8d0b6445a';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T095430-7b5d139eee';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2056,15 +2078,17 @@ function drawCols() {
   for (i = 0; i < order.length; i++) {
     var no = order[i], runs = day.byVeh[no] || [];
     var past = [], nows = [], up = [], none = [], nxt = null;
-    /* 지금 = 시작 10분 전 ~ 10분 후. 같은 시간대 배차가 여러 건이면 **모두** 지금으로 강조한다 */
+    /* 지금 = **그 줄의 구간**으로 정한 창(관내 ±15분 · 관외·장거리 ±60분).
+       같은 시간대 배차가 여러 건(같은 차량이든 다른 차량이든)이면 **모두** 지금으로 강조한다 */
     for (j = 0; j < runs.length; j++) {
       var m = minOf(runs[j].time);
       /* 시간 없이 이름만 적은 줄(화요일 노래교실)은 지난 배차가 아니다 — 접지도 빼지도 않고
          시트 위→아래 순서 그대로 맨 아래에 보여 준다(지난 N건 으로 접히면 명단이 사라진다). */
       if (m < 0) { none.push(runs[j]); continue; }
+      var win = nowWinMin(runs[j].route);
       if (future) up.push(runs[j]);
-      else if (m < now - NOW_BEFORE) past.push(runs[j]);
-      else if (m <= now + NOW_AFTER) nows.push(runs[j]);
+      else if (m < now - win) past.push(runs[j]);
+      else if (m <= now + win) nows.push(runs[j]);
       else up.push(runs[j]);
     }
     /* 다음 배차 테두리는 **오늘 배차표**에서만 — 내일 배차표는 전부 똑같은 예정 줄로 둔다 */
@@ -2692,14 +2716,20 @@ function nameInner(name, label, fare) {
   return { h: '<span class="nn">' + esc(text || '') + '</span>' + tgs, b: 1, tgs: tgs };
 }
 /* 배차 카드 한 줄 — 시간 · 이름 · 구간(출발→도착) + 오른쪽 끝 지금/다음 */
+function routeNowTxt(route) {
+  /* 지금 카드 2째 줄 — '출발지 - 목적지' (앱의 화살표 대신 하이픈) */
+  return String(route == null ? '' : route).replace(/\s*→\s*/g, ' - ').replace(/\s*-\s*/g, ' - ').trim();
+}
 function runHtml(r, cls) {
   /* 배지는 지금 줄에만 — '다음' 은 바로 뒤에 오는 줄이라 굳이 폭을 쓰지 않는다(테두리로 구분) */
-  var tag = cls === 'now' ? '<span class="tag">지금</span>' : '';
+  var now = cls === 'now';
+  var tag = now ? '<span class="tag nwb">지금</span>' : '';
   var ni = nameInner(r.name, r.name ? runLabel(r) : '(이름 없음)', r.fare);
-  return '<div class="run' + (cls ? ' ' + cls : '') + '">' +
+  var rt = now ? routeNowTxt(r.route) : String(r.route || '').replace(/\s*-\s*/g, '→');
+  return '<div class="run' + (cls ? ' ' + cls : '') + ((now && !rt) ? ' one' : '') + '">' +
     '<span class="tm">' + esc(padHHMM(r.time) || '') + '</span>' +
     '<span class="nm' + (ni.b ? ' hb' : '') + '">' + ni.h + '</span>' +
-    '<span class="rt">' + esc(String(r.route || '').replace(/\s*-\s*/g, '→')) + '</span>' +
+    '<span class="rt">' + esc(rt) + '</span>' +
     tag + '</div>';
 }
 /* 차량 담당(vehicles.v1 의 driver) — 3329 박대리 · 5988 김팀장 · 3439 김주임 */

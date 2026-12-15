@@ -1,4 +1,45 @@
 # 🌐 배차 일정표 — 독립 웹앱(GitHub Pages) 작업 기록
+## v50 (2026-12-15 09:5x~) — **'지금' 창을 배차 건별로 — 관내 ±15분 / 관외·장거리 ±60분 + 골드 반짝임 통일** (앱 · TV · 피클 미니앱)
+
+사용자 지시: **"관내는 15분, 관외는 60분", "해당시간 이용자 말하는거다", "똑같은시간대 여러명이면 다같이 반짝이기능"**,
+그리고 TV 사진과 함께 **"해당시간 이용자만 2칸(1째칸 시간·이름 / 2째칸 출발지 - 목적지), 나머지는 1칸으로 동결"**.
+
+### 1) 시간 창 — 앱·TV·피클 미니앱이 같은 함수 하나로
+- `src/core.js` 에 `NOW_WIN_IN = 15` · `NOW_WIN_OUT = 60` · `nowWinMin(route)` 추가 — 구간에 관외 지명(`LONG_PLACES`)이 있으면 60, 없으면 15.
+  core.js 는 앱(`index.html`)과 TV(`tv.html`)에 그대로 인라인되므로 두 화면의 판정이 **한 곳**에서 온다.
+- `src/app.js` `nowKeys()` — 예전 `NOW_BEFORE/NOW_AFTER`(10/10) 대신 **줄마다** `nowWinMin(runs[j].route)` 를 쓴다.
+  같은 시각 여러 명이면(같은 차량·다른 차량 모두) 키마다 표시하므로 **전원이 동시에** 반짝인다.
+- `src/tv.html` `drawCols()` — `var win = nowWinMin(runs[j].route);` 로 `past`/`nows` 분류(예전 NOW_BEFORE/NOW_AFTER 삭제).
+- 피클 미니앱(`work/app/index.html`)에는 `LONG_PLACES`·`longPlaceHit`·`nowWinMin` 을 포트하고 `nowKeys` 를 같은 규칙으로 바꿨다
+  (없던 함수라 새로 넣었다 — 목록·판정이 core.js 와 같다). 테스트용 `window.__NOWMIN`·`window.__TODAY` 훅도 앱과 같게 두었다.
+- 시간 없는 줄(화요일 노래교실)은 예전과 같이 '지금'에서 뺀다.
+
+### 2) 골드 반짝임 통일
+- 앱(`src/shell.html`)·피클 미니앱: 파란 `.r.now`/`.nw` 를 **샴페인 골드**(`#FFF8E1 → #FFFDF4 → #FDEFC6` 그라데이션 + `#E9B01F` 테두리 +
+  왼쪽 골드 기둥(`inset .19rem 0 0 0 #E9B01F`) + 흐르는 광택 `nowSheen` 2.6s + 발광 `nowPulse` 1.9s + 골드 `지금` 배지 `#FBD863→#E9B01F`)로 교체.
+  줄 높이(50.8px)·글자 크기·여백은 손대지 않았다(배경 위치·그림자·테두리 색만 움직인다). 어두운 테마·동작 줄이기 규칙도 골드로 맞췄다.
+- TV(`src/tv.html`): `.run.now` 를 앱과 같은 팔레트(`#FFFDF6/#FFF8E1/#FDEFC6`, 테두리 `#E9B01F`, 발광 `rgba(201,148,19,…)`)로 맞추고,
+  `지금` 배지에 `.nwb` 클래스를 주어 앱 배지와 같은 골드로 통일했다.
+
+### 3) TV — 지금 카드만 두 줄(나머지는 한 줄 동결)
+- `runHtml(r,'now')` 는 `<span class="tm">시간</span><span class="nm">이름</span><span class="rt">출발지 - 목적지</span><span class="tag nwb">지금</span>`
+  를 그대로 내고, CSS `.run.now{grid-template-areas:"tm nm tag" "rt rt rt"}` 가 **1째 줄 시간·이름(+배지) / 2째 줄 구간**으로 배치한다.
+  구간이 비면 `run now one` 으로 한 줄. 지금이 아닌 카드는 예전 한 줄(`→`) 그대로다.
+- 지금 카드의 `max-height` 를 6.8rem → 8.4rem 으로 늘려 두 줄이 잘리지 않게 하고, `fitNowRoute` 가 구간 글씨(`--rk`)를 줄여 넘침을 막는다.
+
+### 4) 회귀 테스트 (전부 0실패)
+- `sttest/harness.js` **1398 0실패** — 창 경계(관내 -16/‑15/0/+15/+16, 장거리 ‑61/‑60/+60/+61) · 같은 시각 2명(15:10 김성님·전예은) 동시 반짝임 ·
+  골드 CSS(기둥·발광·배지·다크·동작 줄이기) · 줄 높이를 건드리지 않음.
+- `tools/tvtest.py` **383 0실패** — 09:12 에 지금 4건(관내 3 + 장거리 08:20) · 지난 2건 · 관내 ±15 경계 · 장거리 ±60 경계 ·
+  지금 카드만 두 줄 격자 · 다른 카드는 `grid-template-areas` 없음(한 줄 동결) · 지금 카드 구간은 ` - `, 다른 카드는 `→`.
+- `build_ui/tests.js`(`test.py`) **187항목 OK** — 피클 미니앱도 같은 경계·같은 시각 다수·골드 CSS.
+- `parity 35` · `installtest 59` · `xlsxtest 17` · `build_ui/movetest.py OK` 0실패.
+- `build_ui/api_test.py` 는 **실제 시트**를 읽는 라이브 점검이고, 오늘 시트에 `12-14` 탭이 없어(12-15 만 있음) 예전부터 실패한다 — 이번 변경과 무관.
+
+### 5) 배포
+- `sw.js` **v42**. `hn-puls/hn-puls.github.io` main 에 올리고 `tv-ver.json` 도 새 값으로 갱신(TV 는 60초 안에 스스로 새로고침).
+- 피클 미니앱 `f86e48e9-e28e-41e7-a0e8-6316268bd904` 도 `mini-app update` 로 같은 화면을 올린다.
+
 ## v49 (2026-12-15 09:3x~) — **배차 수정에서 차량·날짜를 바꾸면 '옮기기'(add → del)** (앱 · 피클 미니앱)
 
 사용자 제보: **"박찬영 9시10분꺼 3329에서 3439로 바꾸려고 했는데 안바뀐다?"** — 화면에 `row not found (edit)` 토스트가 뜨고 시트 그대로 되돌아갔다.
