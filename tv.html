@@ -109,8 +109,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 /* 오전 / 오후 구분선 (2026-12-15 지시) — 예전 건수 머리글과 **같은 크기·톤**으로 시간대만 나눈다.
    · 12:00 전에는 오전 → 오후, 12:00 이후에는 오후가 위로 올라간다(오늘 배차표). 내일 배차표는 늘 오전 → 오후.
    · 그 시간대 배차가 0건이면 머리글도 없다. 시간 없는 줄(노래교실 이름 줄)은 머리글 없이 맨 아래. */
-.sec{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);color:#475569;font-weight:900;padding:calc(.3rem*var(--gy,1)) .25rem calc(.1rem*var(--gy,1));display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
-.sec .pbar{flex:1 1 auto;height:2px;background:var(--ln2)}
+.sec{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);color:#7F8C9C;font-weight:900;padding:calc(.3rem*var(--gy,1)) .25rem calc(.1rem*var(--gy,1));display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
+.sec .pbar{flex:1 1 auto;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--sv) 0%,rgba(214,221,230,.18) 100%)}
 .sec i{font-style:normal;font-variant-numeric:tabular-nums}
 .prow{display:none}   /* “… N건 더” — 이제 접지 않고 전부 보여 준다(자리만 남겨 둔다) */
 /* 배차 카드 — **한 줄**: 시간 · 이름 · 출발→도착  (+ 지금 줄은 오른쪽 끝에 배지)
@@ -1492,7 +1492,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261215T202351-a82e5939f5';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T202611-c2a85b7790';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
