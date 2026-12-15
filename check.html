@@ -43,8 +43,11 @@ T.addEventListener('load', function () {
   x.onload = function () {
     try {
       var csv = x.responseText;
-      /* 5초 폴링만 멈춘다(연결은 그대로 — 화면 아래 '연결됨' 표시 유지) */
+      /* 폴링·시계 타이머를 멈춰 화면을 고정한다(연결 표시는 마지막 상태 그대로) */
       if (w.T.pollTimer) { w.clearInterval(w.T.pollTimer); w.T.pollTimer = null; }
+      if (w.T.clockTimer) { w.clearInterval(w.T.clockTimer); w.T.clockTimer = null; }
+      w.T.at = base;
+      w.drawFoot && w.drawFoot();
       w.T.tab = '12-14';
       w.T.gridISO = '2026-12-14';
       w.T.wantISO = '2026-12-14';
