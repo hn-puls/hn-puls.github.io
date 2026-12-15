@@ -38,14 +38,35 @@ def split(src_text, n=4):
     for line in lines:
         t += len(line.encode()) + 1
         cum.append(t)
-    total = t
     cands = [i for i, line in enumerate(lines)
              if i > 0 and lines[i - 1].strip() == ''
              and (line.startswith('function ') or line.startswith('/**'))]
-    cuts = []
-    for k in range(1, n):
-        target = total * k // n
-        cuts.append(min(cands, key=lambda i: abs(cum[i - 1] - target)))
+    # 자를 수 있는 자리(후보) + 양 끝에서, n조각의 '가장 큰 조각'을 가장 작게 만드는 조합을 고른다.
+    # (2026-12-15: 목표 바이트에 가장 가까운 자리만 고르던 방식은 함수 경계 때문에 한 파일이 52KB 를 넘었다.)
+    pts = [0] + sorted(set(cands)) + [len(lines)]
+    size = lambda a, b: cum[b - 1] - (cum[a - 1] if a > 0 else 0)      # 조각 [a,b) 의 바이트
+    INF = float('inf')
+    best = [[INF] * len(pts) for _ in range(n + 1)]      # best[k][j] = 앞 k조각으로 pts[j] 까지 나눈 최대 조각
+    back = [[-1] * len(pts) for _ in range(n + 1)]
+    best[0][0] = 0
+    for k in range(1, n + 1):
+        for j in range(1, len(pts)):
+            for i in range(j):
+                if best[k - 1][i] == INF:
+                    continue
+                v = max(best[k - 1][i], size(pts[i], pts[j]))
+                if v < best[k][j]:
+                    best[k][j] = v
+                    back[k][j] = i
+    cuts, j = [], len(pts) - 1
+    for k in range(n, 0, -1):
+        i = back[k][j]
+        if i < 0:
+            break
+        if k > 1:
+            cuts.append(pts[i])
+        j = i
+    cuts.reverse()
     bounds = [0] + cuts + [len(lines)]
     return ['\n'.join(lines[bounds[i]:bounds[i + 1]]) for i in range(n)], bounds, lines
 
