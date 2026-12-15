@@ -103,9 +103,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .vcnt{margin-left:auto;font-size:clamp(15px,1.05vw,22px);font-weight:900;color:#475569;font-variant-numeric:tabular-nums}
 .vbody{flex:1 1 auto;min-height:0;overflow:auto;padding:calc(.6rem*var(--k,1)) calc(.6rem*var(--k,1)) calc(.7rem*var(--k,1));display:flex;flex-direction:column;gap:calc(.4rem*var(--k,1));scrollbar-width:none;justify-content:flex-start}
 .vbody::-webkit-scrollbar{display:none}
-.past{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);color:#475569;font-weight:900;padding:.3rem .25rem .1rem;display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
-.past .pbar{flex:1 1 auto;height:2px;background:var(--ln2)}
-.past i{font-style:normal;font-variant-numeric:tabular-nums}
+/* 오전 / 오후 구분선 (2026-12-15 지시) — 예전 건수 머리글과 **같은 크기·톤**으로 시간대만 나눈다.
+   · 12:00 전에는 오전 → 오후, 12:00 이후에는 오후가 위로 올라간다(오늘 배차표). 내일 배차표는 늘 오전 → 오후.
+   · 그 시간대 배차가 0건이면 머리글도 없다. 시간 없는 줄(노래교실 이름 줄)은 머리글 없이 맨 아래. */
+.sec{flex:0 0 auto;font-size:clamp(14px,.95vw,18px);color:#475569;font-weight:900;padding:.3rem .25rem .1rem;display:flex;align-items:center;gap:.5rem;letter-spacing:-.01em}
+.sec .pbar{flex:1 1 auto;height:2px;background:var(--ln2)}
+.sec i{font-style:normal;font-variant-numeric:tabular-nums}
 .prow{display:none}   /* “… N건 더” — 이제 접지 않고 전부 보여 준다(자리만 남겨 둔다) */
 /* 배차 카드 — **한 줄**: 시간 · 이름 · 출발→도착  (+ 지금 줄은 오른쪽 끝에 배지)
    · --r = 그 줄의 기준 글씨 크기 — 지난 < 보통 < 지금
@@ -1464,6 +1467,8 @@ var WX_CODE = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️',
 /* TV 자동 전환 시각 — 00:00~16:29 는 오늘 배차표, **16:30~23:59 는 내일 배차표**(2026-12-14 지시).
    화면은 5초마다 도는 loadAll() 이 스스로 날짜를 다시 정하므로 새로고침이 필요 없다. */
 var NEXT_AT = 16 * 60 + 30;
+/* 오전/오후 경계(2026-12-15 지시) — 12:00(m >= 720)부터 오후. 오후가 되면 오후 묶음이 칸 맨 위로 올라온다. */
+var NOON = 12 * 60;
 
 /* ── 새 버전 자동 감지 (2026-12-14) ──────────────────────────────────
    빌드할 때마다 새 TV_VER 이 tv.html 에 박히고, **같은 값**이 50바이트짜리 /tv-ver.json 으로도 올라간다.
@@ -1472,7 +1477,7 @@ var NEXT_AT = 16 * 60 + 30;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261215T095430-7b5d139eee';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T103105-ede3c2e7d6';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2068,7 +2073,7 @@ function drawCols() {
   if (!box) return;
   var day = dayRuns(), now = minOf(hmNow()), i, j;
   /* 내일(또는 이후) 배차표를 띄우면 09:00·10:00 배차도 **아직 안 지난 예정**이다 —
-     '지난 N건' 으로 회색 처리하거나 16:30 배차를 '지금'으로 반짝이게 두지 않는다. */
+     회색(지난 줄)으로 처리하거나 16:30 배차를 '지금'으로 반짝이게 두지 않는다. */
   var future = (sheetISO() > todayISO());
   var order = orderVehs(day, T.vehs);
   var rv = reserveModel(day);
@@ -2076,38 +2081,44 @@ function drawCols() {
   box.className = 'cols n' + Math.min(6, Math.max(1, order.length + 1)) + (order.length === 3 ? ' res' : '');
   var html = [];
   for (i = 0; i < order.length; i++) {
-    var no = order[i], runs = day.byVeh[no] || [];
-    var past = [], nows = [], up = [], none = [], nxt = null;
+    var no = order[i], runs = day.byVeh[no] || [], k, sk, sl, b;
+    /* 오전(12:00 전)·오후(12:00 이후) 두 묶음 — 묶음마다 지난 → 지금 → 예정 순서는 예전 그대로 */
+    var am = { past: [], nows: [], up: [] }, pm = { past: [], nows: [], up: [] };
+    var none = [], upAll = [], nxt = null;
     /* 지금 = **그 줄의 구간**으로 정한 창(관내 ±15분 · 관외·장거리 ±60분).
        같은 시간대 배차가 여러 건(같은 차량이든 다른 차량이든)이면 **모두** 지금으로 강조한다 */
     for (j = 0; j < runs.length; j++) {
       var m = minOf(runs[j].time);
       /* 시간 없이 이름만 적은 줄(화요일 노래교실)은 지난 배차가 아니다 — 접지도 빼지도 않고
-         시트 위→아래 순서 그대로 맨 아래에 보여 준다(지난 N건 으로 접히면 명단이 사라진다). */
+         오전·오후 머리글 없이 시트 위→아래 순서 그대로 맨 아래에 보여 준다. */
       if (m < 0) { none.push(runs[j]); continue; }
+      var bk = (m < NOON) ? am : pm;
       var win = nowWinMin(runs[j].route);
-      if (future) up.push(runs[j]);
-      else if (m < now - win) past.push(runs[j]);
-      else if (m <= now + win) nows.push(runs[j]);
-      else up.push(runs[j]);
+      if (future) { bk.up.push(runs[j]); upAll.push(runs[j]); }
+      else if (m < now - win) bk.past.push(runs[j]);
+      else if (m <= now + win) bk.nows.push(runs[j]);
+      else { bk.up.push(runs[j]); upAll.push(runs[j]); }
     }
     /* 다음 배차 테두리는 **오늘 배차표**에서만 — 내일 배차표는 전부 똑같은 예정 줄로 둔다 */
-    if (up.length && !future) nxt = up[0];
+    if (upAll.length && !future) nxt = upAll[0];
     html.push('<div class="vcol" style="--vc:' + vcolHex(no) + '"><div class="vhd"><span class="plate"><span class="dot v' + vcol(no) + '"></span>' + esc(no) + '</span>' +
       (drvOf(no) ? '<span class="drv">' + esc(drvOf(no)) + '</span>' : '') +
       '<span class="vcnt">' + runs.length + '건</span></div><div class="vbody">');
-    /* 지난 배차도 **한 건도 접지 않는다** — “… N건 더” 없이 전부 보여 준다 */
-    if (past.length) {
-      html.push('<div class="past"><span>지난 ' + past.length + '건</span><span class="pbar"></span></div>');
-      for (j = 0; j < past.length; j++) html.push(runHtml(past[j], 'old'));
+    /* 12:00 전에는 오전 → 오후, **12:00 이후에는 오후가 맨 위**로 올라온다.
+       내일 배차표는 지금이 몇 시든 늘 오전 → 오후 순서를 지킨다. */
+    var secs = (!future && now >= NOON) ? [['pm', '오후', pm], ['am', '오전', am]]
+      : [['am', '오전', am], ['pm', '오후', pm]];
+    /* 지난 배차도 **한 건도 접지 않는다** — “… N건 더” 없이 전부 보여 준다.
+       구역 머리글은 그 시간대 배차가 1건 이상일 때만 붙는다. */
+    for (k = 0; k < 2; k++) {
+      sk = secs[k][0]; sl = secs[k][1]; b = secs[k][2];
+      if (!b.past.length && !b.nows.length && !b.up.length) continue;
+      html.push('<div class="sec" data-sec="' + sk + '"><span>' + sl + '</span><span class="pbar"></span></div>');
+      for (j = 0; j < b.past.length; j++) html.push(runHtml(b.past[j], 'old', sk));
+      for (j = 0; j < b.nows.length; j++) html.push(runHtml(b.nows[j], 'now', sk));
+      for (j = 0; j < b.up.length; j++) html.push(runHtml(b.up[j], (b.up[j] === nxt) ? 'next' : '', sk));
     }
-    for (j = 0; j < nows.length; j++) html.push(runHtml(nows[j], 'now'));
-    if (nxt) html.push(runHtml(nxt, 'next'));
-    for (j = 0; j < up.length; j++) {
-      if (nxt && up[j] === nxt) continue;
-      html.push(runHtml(up[j], ''));
-    }
-    for (j = 0; j < none.length; j++) html.push(runHtml(none[j], 'notime'));
+    for (j = 0; j < none.length; j++) html.push(runHtml(none[j], 'notime', ''));
     if (!runs.length) html.push('<div class="vempty">오늘 배차 없음</div>');
     var notes = T.notes && T.notes[no];
     if (notes) html.push('<div class="vnote">' + esc(notes) + '</div>');
@@ -2153,26 +2164,25 @@ function fitCol(col) {
   var rows = col.querySelectorAll ? col.querySelectorAll('.run') : [], i, r;
   col.className = 'vcol';
   col.style.setProperty('--k', '1');
-  /* 다시 그릴 때마다 처음 상태로 되돌린다(숨겼던 지난 줄·지난 머리글 복구) */
+  /* 다시 그릴 때마다 처음 상태로 되돌린다(숨겼던 지난 줄·오전/오후 머리글 복구) */
   for (i = 0; i < rows.length; i++) {
     r = rows[i];
     if (r.style && r.style.removeProperty) r.style.removeProperty('display');
   }
-  syncPastHead(col, rows.length);
+  syncSecHeads(col);
   for (i = 0; i < rows.length; i++) if (rows[i].classList && rows[i].classList.contains('now')) fitNowRoute(rows[i]);
   if (!body.clientHeight) return;                     /* 숨은 화면·DOM 스텁 — 잴 수 없다 */
   if (!colOver(col, rows, body)) return;
 
   /* 1) **세로가** 모자랄 때만 — 맨 위 지난 배차부터 하나씩 걷어 낸다(예정·지금 줄은 건드리지 않는다) */
   if (colTall(col, rows, body)) {
-    var olds = [], pastBox = col.querySelector('.past');
+    var olds = [];
     for (i = 0; i < rows.length; i++) if (rows[i].classList && rows[i].classList.contains('old')) olds.push(rows[i]);
     for (i = 0; i < olds.length; i++) {
       if (olds[i].style && olds[i].style.setProperty) olds[i].style.display = 'none';
-      syncPastHead(col, rows.length);
+      syncSecHeads(col);   /* 그 구역 지난 줄이 다 걷어 내지면 오전/오후 머리글도 함께 사라진다 */
       if (!colTall(col, rows, body)) break;
     }
-    if (colTall(col, rows, body) && pastBox && pastBox.style) pastBox.style.display = 'none';   /* 다 걷어 냈으면 머리글도 */
     if (!colOver(col, rows, body)) return;
   }
 
@@ -2188,18 +2198,22 @@ function fitCol(col) {
   }
   col.style.setProperty('--k', String(lo));
 }
-/* “지난 N건” 머리글을 지금 보이는 지난 줄 수에 맞춘다(0이면 함께 숨김) */
-function syncPastHead(col, total) {
-  var head = col.querySelector ? col.querySelector('.past') : null;
-  if (!head) return;
-  var rows = col.querySelectorAll ? col.querySelectorAll('.run.old') : [], i, n = 0;
-  for (i = 0; i < rows.length; i++) {
-    if (rows[i].style && rows[i].style.display === 'none') continue;
-    n++;
+/* 오전/오후 머리글 — 그 구역 줄이 하나도 안 보이면(지난 줄을 걷어 냈거나 비었으면) 머리글도 감춘다 */
+function syncSecHeads(col) {
+  var heads = col.querySelectorAll ? col.querySelectorAll('.sec') : [];
+  var runs = col.querySelectorAll ? col.querySelectorAll('.run') : [];
+  var i, j, h, sk, n;
+  for (i = 0; i < heads.length; i++) {
+    h = heads[i];
+    sk = String((h.getAttribute && h.getAttribute('data-sec')) || '');
+    n = 0;
+    for (j = 0; j < runs.length; j++) {
+      if (!runs[j].getAttribute || String(runs[j].getAttribute('data-sec') || '') !== sk) continue;
+      if (runs[j].style && runs[j].style.display === 'none') continue;
+      n++;
+    }
+    if (h.style) h.style.display = n ? '' : 'none';
   }
-  var lb = head.querySelector ? head.querySelector('span') : null;
-  if (lb) lb.textContent = '지난 ' + n + '건';
-  if (head.style) head.style.display = n ? '' : 'none';
 }
 /* 세로로 넘치는가(칸 넘침·카드 안 잘림) — 가로는 보지 않는다(가로는 글씨를 줄여 맞춘다) */
 function colTall(col, rows, body) {
@@ -2720,13 +2734,15 @@ function routeNowTxt(route) {
   /* 지금 카드 2째 줄 — '출발지 - 목적지' (앱의 화살표 대신 하이픈) */
   return String(route == null ? '' : route).replace(/\s*→\s*/g, ' - ').replace(/\s*-\s*/g, ' - ').trim();
 }
-function runHtml(r, cls) {
-  /* 배지는 지금 줄에만 — '다음' 은 바로 뒤에 오는 줄이라 굳이 폭을 쓰지 않는다(테두리로 구분) */
+function runHtml(r, cls, sec) {
+  /* 배지는 지금 줄에만 — '다음' 은 바로 뒤에 오는 줄이라 굳이 폭을 쓰지 않는다(테두리로 구분)
+     data-sec = 이 줄이 속한 시간대(am · pm) — 오전/오후 머리글을 지난 줄과 함께 감출 때 쓴다. */
   var now = cls === 'now';
   var tag = now ? '<span class="tag nwb">지금</span>' : '';
   var ni = nameInner(r.name, r.name ? runLabel(r) : '(이름 없음)', r.fare);
   var rt = now ? routeNowTxt(r.route) : String(r.route || '').replace(/\s*-\s*/g, '→');
-  return '<div class="run' + (cls ? ' ' + cls : '') + ((now && !rt) ? ' one' : '') + '">' +
+  return '<div class="run' + (cls ? ' ' + cls : '') + ((now && !rt) ? ' one' : '') + '"' +
+    (sec ? ' data-sec="' + sec + '"' : '') + '>' +
     '<span class="tm">' + esc(padHHMM(r.time) || '') + '</span>' +
     '<span class="nm' + (ni.b ? ' hb' : '') + '">' + ni.h + '</span>' +
     '<span class="rt">' + esc(rt) + '</span>' +
