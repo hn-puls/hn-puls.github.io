@@ -14,8 +14,8 @@
 </head>
 <body>
 <!-- 임시 검증 페이지 — 스크린샷을 찍은 뒤 저장소에서 지운다(2026-12-15) -->
-<iframe id="p" src="/index.html?v=chek1"></iframe>
-<div id="tw"><iframe id="t" src="/tv?v=chek1"></iframe></div>
+<iframe id="p" src="/index.html?v=chek3"></iframe>
+<div id="tw"><iframe id="t" src="/tv?v=chek3"></iframe></div>
 <script>
 var P = document.getElementById('p'), T = document.getElementById('t');
 
@@ -33,33 +33,41 @@ P.addEventListener('load', function () {
 });
 
 /* TV(1920×1080) — 오늘은 노래교실이라 시트에 출발지·목적지가 없다.
-   두 줄 지금 카드(출발지 - 목적지)를 보려고 저장소의 12/14 검증 시트(tools fixtures)로 그린다. */
+   두 줄 지금 카드(출발지 - 목적지)를 보려고 저장소의 12/14 검증 시트(tools fixtures)로 그린다.
+   TV 가 로그인·첫 읽기를 끝낼 때까지 몇 번 다시 적용한 뒤 타이머를 멈춰 화면을 고정한다. */
+var CSV = null;
 T.addEventListener('load', function () {
   var w = T.contentWindow;
   var base = new Date('2026-12-14T09:12:00+09:00').getTime();
-  w.Date.now = function () { return base; };
   var x = new XMLHttpRequest();
   x.open('GET', '/tools/fixtures/tab-12-14.csv?_=' + Date.now(), true);
-  x.onload = function () {
-    try {
-      var csv = x.responseText;
-      /* 폴링·시계 타이머를 멈춰 화면을 고정한다(연결 표시는 마지막 상태 그대로) */
-      if (w.T.pollTimer) { w.clearInterval(w.T.pollTimer); w.T.pollTimer = null; }
-      if (w.T.clockTimer) { w.clearInterval(w.T.clockTimer); w.T.clockTimer = null; }
-      w.T.at = base;
-      w.drawFoot && w.drawFoot();
+  x.onload = function () { CSV = x.responseText; start(); };
+  x.send();
+
+  function apply() {
+    w.Date.now = function () { return base; };
+    if (CSV) {
       w.T.tab = '12-14';
       w.T.gridISO = '2026-12-14';
       w.T.wantISO = '2026-12-14';
-      w.T.grid = w.gridFromCsv(csv);
-      w.drawSummary();
-      w.drawCols();
-      w.drawFoot && w.drawFoot();
-      document.title = '검증 프레임 · TV 2줄 확인';
-    } catch (e) { document.title = 't:' + e.message; }
-  };
-  x.onerror = function () { document.title = 't:no fixture'; };
-  x.send();
+      w.T.grid = w.gridFromCsv(CSV);
+      w.T.at = base;
+    }
+    if (w.T.pollTimer) { w.clearInterval(w.T.pollTimer); w.T.pollTimer = null; }
+    if (w.T.clockTimer) { w.clearInterval(w.T.clockTimer); w.T.clockTimer = null; }
+    if (w.T.verTimer) { w.clearInterval(w.T.verTimer); w.T.verTimer = null; }
+    if (CSV) {
+      w.drawClock(); w.drawSummary(); w.drawCols(); w.drawFoot();
+    }
+  }
+  function start() {
+    var n = 0;
+    apply();
+    var iv = setInterval(function () {
+      apply();
+      if (++n >= 40) { clearInterval(iv); document.title = '검증 프레임 · TV 2줄 확인'; }
+    }, 200);
+  }
 });
 </script>
 </body>
