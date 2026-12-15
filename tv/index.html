@@ -1483,7 +1483,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261215T165344-2e7dc3477c';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T165824-71dd134028';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2157,8 +2157,8 @@ var K_FLOOR = 0.30;        /* 글씨를 아무리 줄여도 이 아래로는 내
 var K_READ = 0.52;         /* 세로 맞춤에서 글씨를 줄일 때의 하한 — 이보다 작으면 벽에서 못 읽는다 */
 /* 좌우 채우기(growCol) — 기본 글씨에서 시작해 이 배까지 키워 본다(넘치면 그 직전에서 멈춘다) */
 var G_MAX = 2.1;
-/* 한 줄 구간만 줄일 때(--rk)의 시작값·걸음·하한 — 긴 구간 한 줄이 칸 전체를 작게 만들지 않게 */
-var RK_START = 0.94, RK_STEP = 0.03, RK_FLOOR = 0.55;
+/* 아주 긴 구간 **한 줄**만 줄일 때(--rk) — 가운데 줄의 1.25배를 넘는 줄만, 줄일 수 있는 폭은 20% 까지 */
+var RK_FLOOR = 0.80, OUTLIER = 1.25;
 /* 세로 맞춤 단계 — ① 여백·줄 간격 먼저(글씨 그대로) ② 그래도 모자랄 때만 글씨까지. */
 var GY_STEPS = [0.92, 0.84, 0.76, 0.68, 0.60, 0.52, 0.45];
 var K_STEPS = [0.96, 0.92, 0.88, 0.84, 0.80, 0.76, 0.72, 0.68, 0.64, 0.60, 0.56, 0.52];
@@ -2233,7 +2233,6 @@ function squeezeCol(col, body, rows) {
   /* 4) 가로(이름·구간)가 남아 넘치는 줄은 글씨를 줄여 맞춘다(이진 탐색·기존 그대로) */
   var fits = function (kk) {
     col.style.setProperty('--k', String(kk));
-    fitRoutes(rows);                               /* 줄인 글씨에서 줄마다 구간도 다시 맞춘다 */
     return !colOver(col, rows, body);
   };
   var lo = K_FLOOR, hi = parseFloat(col.style.getPropertyValue('--k')) || 1, mid, j;
@@ -2302,26 +2301,37 @@ function colOver(col, rows, body) {
   }
   return false;
 }
-/* 한 줄의 구간 글씨만 --rk 로 줄여 이름·시간 자리를 지킨다.
+/* 한 줄의 구간 글씨만 --rk 로 줄인다.
    2026-12-15: 지금 줄에만 쓰던 것을 **모든 줄**로 넓혔다 — 긴 구간 한 줄(예: 산이면초두길83→28→가나안요양원)
-   때문에 칸 전체 글씨가 작아지던 것을 막고, 나머지 줄은 칸 폭에 가득 차게 키운다. */
+   이 칸 전체 글씨를 작게 만들지 않게. 다만 **정말 긴 줄만**(칸의 가운데 구간 폭의 1.25배 초과)이고
+   줄일 수 있는 폭도 20% 까지다 — 보통 줄·살짝 넘치는 줄은 예전처럼 칸 전체 글씨(--k)가 맞춘다. */
 function fitRoutes(rows) {
-  for (var i = 0; i < rows.length; i++) fitRowRoute(rows[i]);
-}
-function fitRowRoute(n) {
-  if (!n || !n.style || !n.style.setProperty) return;
-  var rk;
-  n.style.setProperty('--rk', '1');
-  if (!over(setCells(n))) return;
-  for (rk = RK_START; rk >= RK_FLOOR; rk -= RK_STEP) {
-    n.style.setProperty('--rk', String(Math.round(rk * 100) / 100));
-    if (!over(setCells(n))) return;
+  var i, r, rt, w = [], sorted, med, n = rows.length;
+  for (i = 0; i < n; i++) {
+    r = rows[i];
+    if (r && r.style && r.style.setProperty) r.style.setProperty('--rk', '1');
+    rt = (r && r.querySelector) ? r.querySelector('.rt') : null;
+    w.push(rt ? textW(rt) : 0);
   }
-  n.style.setProperty('--rk', String(RK_FLOOR));
+  if (!n) return;
+  sorted = w.slice().sort(function (a, b) { return a - b; });
+  med = sorted[Math.floor(n / 2)] || 0;
+  if (med <= 0) return;
+  for (i = 0; i < n; i++) if (w[i] > med * OUTLIER) fitRowRoute(rows[i], w[i], med * OUTLIER);
+}
+/* 그 한 줄만 --rk 로 줄인다(하한 RK_FLOOR) */
+function fitRowRoute(n, w, target) {
+  if (!n || !n.style || !n.style.setProperty) return;
+  var rk = (w && target) ? (target / w) : 1;
+  if (!(rk > 0)) rk = 1;
+  if (rk > 1) rk = 1;
+  if (rk < RK_FLOOR) rk = RK_FLOOR;
+  n.style.setProperty('--rk', String(Math.round(rk * 100) / 100));
 }
 /* 좌우에 남는 폭 채우기(growCol) — 단계 4까지 맞춘 칸의 글씨를 --g 로 키워 본다.
    줄마다 줄인 구간(--rk)은 **그대로 두고** 재기만 한다(키우는 동안 다시 줄이면 작은 줄만 계속 줄여
-   글씨가 끝없이 커지려 든다). 가로·세로 어느 쪽이든 1px 이라도 넘치면 그 직전에서 멈춘다. */
+   글씨가 끝없이 커지려 든다). 가로·세로 어느 쪽이든 1px 이라도 넘치면 그 직전에서 멈춘다.
+   화면 글씨 설정(--fs)은 그대로 지킨다 — '가−'는 그만큼 작게, '가+'는 이미 가득이라 더는 커지지 않는다. */
 function growCol(col, rows, body) {
   if (!col || !col.style || !col.style.setProperty) return;
   col.style.setProperty('--g', '1');
@@ -2332,12 +2342,22 @@ function growCol(col, rows, body) {
     col.style.setProperty('--g', String(g));
     return !colOver(col, rows, body);
   };
-  if (fits(hi)) return;                         /* 상한까지 키워도 들어간다 */
-  for (j = 0; j < 7; j++) {
-    mid = Math.round(((lo + hi) / 2) * 1000) / 1000;
-    if (fits(mid)) lo = mid; else hi = mid;
+  if (fits(hi)) lo = hi;                        /* 상한까지 키워도 들어간다 */
+  else {
+    for (j = 0; j < 7; j++) {
+      mid = Math.round(((lo + hi) / 2) * 1000) / 1000;
+      if (fits(mid)) lo = mid; else hi = mid;
+    }
   }
-  col.style.setProperty('--g', String(lo));
+  var fs = 1, g = lo;
+  try {
+    if (typeof window !== 'undefined' && window.getComputedStyle && document && document.documentElement)
+      fs = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--fs')) || 1;
+  } catch (e) { fs = 1; }
+  if (fs > 0 && fs !== 1) g = Math.round(lo * fs * 1000) / 1000;
+  if (!(g > 1)) g = 1;
+  if (g > G_MAX) g = G_MAX;
+  col.style.setProperty('--g', String(g));
 }
 function setCells(row) {
   return [row.querySelector('.rt'), row.querySelector('.nm')];
