@@ -1043,7 +1043,9 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   :root{ --nav:56px; --wrap:1440px; --pad:1.25rem }
   body{padding-bottom:calc(var(--nav) + 2.6rem)}
 
-  /* ── 폭 · 세로선 ── */
+  /* ── 폭 · 세로선 ──
+     .hd·.seg·.tabbar 는 48rem 규칙에서 max-width:40rem 을 물려받는다 — 넓은 화면에서는 푼다. */
+  .hd,.seg{max-width:none}
   .hd{padding-left:max(0px,calc((100% - var(--wrap))/2));padding-right:max(0px,calc((100% - var(--wrap))/2))}
   .topbar{padding:.22rem var(--pad) .1rem}
   .editbar{margin:0 var(--pad) .16rem}
