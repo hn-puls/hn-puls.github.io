@@ -518,7 +518,7 @@ html[data-theme="dark"] .sheet .sub.fare{color:#FFC08A}
 .setrow:last-child{border-bottom:0}
 .setrow .sl{font-size:.94rem;font-weight:650;letter-spacing:-.02em}
 .setrow .sd{font-size:.78rem;color:var(--t3);margin-top:.16rem;font-weight:400;letter-spacing:-.01em}
-/* 앱 판 이름(app261214) — 설정 맨 아래 회사 안내 밑에 작게. 되돌릴 때 이 이름의 git 태그로 복구한다 */
+/* 앱 판 이름(app261215) — 설정 맨 아래 회사 안내 밑에 작게. 되돌릴 때 이 이름의 git 태그로 복구한다 */
 .aver{margin-top:.4rem;font-size:.68rem;font-weight:700;color:var(--t3);opacity:.85;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .sects{padding:.95rem 0 .1rem;font-size:.72rem;font-weight:700;color:var(--t3);letter-spacing:.02em}
 .chips{display:flex;gap:.16rem;padding:.16rem;background:var(--seg);border-radius:.7rem;flex:0 0 auto}
@@ -606,6 +606,11 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 #acctSheet .fld>span{flex:0 0 auto;min-width:4.4rem;white-space:nowrap}
 #acctSheet .fld input{text-align:left;letter-spacing:0;font-size:.95rem}
 #acctSheet .fld input[type="password"]{letter-spacing:.02em}
+/* 설정 — 비밀번호 변경 (라벨이 두 줄로 접히지 않게, 입력은 왼쪽부터) */
+#set_pw .fld>span{flex:0 0 auto;min-width:4.6rem;white-space:nowrap;font-size:.8rem}
+#set_pw .fld input{text-align:left;letter-spacing:0;font-size:.95rem}
+#set_pw .fld input[type="password"]{letter-spacing:.02em}
+#set_pw .btn{margin-top:.55rem}
 .acctmsg.bad{color:var(--warn);background:rgba(240,68,82,.08)}
 
 /* 과거 전체 검색 */
@@ -1300,6 +1305,18 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
     <button class="chip danger" data-act="logout">로그아웃</button>
   </div>
 
+  <div class="setrow" id="set_pw" style="display:block">
+    <div class="sl">비밀번호 변경</div>
+    <div class="sd">지금 쓰는 비밀번호와 새 비밀번호를 넣으면 바로 바뀝니다. 이 기기는 그대로 열려 있고, 같은 직책으로 로그인한 다른 기기는 다시 로그인해야 합니다.</div>
+    <div class="frm">
+      <label class="fld"><span>현재</span><input id="set_pw0" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="지금 쓰는 비밀번호"></label>
+      <label class="fld"><span>새 비밀번호</span><input id="set_pw1" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="6자 이상"></label>
+      <label class="fld"><span>확인</span><input id="set_pw2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="한 번 더"></label>
+    </div>
+    <div class="acctmsg" id="set_pwmsg" hidden></div>
+    <button class="btn pri wide" id="set_pwbtn" data-act="selfpw">비밀번호 변경</button>
+  </div>
+
   <div class="setrow">
     <div><div class="sl">구글 시트</div><div class="sd" id="set_at">—</div></div>
     <button class="chip" data-act="refresh">새로고침</button>
@@ -1337,7 +1354,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   <div class="setrow" style="display:block">
     <div class="sl">해남군시각장애인플러스지원센터</div>
     <div class="sd" style="margin-top:.26rem">hn-puls · 차량 3329·5988·3439 배차 일정표</div>
-    <div class="aver" id="set_ver">app261214</div>
+    <div class="aver" id="set_ver">app261215</div>
   </div>
 
   <div class="blk"><button class="btn wide" data-act="close">닫기</button></div>
@@ -2710,6 +2727,7 @@ var NOTICE = { text: '', at: '', by: '' };                              /* 긴�
 var VN = { notes: {}, ok: false, busy: false, at: 0, edit: '' };        /* 차량 메모(서버 vehicle.notes.v1) */
 var CALOWN = { map: {}, ok: false, busy: false, at: 0 };                /* 달력 일정 작성자(서버 cal.owners.v1) */
 var FOCUS = { fld: 'from' };                                            /* 자주 가는 곳 칩을 넣을 칸 */
+var SELF = { busy: false, at: 0 };      /* 설정 — 내 비밀번호 바꾸기(방금 바꾼 시각은 폴링 튕김 방지용) */
 var ACCT = { mode: '', id: '', role: '', busy: false, arm: '' };         /* 계정 관리 시트 상태 */
 var CALA = { busy: false, msg: '', ok: false };                            /* 관리자 [달력 시트] 상태 */
 var WX = { t: null, code: null, at: 0, ok: false, busy: false };            /* 해남 날씨(Open-Meteo) */
@@ -6277,6 +6295,95 @@ function loginAsk(hex, tok) {
     lockFail('서버에 연결하지 못했습니다 · 잠시 후 다시 시도해 주세요');
   });
 }
+/* ── 내 비밀번호 바꾸기 (설정) ──────────────────────────────
+   로그인한 직책이 자기 비밀번호를 직접 바꾼다(관리자 화면을 거치지 않는다).
+   서버(action:'self_password')가 화면에 넣은 '현재 비밀번호'의 토큰과 이 기기의 세션 토큰이
+   같은지 확인하고, 통과하면 계정의 토큰을 새 비밀번호의 토큰으로 갈아 끼운다.
+   바꾼 뒤에는 이 기기에 저장된 토큰도 새 값으로 바꿔 끼운다 — 그러지 않으면 5초 폴링이
+   옛 토큰으로 두드리다 unauthorized 를 받아 잠금 화면으로 튕긴다. */
+function setPwMsg(t, bad) {
+  var d = byId('set_pwmsg');
+  if (!d) return;
+  d.textContent = t || '';
+  d.className = 'acctmsg' + (bad ? ' bad' : '');
+  show(d, !!t);
+}
+function setPwClear() {
+  var ids = ['set_pw0', 'set_pw1', 'set_pw2'], i, el;
+  for (i = 0; i < ids.length; i++) { el = byId(ids[i]); if (el) { try { el.value = ''; } catch (e) {} } }
+}
+function setPwBusy(on) {
+  var b = byId('set_pwbtn');
+  if (!b) return;
+  b.textContent = on ? '바꾸는 중…' : '비밀번호 변경';
+  b.disabled = !!on;
+}
+function selfPwTap() {
+  if (SELF.busy) return;
+  var cur = trimStr((byId('set_pw0') || {}).value || '');
+  var pw = String((byId('set_pw1') || {}).value || '').replace(/^\s+|\s+$/g, '');
+  var pw2 = String((byId('set_pw2') || {}).value || '').replace(/^\s+|\s+$/g, '');
+  if (!cur) { setPwMsg('지금 쓰는 비밀번호를 넣어 주세요', true); return; }
+  if (!pw) { setPwMsg('새 비밀번호를 넣어 주세요', true); return; }
+  if (pw.length < 6) { setPwMsg('새 비밀번호는 6자 이상으로 넣어 주세요', true); return; }
+  if (pw !== pw2) { setPwMsg('두 번 넣은 새 비밀번호가 다릅니다', true); return; }
+  if (pw === cur) { setPwMsg('지금과 다른 비밀번호로 바꿔 주세요', true); return; }
+  if (!SCRIPT_URL) { setPwMsg('시트 연동 주소가 없습니다', true); return; }
+  if (!authToken()) { setPwMsg('다시 로그인해 주세요', true); return; }
+  SELF.busy = true;
+  setPwBusy(true);
+  setPwMsg('확인 중…', false);
+  sha256Hex(cur + AUTH_SALT, function (curTok) {
+    /* 이 기기의 토큰과 다르면 서버에 묻지 않고 바로 알려 준다(오타) */
+    if (curTok !== authToken()) {
+      SELF.busy = false;
+      setPwBusy(false);
+      setPwMsg('지금 쓰는 비밀번호가 맞지 않습니다', true);
+      return;
+    }
+    sha256Hex(pw, function (hash) {
+      sha256Hex(pw + AUTH_SALT, function (tok) { selfPwSend(curTok, hash, tok); });
+    });
+  });
+}
+function selfPwSend(curTok, hash, tok) {
+  postScript({ secret: SCRIPT_SECRET, action: 'self_password', curAuth: curTok, newAuth: tok,
+    hash: hash, actor: nick() }, function (state, res) {
+    SELF.busy = false;
+    setPwBusy(false);
+    if (state === 'ok' && res && res.ok) {
+      var a = authRecord();
+      SELF.at = (Date.now ? Date.now() : 0);
+      saveAuth(hash, res.role || a.nick, tok, (res.ver == null ? a.ver : res.ver), res.ro);
+      setPwClear();
+      setPwMsg('비밀번호를 바꿨습니다 · 다른 기기는 새 비밀번호로 로그인해야 합니다', false);
+      renderNick();
+      toast('비밀번호를 바꿨습니다');
+      return;
+    }
+    if (state === 'ok' && res && !res.ok) { setPwMsg(selfPwErr(res.error), true); return; }
+    if (state === 'denied') { setPwMsg('다시 로그인해 주세요', true); return; }
+    if (state === 'sent') {
+      setPwMsg('보냈지만 응답을 확인하지 못했습니다 · 새 비밀번호로 다시 로그인해 보세요', true);
+      return;
+    }
+    setPwMsg('서버에 연결하지 못했습니다 · 잠시 후 다시 시도해 주세요', true);
+  });
+}
+function selfPwErr(code) {
+  var m = {
+    cur_empty: '지금 쓰는 비밀번호를 넣어 주세요',
+    cur_invalid: '지금 쓰는 비밀번호가 맞지 않습니다',
+    password_empty: '새 비밀번호를 넣어 주세요',
+    password_same: '지금과 다른 비밀번호로 바꿔 주세요',
+    password_duplicate: '다른 직책이 쓰는 비밀번호입니다',
+    no_account: '이 계정은 비밀번호를 바꿀 수 없습니다',
+    not_found: '계정을 찾지 못했습니다 · 새로고침해 주세요',
+    readonly: '읽기 전용 직책입니다',
+    forbidden: '바꿀 수 없습니다'
+  };
+  return m[String(code || '')] || ('바꾸지 못했습니다 (' + code + ')');
+}
 /* 설정 ⚙ — 지금 로그인한 직책 표시 · 로그아웃(다른 번호로 전환). 자유 닉네임 변경은 없다 */
 function renderNick() {
   var d = byId('set_nick');
@@ -6309,6 +6416,10 @@ function logoutTap() {
    저장된 인증을 지우고 폴링·접속 알림을 멈춘 뒤 잠금 화면으로 돌려보낸다.
    읽기·쓰기 요청이 여럿 동시에 돌 수 있어 두 번째부터는 아무 것도 하지 않는다(AUTH_LOST). */
 function authLost() {
+  /* 방금 내 비밀번호를 바꿨다면, 바꾸기 전에 이미 나가 있던 요청이 옛 토큰으로 돌아올 수 있다.
+     그 unauthorized 로 새 토큰까지 잠금 화면에 밀리지 않게 15초는 넘긴다(그 뒤 진짜 거부는 그대로 잡는다). */
+  var nowMs = (Date.now ? Date.now() : 0);
+  if (SELF.at && nowMs - SELF.at < 15000) return;
   if (AUTH_LOST) return;
   AUTH_LOST = true;
   try { lsDel(LS_AUTH); } catch (e) {}
@@ -8235,6 +8346,8 @@ function onAction(act, el) {
     }
     renderEditCount();
     renderNick();
+    setPwClear();
+    setPwMsg('', false);
     openSheet('setSheet');
   }
   else if (act === 'addrun') openAdd();
@@ -8244,6 +8357,7 @@ function onAction(act, el) {
   else if (act === 'askdel') armDelete('e_del', EDIT.key);
   else if (act === 'delrun') armDelete('d_del', OPEN.key);
   else if (act === 'savescript') saveScriptUrl();
+  else if (act === 'selfpw') selfPwTap();
   else if (act === 'clearEdits') clearEditsTap();
   else if (act === 'unlock') tryUnlock();
   else if (act === 'refresh') { closeSheets(); loadAll(true); renderTel(); renderBus(); }

@@ -1,4 +1,30 @@
 # 🌐 배차 일정표 — 독립 웹앱(GitHub Pages) 작업 기록
+## v61 (2026-12-15 21:3x) — **일반 회원이 자기 비밀번호를 직접 바꾼다** (앱 + Apps Script v21)
+사용자 지시: **"관리자말고 일반회원들 본인 비밀번호 바꾸기 기능넣어줘"**.
+
+### 1) Apps Script v21 — `self_password`
+- `doPost` 맨 앞(읽기 전용 검사보다 먼저)에 `if (body.action === 'self_password') return out(selfPassword(body));`
+  - 시트를 쓰지 않고 계정 속성(`accounts.v1`)만 고치는 일이라 **읽기 전용(ro) 직책도 자기 비밀번호는 바꿀 수 있다**(그 뒤에도 시트 쓰기 거절은 그대로).
+- `selfPassword(b)`: ① 요청 토큰(`b.auth`)의 계정이 없으면 `no_account`(서비스 토큰·옛 토큰) ② `curAuth` 빈칸 → `cur_empty` ③ `curAuth !== b.auth` 또는 그 토큰의 계정 id 가 다르면 `cur_invalid` ④ `newAuth` 가 64자리 hex 가 아니면 `password_empty` ⑤ 지금과 같으면 `password_same` ⑥ `authTaken(newAuth, 계정)` 이면 `password_duplicate` ⑦ 통과하면 그 계정의 `auth`·`hash`·`updatedAt` 갱신 → `accountsSave()` → 활동기록(`계정 변경` / `본인 비밀번호 변경(이 직책 기기 다시 로그인)`) → `{ok:true, role, isAdmin, ro, ver}`.
+- `VERSION` `v20` → **`v21`**, `BUILD` **`v21-2026-12-15a`** (GET 으로 배포본 확인), 기본 GET 의 `writes` 목록에 `self_password` 추가.
+- 비밀번호가 바뀌면 그 직책으로 로그인해 둔 **다른 기기**는 다음 두드림에서 `unauthorized` → 잠금 화면(토큰이 곧 비밀번호이므로). 이 기기는 앱이 새 토큰으로 바로 갈아 끼운다.
+
+### 2) 앱 — 설정에 `비밀번호 변경`
+- `src/shell.html` 설정(`setSheet`)의 '내 계정' 줄 바로 아래에 `#set_pw` 블록: **현재 / 새 비밀번호 / 확인** 세 칸(`type=password`) + `비밀번호 변경` 버튼(`data-act="selfpw"`). 라벨이 접히지 않게 `#set_pw .fld>span{white-space:nowrap}` 등 4줄 CSS 추가.
+- `src/app.js` `selfPwTap()`: 빈칸·6자 미만·두 번 불일치·지금과 같음은 **서버에 보내지 않고** 그 자리에서 안내. 현재 비밀번호로 만든 토큰이 이 기기 토큰과 다르면 오타로 보고 바로 안내(서버도 같은 검사를 한다).
+- `selfPwSend()`: `{action:'self_password', curAuth, newAuth, hash}` 를 POST → 성공하면 **`saveAuth()` 로 이 기기의 저장 토큰을 새 토큰으로 즉시 교체**(사용 중 튕김 방지), 입력칸 비우고 완료 안내.
+- `authLost()`: 방금(15초 안) 비밀번호를 바꿨으면, 바꾸기 전에 나가 있던 요청의 늦은 `unauthorized` 로 잠금 화면에 밀리지 않게 넘긴다.
+- 설정을 열 때마다 입력칸·안내를 비운다. 앱 판 이름 `app261214` → **`app261215`**, `sw.js` 캐시 `v45` → **`v46`**.
+
+### 3) 테스트
+- `sttest` **1486 통과 0실패** — 55장 신설(35항목): 칸 3개·버튼 · 빈칸/6자/불일치/같은 비밀번호 안내(서버로 안 보냄) · 현재 비밀번호 오타 · `self_password` 본문(auth·curAuth·newAuth·hash) · **저장 토큰 즉시 교체** · 옛 토큰은 서버에서 죽음 · 완료 안내 · 다른 직책 비밀번호 거부 · 관리자도 설정에서 바꿀 수 있음. 하네스에 서버 규칙과 같은 `selfPwStub()` 추가.
+- `tools/gstest.py` **367 통과 0실패** — self_password 14항목 신규(cur_invalid·cur_empty·password_duplicate·password_empty·password_same·no_account·성공·옛 비밀번호 로그인 실패·옛 토큰 unauthorized·새 토큰 ok·읽기 전용도 자기 비밀번호 변경 가능·활동기록). 기준 날짜를 `GS_TODAY='2026-12-14'`(스냅샷 날짜)로 고정 — 실제 날짜로 두면 12-14 탭이 '지난 날짜'가 되어 `?action=tabs` 가 숨기면서 5항목이 깨졌다(2026-12-15 발생).
+- `parity` **35항목 0실패**.
+
+### 4) 배포
+- `hn-puls/hn-puls.github.io` `main` 푸시(index.html·sw.js·NOTES.md·apps-script.gs) — 푸시 전 `git pull --rebase`, TV 파일은 손대지 않음.
+- Apps Script 편집기(4파일: Code.gs·Calendar.gs·Admin.gs·More.gs)에 `parts/part1..4.gs` 를 붙이고 **배포 관리 → 편집 → 새 버전 → 배포**(웹 앱 URL 그대로).
+
 ## v60 (2026-12-15 21:0x) — **설정 '시트 자동 연동' 칸을 관리자 전용으로** (앱)
 사용자 지시: 시각 앱 설정 화면을 캡처해 보내며 **"관리자빼고 일반인들은 이거 노출시키지마"**.
 

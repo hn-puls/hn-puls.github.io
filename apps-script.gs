@@ -19,6 +19,7 @@
  *                   text, matchText, actor}
  *                  {secret, action:'admin', op:'admin_account_add'|'admin_account_rename'|
  *                   'admin_account_password'|'admin_account_delete', id, role, newAuth, hash}
+ *                  {secret, action:'self_password', curAuth, newAuth, hash}   ← 로그인한 직책이 자기 비밀번호 변경
  *                  → {"ok":true,"op":…,"row":…,"logged":true}
  *
  * v14 에서 달라진 점 (통계 — 이용객별 차량 탑승 횟수)
@@ -135,8 +136,8 @@ var ADMIN_ROLE = '관리자';              /* 관리자 계정의 직책 이름(
 var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위주임'];   /* 옛 접속 기록([t,번호])을 읽는 표 */
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
-var VERSION = 'v20';
-var BUILD = 'v20-2026-12-14a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var VERSION = 'v21';
+var BUILD = 'v21-2026-12-15a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -471,6 +472,41 @@ function adminAccount(b) {
   return res;
 }
 
+/* ═══════════ 본인 비밀번호 변경 (POST action:'self_password') ═══════════
+   관리자 화면을 거치지 않고, 로그인한 직책이 자기 비밀번호를 직접 바꾼다.
+     body.auth    이 기기의 세션 토큰 = 지금 비밀번호의 2차 해시
+     body.curAuth 화면에 넣은 '현재 비밀번호'로 만든 2차 해시 — body.auth 와 같아야 한다
+     body.newAuth 새 비밀번호의 2차 해시 · body.hash 새 비밀번호의 1차 해시
+   비밀번호가 바뀌면 그 직책으로 로그인해 둔 **다른 기기**는 다음 요청부터 unauthorized 가 된다
+   (토큰이 곧 비밀번호라서). 이 기기는 앱이 새 토큰으로 바로 갈아 끼운다.
+   · 읽기 전용(ro) 직책도 자기 비밀번호는 바꿀 수 있다 — 시트를 쓰는 일이 아니다.
+   · 서비스 토큰(피클 미니앱)은 계정이 아니므로 거절한다(no_account). */
+function selfPassword(b) {
+  var me = normText(b && b.auth).toLowerCase();
+  var acct = accountByAuth(me);
+  if (!acct) return { ok: false, error: 'no_account' };
+  var cur = normText(b && b.curAuth).toLowerCase();
+  if (!cur) return { ok: false, error: 'cur_empty' };
+  if (cur !== me) return { ok: false, error: 'cur_invalid' };        /* 입력한 현재 비밀번호가 이 기기의 토큰과 다름 */
+  var curAcct = accountByAuth(cur);
+  if (!curAcct || curAcct.id !== acct.id) return { ok: false, error: 'cur_invalid' };
+  if (!isToken(b && b.newAuth)) return { ok: false, error: 'password_empty' };
+  var na = isToken(b.newAuth);
+  if (na === me) return { ok: false, error: 'password_same' };
+  if (authTaken(na, acct.id)) return { ok: false, error: 'password_duplicate' };
+  /* 저장은 방금 읽은 목록 안에서 고쳐야 한다(다시 읽으면 다른 객체를 고쳐 저장이 안 된다) */
+  var st = accountsLoad(), a = accountInList(st.list, acct.id);
+  if (!a) return { ok: false, error: 'not_found' };
+  var nh = normText(b.hash).toLowerCase();
+  a.auth = na;
+  if (nh) a.hash = nh;
+  a.updatedAt = stampNow();
+  accountsSave(st);
+  try { appendLog(SpreadsheetApp.openById(SHEET_ID), a.role, '계정 변경', logText(a.role), '본인 비밀번호 변경(이 직책 기기 다시 로그인)'); } catch (err) {}
+  return { ok: true, action: 'self_password', role: a.role, isAdmin: !!a.isAdmin,
+    ro: !!(a.ro && !a.isAdmin), ver: parseInt(a.ver, 10) || 0 };
+}
+
 /* ═══════════ 편집기 전용 — 처음 계정 심기 / 전체 초기화 ═══════════
    setupAccounts() 는 accounts.v1 이 비어 있을 때만 심는다(이미 있으면 손대지 않는다).
    심는 값: 지금 auth.v1 에 있는 6직책 토큰 + admin.v1 의 관리자 토큰. 토큰과 직책의 짝은
@@ -601,7 +637,7 @@ function doGet(e) {
       auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
         'vehicles', 'cal_ensure', 'admin_logs', 'admin_stats', 'admin_trash', 'admin_search', 'admin_sheets',
         'admin_hidepast', 'reserve', 'admin_month', 'admin_year'],
-      writes: ['dispatch', 'calendar', 'vehicle', 'admin', 'reserve', 'contact'], log: LOG_TAB });
+      writes: ['dispatch', 'calendar', 'vehicle', 'admin', 'reserve', 'contact', 'self_password'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -957,6 +993,8 @@ function doPost(e) {
       }
       return out(adminAccount(body));
     }
+    /* 본인 비밀번호 변경 — 계정 속성만 고치고 시트는 건드리지 않으므로 읽기 전용 직책도 허용한다 */
+    if (body.action === 'self_password') return out(selfPassword(body));
     /* 읽기 전용 계정은 시트를 쓰지 않는다 — 열기도 전에 거절한다 */
     if (readonlyTok(body.auth)) return out({ ok: false, error: 'readonly' });
     if (body.action === 'dispatch') return out(applyDispatch(body));
