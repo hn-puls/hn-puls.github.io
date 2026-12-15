@@ -1480,7 +1480,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261215T111405-4483e81f8a';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261215T111637-1f3dc1c2a3';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2197,7 +2197,7 @@ function fitCol(col) {
 
   /* 2) 지난 줄을 다 걷어 내고도 **세로가** 넘치면(화요일 이름 줄처럼 지난 줄이 아예 없는 날)
      — 카드 안쪽 여백·줄 간격(--gy)부터 단계적으로 조인다. 줄은 하나도 숨기지 않는다. */
-  var gy, k, tall = colSqueezed(col, rows, body), i2;
+  var k, tall = colSqueezed(col, rows, body), i2;
   if (tall) {
     for (i2 = 0; i2 < GY_STEPS.length; i2++) {
       col.style.setProperty('--gy', String(GY_STEPS[i2]));
