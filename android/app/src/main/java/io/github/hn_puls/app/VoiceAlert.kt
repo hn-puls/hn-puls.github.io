@@ -21,11 +21,17 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * 알림음 **21~30번 — 한국어 음성 안내 10가지** (v2.1.1)
+ * 알림음 **21~30번 — 한국어 음성 안내 10가지** (v2.1.2)
  *
  * 안드로이드 내장 `TextToSpeech`로 알림 내용을 읽는다.
  *   21 기본 안내 · 22 간단 호출 · 23 상세 읽기 · 24 다정한 안내 · 25 천천히 또박또박
  *   26 빠르고 경쾌하게 · 27 차분한 낮은 톤 · 28 띵동 + 음성 · 29 2회 반복 · 30 긴급 벨 + 음성
+ *
+ * v2.1.2 에서 고친 것 — 실제 폰에서 "21~30번이 다 똑같이 들린다"는 문제
+ *   1) 21·25·26·27·28·29·30번이 **같은 문장**을 읽고 속도 차이도 5~18% 뿐이라 폰 스피커로는 구분되지 않았다.
+ *      → 소리마다 **고유 앞멜로디**(`SoundSynth.cueNotes("v21"…"v30")`)를 먼저 울린 뒤 읽는다.
+ *   2) 말투 속도·높낮이 폭을 넓혔다(0.72~1.45배 · 0.60~1.30) — 10가지 중 같은 짝이 없다.
+ *   3) 음성을 못 쓰는 기기에서 21~30번이 **전부 11번 큰 차임벨**로 몰리던 것을, 그 소리의 멜로디를 두 번 울리는 것으로 바꿨다.
  *
  * v2.1.1 에서 고친 것 — 실제 폰(삼성 One UI)에서 21~30번이 모두 11번 차임벨로만 나오던 문제
  *   1) `TextToSpeech` 는 **메인 스레드**에서 만든다(서비스 바인딩이 메인 Looper 를 쓰기 때문).
@@ -35,7 +41,7 @@ import java.util.concurrent.atomic.AtomicReference
  *   3) 언어는 `Locale.KOREA`(ko-KR) → `Locale.KOREAN`(ko) 순서로 걸고, 걸린 뒤에는 한국어 음성을 골라 둔다.
  *   4) `AudioAttributes` 를 USAGE_NOTIFICATION / CONTENT_TYPE_SPEECH 로 지정하고, 발화마다 스트림·볼륨도 넘긴다.
  *   5) 발화가 `onStart` 없이 6초를 넘기면 엔진이 죽은 것으로 보고 엔진을 새로 열어 다음부터 다시 읽는다.
- * 정말로 읽을 수 없을 때만 **11번 큰 차임벨**로 안전하게 대체한다.
+ * 읽지 못할 때는 **그 소리의 멜로디를 두 번** 울려 대신한다(11번 차임벨은 이제 쓰지 않는다).
  * 알림은 한 번에 하나씩(단일 스레드) 읽어 여러 건이 겹쳐도 말이 엉키지 않는다.
  */
 object VoiceAlert {
@@ -120,7 +126,7 @@ object VoiceAlert {
         try {
             exec.execute { runRequest(app, line, style) }
         } catch (e: Exception) {
-            fallback(app)
+            fallback(app, style.id)
         }
     }
 
@@ -129,7 +135,7 @@ object VoiceAlert {
             if (style.cue.isNotEmpty()) {
                 val (samples, durMs) = SoundSynth.renderCue(style.cue)
                 SoundSynth.playPcm(app, samples, durMs)
-                Thread.sleep(durMs.toLong() + 60)     // 차임이 끝난 뒤 읽기 시작
+                Thread.sleep(durMs.toLong() + 60)     // 멜로디가 끝난 뒤 읽기 시작
             }
             val spoken = (style.prefix + line).trim()
             if (!speakOnce(app, spoken, style)) return
@@ -147,7 +153,7 @@ object VoiceAlert {
     private fun speakOnce(app: Context, line: String, style: VoiceStyle): Boolean {
         val tts = ensureEngine(app)
         if (tts == null) {
-            fallback(app)
+            fallback(app, style.id)
             return false
         }
         try {
@@ -166,7 +172,7 @@ object VoiceAlert {
         if (sent != TextToSpeech.SUCCESS) {
             waiting.remove(uid)
             resetEngine("speak 실패")
-            fallback(app)
+            fallback(app, style.id)
             return false
         }
         // 말소리가 실제로 시작했는지 본다 — 시작이 없으면 엔진이 조용히 죽은 것이다
@@ -179,7 +185,7 @@ object VoiceAlert {
         if (!began) {
             waiting.remove(uid)
             resetEngine("말소리 시작 없음")
-            fallback(app)
+            fallback(app, style.id)
             return false
         }
         try {
@@ -190,7 +196,7 @@ object VoiceAlert {
         waiting.remove(uid)
         if (u.error) {
             resetEngine("읽기 오류")
-            fallback(app)
+            fallback(app, style.id)
             return false
         }
         return true
@@ -204,7 +210,7 @@ object VoiceAlert {
     }
 
     /**
-     * 쓸 수 있는 한국어 TTS 엔진을 돌려준다. 없으면 null(이때만 11번 차임벨).
+     * 쓸 수 있는 한국어 TTS 엔진을 돌려준다. 없으면 null(이때는 그 소리의 멜로디를 두 번 울린다).
      * 실패는 영구 잠금이 아니라 `RETRY_COOLDOWN_MS` 동안만 쉬었다가 다시 시도한다.
      */
     private fun ensureEngine(app: Context): TextToSpeech? {
@@ -366,11 +372,13 @@ object VoiceAlert {
         }
     }
 
-    /** TTS 를 못 쓰면 11번 큰 차임벨로 대신 알린다 */
-    private fun fallback(app: Context?) {
+    /** TTS 를 못 쓰면 **그 소리의 고유 멜로디를 두 번** 울려 대신한다 — 21~30번이 전부 같은 소리로 몰리지 않게
+     *  (v2.1.1 까지는 모두 11번 큰 차임벨 하나로 대체해 "다 똑같다"는 소리가 났다) */
+    private fun fallback(app: Context?, id: Int = 21) {
         val c = app ?: appCtx ?: return
         try {
-            SoundSynth.play(c, 11)
+            val (samples, durMs) = SoundSynth.renderVoiceFallback(id)
+            SoundSynth.playPcm(c, samples, durMs)
         } catch (e: Exception) {
         }
     }

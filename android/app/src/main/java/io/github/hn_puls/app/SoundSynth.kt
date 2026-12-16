@@ -13,11 +13,13 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * 웹앱(src/app.js)의 20가지 알림음(Web Audio 합성)을 안드로이드 AudioTrack 용 PCM 으로 똑같이 만든다.
+ * 웹앱(src/app.js)의 30가지 알림음(Web Audio 합성)을 안드로이드 AudioTrack 용 PCM 으로 똑같이 만든다.
  *  1~9 : 짧은 알림음 · 10 : 진동만 · 11~20 : 크고 약 5초 길게 우는 알림음
+ *  21~30 : 한국어 음성 알림 — 저마다 다른 고유 앞멜로디(cue)를 먼저 울리고 그 말투로 읽는다.
  */
 object SoundSynth {
     private const val SR = 44100
+    private const val CUE_GAP = 0.40     // 앞멜로디를 두 번 울릴 때의 쉼(초) — 웹 SND_CUE_GAP 과 같다
 
     data class Note(
         val at: Double,      // 시작 지연(초)
@@ -179,21 +181,72 @@ object SoundSynth {
         }
     }
 
-    /** 음성 알림(21~30) 앞에 먼저 울리는 짧은 차임 — ding(딩동 0.66초) · warn(경고 0.76초) */
+    /** 음성 알림(21~30) 앞에 먼저 울리는 고유 멜로디 — 소리마다 곡이 달라 목소리·속도와 상관없이 귀로 구분된다.
+     *  1~20번과도 겹치지 않게 골랐고, 웹앱의 `SND_CUE` 와 같은 음을 쓴다.
+     *  음성을 못 쓰는 기기에서는 이 멜로디를 두 번 울려 10가지가 서로 다르게 들리게 한다(11번 하나로 몰지 않는다). */
     fun cueNotes(kind: String): List<Note> = when (kind) {
-        "warn" -> listOf(
-            Note(0.00, 988.0, 0.12, "square", 0.22),
-            Note(0.16, 1318.5, 0.12, "square", 0.22),
-            Note(0.32, 988.0, 0.12, "square", 0.22),
-            Note(0.48, 1318.5, 0.28, "square", 0.25)
+        "v22" -> listOf(                                                   // 짧고 또렷한 2음
+            Note(0.00, 1174.7, 0.10, "sine", 0.34),
+            Note(0.13, 1568.0, 0.18, "sine", 0.30)
         )
-        else -> listOf(
-            Note(0.00, 1046.5, 0.22, "sine", 0.28),
-            Note(0.24, 784.0, 0.42, "sine", 0.24)
+        "v23" -> listOf(                                                   // 3음 하행
+            Note(0.00, 1046.5, 0.20, "sine", 0.30),
+            Note(0.22, 880.0, 0.20, "sine", 0.28),
+            Note(0.44, 659.25, 0.45, "sine", 0.26)
+        )
+        "v24" -> listOf(                                                   // 부드러운 5도
+            Note(0.00, 587.33, 0.35, "sine", 0.26),
+            Note(0.30, 880.0, 0.55, "sine", 0.24)
+        )
+        "v25" -> listOf(                                                   // 낮고 긴 2음
+            Note(0.00, 523.25, 0.45, "sine", 0.30),
+            Note(0.60, 440.0, 0.60, "sine", 0.28)
+        )
+        "v26" -> listOf(                                                   // 빠른 4음 상승
+            Note(0.00, 1318.5, 0.08, "triangle", 0.30),
+            Note(0.09, 1568.0, 0.08, "triangle", 0.30),
+            Note(0.18, 2093.0, 0.08, "triangle", 0.30),
+            Note(0.27, 2637.0, 0.20, "triangle", 0.28)
+        )
+        "v27" -> listOf(                                                   // 낮은 2음
+            Note(0.00, 392.0, 0.40, "sine", 0.34),
+            Note(0.45, 329.63, 0.55, "sine", 0.30)
+        )
+        "v28" -> listOf(                                                   // 띵동(2번보다 한옥타브 위)
+            Note(0.00, 1174.7, 0.24, "sine", 0.28),
+            Note(0.26, 880.0, 0.45, "sine", 0.24)
+        )
+        "v29" -> listOf(                                                   // 같은 2음 모티프 두 번
+            Note(0.00, 783.99, 0.16, "triangle", 0.28),
+            Note(0.18, 1046.5, 0.16, "triangle", 0.30),
+            Note(0.44, 783.99, 0.16, "triangle", 0.28),
+            Note(0.62, 1046.5, 0.30, "triangle", 0.30)
+        )
+        "v30" -> listOf(                                                   // 긴급 벨
+            Note(0.00, 988.0, 0.12, "square", 0.26),
+            Note(0.16, 1318.5, 0.12, "square", 0.26),
+            Note(0.32, 988.0, 0.12, "square", 0.26),
+            Note(0.48, 1318.5, 0.28, "square", 0.30)
+        )
+        "ding" -> cueNotes("v28")                                          // 옛 이름
+        "warn" -> cueNotes("v30")                                          // 옛 이름
+        else -> listOf(                                                    // 21 · 모르는 이름 — 따뜻한 2음 상승
+            Note(0.00, 659.25, 0.26, "triangle", 0.30),
+            Note(0.16, 880.0, 0.40, "triangle", 0.30)
         )
     }
 
+    /** 음성 알림 한 가지(21~30)의 앞멜로디 이름 */
+    fun cueKind(id: Int): String = "v" + id.coerceIn(21, 30)
+
     fun renderCue(kind: String): Pair<ShortArray, Int> = renderNotes(cueNotes(kind))
+
+    /** 음성을 못 쓸 때 — 그 소리의 멜로디를 쉼(CUE_GAP)을 두고 두 번 울린 PCM (11번 차임벨 대신) */
+    fun renderVoiceFallback(id: Int): Pair<ShortArray, Int> {
+        val base = cueNotes(cueKind(id))
+        val span = base.maxOf { it.at + it.dur } + CUE_GAP
+        return renderNotes(base + base.map { it.copy(at = it.at + span) })
+    }
 
     /** 알림음 하나를 44.1kHz 모노 16-bit PCM 으로 렌더 */
     fun render(id: Int): Pair<ShortArray, Int> = renderNotes(notesFor(id))

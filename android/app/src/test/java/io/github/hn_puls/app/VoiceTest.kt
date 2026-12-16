@@ -3,9 +3,10 @@ package io.github.hn_puls.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
-/** 음성 알림 21~30번 — 말투 표와 읽을 문장을 고정한다 (v2.1.0) */
+/** 음성 알림 21~30번 — 말투 표·고유 앞멜로디·읽을 문장을 고정한다 (v2.1.2) */
 class VoiceTest {
     private val kim = RunItem("3329", "9:30", "김금숙", "주공 2차 - 우체국")
 
@@ -21,21 +22,53 @@ class VoiceTest {
     @Test fun styleParameters() {
         assertEquals(1.0f, VoiceStyles.of(21).rate, 0.001f)
         assertEquals(1.0f, VoiceStyles.of(21).pitch, 0.001f)
-        assertEquals(1.05f, VoiceStyles.of(22).rate, 0.001f)
-        assertEquals(1.08f, VoiceStyles.of(24).pitch, 0.001f)
-        assertEquals(0.82f, VoiceStyles.of(25).rate, 0.001f)
-        assertEquals(1.18f, VoiceStyles.of(26).rate, 0.001f)
-        assertEquals(1.08f, VoiceStyles.of(26).pitch, 0.001f)
-        assertEquals(0.95f, VoiceStyles.of(27).rate, 0.001f)
-        assertEquals(0.82f, VoiceStyles.of(27).pitch, 0.001f)
-        assertEquals("ding", VoiceStyles.of(28).cue)
+        assertEquals(1.15f, VoiceStyles.of(22).rate, 0.001f)
+        assertEquals(1.15f, VoiceStyles.of(22).pitch, 0.001f)
+        assertEquals(0.98f, VoiceStyles.of(23).rate, 0.001f)
+        assertEquals(1.25f, VoiceStyles.of(24).pitch, 0.001f)
+        assertEquals(0.72f, VoiceStyles.of(25).rate, 0.001f)
+        assertEquals(1.45f, VoiceStyles.of(26).rate, 0.001f)
+        assertEquals(1.20f, VoiceStyles.of(26).pitch, 0.001f)
+        assertEquals(0.88f, VoiceStyles.of(27).rate, 0.001f)
+        assertEquals(0.60f, VoiceStyles.of(27).pitch, 0.001f)
+        assertEquals(1.05f, VoiceStyles.of(28).pitch, 0.001f)
         assertTrue(VoiceStyles.of(29).repeat)
-        assertEquals("warn", VoiceStyles.of(30).cue)
+        assertEquals(1.30f, VoiceStyles.of(30).pitch, 0.001f)
         assertEquals("확인 필요. ", VoiceStyles.of(30).prefix)
-        // 21·23·25·26·27 은 머리말·차임이 없다
-        for (id in listOf(21, 23, 25, 26, 27)) {
-            assertEquals("", VoiceStyles.of(id).cue)
-            assertEquals("", VoiceStyles.of(id).prefix)
+        // 21·23·25·26·27 은 머리말이 없다(구분은 앞멜로디와 말투가 맡는다)
+        for (id in listOf(21, 23, 25, 26, 27)) assertEquals("", VoiceStyles.of(id).prefix)
+    }
+
+    /** 소리마다 앞멜로디가 다르다 — v2.1.2 의 핵심. 하나라도 같으면 "다 똑같다"가 다시 생긴다 */
+    @Test fun everyVoiceHasOwnCue() {
+        val seen = HashMap<String, Int>()
+        for (id in 21..30) {
+            val st = VoiceStyles.of(id)
+            assertEquals("v$id", st.cue)
+            val notes = SoundSynth.cueNotes(st.cue)
+            assertTrue("$id 번 멜로디가 비었다", notes.isNotEmpty())
+            val sig = notes.joinToString("|") { "${it.at}/${it.f}/${it.dur}/${it.type}/${it.vol}" }
+            val other = seen[sig]
+            if (other != null) fail("$id 번 멜로디가 ${other}번과 같다")
+            seen[sig] = id
+        }
+        assertEquals(10, seen.size)
+        // 옛 이름과의 호환 — ding(28) · warn(30) · 모르는 이름(21)
+        assertEquals(SoundSynth.cueNotes("v28"), SoundSynth.cueNotes("ding"))
+        assertEquals(SoundSynth.cueNotes("v30"), SoundSynth.cueNotes("warn"))
+        assertEquals(SoundSynth.cueNotes("v21"), SoundSynth.cueNotes("모르는이름"))
+    }
+
+    /** 속도·높낮이가 10가지 사이에서 충분히 벌어져 있다(예전엔 21·23·25·26·27 이 사실상 같은 속도였다) */
+    @Test fun stylesAreSpreadOut() {
+        val rates = (21..30).map { VoiceStyles.of(it).rate }
+        val pitches = (21..30).map { VoiceStyles.of(it).pitch }
+        assertTrue(rates.maxOrNull()!! - rates.minOrNull()!! >= 0.6f)
+        assertTrue(pitches.maxOrNull()!! - pitches.minOrNull()!! >= 0.6f)
+        for (a in 21..30) for (b in (a + 1)..30) {
+            val x = VoiceStyles.of(a)
+            val y = VoiceStyles.of(b)
+            assertFalse("$a 번과 $b 번의 속도·높낮이가 같다", x.rate == y.rate && x.pitch == y.pitch)
         }
     }
 
@@ -81,7 +114,10 @@ class VoiceTest {
         assertEquals("3329호 새 배차", VoiceText.preview(22))
         assertTrue(VoiceText.preview(23).contains("주공 2차"))
         assertEquals("안녕하세요, 3329호 새로운 배차 확인해 주세요", VoiceText.preview(24))
-        // 25~30 은 기본 문장을 말투만 바꿔 읽는다
-        for (id in 25..30) assertEquals(VoiceText.preview(21), VoiceText.preview(id))
+        // 말투가 드러나도록 26·27 번은 문장도 다르다(앞멜로디와 함께 구분된다)
+        assertEquals("3329호 9시 30분 김금숙님, 새 배차입니다", VoiceText.preview(26))
+        assertTrue(VoiceText.preview(27).startsWith("배차 알림."))
+        // 나머지는 같은 문장을 말투만 바꿔 읽는다
+        for (id in listOf(25, 28, 29, 30)) assertEquals(VoiceText.preview(21), VoiceText.preview(id))
     }
 }

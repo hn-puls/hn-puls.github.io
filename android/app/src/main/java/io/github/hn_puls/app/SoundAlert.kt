@@ -29,7 +29,7 @@ object SoundAlert {
     }
 
     /** 설정 화면 미리듣기 — 웹앱처럼 벨소리 모드와 상관없이 그 소리를 바로 들려준다
-     *  21~30번은 고른 음성 스타일 그대로 읽어 준다. */
+     *  21~30번은 고유 앞멜로디를 먼저 울리고 그 말투로 읽는다(VoiceAlert). */
     fun preview(ctx: Context, id: Int) {
         val v = id.coerceIn(1, 30)
         when {
@@ -58,7 +58,7 @@ object SoundAlert {
                 when {
                     // '진동만' — 채널 진동이 꺼져 있을 때만 직접 진동
                     v == 10 -> if (!channelVibrates(ctx)) vibrate(ctx, SHORT_VIBE)
-                    // 21~30번 — 한국어 음성 안내(TTS). 못 읽으면 VoiceAlert 이 11번 차임벨로 대체한다
+                    // 21~30번 — 한국어 음성 안내(TTS). 못 읽으면 그 소리의 멜로디를 두 번 울리는 것으로 대체한다
                     VoiceAlert.isVoice(v) -> VoiceAlert.speak(ctx, if (speech.isBlank()) "배차 알림입니다" else speech, v)
                     else -> SoundSynth.play(ctx, v)
                 }
