@@ -1006,6 +1006,15 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 
 /* ══ 차량 담당 연차 · 입력 중 ═════════ */
 /* v31: 배차 탭의 '고정 운행 N건 빠짐' 알림 줄(.fixbar)은 화면에서 없앴다 */
+.vretbar{display:flex;gap:.4rem;flex-wrap:wrap;margin:.5rem 0 0}
+.vretb{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:.34rem;min-height:2.7rem;padding:.5rem .8rem;border-radius:.8rem;background:linear-gradient(180deg,#FFFFFF,#F6F8FB);border:1.5px solid var(--ln2);color:var(--t1);font-size:.95rem;font-weight:800;letter-spacing:-.02em;box-shadow:0 1px 2px rgba(15,23,42,.06)}
+.vretb b{font-weight:900;font-variant-numeric:tabular-nums}
+.vretb .vri{font-size:1.05em;line-height:1}
+.vretb:active{transform:translateY(1px)}
+.vretb.on{background:linear-gradient(180deg,#0E9F6E,#0B7A56);border-color:#0B7A56;color:#FFFFFF;box-shadow:0 4px 14px rgba(11,122,86,.28)}
+.vretb[disabled]{opacity:.75}
+html[data-theme="dark"] .vretb{background:linear-gradient(180deg,#1D2330,#161B26);border-color:var(--ln2);color:var(--t1)}
+html[data-theme="dark"] .vretb.on{background:linear-gradient(180deg,#0E9F6E,#0B7A56);border-color:#0B7A56;color:#FFFFFF}
 .vleav{display:flex;gap:.3rem;flex-wrap:wrap;margin:.5rem 0 0}
 .vleav span{font-size:.72rem;font-weight:750;padding:.22rem .5rem;border-radius:.5rem;
   background:rgba(240,68,82,.09);color:#B42318;border:1px solid rgba(240,68,82,.22)}
@@ -4549,6 +4558,7 @@ function presenceTick() {
     if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
     if (!j || !j.ok || !j.online) return;          /* 실패하면 지금 목록을 그대로 둔다 */
     applyPresMeta(j);
+    var vch = applyVRet(j.vret);                   /* 차량 복귀 상태(같은 5초 응답에 실려 온다) */
     for (i = 0; i < j.online.length; i++) {
       nm = cleanNick(j.online[i]);
       if (adm && nm === ADMIN_ROLE) continue;      /* 관리자는 목록에 넣지 않는다(스텔스) */
@@ -4564,6 +4574,7 @@ function presenceTick() {
     }
     PRES.editing = ed;
     setPresence(list);
+    if (vch && S.tab === 'bus' && !SHEET_OPEN) renderBus();
   });
 }
 
@@ -7103,6 +7114,11 @@ function notiCap(cb) {
     try { localStorage.setItem(LS_PCAP, ok ? '1' : '0'); } catch (e) {}
     /* 내가 알림 받는 차량 — 서버가 로그인 토큰의 직책으로 골라 준다(앱에는 직책 이름이 없다) */
     if (ok && res.veh) sndVehSet(res.veh);
+    /* 내가 「복귀」를 누를 수 있는 차량(관리자는 전 차량, 직원은 맡은 차량) — 옛 서버(ret 없음)면 그대로 둔다 */
+    if (ok && res.ret && typeof res.ret.length === 'number') {
+      var rvBefore = retVehs().join(','), rvAfter = (retVehSet(res.ret) || []).join(',');
+      if (rvBefore !== rvAfter && S.tab === 'bus' && !SHEET_OPEN) renderBus();
+    }
     if (cb) cb(ok);
   });
 }
@@ -7251,8 +7267,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-16 17:20';
-var HN_SW = 'hn-puls-shell-v56';
+var HN_BUILD = '2026-12-16 17:48';
+var HN_SW = 'hn-puls-shell-v57';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -8364,6 +8380,101 @@ function notiAfterGrant(done) {
   }, fin);
 }
 
+/* ── 차량 복귀 (장거리 복귀 알림) ───────────────────────────
+   차량 담당자(3329 관리자·대리 / 5988 팀장 / 3439 김주임)가 오늘 배차표 맨 위의 「복귀」를 누르면
+   그 시각(KST HH:MM)이 서버(veh.return.v1)에 저장되고, 관제 TV 그 차량 칸에 크게 「17:42 복귀중」이 뜬다.
+   · 상태는 presence(5초 폴링) 응답의 vret 로 받는다 — 추가 요청 없음.
+   · 날짜가 바뀌면(todayISO 기준) 어제 값은 그리지 않는다.
+   · 서버에 아직 기능이 없을 때(vret·ret 없음)는 버튼을 그리지 않아 기존 화면 그대로다. */
+var LS_RVEH = 'ds.ret.veh.v1';
+var RET = { map: {}, busy: '', raw: '{}' };
+function retVehs() {
+  try {
+    var s = localStorage.getItem(LS_RVEH);
+    if (s === null || s === undefined) return [];
+    return s ? String(s).split(',') : [];
+  } catch (e) { return []; }
+}
+function retVehSet(list) {
+  if (!list || typeof list.length !== 'number') return null;   /* 옛 서버(ret 없음) → 그대로 */
+  var out = [], i, v;
+  for (i = 0; i < list.length; i++) {
+    v = String(list[i] || '').replace(/\s+/g, '');
+    if (v && out.indexOf(v) < 0) out.push(v);
+  }
+  try { localStorage.setItem(LS_RVEH, out.join(',')); } catch (e) {}
+  return out;
+}
+/* 서버 vret(오늘 KST 것만) 에서 지금(todayISO) 것만 골라 담는다 — 자정이 지나면 저절로 빈 값 */
+function vretMap(j) {
+  var out = {}, k, e, today = todayISO();
+  if (!j || typeof j !== 'object') return out;
+  for (k in j) {
+    if (!j.hasOwnProperty(k)) continue;
+    e = j[k];
+    if (!e || e.date !== today || !e.time) continue;
+    out[k] = { date: e.date, time: String(e.time), at: e.at || 0, by: e.by || '' };
+  }
+  return out;
+}
+function applyVRet(j) {
+  var m = vretMap(j), raw = JSON.stringify(m);
+  if (raw === RET.raw) return false;
+  RET.raw = raw; RET.map = m;
+  return true;
+}
+function vretOf(no) {
+  var e = RET.map[String(no || '').replace(/\s+/g, '')];
+  if (!e || e.date !== todayISO()) return null;
+  return e;
+}
+function vretBarHtml(day) {
+  /* 오늘 배차표에서만 — 다른 날짜를 볼 때는 오늘 복귀 버튼이 뜻이 없다 */
+  if (!day || day.id !== (M.today || todayISO())) return '';
+  var mine = retVehs(), out = [], i, no, e;
+  if (!mine.length) return '';
+  for (i = 0; i < mine.length; i++) {
+    no = mine[i];
+    e = vretOf(no);
+    if (RET.busy === no) {
+      out.push('<button class="vretb on" disabled><span class="vri">🚗</span><b>' + esc(no) + '</b> 저장 중…</button>');
+    } else if (e) {
+      out.push('<button class="vretb on" data-act="vret" data-v="' + esc(no) + '" aria-label="' + esc(no) + ' 복귀 해제">' +
+        '<span class="vri">🚗</span><b>' + esc(no) + '</b> 복귀중 (' + esc(e.time) + ') · 해제</button>');
+    } else {
+      out.push('<button class="vretb" data-act="vret" data-v="' + esc(no) + '" aria-label="' + esc(no) + ' 복귀">' +
+        '<span class="vri">🚗</span><b>' + esc(no) + '</b> 복귀</button>');
+    }
+  }
+  return '<div class="vretbar" aria-label="차량 복귀">' + out.join('') + '</div>';
+}
+function vretTap(no) {
+  var v = String(no || '').replace(/\s+/g, '');
+  if (!v || retVehs().indexOf(v) < 0) { toast('이 차량의 복귀 버튼을 누를 수 없습니다'); return; }
+  if (RET.busy) return;
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 복귀 상태를 바꿀 수 없어요'); return; }
+  var cur = vretOf(v), op = cur ? 'clear' : 'set';
+  RET.busy = v;
+  if (S.tab === 'bus' && !SHEET_OPEN) renderBus();
+  postScript({ secret: SCRIPT_SECRET, action: 'veh_return', op: op, veh: v, actor: nick() },
+    function (state, res) {
+      RET.busy = '';
+      if (state === 'ok' && res && res.ok) {
+        applyVRet(res.returns);
+        if (S.tab === 'bus' && !SHEET_OPEN) renderBus();
+        toast(res.op === 'clear' ? (v + ' 복귀를 해제했습니다') : (v + ' · ' + res.time + ' 복귀중'));
+        return;
+      }
+      if (state === 'denied') { authLost(); return; }
+      var err = String((res && res.error) || '');
+      if (/unauthorized/i.test(err)) { authLost(); return; }
+      if (/readonly/i.test(err)) { setRoLocal(true); toast('읽기 전용 직책입니다 · 복귀 상태를 바꿀 수 없어요'); }
+      else if (/forbidden/i.test(err)) toast('이 차량의 복귀 버튼을 누를 수 없습니다');
+      else toast('복귀 상태를 저장하지 못했습니다 · 잠시 후 다시 시도해 주세요');
+      if (S.tab === 'bus' && !SHEET_OPEN) renderBus();
+    });
+}
+
 /* ── 차량 메모 막대 (차량 선택 바 아래) ──
    메모가 하나라도 적혀 있으면 점을 찍어 눈에 띄게 한다. */
 function renderVBar() {
@@ -8593,7 +8704,7 @@ function renderBus() {
       '<br><span class="hint">시트에 이 날짜 탭이 아직 없습니다.</span></div>';
     return;
   }
-  var pre = busExtras(d);
+  var pre = busExtras(d) + vretBarHtml(d);
   if (!d.total) {
     el.innerHTML = pre + '<div class="empty"><div class="ic">' + ICON.calx + '</div>' + esc(korDay(d.id) + ' (' + d.w + ')') + ' — 배차가 없습니다.</div>';
     return;
@@ -10337,6 +10448,7 @@ function onAction(act, el) {
   else if (act === 'fixadd') { closeSheets(); openBPick('fixed', ''); }
   else if (act === 'bpick') bpick(el.getAttribute('data-v'));
   else if (act === 'godate') goDate(el.getAttribute('data-d'), el.getAttribute('data-k') || '');
+  else if (act === 'vret') vretTap(el.getAttribute('data-v'));
   else if (act === 'retry') loadAll(true);
 }
 

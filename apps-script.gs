@@ -137,7 +137,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v22';
-var BUILD = 'v22-2026-12-16a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v22-2026-12-16b';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -589,8 +589,9 @@ function doGetMain(e) {
       calAutoEnsure_();
       try { reserveEnsureOnce_(); } catch (errR) { /* 예약현황을 못 만들어도 목록은 준다 */ }
       try { hidePastDateTabs_(false); } catch (errT) { /* 숨김 실패해도 목록은 준다 */ }
-      return out({ ok: true, tabs: tabNames() });
+      return out({ ok: true, tabs: tabNames(), vret: vehReturnToday_() });
     }
+    if (p.action === 'vret') return out({ ok: true, date: kstToday(), returns: vehReturnToday_() });
     if (p.action === 'vehicles') return out({ ok: true, vehicles: vehiclesLoad() });
     if (p.action === 'read') {
       var grid = tabGrid(p.tab);
@@ -639,8 +640,8 @@ function doGetMain(e) {
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
       auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
         'vehicles', 'cal_ensure', 'admin_logs', 'admin_stats', 'admin_trash', 'admin_search', 'admin_sheets',
-        'admin_hidepast', 'reserve', 'admin_month', 'admin_year'],
-      writes: ['dispatch', 'calendar', 'vehicle', 'admin', 'reserve', 'contact', 'self_password'], log: LOG_TAB });
+        'admin_hidepast', 'reserve', 'admin_month', 'admin_year', 'vret'],
+      writes: ['dispatch', 'calendar', 'vehicle', 'admin', 'reserve', 'contact', 'self_password', 'veh_return'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -755,7 +756,7 @@ function presenceUpdate(nick, editing) {
    바뀐 읽기 전용 상태를 받는다. 직원 토큰이면 `role`·`ver` 도 함께 실어 세대가 바뀐 기기를 앱이 안다. */
 function presencePing(nick, tok, ver, editing) {
   var acc = accountByAuth(normText(tok).toLowerCase());
-  var extra = { notice: noticeLoad() };
+  var extra = { notice: noticeLoad(), vret: vehReturnToday_() };
   if (acc) { extra.ro = !!(acc.ro && !acc.isAdmin); extra.role = acc.role;
     extra.ver = parseInt(acc.ver, 10) || 0; }
   var res;
@@ -772,6 +773,7 @@ function presencePing(nick, tok, ver, editing) {
     }
   }
   res.notice = extra.notice;
+  res.vret = extra.vret || {};
   if (extra.ro != null) res.ro = extra.ro;
   if (extra.role) res.role = extra.role;
   if (extra.ver != null) res.ver = extra.ver;
@@ -1007,6 +1009,7 @@ function doPost(e) {
     }
     if (body.action === 'calendar') return out(applyCalendar(body));
     if (body.action === 'vehicle') return out(vehicleNoteSet(body));
+    if (body.action === 'veh_return') return out(vehReturnApply(body));
     if (body.action === 'reserve') return out(reserveApply(body));
     if (body.action === 'contact') return out(contactApply(body));
     return out({ ok: false, error: 'action' });
@@ -2334,6 +2337,108 @@ function vehicleNoteSet(b) {
       text ? text : '메모 지움');
   } catch (err2) { /* 기록 때문에 저장이 실패하지 않게 */ }
   return { ok: true, op: 'set', veh: veh, notes: notes };
+}
+
+
+/* ═══════════ 차량 복귀 상태 (장거리 복귀 알림) ═══════════
+   차량 담당자(3329 관리자·대리 / 5988 팀장 / 3439 김주임)가 폰에서 「복귀」를 누르면
+   그 시각(KST HH:MM)을 스크립트 속성에 적어 두고, 관제 TV(?action=tabs)와 앱(presence)이
+   같은 5초 폴링 응답에서 함께 받는다. 날짜(KST 오늘)가 바뀌면 지난 날짜 값은 자동으로 무시한다.
+     · GET  ?action=tabs      → { ok, tabs, vret:{ "<차량>": {date,time,at,by} } }   (TV 가 읽는다)
+     · GET  ?action=presence  → { …, vret:{…} }                                    (앱이 읽는다)
+     · GET  ?action=vret      → { ok, date, returns:{…} }
+     · GET  ?action=push_key  → { ok, key, veh:[알림 차량], ret:[복귀 버튼 차량] }
+     · POST {action:'veh_return', op:'set'|'clear', veh:'3329'} → { ok, op, veh, date, time, returns:{…} }
+   저장은 PropertiesService.getScriptProperties() 의 `veh.return.v1` 하나 — 시트는 건드리지 않는다. */
+
+var VRET_PROP = 'veh.return.v1';   /* {"3329":{date:'YYYY-MM-DD',time:'HH:MM',at:ms,by:'대리'}, …} */
+
+/* 지금 한국 시간 HH:MM */
+function vretNowHM_() {
+  var d = new Date(Date.now() + 9 * 3600 * 1000);
+  return isoPad2(d.getUTCHours()) + ':' + isoPad2(d.getUTCMinutes());
+}
+
+function vretLoadAll_() {
+  var o = {};
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(VRET_PROP);
+    if (raw) {
+      o = JSON.parse(raw);
+      if (!o || Object.prototype.toString.call(o) !== '[object Object]') o = {};
+    }
+  } catch (err) { o = {}; }
+  return o;
+}
+
+/* 오늘(KST) 것만 돌려준다 — 날짜가 바뀐 어제 값은 자동으로 빠진다 */
+function vehReturnToday_() {
+  var today = kstToday(), all = vretLoadAll_(), out = {}, k, e;
+  for (k in all) {
+    if (!all.hasOwnProperty(k)) continue;
+    e = all[k];
+    if (!e || e.date !== today || !e.time) continue;
+    out[k] = { date: e.date, time: e.time, at: e.at || 0, by: e.by || '' };
+  }
+  return out;
+}
+
+/* 이 계정이 복귀 버튼을 누를 수 있는 차량 — 관리자는 모든 차량, 직원은 맡은 차량만 */
+function vehReturnMine_(auth, ver) {
+  try {
+    if (!authOk(auth, ver)) return null;
+    var a = accountByAuth(normText(auth).toLowerCase());
+    if (!a) return [];                       /* 서비스 토큰 등 직원 계정이 아닌 토큰은 해당 없음 */
+    var out = [], vs = vehiclesLoad(), i, no;
+    for (i = 0; i < vs.length; i++) {
+      no = normText(vs[i] && vs[i].no);
+      if (!no) continue;
+      if (a.isAdmin || pushAllows_({ role: a.role, adm: false }, no)) out.push(no);
+    }
+    return out;
+  } catch (err) { return null; }
+}
+
+/* 이 계정이 그 차량의 복귀 상태를 바꿀 수 있는가 (관리자 또는 그 차량 담당 직책) */
+function vehReturnCan_(a, no) {
+  if (!a) return false;
+  var v = normText(no).replace(/\s+/g, '');
+  if (!/^\d{4}$/.test(v)) return false;
+  var vs = vehiclesLoad(), ok = false, i;
+  for (i = 0; i < vs.length; i++) if (normText(vs[i] && vs[i].no) === v) { ok = true; break; }
+  if (!ok) return false;
+  if (a.isAdmin) return true;
+  return pushAllows_({ role: a.role, adm: false }, v);
+}
+
+/* 복귀 상태 저장(op:'set')·해제(op:'clear') — 담당 직책 또는 관리자만 */
+function vehReturnApply(b) {
+  var veh = normText(b && b.veh).replace(/\s+/g, '');
+  var a = accountByAuth(normText(b && b.auth).toLowerCase());
+  if (!vehReturnCan_(a, veh)) return { ok: false, error: 'forbidden' };
+  var op = (normText(b && b.op) === 'clear') ? 'clear' : 'set';
+  if (b && b.on === false) op = 'clear';
+  if (b && b.on === true) op = 'set';
+  var lock = null, got = false;
+  try { lock = LockService.getScriptLock(); got = lock.tryLock(2000); } catch (errL) { lock = null; got = false; }
+  var today = kstToday(), hm = vretNowHM_(), out = {}, k;
+  try {
+    var all = vretLoadAll_();
+    /* 지난 날짜 값은 이김에 정리 — 속성 값이 무한정 쌓이지 않게 */
+    for (k in all) if (all.hasOwnProperty(k) && all[k] && all[k].date === today) out[k] = all[k];
+    if (op === 'clear') delete out[veh];
+    else out[veh] = { date: today, time: hm, at: Date.now(), by: normText(a.role) || ADMIN_ROLE };
+    var props = PropertiesService.getScriptProperties();
+    if (!Object.keys(out).length) props.deleteProperty(VRET_PROP);
+    else props.setProperty(VRET_PROP, JSON.stringify(out));
+  } catch (err) { return { ok: false, error: String(err) }; }
+  finally { if (lock && got) { try { lock.releaseLock(); } catch (errR) {} } }
+  try {
+    appendLog(null, normText(a.role) || ADMIN_ROLE, '차량 복귀', veh,
+      op === 'clear' ? '복귀 해제' : (hm + ' 복귀중'));
+  } catch (err2) { /* 기록 때문에 저장이 실패하지 않게 */ }
+  return { ok: true, op: op, veh: veh, date: today, time: op === 'clear' ? '' : hm,
+    returns: vehReturnToday_() };
 }
 
 
@@ -4480,7 +4585,7 @@ function pushMe_(auth, ver) {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   try {
-    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver) });
+    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver) });
     if (p.action === 'push_pull') return out(pushPullFor_(p.end || p.k));
     if (p.action === 'push_sub') {
       if (!authOk(p.auth, p.ver)) return unauthorized();

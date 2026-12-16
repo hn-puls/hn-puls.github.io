@@ -106,6 +106,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .cols.n6{grid-template-columns:repeat(6,1fr)}
 .vcol{min-height:0;display:flex;flex-direction:column;background:var(--card);border:2px solid var(--sv);border-radius:1rem;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 26px rgba(15,23,42,.05)}
 .vhd{flex:0 0 auto;display:flex;align-items:center;gap:.7rem;padding:.85rem 1rem;border-bottom:1px solid var(--svln);background:linear-gradient(180deg,#F7F9FC,#FFFFFF)}
+/* 장거리 복귀중 — 그 차량 칸 머리 아래 크게 「17:42 복귀중」. 멀리서도 보이도록 진한 초록 띠·굵은 글씨 */
+.vret{flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:.42em;
+  padding:.26em .5em;background:linear-gradient(180deg,#0FA968,#0A8054);color:#FFFFFF;
+  border-top:1px solid #0A8054;border-bottom:3px solid #086845;
+  font-size:calc(clamp(30px,2.5vw,50px)*var(--fs,1));font-weight:900;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;line-height:1.16;white-space:nowrap;overflow:hidden;
+  text-shadow:0 2px 0 rgba(0,0,0,.18);animation:vretPulse 1.6s ease-in-out infinite}
+.vret .vret-ic{font-size:.86em;line-height:1}
+.vret .vret-t,.vret .vret-w{font-weight:900}
+@keyframes vretPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.13)}}
+@media (prefers-reduced-motion:reduce){.vret{animation:none}}
 .plate{display:inline-flex;align-items:center;gap:.5rem;padding:.28rem .7rem;border-radius:.6rem;background:#EEF2F7;border:1px solid var(--ln2);font-size:clamp(22px,2.1vw,34px);font-weight:900;color:#0F172A;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .dot{width:.78rem;height:.78rem;border-radius:50%;flex:0 0 auto}
 .dot.v1{background:var(--v1)}.dot.v2{background:var(--v2)}.dot.v3{background:var(--v3)}.dot.v4{background:var(--v4)}
@@ -1499,7 +1510,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261216T171824-206f287e8b';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261216T174832-4d641a1f6c';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -1514,7 +1525,7 @@ var SS_RECHECK = 'tv.recheck18.';
 
 var T = { auth: '', role: '', isAdmin: false, ver: 0, tabs: [], tab: '', calTab: '', grid: null,
   csv: '', calCsv: '', cached: false, savedCsv: '', savedNotice: '', savedDate: '',
-  cal: {}, notices: [], notes: {}, notice: { text: '' }, vehs: [], wx: { t: null, code: null, at: 0 },
+  cal: {}, notices: [], notes: {}, notice: { text: '' }, vehs: [], vret: {}, wx: { t: null, code: null, at: 0 },
   tags: {}, tagsAt: 0,                                                   /* 명부의 수급자·재가 (이용자 입력셀) */
   fs: 1, wantISO: '', gridISO: '',
   at: 0, busy: false, busyAt: 0, bad: false, lock: true, verTimer: null, reloads: 0 };
@@ -1929,6 +1940,8 @@ function loadAll() {
     if (j && j.ok && j.tabs) {
       /* 목록을 정상으로 받았을 때만 보여 줄 탭을 다시 정한다 — 실패한 응답으로 화면을 비우지 않는다 */
       T.tabs = j.tabs;
+      /* 차량 복귀 상태 — 같은 응답(tabs)에 실려 온다. 서버가 아직 모를 때(vret 없음)는 빈 값(표시 없음) */
+      T.vret = (j.vret && typeof j.vret === 'object') ? j.vret : {};
       T.tab = '';
       var i, want = T.wantISO, today = todayISO();
       for (i = 0; i < T.tabs.length; i++) {
@@ -2090,6 +2103,13 @@ function drawSummary() {
   $('sum').innerHTML = out.join('');
 }
 var COLS_HTML = '';            /* 마지막으로 그린 칸 HTML — 같으면 다시 그리지 않는다 */
+/* 차량 복귀 상태(T.vret) — 서버가 오늘(KST) 것만 주고, 화면에서도 todayISO() 로 날짜를 한 번 더 본다.
+   날짜가 바뀌면 어제 값은 자동으로 무시된다. */
+function vretOf(no) {
+  var v = T.vret && T.vret[String(no || '')];
+  if (!v || !v.time || String(v.date) !== todayISO()) return null;
+  return v;
+}
 function drawCols() {
   var box = $('cols');
   if (!box) return;
@@ -2125,7 +2145,13 @@ function drawCols() {
     if (upAll.length && !future) nxt = upAll[0];
     html.push('<div class="vcol"><div class="vhd"><span class="plate"><span class="dot v' + vcol(no) + '"></span>' + esc(no) + '</span>' +
       (drvOf(no) ? '<span class="drv">' + esc(drvOf(no)) + '</span>' : '') +
-      '<span class="vcnt">' + runs.length + '건</span></div><div class="vbody">');
+      '<span class="vcnt">' + runs.length + '건</span></div>');
+    /* 장거리 복귀중 — 그 차량 칸 머리 바로 아래에 크게 「17:42 복귀중」. 날짜가 바뀌면(todayISO) 어제 값은 안 그린다. */
+    var vretE = vretOf(no);
+    if (vretE) html.push('<div class="vret" role="status" aria-label="' + esc(vretE.time) + ' 복귀중">' +
+      '<span class="vret-ic" aria-hidden="true">🚗</span><span class="vret-t">' + esc(vretE.time) +
+      '</span><span class="vret-w">복귀중</span></div>');
+    html.push('<div class="vbody">');
     /* 12:00 전에는 오전 → 오후, **12:00 이후에는 오후가 맨 위**로 올라온다.
        내일 배차표는 지금이 몇 시든 늘 오전 → 오후 순서를 지킨다. */
     var secs = (!future && now >= NOON) ? [['pm', '오후', pm], ['am', '오전', am]]

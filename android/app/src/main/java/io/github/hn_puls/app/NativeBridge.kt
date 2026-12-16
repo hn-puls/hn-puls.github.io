@@ -37,7 +37,7 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         } catch (e: Exception) {}
     }
 
-    /** 설정 미리듣기 — 안드로이드 AudioTrack 합성음(21~30번은 고유 앞멜로디 + 한국어 음성)으로 똑같이 재생 */
+    /** 설정 미리듣기 — 1~20번은 AudioTrack 합성음, 21~30번은 내장 음성 파일(res/raw/v21~v30.mp3)로 똑같이 재생 */
     @JavascriptInterface
     fun playPreview(soundId: String?) {
         try {

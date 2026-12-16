@@ -2,8 +2,10 @@ package io.github.hn_puls.app
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.AssetFileDescriptor
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -23,7 +25,12 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * 알림음 **21~30번 — 한국어 음성 안내 10가지** (v2.1.2)
  *
- * 안드로이드 내장 `TextToSpeech`로 알림 내용을 읽는다.
+ * **v2.1.2 부터는 내장 음성 파일(`res/raw/v21`~`v30.mp3`)을 `MediaPlayer` 로 바로 재생한다.**
+ * 알림 오디오 스트림(USAGE_NOTIFICATION · CONTENT_TYPE_SPEECH)으로 틀어 폰의 알림 볼륨을 따르고,
+ * 벨소리/진동/무음 모드 정책은 `SoundAlert` 가 그대로 맡는다(진동 모드면 소리 없이 진동만).
+ * 내장 파일을 열지 못하거나 `MediaPlayer` 가 예외·오류를 낼 때만 아래 `TextToSpeech`·고유 멜로디 길로 대신한다.
+ *
+ * 안드로이드 내장 `TextToSpeech`로 알림 내용을 읽는다(내장 파일 실패 시 대체 경로).
  *   21 기본 안내 · 22 간단 호출 · 23 상세 읽기 · 24 다정한 안내 · 25 천천히 또박또박
  *   26 빠르고 경쾌하게 · 27 차분한 낮은 톤 · 28 띵동 + 음성 · 29 2회 반복 · 30 긴급 벨 + 음성
  *
@@ -132,6 +139,10 @@ object VoiceAlert {
 
     private fun runRequest(app: Context, line: String, style: VoiceStyle) {
         try {
+            // v2.1.2 — 21~30번은 내장 음성 파일(res/raw/v21~v30.mp3)을 MediaPlayer 로 직접 재생한다.
+            // 이 길이 성공하면 TTS·앞멜로디는 쓰지 않는다.
+            if (playClip(app, style.id)) return
+            // 내장 파일 재생이 예외·오류로 실패했을 때만 예전 TTS·고유 멜로디 길로 대신한다.
             if (style.cue.isNotEmpty()) {
                 val (samples, durMs) = SoundSynth.renderCue(style.cue)
                 SoundSynth.playPcm(app, samples, durMs)
@@ -147,6 +158,74 @@ object VoiceAlert {
             Thread.currentThread().interrupt()
         } catch (e: Exception) {
             // 읽지 못해도 알림창은 그대로 남는다
+        }
+    }
+
+    /** 소리 번호 → 내장 음성 파일 res/raw/v21~v30.mp3 (1~20번·범위 밖은 0) */
+    private fun clipRes(id: Int): Int = when (id) {
+        21 -> R.raw.v21
+        22 -> R.raw.v22
+        23 -> R.raw.v23
+        24 -> R.raw.v24
+        25 -> R.raw.v25
+        26 -> R.raw.v26
+        27 -> R.raw.v27
+        28 -> R.raw.v28
+        29 -> R.raw.v29
+        30 -> R.raw.v30
+        else -> 0
+    }
+
+    /**
+     * 내장 mp3 를 알림 오디오 스트림으로 재생한다.
+     *  - `AudioAttributes` USAGE_NOTIFICATION / CONTENT_TYPE_SPEECH → 폰의 알림 볼륨을 그대로 따른다(볼륨을 우회하지 않는다).
+     *  - 다 읽을 때까지 이 작업 스레드에서 기다려 다음 알림이 겹치지 않게 한다.
+     *  - 정상 재생되면 true, 파일을 못 열거나 MediaPlayer 가 오류를 내면 false(그때만 TTS·멜로디 폴백).
+     */
+    private fun playClip(app: Context, id: Int): Boolean {
+        val resId = clipRes(id)
+        if (resId == 0) return false
+        var mp: MediaPlayer? = null
+        var afd: AssetFileDescriptor? = null
+        try {
+            afd = app.resources.openRawResourceFd(resId)
+            if (afd == null) {
+                lastError = "내장 음성 파일 없음(v$id)"
+                return false
+            }
+            val player = MediaPlayer()
+            mp = player
+            player.setAudioAttributes(attrs)
+            player.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+            afd = null
+            val done = CountDownLatch(1)
+            val failed = AtomicBoolean(false)
+            player.setOnCompletionListener { done.countDown() }
+            player.setOnErrorListener { _, _, _ ->
+                failed.set(true)
+                done.countDown()
+                true
+            }
+            player.prepare()
+            val dur = try { player.duration.toLong() } catch (e: Exception) { 0L }
+            player.start()
+            val waitMs = (if (dur > 0L) dur else 15_000L) + 3_000L
+            done.await(waitMs, TimeUnit.MILLISECONDS)
+            if (failed.get()) {
+                lastError = "내장 음성 재생 오류(v$id)"
+                return false
+            }
+            return true
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            return false
+        } catch (e: Exception) {
+            lastError = "내장 음성 재생 실패(v$id): " + e.javaClass.simpleName
+            return false
+        } finally {
+            try { afd?.close() } catch (e: Exception) {}
+            try { mp?.release() } catch (e: Exception) {}
         }
     }
 
@@ -383,14 +462,10 @@ object VoiceAlert {
         }
     }
 
-    /** 앱을 열 때 미리 엔진을 준비해 둔다 — 설정에서 21~30번을 처음 눌렀을 때 바로 읽도록 */
+    /** 앱을 열 때 불러 둔다 — v2.1.2 부터 21~30번은 내장 mp3 라 미리 열 TTS 엔진이 없다.
+     *  (TTS 초기화는 최대 18초 걸릴 수 있어, 대체 경로가 필요할 때만 그때 연다) */
     fun warmUp(ctx: Context) {
-        val app = ctx.applicationContext
-        appCtx = app
-        try {
-            exec.execute { try { ensureEngine(app) } catch (e: Exception) {} }
-        } catch (e: Exception) {
-        }
+        appCtx = ctx.applicationContext
     }
 
     /** TTS 엔진이 준비됐는지(진단용) */
@@ -406,6 +481,7 @@ object VoiceAlert {
         } ?: "(알 수 없음)"
         val installed = installedTtsPackages(app)
         val sb = StringBuilder()
+        sb.append("내장 음성: v21~v30 (").append(if (clipRes(21) != 0) "사용" else "없음").append(")\n")
         sb.append("기본 엔진: ").append(def).append('\n')
         sb.append("설치된 엔진: ").append(if (installed.isEmpty()) "없음" else installed.joinToString(", ")).append('\n')
         sb.append("쓰는 엔진: ").append(if (isReady()) engineTag else "아직 없음").append('\n')

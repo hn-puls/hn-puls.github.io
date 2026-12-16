@@ -29,7 +29,7 @@ object SoundAlert {
     }
 
     /** 설정 화면 미리듣기 — 웹앱처럼 벨소리 모드와 상관없이 그 소리를 바로 들려준다
-     *  21~30번은 고유 앞멜로디를 먼저 울리고 그 말투로 읽는다(VoiceAlert). */
+     *  21~30번은 내장 음성 파일(res/raw/v21~v30.mp3)을 알림 스트림으로 바로 재생한다(VoiceAlert). */
     fun preview(ctx: Context, id: Int) {
         val v = id.coerceIn(1, 30)
         when {
@@ -48,7 +48,7 @@ object SoundAlert {
     }
 
     /** 새 배차·공지가 왔을 때 — 벨소리 모드면 고른 알림음, 진동 모드면 진동, 무음이면 조용히
-     *  `speech` 는 21번(한국어 음성 안내)일 때 읽을 문장이다. */
+     *  `speech` 는 21~30번(한국어 음성 안내)에서 내장 mp3 재생이 실패했을 때만 TTS 로 읽을 문장이다. */
     fun alert(ctx: Context, id: Int, speech: String = "") {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val mode = am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
@@ -58,7 +58,7 @@ object SoundAlert {
                 when {
                     // '진동만' — 채널 진동이 꺼져 있을 때만 직접 진동
                     v == 10 -> if (!channelVibrates(ctx)) vibrate(ctx, SHORT_VIBE)
-                    // 21~30번 — 한국어 음성 안내(TTS). 못 읽으면 그 소리의 멜로디를 두 번 울리는 것으로 대체한다
+                    // 21~30번 — 내장 음성 파일을 알림 스트림으로 바로 재생한다(실패 시에만 TTS·고유 멜로디)
                     VoiceAlert.isVoice(v) -> VoiceAlert.speak(ctx, if (speech.isBlank()) "배차 알림입니다" else speech, v)
                     else -> SoundSynth.play(ctx, v)
                 }
