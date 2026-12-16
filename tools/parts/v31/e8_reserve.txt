@@ -1,3 +1,4 @@
+
 /* ═══════════ 날짜 탭 O~R열(전달사항·예약란) → 예약현황 자동 연동 ═══════════
    2026-12-16 제보: '12-16' 탭 O열 9·22행에 새로 적은 `12/18(금) 송철섭 09:40 현산 - 우리병원 (재가)`,
    `1/4(월) 김계선 10:00 해남 - 광주시립요양원` 이 앱 예약 탭에 안 뜬다.
@@ -176,4 +177,3 @@ function reserveSyncNotes_(opts) {
 function reserveSyncNow(actor) {
   return reserveSyncNotes_({ force: true, actor: normText(actor) || '관리자' });
 }
-
