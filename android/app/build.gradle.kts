@@ -10,8 +10,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        // 기존 설치형 앱(io.github.hn_puls.twa)과 같은 패키지·같은 서명 키로 업데이트 설치되게 한다.
-        applicationId = "io.github.hn_puls.twa"
+        // 버전은 두 앱(일반용·관리자용)이 함께 쓴다 — 한 번 올리면 두 APK가 같은 버전으로 나온다.
         minSdk = 26
         targetSdk = 34
         versionCode = 11
@@ -47,6 +46,23 @@ android {
         }
     }
 
+    // 일반용·관리자용 두 갈래. 같은 소스·같은 버전·같은 서명 키로 함께 빌드한다.
+    flavorDimensions += "edition"
+    productFlavors {
+        // 일반용 — 이미 깔린 앱(io.github.hn_puls.twa)을 덮어쓰는 업데이트. 배포 파일 이름 app.apk
+        create("standard") {
+            dimension = "edition"
+            applicationId = "io.github.hn_puls.twa"
+            resValue("string", "app_name", "hn-puls")
+        }
+        // 관리자용 — 같은 폰에 나란히 설치되는 별도 앱. 배포 파일 이름 admin.apk
+        create("admin") {
+            dimension = "edition"
+            applicationId = "io.github.hn_puls.admin"
+            resValue("string", "app_name", "hn-puls 관리자")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -67,3 +83,51 @@ dependencies {
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     testImplementation("junit:junit:4.13.2")
 }
+
+// ── 두 APK 함께 내보내기 ─────────────────────────────────────────────
+// `gradle publishApks` 한 번이면 일반용(app.apk)과 관리자용(admin.apk)을 같이 만들어
+// 저장소 루트에 둔다. 버전·기능이 어긋난 채 하나만 배포되는 일을 막는다.
+// 다른 곳에 모으려면 `-PapkOut=<경로>`.
+val apkOutDir: File = (project.findProperty("apkOut") as String?)?.let { file(it) }
+    ?: rootProject.projectDir.parentFile
+
+val publishApks by tasks.registering(Copy::class) {
+    group = "hn-puls"
+    description = "일반용 app.apk 와 관리자용 admin.apk 를 같은 빌드에서 함께 저장소 루트로 내보낸다."
+    dependsOn("assembleStandardRelease", "assembleAdminRelease")
+    from(layout.buildDirectory.file("outputs/apk/standard/release/app-standard-release.apk")) {
+        rename { "app.apk" }
+    }
+    from(layout.buildDirectory.file("outputs/apk/admin/release/app-admin-release.apk")) {
+        rename { "admin.apk" }
+    }
+    into(apkOutDir)
+}
+
+// 두 APK의 versionCode·versionName 이 같은지 확인한다(하나만 올라간 배포 사고 방지).
+val checkApkPair by tasks.registering {
+    group = "hn-puls"
+    description = "app.apk 와 admin.apk 의 패키지·버전이 짝이 맞는지 확인한다."
+    val outDir = apkOutDir
+    doLast {
+        val aapt2 = File(System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT") ?: "", "build-tools/34.0.0/aapt2")
+        fun badging(f: File): Pair<String, String> {
+            val p = ProcessBuilder(aapt2.absolutePath, "dump", "badging", f.absolutePath)
+                .redirectErrorStream(true).start()
+            val text = p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            val line = text.lineSequence().first { it.startsWith("package:") }
+            val pkg = Regex("name='([^']+)'").find(line)!!.groupValues[1]
+            val ver = Regex("versionCode='([^']+)' versionName='([^']+)'").find(line)!!
+            return pkg to "${ver.groupValues[1]}/${ver.groupValues[2]}"
+        }
+        val (appPkg, appVer) = badging(File(outDir, "app.apk"))
+        val (adminPkg, adminVer) = badging(File(outDir, "admin.apk"))
+        check(appVer == adminVer) { "버전이 다르다: app=$appVer admin=$adminVer" }
+        check(appPkg == "io.github.hn_puls.twa") { "일반용 패키지가 다르다: $appPkg" }
+        check(adminPkg == "io.github.hn_puls.admin") { "관리자용 패키지가 다르다: $adminPkg" }
+        println("OK  app.apk=$appPkg $appVer   admin.apk=$adminPkg $adminVer")
+    }
+}
+
+tasks.named("publishApks") { finalizedBy("checkApkPair") }

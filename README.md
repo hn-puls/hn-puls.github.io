@@ -6,6 +6,25 @@
 
 **주소: https://hn-puls.github.io/**  (예전 `https://hn-puls.github.io/haenam-bus/` 는 404 — 홈 화면 바로가기는 새 주소로 다시 추가)
 
+## 앱(APK) 두 가지 — 일반용 `app.apk` · 관리자용 `admin.apk` (2026-12-16)
+
+같은 폰에 **나란히 두 개**를 깔 수 있습니다. 화면·기능은 같은 앱이고 **패키지 이름과 이름표만** 다릅니다.
+
+| 배포 파일 | 패키지 이름 | 아이콘 이름표 | 누가 쓰나 |
+|---|---|---|---|
+| `app.apk` | `io.github.hn_puls.twa` | hn-puls | 직원 — 이미 깔린 앱을 그대로 덮어쓰는 업데이트 |
+| `admin.apk` | `io.github.hn_puls.admin` | hn-puls 관리자 (아이콘 아래 금색 `관리자` 띠) | 관리자 전용 — 숨김 관리자 계정으로 열어 두는 앱 |
+
+- 받는 곳: <https://hn-puls.github.io/app.apk> · <https://hn-puls.github.io/admin.apk>
+- 두 APK는 **서명 키가 같고**(인증서 SHA-256 `32:4F:20:E3:35:A3:91:39:CF:DC:5D:35:F0:F7:80:5D:E9:E3:B4:B4:A6:85:34:B8:68:A5:D1:A7:2E:AB:AA:AC`), 패키지가 달라 서로 덮어쓰지 않고 나란히 설치됩니다. 로그인·설정 같은 앱 데이터도 앱마다 따로 저장됩니다.
+- **규칙 — 앞으로 앱을 고칠 때는 두 APK를 항상 같은 버전으로 함께 빌드·푸시한다.** 한 번의 명령이 둘을 같이 만듭니다.
+
+  ```
+  tools/build-apks.sh      # 일반용 + 관리자용 함께 빌드 → 저장소 루트 app.apk · admin.apk (두 APK 버전 짝 검사까지)
+  ```
+
+  버전은 `android/app/build.gradle.kts` 의 `defaultConfig` 한 곳(`versionCode` / `versionName`)에서 정해지고 두 갈래(`standard` · `admin`)가 그것을 함께 씁니다. 한쪽만 올리는 길은 없습니다. 빌드가 끝나면 `checkApkPair` 가 두 APK의 패키지·버전이 짝이 맞는지 확인하고, 어긋나면 빌드를 실패시킵니다.
+
 ## 올릴 파일 (이 폴더 그대로)
 
 | 파일 | 하는 일 |
@@ -16,6 +35,8 @@
 | `sw.js` | 오프라인 껍데기 캐시 (앱 파일만, 시트는 항상 새로) |
 | `tv.html` · `tv/index.html` | **TV 관제 화면** — https://hn-puls.github.io/tv (사무실 TV·대형 모니터용, 두 파일은 같은 내용) |
 | `apps-script.gs` | 시트에 배차를 써 넣는 Apps Script — 아래 '시트에 바로 쓰기' 참고 |
+| `app.apk` · `admin.apk` | 설치용 안드로이드 앱 — 일반용 / 관리자용 (위 '앱(APK) 두 가지' 참고) |
+| `android/` | 위 두 APK의 안드로이드 소스 (Gradle, 갈래 `standard`·`admin`) · `tools/build-apks.sh` 로 함께 빌드 |
 
 ## GitHub Pages 에 올리기
 

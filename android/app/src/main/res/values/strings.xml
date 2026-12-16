@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">hn-puls</string>
+    <!-- 앱 이름(app_name)은 빌드 갈래에서 정한다: 일반용 "hn-puls" · 관리자용 "hn-puls 관리자"
+         (android/app/build.gradle.kts 의 productFlavors resValue). 여기에 또 두면 중복 리소스가 된다. -->
 </resources>

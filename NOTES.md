@@ -1,3 +1,38 @@
+## v74 (2026-12-16 20:2x) — **관리자용 앱을 따로 하나 더 — 같은 폰에 나란히 2개 설치** (앱 v2.1.7 · versionCode 11 · 갈래 `standard`/`admin`)
+사용자 지시: **"관리자모드용으로 어플 하나더깔게해줘"** → 이어서 **"말안해도 매일 같이연동되게해"**
+
+### 1) 만든 것 — 빌드 갈래 두 개
+- `android/app/build.gradle.kts`: `flavorDimensions += "edition"` · `productFlavors { standard / admin }`
+  - `standard` → `applicationId = "io.github.hn_puls.twa"`, 이름표 `hn-puls` — **기존에 깔린 앱을 덮어쓰는 업데이트**
+  - `admin` → `applicationId = "io.github.hn_puls.admin"`, 이름표 `hn-puls 관리자` — **같은 폰에 나란히 설치**
+  - 버전은 `defaultConfig` 한 곳(`versionCode 11` / `versionName 2.1.7`)에서 정해지므로 두 APK는 무조건 같은 버전이다
+  - 앱 이름은 갈래마다 `resValue("string", "app_name", …)`. `res/values/strings.xml` 의 `app_name` 은 지웠다(중복 리소스가 된다)
+- 관리자용 아이콘: `app/src/admin/res/mipmap-*/` — 기존 아이콘 아래에 금색 `관리자` 띠(96px 이상은 글자까지, 48·72px 은 띠만). 홈 화면에서 두 아이콘이 바로 구분된다
+- `publishApks`(둘을 함께 저장소 루트로 복사) + `checkApkPair`(패키지·버전 짝 검사, 어긋나면 빌드 실패) + `tools/build-apks.sh`(빌드·검사·단위시험 한 번에)
+
+### 2) 같은 폰에 2개 깔려도 되는 이유 (충돌 점검)
+- 하드코딩된 패키지 이름이 없다 — `ctx.packageName`(Notifier 알림음 URI), `packageName`(앱 정보 화면) 만 쓴다 → 패키지마다 자동으로 갈린다
+- FileProvider·공유 authority 없음. 알림 채널 ID(`hn_puls_dispatch_v3`)는 앱마다 따로 관리되는 값이라 겹치지 않는다
+- 권한·`BOOT_COMPLETED` 리시버·포그라운드 서비스는 각 앱이 자기 것만 받는다
+- 서명 키는 기존과 동일(`dispatch`, SHA-256 `32:4F:20:E3:35:A3:91:39:CF:DC:5D:35:F0:F7:80:5D:E9:E3:B4:B4:A6:85:34:B8:68:A5:D1:A7:2E:AB:AA:AC`)
+
+### 3) 검증
+- `aapt2 dump badging`
+  - 표준: `package: name='io.github.hn_puls.twa' versionCode='11' versionName='2.1.7'` · `application-label:'hn-puls'`
+  - 관리자: `package: name='io.github.hn_puls.admin' versionCode='11' versionName='2.1.7'` · `application-label:'hn-puls 관리자'`
+- `apksigner verify --print-certs`: 둘 다 통과(v2 서명), 인증서 동일
+- 단위 시험: `testStandardReleaseUnitTest` 27개 · `testAdminReleaseUnitTest` 27개 → **0실패**
+- **기존 `app.apk` 는 건드리지 않았다.** 새 표준 갈래 빌드와 zip 항목을 비교하면 바뀐 것은 `classes.dex` · `assets/dexopt/baseline.prof` 뿐(앱 이름을 resValue 로 옮기면서 R 상수 번호가 밀린 것) — 화면·동작은 그대로
+- 산출물 `admin.apk` 2,251,861 B · sha256 `c1dbf1acf5bd0b1ff8546883039c7ee6fbbebf6fce8153000a024dde855e2bf8`
+
+### 4) 앞으로의 규칙 — **둘은 늘 함께**
+**앱을 고칠 때는 `app.apk`(일반용)와 `admin.apk`(관리자용)를 항상 같은 버전으로 함께 빌드해 함께 푸시한다.**
+```
+tools/build-apks.sh                                   # 두 APK 함께 빌드 → 저장소 루트 (버전 짝 검사 + 단위 시험)
+git add app.apk admin.apk android tools README.md NOTES.md
+git commit -m "..." && git push
+```
+
 ## v73 (2026-12-16 17:4x) — **알림음 21~30번이 "여전히 똑같다"던 진짜 이유 — 폰이 옛 화면을 돌고 있었다 · 말소리 녹음 파일** (웹 sw v56)
 사용자 지시: **"알림음 체크해봐 21부터30번 소리똑같아"** (v72 배포 4분 뒤)
 ### 1) 원인 — 두 가지가 겹쳤다
