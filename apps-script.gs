@@ -137,7 +137,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v22';
-var BUILD = 'v22-2026-12-16d';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v22-2026-12-16e';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -588,6 +588,7 @@ function doGetMain(e) {
     if (p.action === 'tabs') {
       calAutoEnsure_();
       try { reserveEnsureOnce_(); } catch (errR) { /* 예약현황을 못 만들어도 목록은 준다 */ }
+      try { longTailDaily_({}); } catch (errL) { /* 장거리 3건 표를 못 고쳐도 목록은 준다 */ }
       try { hidePastDateTabs_(false); } catch (errT) { /* 숨김 실패해도 목록은 준다 */ }
       return out({ ok: true, tabs: tabNames(), vret: vehReturnToday_() });
     }
@@ -1738,6 +1739,7 @@ function sheetAdd(b) {
       }
       SpreadsheetApp.flush();
       appendLog(ss, normText(b.actor), '시트 추가', name, src.getName() + ' 복사 · ' + iso);
+      try { longTailSync_(iso, { actor: normText(b.actor) || '시스템' }); } catch (errT) { /* 표가 낡아도 새 탭은 그대로 */ }
       return { ok: true, op: 'sheet_add', created: true, tab: name, date: iso, source: src.getName(),
         cleared: cleared, hidden: false };
     } catch (err) {
@@ -1750,11 +1752,175 @@ function sheetAdd(b) {
     var built = buildDispatchSheet_(ns, iso, vehs);
     SpreadsheetApp.flush();
     appendLog(ss, normText(b.actor), '시트 추가', name, '표준 뼈대 · ' + iso);
+    try { longTailSync_(iso, { actor: normText(b.actor) || '시스템' }); } catch (errT2) { /* 표가 낡아도 새 탭은 그대로 */ }
     return { ok: true, op: 'sheet_add', created: true, tab: name, date: iso, template: true, built: built };
   } catch (err3) {
     if (ns) { try { ss.deleteSheet(ns); } catch (err4) { /* 그대로 */ } }
     return { ok: false, error: 'create_failed: ' + String(err3) };
   }
+}
+
+/* ═══════════ O~R열 파란 글씨 — 최근 관외 장거리 3건 (M.D-차량번호) ═══════════
+   2026-12-16 지시: 날짜 탭 O~R열의 `12.10-3329 / 12.14-3439 / 12.16-5988` 같은 칸은
+   **최근 실제로 관외 장거리를 다녀온 날짜-차량번호 3건**을 적는 자리다(은광 통학 제외).
+   지금까지는 사람이 손으로 고쳐 왔다 — 새 탭을 만들면 앞 탭 값이 그대로 복사되어 낡은 채로 남았다.
+   · 새 날짜 시트를 만들 때(sheetAdd) 그 탭을, 하루 한 번(longTailDaily_) **내일 탭**을 고친다.
+   · 전날(가장 최근) 배차 탭의 차량별 운행에서 출발·도착에 관외 지명이 있고 `은광` 이 없는 줄이 있으면
+     `M.D-차량번호` 를 더하고, 오래된 것부터 지워 **항상 최근 LONGTAIL_KEEP(3)건**만 남긴다.
+   · 칸은 내용으로 찾는다(`12.10-3329` 모양만으로 된 칸) — 줄 번호는 탭마다 달라진다(예: 12-16 은 16행, 12/17 은 16행).
+   · 값만 쓴다(writeCell) — 파란 글씨 서식은 그대로 남는다. */
+
+var LONGTAIL_KEEP = 3;
+var LONGTAIL_CACHE = 'longtail.daily.v1';
+var LONGTAIL_LOOKBACK = 8;                       /* 전날 탭이 없으면 이만큼까지 거슬러 본다 */
+/* `12.10-3329 / 12.14-3439` 처럼 M.D-차량번호 토큰만으로 된 칸 */
+var LONGTAIL_CELL_RE = /^\s*\d{1,2}\s*[.\/]\s*\d{1,2}\s*-\s*\d{4}(\s*[\/,\u00b7]\s*\d{1,2}\s*[.\/]\s*\d{1,2}\s*-\s*\d{4})*\s*$/;
+var LONGTAIL_TOKEN_RE = /^(\d{1,2})\s*[.\/]\s*(\d{1,2})\s*-\s*(\d{4})$/;
+
+/* '12.4-3439/12.10-3329 / 12.14-3439' → [{md:'12.4', no:'3439'}, …] */
+function longTailParse_(text) {
+  var s = normText(text), bits = s.split(/[\/,\u00b7]+/), out = [], i, m;
+  for (i = 0; i < bits.length; i++) {
+    m = LONGTAIL_TOKEN_RE.exec(normText(bits[i]).replace(/\s+/g, ''));
+    if (!m) continue;
+    out.push({ md: parseInt(m[1], 10) + '.' + parseInt(m[2], 10), no: m[3] });
+  }
+  return out;
+}
+
+function longTailText_(list) {
+  var out = [], i;
+  for (i = 0; i < list.length; i++) out.push(list[i].md + '-' + list[i].no);
+  return out.join(' / ');
+}
+
+/* 'M.D' 를 기준 날짜(refIso)에서 가장 가까운 해의 날짜로 — 연도 넘김 정렬용 */
+function longTailIsoOf_(md, refIso) {
+  var m = /^(\d{1,2})\.(\d{1,2})$/.exec(normText(md));
+  if (!m) return '';
+  var mo = parseInt(m[1], 10), dd = parseInt(m[2], 10);
+  if (!(mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31)) return '';
+  var rp = String(refIso || '').split('-');
+  var ry = parseInt(rp[0], 10), rm = parseInt(rp[1], 10), rd = parseInt(rp[2], 10);
+  if (!ry) { ry = parseInt(kstToday().slice(0, 4), 10); rm = 1; rd = 1; }
+  var base = Date.UTC(ry, rm - 1, rd), best = null, i, ys = [ry - 1, ry, ry + 1], probe, dist;
+  for (i = 0; i < ys.length; i++) {
+    probe = new Date(Date.UTC(ys[i], mo - 1, dd));
+    if (probe.getUTCMonth() !== mo - 1 || probe.getUTCDate() !== dd) continue;
+    dist = Math.abs(probe.getTime() - base);
+    if (best === null || dist < best[0]) best = [dist, probe];
+  }
+  if (!best) return '';
+  var t = best[1];
+  return t.getUTCFullYear() + '-' + isoPad2(t.getUTCMonth() + 1) + '-' + isoPad2(t.getUTCDate());
+}
+
+/* 그 탭에서 파란 장거리 칸을 찾는다 — O~R열 안에서 토큰만으로 된 칸 */
+function longTailCell_(sh) {
+  var grid;
+  try { grid = sh.getDataRange().getDisplayValues(); } catch (err) { return null; }
+  var r, c, v;
+  for (r = 0; r < grid.length; r++) {
+    for (c = RESERVE_NOTE_COL0 - 1; c < RESERVE_NOTE_COL0 - 1 + RESERVE_NOTE_COLS && c < (grid[r] || []).length; c++) {
+      v = normText(grid[r][c]);
+      if (!v || v.length > 40) continue;
+      if (LONGTAIL_CELL_RE.test(v)) return { row: r + 1, col: c + 1, text: v };
+    }
+  }
+  return null;
+}
+
+/* 그 날짜 탭의 차량별 운행에서 관외 장거리를 다녀온 차량 번호들 (은광 통학 제외) */
+function longTailTripsOf_(sh) {
+  var grid, out = [], seen = {}, hv, i, c, no, r, row, time, route;
+  try { grid = sh.getDataRange().getDisplayValues(); } catch (err) { return out; }
+  hv = gridVehHeader(grid);
+  if (!hv) return out;
+  for (i = 0; i < hv.cols.length; i++) {
+    c = hv.cols[i];
+    no = normText(grid[hv.row][c]).replace(/\s+/g, '');
+    if (!/^\d{4}$/.test(no) || seen[no]) continue;
+    for (r = hv.row + 1; r < grid.length; r++) {
+      row = grid[r] || [];
+      time = normTime(row[c + 1]);
+      route = normText(row[c + 2]);
+      if (!time || !route) continue;             /* 시간 없는 줄은 전달사항 메모다 */
+      if (!longPlaceHit_(route)) continue;       /* 관내 운행 */
+      if (/은광/.test(route)) continue;          /* 은광 통학은 장거리로 치지 않는다 */
+      seen[no] = 1;
+      out.push(no);
+      break;
+    }
+  }
+  return out;
+}
+
+/* 그 날짜보다 앞선 가장 최근 날짜 탭 (너무 오래된 탭은 보지 않는다) */
+function longTailPrevTab_(ss, iso) {
+  var shs = ss.getSheets(), i, d, best = null, bestD = '';
+  for (i = 0; i < shs.length; i++) {
+    if (sheetProtected_(shs[i].getName())) continue;
+    d = dateFromTabName(shs[i].getName());
+    if (!d || d >= iso) continue;
+    if (best === null || d > bestD) { bestD = d; best = shs[i]; }
+  }
+  if (!best || bestD < isoShiftDays_(iso, -LONGTAIL_LOOKBACK)) return null;
+  return { sh: best, date: bestD };
+}
+
+/* 그 날짜 탭의 파란 장거리 칸을 최신 3건으로 맞춘다 — 값만 쓰므로 파란 글씨는 그대로 */
+function longTailSync_(iso, opts) {
+  opts = opts || {};
+  iso = adminDateIso_(iso) || normText(iso);
+  if (!iso) return { ok: false, error: 'date' };
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var tabName = dateTabOf_(ss, iso);
+  if (!tabName) return { ok: true, date: iso, skipped: 'no_tab' };
+  var sh = ss.getSheetByName(tabName);
+  var cell = longTailCell_(sh);
+  if (!cell) return { ok: true, date: iso, tab: tabName, skipped: 'no_cell' };
+  var list = longTailParse_(cell.text), prev = longTailPrevTab_(ss, iso);
+  if (!prev) return { ok: true, date: iso, tab: tabName, skipped: 'no_prev_tab', before: longTailText_(list) };
+  var md = parseInt(prev.date.slice(5, 7), 10) + '.' + parseInt(prev.date.slice(8, 10), 10);
+  var vehs = longTailTripsOf_(prev.sh), adds = [], i, j, token, have;
+  for (i = 0; i < vehs.length; i++) {
+    token = { md: md, no: vehs[i] };
+    have = false;
+    for (j = 0; j < list.length; j++) if (list[j].md === token.md && list[j].no === token.no) have = true;
+    if (!have) adds.push(token);
+  }
+  if (!adds.length) return { ok: true, date: iso, tab: tabName, changed: false, prev: prev.date, before: longTailText_(list), after: longTailText_(list) };
+  var all = list.concat(adds), out = [];
+  /* 월.일 순으로 — M.D 는 해가 없으니 그 날짜(iso)에 가장 가까운 해로 보아 줄을 세운다 */
+  var keyed = [], k, tmp;
+  for (i = 0; i < all.length; i++) keyed.push({ k: longTailIsoOf_(all[i].md, iso), t: all[i] });
+  keyed.sort(function (a, b) { return a.k < b.k ? -1 : (a.k > b.k ? 1 : 0); });
+  for (i = 0; i < keyed.length; i++) out.push(keyed[i].t);
+  while (out.length > LONGTAIL_KEEP) out.shift();
+  var text = longTailText_(out);
+  if (text === longTailText_(list)) return { ok: true, date: iso, tab: tabName, changed: false, before: text, after: text };
+  try { writeCell(sh, cell.row, cell.col, text); SpreadsheetApp.flush(); }
+  catch (err) { return { ok: false, error: 'write_failed: ' + String(err), date: iso, tab: tabName }; }
+  try {
+    appendLog(ss, normText(opts.actor) || '시스템', '장거리 3건 갱신', tabName,
+      longTailText_(list) + ' → ' + text + ' (' + prev.date + ' 운행)');
+  } catch (err2) { /* 기록 때문에 실패하지 않게 */ }
+  return { ok: true, date: iso, tab: tabName, changed: true, prev: prev.date, before: longTailText_(list), after: text, added: longTailText_(adds) };
+}
+
+/* 하루 한 번 — 내일 날짜 탭의 파란 장거리 칸을 맞춘다(앱이 열릴 때·1분 택에서 불린다) */
+function longTailDaily_(opts) {
+  opts = opts || {};
+  var today = kstToday(), cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (err) { cache = null; }
+  if (!opts.force && cache) {
+    try { if (cache.get(LONGTAIL_CACHE) === today) return { ok: true, cached: true, date: today }; } catch (err2) { /* 그냥 진행 */ }
+  }
+  var r;
+  try { r = longTailSync_(isoShiftDays_(today, 1), { actor: opts.actor || '일일 자동' }); }
+  catch (err3) { return { ok: false, error: String(err3) }; }
+  if (cache) { try { cache.put(LONGTAIL_CACHE, today, 21600); } catch (err4) { /* 무시 */ } }
+  return r;
 }
 
 /* 날짜 탭 삭제 — 이름을 그대로 확인(confirm)해야 지운다. 지우기 전에 스냅샷을 남긴다. */
@@ -2563,6 +2729,13 @@ function reserveNoteParse_(v) {
   if (!name || name.length < 2) return null;
   if (/학교|센터|병원|터미널|복지관/.test(name)) return null;
   var from = '', to = '', memo = '';
+  /* 끝에 붙은 괄호는 비고로 — '우리병원 (재가)' → 도착 '우리병원', 비고 '재가'
+     (12/18 송철섭 · 12/18 김일호(재가 처럼 괄호가 닫히지 않은 줄도 같이 읽는다) */
+  var tailMemo = '', tm2 = /\(\s*([^()]{1,20})\s*\)?\s*$/.exec(after);
+  if (tm2 && tm2.index > 0) {
+    tailMemo = normText(tm2[1]);
+    after = normText(after.slice(0, tm2.index));
+  }
   var bits = after.split(/\s*[-–~→]\s*/);
   if (bits.length > 1) {
     from = normText(bits[0]); to = normText(bits[1]);
@@ -2570,6 +2743,7 @@ function reserveNoteParse_(v) {
   } else {
     memo = after;
   }
+  if (tailMemo) memo = normText((memo ? memo + ' · ' : '') + tailMemo);
   if (times.length > 1) memo = normText((memo ? memo + ' · ' : '') + '시간 ' + times.slice(1).join(', '));
   return { date: iso, time: times.length ? times[0] : '', name: name, from: from, to: to,
     kind: reserveKind_('', from, to), memo: memo };
@@ -2617,6 +2791,185 @@ function reserveReseed(b) {
   return { ok: true, op: 'reserve_reseed', seeded: rows.length, rows: reserveRows_(sh) };
 }
 
+/* ═══════════ 날짜 탭 O~R열(전달사항·예약란) → 예약현황 자동 연동 ═══════════
+   2026-12-16 제보: '12-16' 탭 O열 9·22행에 새로 적은 `12/18(금) 송철섭 09:40 현산 - 우리병원 (재가)`,
+   `1/4(월) 김계선 10:00 해남 - 광주시립요양원` 이 앱 예약 탭에 안 뜬다.
+   까닭 — 예약현황 탭은 **처음 만들 때 한 번만**(reserveSheet_ → reserveSeed_) 날짜 탭 글을 옮겨 담고,
+   그 뒤에 사람이 전달사항에 새로 적은 줄은 아무도 옮기지 않았다(읽기 GET 도 예약현황만 그대로 돌려줌).
+   그래서 그 뒤로 적힌 예약은 앱에 영영 나타나지 않았다.
+   · 이제 읽을 때(reserveLoad)와 시트를 고칠 때(pushOnChange)마다 최근 날짜 탭 O~R열을 훑어
+     예약현황에 없는 줄만 덧붙인다. 원래 전달사항 글은 지우지 않는다(그대로 보존).
+   · 이미 있는 줄(같은 날짜·이름에 시간이나 출발·도착이 같은 줄)은 건드리지 않는다 —
+     앱에서 고친 시간·차량·비고가 이긴다(`1/14 양기호 11:00` 처럼 사람이 고친 값 유지).
+   · 앱에서 지운 예약이 다음 연동에서 되살아나지 않도록, 연동한 줄(날짜|이름|시간)을
+     스크립트 속성(reserve.seen.v1)에 적어 둔다.
+   · 숨긴 지난 탭도 본다 — `1/4 김계선` 처럼 지난 탭에 적어 둔 앞으로의 예약이 있다.
+     너무 지난 탭(21일 전 이전)은 열지 않는다.
+   · 관내/장거리·시간·이용자·구간 해석은 처음 심을 때와 같은 reserveNoteParse_ 를 쓴다. */
+
+var RESERVE_SEEN_PROP = 'reserve.seen.v1';      /* 연동한(또는 지운) 줄 — 'YYYY-MM-DD|이름|HH:MM' */
+var RESERVE_SYNC_CACHE = 'reserve.sync.at.v1';
+var RESERVE_SYNC_EVERY_SEC = 120;               /* 읽기 GET 은 2분에 한 번만 훑는다 */
+var RESERVE_NOTE_COL0 = 15;                     /* O열 — 15번째 칸(1부터) */
+var RESERVE_NOTE_COLS = 4;                      /* O~R열 */
+var RESERVE_SYNC_BACK_DAYS = 21;                /* 이만큼 지난 날짜 탭까지 본다 */
+var RESERVE_SYNC_MAX_ADD = 20;                  /* 한 번에 이만큼까지만 덧붙인다 */
+var RESERVE_SEEN_KEEP = 150;                    /* 속성에 남겨 둘 줄 수(속성 값 9KB 한도) */
+
+/* 'YYYY-MM-DD' 에서 n일 뒤(음수면 앞) */
+function isoShiftDays_(iso, n) {
+  var p = String(iso || '').split('-');
+  var y = parseInt(p[0], 10), mo = parseInt(p[1], 10), d = parseInt(p[2], 10);
+  if (!y || !mo || !d) return '';
+  var t = new Date(Date.UTC(y, mo - 1, d + (n || 0)));
+  return t.getUTCFullYear() + '-' + isoPad2(t.getUTCMonth() + 1) + '-' + isoPad2(t.getUTCDate());
+}
+
+/* 연동 줄 표를 읽는다 — { '2026-12-18|송철섭|09:40': 1, … } */
+function reserveSeenLoad_() {
+  var out = {};
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(RESERVE_SEEN_PROP);
+    if (!raw) return out;
+    var o = JSON.parse(raw), k;
+    for (k in o) if (o.hasOwnProperty(k) && o[k]) out[k] = 1;
+  } catch (err) { out = {}; }
+  return out;
+}
+
+/* 연동 줄 표를 저장한다 — 21일 넘게 지난 줄과 넘치는 줄은 버린다(값 9KB 한도) */
+function reserveSeenSave_(seen, today) {
+  var keys = [], out = {}, k, cut = isoShiftDays_(today, -RESERVE_SYNC_BACK_DAYS), i;
+  for (k in seen) {
+    if (!seen.hasOwnProperty(k) || !seen[k]) continue;
+    if (String(k).slice(0, 10) < cut) continue;
+    keys.push(k);
+  }
+  keys.sort();
+  if (keys.length > RESERVE_SEEN_KEEP) keys = keys.slice(keys.length - RESERVE_SEEN_KEEP);
+  for (i = 0; i < keys.length; i++) out[keys[i]] = 1;
+  try { PropertiesService.getScriptProperties().setProperty(RESERVE_SEEN_PROP, JSON.stringify(out)); }
+  catch (err) { /* 속성을 못 써도 이번 연동은 그대로 */ }
+  return out;
+}
+
+function reserveSeenKey_(date, name, time) {
+  return normText(date) + '|' + normKey(name) + '|' + normText(time);
+}
+
+/* 최근 날짜 탭 O~R열에서 앞으로의 예약 줄을 모은다 — reserveNoteParse_ 가 읽은 것만 */
+function reserveNoteScan_(today) {
+  var out = [], ss = SpreadsheetApp.openById(SHEET_ID), shs = ss.getSheets(), i, j, k, sh, nm, d, grid, row, v, p;
+  var from = isoShiftDays_(today, -RESERVE_SYNC_BACK_DAYS);
+  for (i = 0; i < shs.length; i++) {
+    sh = shs[i];
+    nm = sh.getName();
+    if (sheetProtected_(nm)) continue;            /* 달력·입력셀·예약현황·로그 */
+    d = dateFromTabName(nm);
+    if (!d || d < from) continue;                 /* 날짜 탭이 아니거나 너무 지난 탭 */
+    try { grid = sh.getDataRange().getDisplayValues(); } catch (err) { continue; }
+    for (j = 0; j < grid.length; j++) {
+      row = grid[j] || [];
+      for (k = RESERVE_NOTE_COL0 - 1; k < RESERVE_NOTE_COL0 - 1 + RESERVE_NOTE_COLS && k < row.length; k++) {
+        v = normText(row[k]);
+        if (!v || v.length > 80) continue;
+        p = reserveNoteParse_(v);
+        if (!p || p.date < today) continue;       /* 예약이 아니거나 이미 지난 날 */
+        p.tab = nm;
+        out.push(p);
+      }
+    }
+  }
+  return out;
+}
+
+/* 예약현황에 이미 있는 줄인가 — 같은 이름에 (날짜가 같고) 시간이 같거나 출발·도착이 같으면 그 줄 */
+function reserveRowHas_(rows, p) {
+  var nk = normKey(p.name), pft, i, r, ft;
+  if (!nk) return null;
+  pft = normKey(p.from) + '>' + normKey(p.to);
+  for (i = 0; i < rows.length; i++) {
+    r = rows[i];
+    if (normKey(r.name) !== nk) continue;
+    if (r.date && r.date !== p.date) continue;    /* 날짜가 비어 있는 줄은 시간으로만 맞춘다 */
+    if (p.time && r.time === p.time) return r;
+    if (normKey(p.from) && pft === normKey(r.from) + '>' + normKey(r.to)) return r;
+  }
+  return null;
+}
+
+/* 날짜 탭 O~R열에 새로 적힌 예약을 예약현황에 덧붙인다 — 없으면 그대로 둔다(지우지 않는다).
+   opts.force(캐시 무시) · opts.actor(활동기록에 남길 이름) */
+function reserveSyncNotes_(opts) {
+  opts = opts || {};
+  var today = kstToday();
+  var res = { ok: true, added: 0, filled: 0, notes: 0, scanned: 0, rows: [], at: today };
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (errC) { cache = null; }
+  if (!opts.force && cache) {
+    try { if (cache.get(RESERVE_SYNC_CACHE)) { res.cached = true; return res; } } catch (errC2) { /* 그냥 진행 */ }
+  }
+  var lock = null;
+  try { lock = LockService.getScriptLock(); } catch (errL) { lock = null; }
+  if (lock) { try { if (!lock.tryLock(3000)) { res.busy = true; return res; } } catch (errL2) { lock = null; } }
+  try {
+    var sh = reserveSheet_();
+    var rows = reserveRows_(sh);
+    var seen = reserveSeenLoad_();
+    var notes = reserveNoteScan_(today), i, p, hit, key, fixed = 0, added = 0, touched = [];
+    res.notes = notes.length;
+    for (i = 0; i < notes.length && added < RESERVE_SYNC_MAX_ADD; i++) {
+      p = notes[i];
+      key = reserveSeenKey_(p.date, p.name, p.time);
+      if (seen[key]) continue;                    /* 이미 연동했거나 앱에서 지운 줄 */
+      hit = reserveRowHas_(rows, p);
+      if (hit) {
+        seen[key] = 1;
+        if (!hit.date && p.date) {               /* 날짜 칸이 비어 있던 줄 — 날짜를 채워 앱에 뜨게 */
+          try { sh.getRange(hit.row, 1, 1, 1).setValues([[p.date]]); hit.date = p.date; fixed++; }
+          catch (errF) { /* 못 채워도 나머지는 그대로 */ }
+        }
+        continue;
+      }
+      var vals = [p.date, p.kind, p.time, p.name, p.from, p.to, '미정', p.memo, '예약'];
+      sh.appendRow(vals);
+      rows.push({ row: sh.getLastRow(), date: p.date, kind: p.kind, time: p.time, name: p.name,
+        from: p.from, to: p.to, veh: '미정', memo: p.memo, status: '예약' });
+      seen[key] = 1;
+      added++;
+      touched.push(reserveLine_(vals) + ' (' + p.tab + ')');
+    }
+    res.added = added;
+    res.filled = fixed;
+    res.seen = reserveSeenSave_(seen, today);
+    res.seenN = 0;
+    for (var sk in res.seen) if (res.seen.hasOwnProperty(sk)) res.seenN++;
+    delete res.seen;
+    res.touched = touched;
+    if (added || fixed) {
+      try {
+        SpreadsheetApp.flush();
+        appendLog(SpreadsheetApp.openById(SHEET_ID), normText(opts.actor) || '시스템',
+          '예약 자동연동', RESERVE_TAB,
+          (added ? added + '건 추가' : '') + (added && fixed ? ' · ' : '') + (fixed ? fixed + '건 날짜 채움' : '') +
+          (touched.length ? ' — ' + touched.join(' / ') : ''));
+      } catch (errA) { /* 기록 때문에 연동이 실패하지 않게 */ }
+    }
+    if (cache) { try { cache.put(RESERVE_SYNC_CACHE, String(Date.now()), RESERVE_SYNC_EVERY_SEC); } catch (errP) { /* 무시 */ } }
+    res.rows = reserveRows_(sh);
+    return res;
+  } catch (err) {
+    return { ok: false, error: String(err), added: res.added, filled: res.filled, notes: res.notes };
+  } finally {
+    if (lock) { try { lock.releaseLock(); } catch (errR) { /* 무시 */ } }
+  }
+}
+
+/* 관리자·편집기에서 한 번 — 캐시를 무시하고 지금 바로 연동한다 */
+function reserveSyncNow(actor) {
+  return reserveSyncNotes_({ force: true, actor: normText(actor) || '관리자' });
+}
+
 function reserveRows_(sh) {
   var grid = sh.getDataRange().getDisplayValues(), out = [], r, row, o;
   for (r = 1; r < grid.length; r++) {
@@ -2649,6 +3002,7 @@ function reserveEnsureOnce_() {
 
 function reserveLoad() {
   var sh = reserveSheet_();
+  try { reserveSyncNotes_({}); } catch (errS) { /* 연동이 실패해도 목록은 그대로 준다 */ }
   var rows = reserveRows_(sh);
   try { SpreadsheetApp.flush(); } catch (err) { /* 그대로 */ }
   return { ok: true, tab: RESERVE_TAB, rows: rows };
@@ -4705,11 +5059,15 @@ function pushEnsureTriggers_() {
 
 /* 시트가 바뀌면(사람이 직접 고쳐도) 부른다 — 오늘 탭만 본다 */
 function pushOnChange(e) {
+  var rr = null;
   try {
     var r = pushScan_({});
     if (r && r.n) pushFlush_(false);
-    return r;
-  } catch (err) { return { ok: false, error: String(err) }; }
+    rr = r;
+  } catch (err) { rr = { ok: false, error: String(err) }; }
+  /* 날짜 탭 전달사항에 예약을 새로 적으면 바로 예약현황으로 — 시트를 고치는 그 순간 옮긴다 */
+  try { reserveSyncNotes_({ force: true, actor: '시트 편집' }); } catch (errR) { /* 연동 실패는 알림과 무관 */ }
+  return rr;
 }
 
 /* 새 공지·바뀐 공지 — 관리자 저장 즉시 모든 구독 기기에 알린다(공지는 차량 담당과 무관하게 전체) */
@@ -4730,6 +5088,8 @@ function pushTick() {
     try { if (typeof noticeLoad === 'function') nn = pushNoticeEmit_(noticeLoad(), false); } catch (errN) { nn = 0; }
     var st = pushGetObj_(PUSH_STATE_PROP, { at: 0, pending: 0 });
     if ((r && r.n) || nn || Number(st.pending)) pushFlush_(false);
+    /* 하루 한 번 — 내일 탭의 파란 장거리 3건 표를 맞춘다(하루 안에서는 캐시로 건너뛴다) */
+    try { longTailDaily_({}); } catch (errT) { /* 알림과 무관 */ }
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
 }
