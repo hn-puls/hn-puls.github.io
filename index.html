@@ -7694,6 +7694,7 @@ function permRetry() {
 function notiAfterGrant(done) {
   var sent = false;
   function fin() { if (sent) return; sent = true; if (done) done(); }
+  if (isNativeApp()) { fin(); return; }   /* 네이티브 앱은 자체 상시 서비스가 알림을 맡는다(WebView 에 Notification API 가 없어도 안전) */
   if (!notiSupported()) { fin(); return; }
   if (lsGet(LS_PUSH_OFF) === '1') { fin(); return; }   /* 설정에서 직접 끈 기기 — 다시 켜지 않는다 */
   if (String(Notification.permission || '') !== 'granted') { fin(); return; }
