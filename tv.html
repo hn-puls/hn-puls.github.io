@@ -67,7 +67,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .clk .hm{font-size:clamp(2.1rem,2.9vw,3rem);font-weight:900;letter-spacing:-.045em;font-variant-numeric:tabular-nums;line-height:1;color:#0F172A}
 .clk .dt{font-size:clamp(16px,1.1vw,22px);font-weight:750;color:#334155;font-variant-numeric:tabular-nums;white-space:nowrap}
 .clk .dt b{color:var(--t1);font-weight:800}
-/* 보는 스케줄 날짜 — 16:30 이 지나면 **내일** 날짜로 바뀌고, 오늘이 아니면 '내일' 배지가 붙는다.
+/* 보는 스케줄 날짜 — 17:30 이 지나면 **내일** 날짜로 바뀌고, 오늘이 아니면 '내일' 배지가 붙는다.
    오른쪽 시계(dt·hm)는 지금 이 순간 그대로 둔다(날짜가 두 개라 헷갈리지 않게 오늘일 때는 숨긴다). */
 .sched{flex:0 0 auto;display:flex;align-items:center;gap:.5rem;padding:.34rem .9rem;border-radius:.85rem;background:var(--card);border:1px solid var(--ln2);box-shadow:var(--sh)}
 .sched b{font-size:clamp(19px,1.5vw,30px);font-weight:900;letter-spacing:-.03em;color:#0F172A;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15}
@@ -1462,7 +1462,7 @@ function digitsOf(s) { return String(s == null ? '' : s).replace(/[^0-9]/g, '');
    · 처음 한 번 직책 비밀번호를 넣으면 이 기기(localStorage tv.auth.v1)에 저장되고,
      다음부터 새로고침해도 잠금 화면 없이 바로 뜬다.
    · 5초마다 오늘 배차 탭·달력·긴급 공지를 다시 읽어 화면을 맞춘다.
-   · **16:30 이 지나면 내일 배차 탭으로 스스로 넘어간다**(00:00~16:29 오늘 · 16:30~23:59 내일).
+   · **17:30 이 지나면 내일 배차 탭으로 스스로 넘어간다**(00:00~17:29 오늘 · 17:30~23:59 내일).
    · 날씨는 해남(34.5735, 126.5992)을 Open-Meteo 에서 10분에 한 번 받는다.
    · 60초마다 /tv-ver.json 을 확인해 새 판이면 스스로 새로고침한다(F5 불필요).
    · 18:00 에도 화면이 오늘 배차표(내일 탭 없음)면 하루 한 번만 새로고침해 새 내일 시트를 다시 건다. */
@@ -1486,9 +1486,9 @@ var WX_CODE = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️',
 /* '지금' 창(v50) — 배차 **한 건(이용자)씩** 그 줄의 구간으로 정한다.
    해남 관내는 출발 전후 **15분**, 관외·장거리(목포·광주·영암 은광 등)는 전후 **60분**.
    판정은 core.js 의 nowWinMin()·longPlaceHit() 하나만 쓴다(앱·피클 미니앱과 100% 같은 기준). */
-/* TV 자동 전환 시각 — 00:00~16:29 는 오늘 배차표, **16:30~23:59 는 내일 배차표**(2026-12-14 지시).
+/* TV 자동 전환 시각 — 00:00~17:29 는 오늘 배차표, **17:30~23:59 는 내일 배차표**(2026-12-14 지시 → 2026-12-16 17:30 으로 30분 늦춤).
    화면은 5초마다 도는 loadAll() 이 스스로 날짜를 다시 정하므로 새로고침이 필요 없다. */
-var NEXT_AT = 16 * 60 + 30;
+var NEXT_AT = 17 * 60 + 30;
 /* 오전/오후 경계(2026-12-15 지시) — 12:00(m >= 720)부터 오후. 오후가 되면 오후 묶음이 칸 맨 위로 올라온다. */
 var NOON = 12 * 60;
 
@@ -1499,14 +1499,14 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261216T143521-03bbf6d9c4';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261216T171824-206f287e8b';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
 var VER_MAX = 3;                     /* 같은 버전으로 새로고침을 시도하는 최대 횟수 */
 var SS_VER = 'tv.ver.try.v1';
 
-/* 18:00 내일 배차표 재감지 (2026-12-14 지시) — 16:30 에 내일 탭이 없어 오늘 배차표로 버티고 있으면,
+/* 18:00 내일 배차표 재감지 (2026-12-14 지시) — 17:30 에 내일 탭이 없어 오늘 배차표로 버티고 있으면,
    18:00 에 **하루 한 번** 새로고침해 그 사이 생긴 내일 시트를 깔끔하게 다시 건다.
    18:00 에도 없으면(금요일 저녁 · 주말 전) 새로고침으로 깜빡이지 않도록 'tv.recheck18.<오늘>' 을 남긴다. */
 var RECHECK_AT = 18 * 60;
@@ -1531,7 +1531,7 @@ function todayISO() {
   return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
 }
 function tomorrowISO() { return addDays(todayISO(), 1); }
-/* 지금 TV 가 보여야 하는 스케줄 날짜 — 16:30 전에는 오늘, 16:30 부터는 내일 */
+/* 지금 TV 가 보여야 하는 스케줄 날짜 — 17:30 전에는 오늘, 17:30 부터는 내일 */
 function targetISO() {
   var d = kstNow(), m = d.getUTCHours() * 60 + d.getUTCMinutes();
   return (m >= NEXT_AT) ? tomorrowISO() : todayISO();
@@ -1633,11 +1633,11 @@ function verStart() {
   T.verTimer = setInterval(verCheck, VER_MS);
   if (typeof setTimeout === 'function') setTimeout(verCheck, 5000);   /* 켜 둔 채 오래된 채로 남지 않게 첫 확인은 5초 뒤 */
 }
-/* 18:00 재감지 대상인가 — 16:30 은 지났는데(내일 차례) 화면에 걸린 배차표는 아직 오늘이고, 오늘 처음이면 */
+/* 18:00 재감지 대상인가 — 17:30 은 지났는데(내일 차례) 화면에 걸린 배차표는 아직 오늘이고, 오늘 처음이면 */
 function recheck18Due() {
   var d = kstNow(), m = d.getUTCHours() * 60 + d.getUTCMinutes();
   if (m < RECHECK_AT) return false;
-  if (targetISO() === todayISO()) return false;          /* 00:00~16:29 — 아직 오늘 차례 */
+  if (targetISO() === todayISO()) return false;          /* 00:00~17:29 — 아직 오늘 차례 */
   if (T.bad) return false;                               /* 방금 응답이 실패 — 살아난 뒤에 한다(끊긴 화면으로 새로고침하지 않는다) */
   if (sheetISO() !== todayISO()) return false;           /* 이미 내일(또는 그 뒤) 배차표를 걸었다 */
   return !ssGet(SS_RECHECK + todayISO());
@@ -1872,7 +1872,7 @@ function calTabForMonth(tabs, y, m) {
    script.google.com 이 끊기면 첫 로딩에서 화면이 "0건 · 오늘 배차 탭 없음" 으로 비던 문제.
    성공한 마지막 배차 CSV·달력·공지·차량 메모를 localStorage 에 두고, 첫 화면과 실패 시에 그대로 그린다.
    **지금 보여야 하는 날짜의 캐시만** 복원한다 — 어제 배차를 오늘처럼, 오늘 배차를 내일처럼
-   벽에 걸어 두면 안 된다(16:30 이 지나면 기준이 내일이다). */
+   벽에 걸어 두면 안 된다(17:30 이 지나면 기준이 내일이다). */
 function cacheLoad() {
   var raw = lsGet(LS_CACHE), o = null;
   if (!raw) return false;
@@ -1903,7 +1903,7 @@ function cacheSave() {
   if (!T.grid || !T.csv || !T.tab) return;
   var ntx = String((T.notice && T.notice.text) || '');
   var dte = sheetISO();
-  /* 날짜도 함께 본다 — 16:30 에 내일 배차표로 넘어가면 내용이 같아도 날짜가 달라진다 */
+  /* 날짜도 함께 본다 — 17:30 에 내일 배차표로 넘어가면 내용이 같아도 날짜가 달라진다 */
   if (T.csv === T.savedCsv && ntx === T.savedNotice && dte === T.savedDate) return;
   var o = { v: 1, date: dte, at: T.at || Date.now(), tab: T.tab, csv: T.csv,
     calTab: T.calTab, calCsv: T.calCsv || '', notice: T.notice || { text: '' }, vehs: T.vehs || [], notes: T.notes || {},
@@ -1923,7 +1923,7 @@ function loadAll() {
   T.busy = true;
   T.busyAt = Date.now();
   var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
-  T.wantISO = targetISO();             /* 00:00~16:29 오늘 · 16:30~23:59 내일 */
+  T.wantISO = targetISO();             /* 00:00~17:29 오늘 · 17:30~23:59 내일 */
   getJson(base + '&action=tabs&_=' + Date.now(), function (j) {
     if (j && j.ok === false && /unauthorized/i.test(String(j.error || ''))) { T.busy = false; relock('다시 로그인해 주세요'); return; }
     if (j && j.ok && j.tabs) {
@@ -1934,7 +1934,7 @@ function loadAll() {
       for (i = 0; i < T.tabs.length; i++) {
         if (dayFromName(T.tabs[i]) === want) { T.tab = T.tabs[i]; break; }
       }
-      /* 16:30 이 지났는데 내일 탭이 아직 없으면(주말·생성 전) 화면이 비지 않게 오늘 배차표를 그대로 쓴다 */
+      /* 17:30 이 지났는데 내일 탭이 아직 없으면(주말·생성 전) 화면이 비지 않게 오늘 배차표를 그대로 쓴다 */
       if (!T.tab && want !== today) {
         for (i = 0; i < T.tabs.length; i++) {
           if (dayFromName(T.tabs[i]) === today) { T.tab = T.tabs[i]; break; }
@@ -2024,7 +2024,7 @@ function drawClock() {
   drawSched();
 }
 /* 지금 보고 있는 스케줄 날짜 — 오늘이면 오른쪽 시계의 날짜와 같으므로 숨기고,
-   내일(16:30 이후) 배차표를 걸었을 때만 큰 날짜 + '내일' 배지를 띄운다. */
+   내일(17:30 이후) 배차표를 걸었을 때만 큰 날짜 + '내일' 배지를 띄운다. */
 function drawSched() {
   var el = $('sched'), d = $('schedD'), b = $('schedB'), dt = $('dt');
   if (!el || !d) return;
