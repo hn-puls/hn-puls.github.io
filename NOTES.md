@@ -1,3 +1,29 @@
+## v66 (2026-12-16 13:0x) — **첫 실행 알림 허용은 기기마다 한 번만** — 「허용」을 누르면 기억한다 (앱 · sw v50)
+사용자 지시: **"최초 한번만 물어보고 허용받으면 유지시켜"**
+### 1) 문제
+- 설치형 앱(`해남시각플러스` APK = TWA)에서는 `Notification.requestPermission()` 이 시스템 권한 창을 띄우지 못하고 곧바로 `'default'` 를 돌려준다. 권한 값이 `default` 로 남으니, v65 는 세션이 바뀔 때마다(=앱을 완전히 껐다 켤 때마다) 같은 「배차 알림 켜기」 팝업을 다시 띄웠다. 직원들이 앱을 열 때마다 허용을 다시 눌러야 했다.
+
+### 2) 수정 (`work/standalone/src/app.js`)
+- `var LS_PERM_OK = 'ds.perm.ok.v1';` — 이 기기에서 「허용」을 누른 사실. `permSolved()` 로 읽는다.
+- `permAskable()`: `permSolved()` 면 `false` → 앱을 몇 번을 껐다 켜도 팝업을 다시 띄우지 않는다(같은 `if` 안에서 TV·권한값 검사보다 앞).
+- `permOk()` 의 `after()`: **`granted` 든 `default` 든 「허용」을 눌렀으면 `lsSet(LS_PERM_OK, '1')`** 로 남기고 팝업을 닫는다. `granted` 면 `notiAfterGrant()`(푸시 등록), `default` 면 v65 그대로 토스트 한 번(`이 환경에서는 알림 창이 열리지 않습니다 · 크롬에서 열어 주세요`) — 이제 그 토스트도 기기당 한 번만 뜬다(다음부터는 팝업 자체가 없다).
+- `perm === 'denied'`(브라우저에서 거절)는 예전처럼 알림 꺼짐 안내 화면으로 막고 **기록하지 않는다**.
+- `permNo()`(취소)는 기록하지 않는다 → 앱을 다시 열면 다시 묻는다(사용자 요구 "취소하면 다시 물어보는 구조" 유지).
+- 팝업 문구(`#permask_m`)는 그대로 — 무엇을 허용하는지·허용해야 쓸 수 있다는 안내.
+
+### 3) 테스트 (`work/sttest`)
+- `run.py` **1645 통과 0실패** (v65 1633 → +12). 60장을 새 규칙으로 다시 씀.
+  - `granted` 환경: 허용 클릭 → `ds.perm.ok.v1='1'` · 팝업 닫힘 · 권한 granted.
+  - APK(`requestPermission → default`): 허용 클릭 → 팝업 닫힘·막힘 없음·토스트 1회·`permSolved()` · `restart()`(새 세션)에서 **팝업 없음** · 토스트도 다시 안 뜸 · `restartLocked()` 후에도 없음.
+  - 취소: 기록 없음(`null`) · `restart()` 에서 다시 팝업 · 막힘 화면의 「알림 허용하기」로 허용하면 기록.
+  - `granted` 기기는 기록이 없어도 안 묻는다 · `/tv` 는 `permAskable()===false` 로 안 묻는다 · `denied` 는 막고 기록 없음.
+- `parity.py` 35 통과 0실패. TV 화면(`tv.html`)은 `app.js` 를 쓰지 않아 재빌드 없음.
+
+### 4) 배포·확인
+- `src/build.py` → `index.html` → `work/hn-puls-deploy` 동기화(`index.html`·`sw.js`) → `hn-puls/hn-puls.github.io` `main` 푸시 `3203a45`.
+- 라이브 https://hn-puls.github.io/ : `sw.js` **`hn-puls-shell-v50`** · `index.html` md5 `809ede58626860895ea164d0dad71846`(로컬 빌드와 동일) · `ds.perm.ok.v1` 6곳 · `permSolved()` 반영 확인.
+- APK 는 TWA(라이브 주소를 띄움)라 앱 재빌드 없이 다음 실행 때 서비스워커가 v50 으로 갱신되면 적용된다. 이미 v65 에서 한 번 허용을 눌러 둔 기기도, 이번 버전에서 한 번 더 물은 뒤로는 다시 묻지 않는다.
+
 ## v65 (2026-12-16 12:4x) — **첫 실행 알림 허용 무한 루프 긴급 수정 + 알림음 11~20(크고 5초) 추가** (앱 · sw v49)
 ### 1) 긴급 핫픽스 — 설치형 APK(TWA)에서 알림 허용 팝업이 다시 뜨던 무한 루프
 - 원인: `Notification.requestPermission()` 이 시스템 창을 못 띄우고 곧바로 `'default'` 를 돌려주면 `permOk()` 의 `after()` 가 `permPaint('permask', true)` 로 팝업을 그 자리에서 다시 띄워 빠져나올 수 없었다.
