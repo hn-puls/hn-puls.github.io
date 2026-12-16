@@ -24,13 +24,16 @@ object Prefs {
     const val KEY_NOTICE_SIG = "notice_sig"
     const val KEY_NID = "nid"
 
+    /** ⏰ 미리 알림 기록 — 'reminded_2026-12-16_3329|9:10|김금숙' = true (하루에 한 번만 울린다) */
+    const val PREFIX_REMINDED = "reminded_"
+
     val KST: ZoneId = ZoneId.of("Asia/Seoul")
 
     fun get(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
     fun soundId(ctx: Context): Int =
-        get(ctx).getInt(KEY_SOUND, 1).coerceIn(1, 20)
+        get(ctx).getInt(KEY_SOUND, 1).coerceIn(1, 30)
 
     /** 한국 시간 09:00~18:00 (같은 초 단위까지, 웹앱 sndAlertOk 와 같은 기준) */
     fun inAlertWindow(now: ZonedDateTime = ZonedDateTime.now(KST)): Boolean {
@@ -48,6 +51,19 @@ object Prefs {
         if (r.contains("팀장")) out.add("5988")
         if (r.contains("김주임")) out.add("3439")
         return out.toList()
+    }
+
+    /** 배차 한 건의 오늘 미리 알림 기록 키 */
+    fun reminderKey(date: String, runKey: String): String = PREFIX_REMINDED + date + "_" + runKey
+
+    /** 날짜가 바뀌면 어제까지의 미리 알림 기록을 지운다(오늘 것만 남긴다) */
+    fun clearOldReminders(p: SharedPreferences, date: String) {
+        val keep = PREFIX_REMINDED + date + "_"
+        val stale = p.all.keys.filter { it.startsWith(PREFIX_REMINDED) && !it.startsWith(keep) }
+        if (stale.isEmpty()) return
+        val e = p.edit()
+        for (k in stale) e.remove(k)
+        e.apply()
     }
 
     /** 앱 알림 상태: granted / denied / default */

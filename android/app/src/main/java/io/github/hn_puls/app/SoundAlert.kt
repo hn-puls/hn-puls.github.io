@@ -28,10 +28,15 @@ object SoundAlert {
         }
     }
 
-    /** 설정 화면 미리듣기 — 웹앱처럼 벨소리 모드와 상관없이 그 소리를 바로 들려준다 */
+    /** 설정 화면 미리듣기 — 웹앱처럼 벨소리 모드와 상관없이 그 소리를 바로 들려준다
+     *  21~30번은 고른 음성 스타일 그대로 읽어 준다. */
     fun preview(ctx: Context, id: Int) {
-        val v = id.coerceIn(1, 20)
-        if (v == 10) vibrate(ctx, SHORT_VIBE) else SoundSynth.play(ctx, v)
+        val v = id.coerceIn(1, 30)
+        when {
+            VoiceAlert.isVoice(v) -> VoiceAlert.speak(ctx, VoiceText.preview(v), v)
+            v == 10 -> vibrate(ctx, SHORT_VIBE)
+            else -> SoundSynth.play(ctx, v)
+        }
     }
 
     private fun channelVibrates(ctx: Context): Boolean {
@@ -42,18 +47,20 @@ object SoundAlert {
         } catch (e: Exception) { true }
     }
 
-    /** 새 배차·공지가 왔을 때 — 벨소리 모드면 고른 알림음, 진동 모드면 진동, 무음이면 조용히 */
-    fun alert(ctx: Context, id: Int) {
+    /** 새 배차·공지가 왔을 때 — 벨소리 모드면 고른 알림음, 진동 모드면 진동, 무음이면 조용히
+     *  `speech` 는 21번(한국어 음성 안내)일 때 읽을 문장이다. */
+    fun alert(ctx: Context, id: Int, speech: String = "") {
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val mode = am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
-        val v = id.coerceIn(1, 20)
+        val v = id.coerceIn(1, 30)
         when (mode) {
             AudioManager.RINGER_MODE_NORMAL -> {
-                if (v == 10) {
+                when {
                     // '진동만' — 채널 진동이 꺼져 있을 때만 직접 진동
-                    if (!channelVibrates(ctx)) vibrate(ctx, SHORT_VIBE)
-                } else {
-                    SoundSynth.play(ctx, v)
+                    v == 10 -> if (!channelVibrates(ctx)) vibrate(ctx, SHORT_VIBE)
+                    // 21~30번 — 한국어 음성 안내(TTS). 못 읽으면 VoiceAlert 이 11번 차임벨로 대체한다
+                    VoiceAlert.isVoice(v) -> VoiceAlert.speak(ctx, if (speech.isBlank()) "배차 알림입니다" else speech, v)
+                    else -> SoundSynth.play(ctx, v)
                 }
             }
             AudioManager.RINGER_MODE_VIBRATE -> {

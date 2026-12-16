@@ -18,6 +18,8 @@ import java.util.concurrent.Executors
  * 앱을 완전히 스와이프로 닫아도 살아 있는 상시 감시 서비스.
  *  - 한국 시간 09:00~18:00 에만 30초마다 Apps Script GET API(tabs · read · notice)를 읽는다.
  *  - 오늘 배차에 내 직책 차량의 새 줄이 생기면 정식 안드로이드 알림(헤드업·잠금화면·고유 ID)으로 알린다.
+ *  - ⏰ 구간별 출발 미리 알림(v2.1.0): 배차 시각 몇 분 전(읍내 10 · 면 20 · 장거리 15 · 목포·영암 50 · 광주 90)
+ *    에 한 번 더 헤드업 알림을 띄운다. 알림 시각에서 GRACE_MIN(15분)이 지난 건은 늦게 켜도 울리지 않는다.
  *  - 공지사항이 새로 등록·변경되면 직책과 무관하게 모든 계정에 알린다.
  *  - 최초 기동(또는 날짜가 바뀐 뒤 첫 읽기)은 기준선만 잡고 울리지 않는다.
  */
@@ -161,6 +163,7 @@ class DispatchMonitorService : Service() {
                             if (DispatchParser.isDispatch(grid)) {
                                 val items = DispatchParser.runsForVehicles(grid, vehs)
                                 processDispatch(p, today.toString(), items)
+                                processReminders(p, today.toString(), now.hour * 60 + now.minute, items)
                             }
                         }
                     }
@@ -209,7 +212,8 @@ class DispatchMonitorService : Service() {
         val savedDate = p.getString(Prefs.KEY_SNAP_DATE, null)
         val savedKeys = p.getString(Prefs.KEY_SNAP_KEYS, null)
         if (savedDate != date || savedKeys == null) {
-            // 최초 기동 · 날짜가 바뀐 첫 읽기 — 기준선만 잡는다
+            // 최초 기동 · 날짜가 바뀐 첫 읽기 — 기준선만 잡고 울리지 않는다 (+ 어제까지의 미리 알림 기록 정리)
+            Prefs.clearOldReminders(p, date)
             p.edit().putString(Prefs.KEY_SNAP_DATE, date).putString(Prefs.KEY_SNAP_KEYS, arr.toString()).apply()
             return
         }
@@ -226,7 +230,50 @@ class DispatchMonitorService : Service() {
         for (item in fresh) {
             Notifier.postDispatch(applicationContext, item.line(), "오늘 배차에 추가되었습니다")
         }
-        SoundAlert.alert(applicationContext, Prefs.soundId(this))
+        val sid = Prefs.soundId(this)
+        SoundAlert.alert(
+            applicationContext, sid,
+            if (VoiceAlert.isVoice(sid)) VoiceText.newRuns(fresh, sid) else ""
+        )
+    }
+
+    /**
+     * ⏰ 구간별 출발 미리 알림 (v2.1.0)
+     *  - 배차 시각(depart) − 구간별 분(lead) = 알림 시각. 지금이 [알림 시각, 알림 시각+15분] 이고 배차 전이면 울린다.
+     *  - 같은 건은 하루에 한 번만(reminded_<날짜>_<배차키>), 이미 배차 시각이 지난 건은 울리지 않는다.
+     *  - 폰을 늦게 켜 알림 시각에서 15분 넘게 지난 건은 건너뛴다(옛 알림이 몰아서 울리지 않게).
+     *  - 건별 고유 notificationId 라서 알림창에 배차마다 따로 남는다.
+     */
+    private fun processReminders(p: SharedPreferences, date: String, nowMin: Int, items: List<RunItem>) {
+        var fired = false
+        var first: RunItem? = null
+        var firstLead = 0
+        for (item in items.distinctBy { it.key }) {
+            val depart = ReminderRule.timeMinutes(item.time) ?: continue
+            val lead = ReminderRule.minutesBefore(item.route, item.memo)
+            val alertAt = depart - lead
+            if (alertAt < 0) continue
+            val until = minOf(alertAt + ReminderRule.GRACE_MIN, depart)
+            if (nowMin < alertAt || nowMin > until) continue
+            val key = Prefs.reminderKey(date, item.key)
+            if (p.getBoolean(key, false)) continue
+            p.edit().putBoolean(key, true).apply()
+            Notifier.postReminder(
+                applicationContext,
+                ReminderRule.title(item.veh, item.time, item.name, lead),
+                ReminderRule.body(item.route)
+            )
+            if (!fired) { first = item; firstLead = lead }
+            fired = true
+        }
+        if (fired) {
+            val sid = Prefs.soundId(this)
+            val item = first ?: return
+            SoundAlert.alert(
+                applicationContext, sid,
+                if (VoiceAlert.isVoice(sid)) VoiceText.reminder(item, firstLead, sid) else ""
+            )
+        }
     }
 
     private fun processNotice(p: SharedPreferences, updatedAt: String, text: String) {
@@ -242,6 +289,10 @@ class DispatchMonitorService : Service() {
         if (norm.isEmpty()) return
         if (!Prefs.inAlertWindow()) return
         Notifier.postNotice(applicationContext, norm)
-        SoundAlert.alert(applicationContext, Prefs.soundId(this))
+        val sid = Prefs.soundId(this)
+        SoundAlert.alert(
+            applicationContext, sid,
+            if (VoiceAlert.isVoice(sid)) VoiceText.notice(norm, sid) else ""
+        )
     }
 }

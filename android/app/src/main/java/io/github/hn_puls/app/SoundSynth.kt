@@ -179,9 +179,26 @@ object SoundSynth {
         }
     }
 
+    /** 음성 알림(21~30) 앞에 먼저 울리는 짧은 차임 — ding(딩동 0.66초) · warn(경고 0.76초) */
+    fun cueNotes(kind: String): List<Note> = when (kind) {
+        "warn" -> listOf(
+            Note(0.00, 988.0, 0.12, "square", 0.22),
+            Note(0.16, 1318.5, 0.12, "square", 0.22),
+            Note(0.32, 988.0, 0.12, "square", 0.22),
+            Note(0.48, 1318.5, 0.28, "square", 0.25)
+        )
+        else -> listOf(
+            Note(0.00, 1046.5, 0.22, "sine", 0.28),
+            Note(0.24, 784.0, 0.42, "sine", 0.24)
+        )
+    }
+
+    fun renderCue(kind: String): Pair<ShortArray, Int> = renderNotes(cueNotes(kind))
+
     /** 알림음 하나를 44.1kHz 모노 16-bit PCM 으로 렌더 */
-    fun render(id: Int): Pair<ShortArray, Int> {
-        val notes = notesFor(id)
+    fun render(id: Int): Pair<ShortArray, Int> = renderNotes(notesFor(id))
+
+    private fun renderNotes(notes: List<Note>): Pair<ShortArray, Int> {
         if (notes.isEmpty()) return Pair(ShortArray(0), 0)
         val total = notes.maxOf { it.at + it.dur }
         val n = max(1, ((total + 0.05) * SR).toInt())
@@ -226,6 +243,11 @@ object SoundSynth {
             return
         }
         val (samples, durMs) = render(v)
+        playPcm(ctx, samples, durMs)
+    }
+
+    /** PCM 을 그대로 재생(음성 알림의 선행 차임도 이 길로 낸다) */
+    fun playPcm(ctx: Context, samples: ShortArray, durMs: Int) {
         if (samples.isEmpty()) return
         Thread {
             var track: AudioTrack? = null

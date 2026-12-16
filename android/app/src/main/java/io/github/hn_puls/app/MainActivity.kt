@@ -79,7 +79,7 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         s.allowContentAccess = false
         s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        s.userAgentString = s.userAgentString + " HnPulsNative/2.0"
+        s.userAgentString = s.userAgentString + " HnPulsNative/2.1"
         s.textZoom = 100
 
         webView.setBackgroundColor(ContextCompat.getColor(this, R.color.bg))

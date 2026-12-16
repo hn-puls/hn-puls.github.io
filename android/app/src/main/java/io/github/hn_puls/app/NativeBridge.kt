@@ -18,7 +18,7 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         try {
             val a = (auth ?: "").trim().lowercase()
             val r = (role ?: "").trim()
-            val s = soundId?.toIntOrNull()?.coerceIn(1, 20) ?: 1
+            val s = soundId?.toIntOrNull()?.coerceIn(1, 30) ?: 1
             val v = ver?.toIntOrNull() ?: 0
             val p = Prefs.get(act)
             val oldAuth = p.getString(Prefs.KEY_AUTH, "").orEmpty()
@@ -37,11 +37,11 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         } catch (e: Exception) {}
     }
 
-    /** 설정 미리듣기 — 안드로이드 AudioTrack 합성음으로 똑같이 재생 */
+    /** 설정 미리듣기 — 안드로이드 AudioTrack 합성음(21번은 한국어 음성 안내)으로 똑같이 재생 */
     @JavascriptInterface
     fun playPreview(soundId: String?) {
         try {
-            val s = soundId?.toIntOrNull()?.coerceIn(1, 20) ?: 1
+            val s = soundId?.toIntOrNull()?.coerceIn(1, 30) ?: 1
             SoundAlert.preview(act.applicationContext, s)
         } catch (e: Exception) {}
     }

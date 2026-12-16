@@ -1463,7 +1463,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
     <button class="chip" id="set_noti_btn" data-act="noti">켜기</button>
   </div>
 
-  <!-- 알림음 고르기(20가지) — 앱이 켜져 있을 때 오늘 배차가 새로 들어오면 이 소리가 난다 -->
+  <!-- 알림음 고르기(20가지 소리 + 음성 알림 10가지) — 앱이 켜져 있을 때 오늘 배차가 새로 들어오면 이 소리·음성이 난다 -->
   <div class="setrow" id="set_snd">
     <div><div class="sl">알림음</div><div class="sd" id="set_snd_st">배차 알림이 울릴 때 나는 소리</div></div>
     <div class="sndfw">
@@ -1488,6 +1488,16 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
         <option value="18">18. 오르골 멜로디 (5초)</option>
         <option value="19">19. 큰 두드림 (5초)</option>
         <option value="20">20. 사이렌 약음 (5초)</option>
+        <option value="21">21. 음성 · 기본 안내</option>
+        <option value="22">22. 음성 · 간단 호출</option>
+        <option value="23">23. 음성 · 상세 읽기</option>
+        <option value="24">24. 음성 · 다정한 안내</option>
+        <option value="25">25. 음성 · 천천히 또박또박</option>
+        <option value="26">26. 음성 · 빠르고 경쾌하게</option>
+        <option value="27">27. 음성 · 차분한 낮은 톤</option>
+        <option value="28">28. 음성 · 띵동 + 음성</option>
+        <option value="29">29. 음성 · 2회 반복 안내</option>
+        <option value="30">30. 음성 · 긴급 벨 + 음성</option>
       </select>
       <button class="chip" data-act="snd">미리듣기</button>
     </div>
@@ -4952,14 +4962,14 @@ function opsAdmHtml() {
      이미 있으면 중복으로 넣지 않고 건너뛴다(fixedMissing 과 같은 규칙).
    · 날짜 탭이 아직 없으면 관리자용 sheet_add 로 날짜 시트를 먼저 만든 뒤(최근 날짜 탭 복사) 넣는다.
    · 차량은 지난 날 같은 고정 운행이 한 대에만 보이면 그 차를 기본값으로, 아니면 관리자가 고른다. */
-var FIX = { date: '', busy: false, veh: {}, msg: '', good: false };
+var FXRUN = { date: '', busy: false, veh: {}, msg: '', good: false };
 
 function fixDate() {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(FIX.date || ''))) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(FXRUN.date || ''))) {
     var d = (S.date && /^\d{4}-\d{2}-\d{2}$/.test(String(S.date))) ? String(S.date) : (M.today || todayISO());
-    FIX.date = d;
+    FXRUN.date = d;
   }
-  return FIX.date;
+  return FXRUN.date;
 }
 function fixKey(name, time) { return String(name || '').replace(/\s+/g, '') + '|' + String(time || ''); }
 /* 고정 운행 목록이 적힌 탭 — 그 날짜 탭에 있으면 그 탭, 없으면 가장 가까운 이전(없으면 다음) 날짜 탭 */
@@ -5031,8 +5041,8 @@ function fixGuessVeh(item, iso) {
   return '';
 }
 function fixVehOf(item, iso) {
-  if (FIX.veh.hasOwnProperty(item.key)) {
-    var list = vehPickList(), i, v = String(FIX.veh[item.key] || '');
+  if (FXRUN.veh.hasOwnProperty(item.key)) {
+    var list = vehPickList(), i, v = String(FXRUN.veh[item.key] || '');
     for (i = 0; i < list.length; i++) if (String(list[i].no) === v) return v;
   }
   return fixGuessVeh(item, iso);
@@ -5090,18 +5100,18 @@ function fixAdmHtml() {
       out.push('</div>');
     }
     if (plan.add.length) {
-      out.push('<div class="fxfoot"><button class="fxgo" id="fx_go" data-act="fxload"' + ((FIX.busy || need) ? ' disabled' : '') + '>' +
-        (FIX.busy ? '불러오는 중…' : ('고정 운행 ' + plan.add.length + '건 불러오기')) + '</button>');
+      out.push('<div class="fxfoot"><button class="fxgo" id="fx_go" data-act="fxload"' + ((FXRUN.busy || need) ? ' disabled' : '') + '>' +
+        (FXRUN.busy ? '불러오는 중…' : ('고정 운행 ' + plan.add.length + '건 불러오기')) + '</button>');
       if (need) out.push('<div class="fxnote bad">넣을 차량을 고르지 않은 고정 운행이 ' + need + '건 있습니다 — 차량을 골라 주세요.</div>');
       out.push('</div>');
     }
   }
-  if (FIX.msg) out.push('<div class="fxnote ' + (FIX.good ? 'good' : 'bad') + '" id="fx_msg">' + esc(FIX.msg) + '</div>');
+  if (FXRUN.msg) out.push('<div class="fxnote ' + (FXRUN.good ? 'good' : 'bad') + '" id="fx_msg">' + esc(FXRUN.msg) + '</div>');
   out.push('</div>');
   return out.join('');
 }
 function fixLoadRun() {
-  if (!isAdmin() || FIX.busy) return;
+  if (!isAdmin() || FXRUN.busy) return;
   var iso = fixDate(), plan = fixPlan(iso), picks = [], i, it, no;
   if (!plan.add.length) { toast('불러올 고정 운행이 없습니다'); return; }
   for (i = 0; i < plan.add.length; i++) {
@@ -5109,18 +5119,18 @@ function fixLoadRun() {
     if (!no) { toast('넣을 차량을 먼저 골라 주세요'); return; }
     picks.push({ name: it.name, time: it.time, route: it.route, veh: no });
   }
-  FIX.busy = true; FIX.msg = ''; renderAdmin();
+  FXRUN.busy = true; FXRUN.msg = ''; renderAdmin();
   toast('고정 운행 ' + picks.length + '건을 불러오는 중…');
   var tab = plan.tab, viaAdd = !tab, idx = 0, added = 0, skipped = plan.skip.length, failed = [], aborted = '';
   function doneAll() {
-    FIX.busy = false;
+    FXRUN.busy = false;
     var parts = [];
     if (added) parts.push(added + '건 불러왔습니다');
     if (skipped) parts.push(skipped + '건 중복 건너뜀');
     if (failed.length) parts.push(failed.length + '건 실패');
     if (!parts.length) parts.push('넣은 고정 운행이 없습니다');
-    FIX.good = !aborted && !failed.length;
-    FIX.msg = '고정 운행 ' + parts.join(' · ') +
+    FXRUN.good = !aborted && !failed.length;
+    FXRUN.msg = '고정 운행 ' + parts.join(' · ') +
       (failed.length ? ' (' + failed.slice(0, 3).join(', ') + (failed.length > 3 ? ' 외' : '') + ')' : '') +
       (aborted ? ' · ' + aborted : '');
     toast('고정 운행 ' + parts.join(' · ') + (aborted ? ' · ' + aborted : ''));
@@ -7249,9 +7259,34 @@ var SND_LIST = [
   { id: 17, name: '마림바 연주 (5초)' },
   { id: 18, name: '오르골 멜로디 (5초)' },
   { id: 19, name: '큰 두드림 (5초)' },
-  { id: 20, name: '사이렌 약음 (5초)' }
+  { id: 20, name: '사이렌 약음 (5초)' },
+  { id: 21, name: '음성 · 기본 안내' },
+  { id: 22, name: '음성 · 간단 호출' },
+  { id: 23, name: '음성 · 상세 읽기' },
+  { id: 24, name: '음성 · 다정한 안내' },
+  { id: 25, name: '음성 · 천천히 또박또박' },
+  { id: 26, name: '음성 · 빠르고 경쾌하게' },
+  { id: 27, name: '음성 · 차분한 낮은 톤' },
+  { id: 28, name: '음성 · 띵동 + 음성' },
+  { id: 29, name: '음성 · 2회 반복 안내' },
+  { id: 30, name: '음성 · 긴급 벨 + 음성' }
 ];
-var SND_MAX = 20;
+var SND_MAX = 30;
+/* 21~30 — 한국어 음성 알림 10가지의 말투. 읽는 속도·높낮이·선행 차임·반복·머리말 */
+var SND_VOICE = {
+  21: { rate: 1.0, pitch: 1.0 },
+  22: { rate: 1.05, pitch: 1.0 },
+  23: { rate: 1.0, pitch: 1.0 },
+  24: { rate: 1.0, pitch: 1.08 },
+  25: { rate: 0.82, pitch: 1.0 },
+  26: { rate: 1.18, pitch: 1.08 },
+  27: { rate: 0.95, pitch: 0.82 },
+  28: { rate: 1.0, pitch: 1.0, cue: 'ding' },
+  29: { rate: 1.0, pitch: 1.0, repeat: 1 },
+  30: { rate: 1.0, pitch: 1.0, cue: 'warn', prefix: '확인 필요. ' }
+};
+function sndVoice(id) { var v = parseInt(id, 10); return (v >= 21 && v <= 30) ? v : 0; }
+function sndVoiceStyle(id) { return SND_VOICE[sndVoice(id) || 21]; }
 
 function sndOk(id) { var v = parseInt(id, 10); return (v >= 1 && v <= SND_MAX) ? v : 0; }
 function sndId() {
@@ -7412,9 +7447,10 @@ function sndLong_(c, t0, v) {
   sndSeq_(c, t0, q);
   return q.length;
 }
-/* 20가지 소리 — 하나하나 다른 세기·음높이·길이로 구분된다 */
-function sndPlay(id) {
+/* 20가지 소리 + 음성 알림 10가지 — 하나하나 다른 세기·음높이·길이로 구분된다 */
+function sndPlay(id, text) {
   var v = sndOk(id) || 1, c, t0;
+  if (sndVoice(v)) return sndVoicePlay(v, text);
   if (v === 10) {                       /* 진동만 — 소리 없이 진동(폰이 진동을 막아 두면 아무 것도 없다) */
     try {
       if (typeof navigator !== 'undefined' && navigator && typeof navigator.vibrate === 'function') {
@@ -7470,12 +7506,138 @@ function sndPlay(id) {
   return true;
 }
 
+/* ═══ 21~30 한국어 음성 알림 ══════════════════════════════════════
+   브라우저는 speechSynthesis(ko-KR) 로 읽는다. 네이티브 앱은 안드로이드 TTS 가 읽고
+   여기서는 미리듣기만 네이티브 playPreview 로 넘긴다.
+   음성을 못 쓰는 기기(엔진·한국어 없음·미지원 브라우저)에서는 11번 큰 차임벨로 대체한다. */
+function sndVoiceSupported() {
+  try {
+    return !!(typeof window !== 'undefined' && window && window.speechSynthesis
+      && typeof window.speechSynthesis.speak === 'function'
+      && typeof window.SpeechSynthesisUtterance === 'function');
+  } catch (e) { return false; }
+}
+/* '9:30' → '9시 30분' */
+function sndSpokenTime(t) {
+  var m = /^(\d{1,2})[:：](\d{2})$/.exec(String(t == null ? '' : t).replace(/\s+/g, ''));
+  if (!m) return '';
+  var h = Number(m[1]), mi = Number(m[2]);
+  if (!(h >= 0 && h <= 23) || !(mi >= 0 && mi <= 59)) return '';
+  return mi === 0 ? (h + '시') : (h + '시 ' + mi + '분');
+}
+/* '주공 2차 - 우체국' → '주공 2차 에서 우체국' */
+function sndSpokenRoute(route) {
+  var s = String(route == null ? '' : route).replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  if (!s) return '';
+  var p = s.split(/\s*(?:→|⇒|->)\s*/);
+  if (p.length < 2) p = s.split(/\s+[-–—~]\s+/);
+  if (p.length < 2) return s;
+  var a = p[0], b = p[p.length - 1];
+  return (a && b) ? (a + ' 에서 ' + b) : s;
+}
+/* 배차 추가 — 스타일별 문장 */
+function sndVoiceAddedText(items, id) {
+  var v = sndVoice(id) || 21;
+  if (!items || !items.length) return '배차가 추가되었습니다';
+  var one = items[0];
+  var veh = one.veh ? (one.veh + '호') : '';
+  var head = [veh, sndSpokenTime(one.time), one.name ? (one.name + '님') : ''];
+  var k, base = [];
+  for (k = 0; k < head.length; k++) if (head[k]) base.push(head[k]);
+  base = base.join(' ');
+  if (v === 22) return items.length === 1 ? (veh + ' 새 배차') : ('새 배차 ' + items.length + '건');
+  if (v === 23) {
+    var tail = sndSpokenRoute(one.route);
+    var h2 = (items.length === 1) ? base : (base + ' 외 ' + (items.length - 1) + '건');
+    return tail ? (h2 + ', ' + tail + ' 배차가 추가되었습니다') : (h2 + ' 배차가 추가되었습니다');
+  }
+  if (v === 24) {
+    return items.length === 1 ? ('안녕하세요, ' + veh + ' 새로운 배차 확인해 주세요')
+      : ('안녕하세요, 새로운 배차 ' + items.length + '건 확인해 주세요');
+  }
+  return items.length === 1 ? (base + ' 배차가 추가되었습니다')
+    : ('배차 ' + items.length + '건이 추가되었습니다. ' + base + ' 부터입니다');
+}
+/* 공지사항 — 스타일별 문장 */
+function sndVoiceNoticeText(text, id) {
+  var v = sndVoice(id) || 21;
+  var t = String(text == null ? '' : text).replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  if (!t) return '';
+  if (t.length > 200) t = t.substring(0, 200) + '…';
+  if (v === 22) return '공지사항 도착';
+  if (v === 24) return '안녕하세요, 새 공지사항이 도착했습니다. ' + t;
+  return '공지사항. ' + t;
+}
+/* 미리듣기 — 고른 스타일이 어떤 말투인지 들려준다 */
+function sndVoicePreviewText(id) {
+  var v = sndVoice(id) || 21;
+  if (v === 22) return '3329호 새 배차';
+  if (v === 23) return '3329호 9시 30분 김금숙님, 주공 2차 에서 우체국 배차가 추가되었습니다';
+  if (v === 24) return '안녕하세요, 3329호 새로운 배차 확인해 주세요';
+  return '3329호 9시 30분 김금숙님 배차가 추가되었습니다';
+}
+/* 긴급 경고 차임(약 0.8초) — 30번 음성 앞에 운다 */
+function sndCueWarn() {
+  var c = sndCtx_();
+  if (!c) return false;
+  try { if (c.state === 'suspended' && c.resume) c.resume(); } catch (e) {}
+  var t0 = (typeof c.currentTime === 'number' ? c.currentTime : 0) + 0.02;
+  SND.out = sndLoudOut_(c);
+  SND.outCtx = c;
+  sndTone_(c, t0, 988, 0.12, 'square', 0.26);
+  sndTone_(c, t0 + 0.16, 1318.5, 0.12, 'square', 0.26);
+  sndTone_(c, t0 + 0.32, 988, 0.12, 'square', 0.26);
+  sndTone_(c, t0 + 0.48, 1318.5, 0.28, 'square', 0.30);
+  SND.out = null; SND.outCtx = null;
+  return true;
+}
+/* 음성으로 읽기 — speechSynthesis. 실패하면 false */
+function sndSpeakLine(text, id) {
+  if (!sndVoiceSupported()) return false;
+  var st = sndVoiceStyle(id);
+  var line = (st.prefix || '') + String(text == null ? '' : text);
+  var sp = window.speechSynthesis, Utt = window.SpeechSynthesisUtterance;
+  function mk() {
+    var u = new Utt(line);
+    u.lang = 'ko-KR';
+    u.rate = st.rate;
+    u.pitch = st.pitch;
+    return u;
+  }
+  try {
+    if (sp.cancel) sp.cancel();
+    var u = mk();
+    if (st.repeat) {
+      u.onend = function () {
+        setTimeout(function () { try { sp.speak(mk()); } catch (e) {} }, 700);
+      };
+    }
+    sp.speak(u);
+    return true;
+  } catch (e) { return false; }
+}
+/* 21~30 재생 — 선행 차임이 있으면 먼저 울리고 읽는다 */
+function sndVoicePlay(id, text) {
+  var v = sndVoice(id) || 21;
+  var st = sndVoiceStyle(v);
+  var line = text || '배차 알림입니다';
+  function go() {
+    if (sndSpeakLine(line, v)) return true;
+    sndPlay(11);                 /* 음성을 못 쓰면 11번 큰 차임벨로 대체 */
+    return true;
+  }
+  if (st.cue === 'ding') { sndPlay(2); setTimeout(go, 700); return true; }
+  if (st.cue === 'warn') { sndCueWarn(); setTimeout(go, 820); return true; }
+  return go();
+}
+
 /* 설정 화면의 고르기 칸·안내를 지금 값에 맞춘다 */
 function sndSync() {
   var sel = byId('set_snd_sel'), st = byId('set_snd_st'), v = sndId();
   SND.id = v;
   if (sel) { try { sel.value = String(v); } catch (e) {} }
-  if (st) st.textContent = (v === 10) ? '소리 없이 진동으로 알립니다' : '배차 알림이 울릴 때 나는 소리';
+  if (st) st.textContent = (v === 10) ? '소리 없이 진동으로 알립니다'
+    : (sndVoice(v) ? '음성으로 알려 줍니다' : '배차 알림이 울릴 때 나는 소리');
 }
 /* 고르는 순간 저장하고 그 소리를 바로 들려준다 */
 /* 미리듣기 — 네이티브 앱에서는 안드로이드 AudioTrack 합성음으로 똑같이 들려준다 */
@@ -7484,7 +7646,7 @@ function sndPreviewPlay(v) {
   if (n && typeof n.playPreview === 'function') {
     try { n.playPreview(String(v)); return true; } catch (e) {}
   }
-  return sndPlay(v);
+  return sndPlay(v, sndVoice(v) ? sndVoicePreviewText(v) : '');
 }
 function sndPick(val) {
   var v = sndSet(val);
@@ -7620,7 +7782,8 @@ function sndAlert(items) {
     sndBanner(title, body);
     return true;
   }
-  sndPlay(sndId());
+  var sid = sndId();
+  sndPlay(sid, sndVoice(sid) ? sndVoiceAddedText(items, sid) : '');
   sndBanner(title, body);
   sndNotify(title, body);
   return true;
@@ -7852,7 +8015,7 @@ function ntcPopup(loud) {
     if (isNativeApp()) {
       /* 네이티브 앱: 소리·알림창은 상시 서비스가 정식 알림으로 띄운다 */
     } else {
-      sndPlay(sndId());
+      sndPlay(sndId(), sndVoice(sndId()) ? sndVoiceNoticeText(t, sndId()) : '');
       sndNotify('📢 공지사항', t, 'notice');
     }
   }
@@ -9808,7 +9971,7 @@ function onAction(act, el) {
     ADM.seg = (v === 'acc' || v === 'acct' || v === 'stat' || v === 'cal' || v === 'search' ||
       v === 'trash' || v === 'sheets' || v === 'veh' || v === 'audit' || v === 'ops' || v === 'fix') ? v : 'log';
     ADM.open = '';
-    if (ADM.seg === 'fix') { FIX.date = S.date || M.today || todayISO(); FIX.msg = ''; }   /* 배차 탭에서 보던 날짜로 시작 */
+    if (ADM.seg === 'fix') { FXRUN.date = S.date || M.today || todayISO(); FXRUN.msg = ''; }   /* 배차 탭에서 보던 날짜로 시작 */
     if (ADM.seg === 'acct' && !ADM.ok && !ADM.busy) loadAdmin();   /* 계정 목록은 서버가 갖고 있다 */
     if (ADM.seg === 'stat' || ADM.seg === 'audit') {
       if (!ST.ok && !ST.busy) loadStats(false);
@@ -9896,10 +10059,10 @@ function onAction(act, el) {
     renderAdmin();
   }
   else if (act === 'arefr') loadAdmin();
-  else if (act === 'fxtoday') { FIX.date = M.today || todayISO(); FIX.msg = ''; renderAdmin(); }
+  else if (act === 'fxtoday') { FXRUN.date = M.today || todayISO(); FXRUN.msg = ''; renderAdmin(); }
   else if (act === 'fxveh') {
     var fk = el.getAttribute('data-k') || '', fv = el.getAttribute('data-v') || '';
-    if (fk) { FIX.veh[fk] = fv; FIX.msg = ''; renderAdmin(); }
+    if (fk) { FXRUN.veh[fk] = fv; FXRUN.msg = ''; renderAdmin(); }
   }
   else if (act === 'fxload') fixLoadRun();
   else if (act === 'focusq') { var q = byId('cq'); if (q && q.focus) { try { q.focus(); } catch (e) {} } }
@@ -9991,7 +10154,7 @@ function bindEvents() {
     var t = e.target;
     if (t && t.id === 'set_snd_sel') sndPick(t.value);
     if (t && t.id === 'fx_date' && /^\d{4}-\d{2}-\d{2}$/.test(String(t.value || ''))) {
-      FIX.date = String(t.value); FIX.msg = ''; if (isAdmin()) renderAdmin();
+      FXRUN.date = String(t.value); FXRUN.msg = ''; if (isAdmin()) renderAdmin();
     }
   }, false);
 

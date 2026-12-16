@@ -3,7 +3,7 @@ package io.github.hn_puls.app
 import java.time.LocalDate
 
 /** 배차 한 줄 — 웹앱 sndTodayItems·sndLine 과 같은 키·문구 모양 */
-data class RunItem(val veh: String, val time: String, val name: String, val route: String) {
+data class RunItem(val veh: String, val time: String, val name: String, val route: String, val memo: String = "") {
     val key: String get() = "$veh|$time|${name.replace(Regex("\\s+"), "")}"
 
     fun line(): String {
@@ -116,7 +116,7 @@ object DispatchParser {
                 if (!isRun) continue
                 if (name.isEmpty()) continue
                 val itemTime = if (isTime) timeNorm else ""
-                out.add(RunItem(no, itemTime, name, route))
+                out.add(RunItem(no, itemTime, name, route, memo))
             }
         }
         return out.distinctBy { it.key }

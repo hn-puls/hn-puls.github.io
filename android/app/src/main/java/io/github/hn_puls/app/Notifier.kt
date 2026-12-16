@@ -98,6 +98,33 @@ object Notifier {
         nm?.notify(id, n)
     }
 
+    /** ⏰ 구간별 출발 미리 알림 — `[3329호 10분 전] 09:10 김금숙` / `주공 2차 → 우체국`
+     *  배차 추가 알림과 같은 채널·같은 진동을 쓰되, 건별 고유 ID 로 알림창에 각각 남긴다. */
+    fun postReminder(ctx: Context, title: String, body: String, notifId: Int = -1) {
+        ensureChannels(ctx)
+        val id = if (notifId > 0) notifId else nextId(ctx)
+        val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setColor(ContextCompat.getColor(ctx, R.color.brand))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(VIBE_PATTERN)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setAutoCancel(true)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(false)
+            .setContentIntent(contentIntent(ctx, id))
+            .build()
+        n.flags = n.flags or Notification.FLAG_SHOW_LIGHTS
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm?.notify(id, n)
+    }
+
     fun postNotice(ctx: Context, text: String) {
         ensureChannels(ctx)
         val id = nextId(ctx)
