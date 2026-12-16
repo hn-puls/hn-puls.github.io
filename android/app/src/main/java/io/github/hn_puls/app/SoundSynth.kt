@@ -1,0 +1,262 @@
+package io.github.hn_puls.app
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+
+/**
+ * 웹앱(src/app.js)의 20가지 알림음(Web Audio 합성)을 안드로이드 AudioTrack 용 PCM 으로 똑같이 만든다.
+ *  1~9 : 짧은 알림음 · 10 : 진동만 · 11~20 : 크고 약 5초 길게 우는 알림음
+ */
+object SoundSynth {
+    private const val SR = 44100
+
+    data class Note(
+        val at: Double,      // 시작 지연(초)
+        val f: Double,       // 주파수(Hz)
+        val dur: Double,     // 길이(초)
+        val type: String,    // sine | triangle | square
+        val vol: Double,     // 음량
+        val to: Double = 0.0 // 끝 주파수(있으면 지수적으로 미끄러진다)
+    )
+
+    private fun notesFor(v: Int): List<Note> {
+        val q = ArrayList<Note>()
+        fun add(at: Double, f: Double, dur: Double, type: String, vol: Double, to: Double = 0.0) {
+            q.add(Note(at, f, dur, type, vol, to))
+        }
+        fun knock(at: Double) {
+            add(at, 190.0, 0.08, "triangle", 0.30, 95.0)
+            add(at, 120.0, 0.10, "sine", 0.16, 70.0)
+        }
+        when (v) {
+            1 -> {
+                add(0.0, 1318.5, 0.60, "sine", 0.20)
+                add(0.01, 1975.5, 0.45, "sine", 0.09)
+            }
+            2 -> {
+                add(0.0, 1046.5, 0.22, "sine", 0.28)
+                add(0.24, 784.0, 0.42, "sine", 0.24)
+            }
+            3 -> {
+                add(0.0, 880.0, 0.90, "sine", 0.17)
+                add(0.0, 1320.0, 0.90, "sine", 0.07)
+            }
+            4 -> {
+                add(0.0, 1046.5, 0.12, "triangle", 0.24)
+                add(0.14, 1318.5, 0.12, "triangle", 0.24)
+                add(0.28, 1568.0, 0.20, "triangle", 0.24)
+            }
+            5 -> {
+                add(0.0, 1300.0, 0.16, "sine", 0.26, 620.0)
+                add(0.17, 1000.0, 0.18, "sine", 0.18, 520.0)
+            }
+            6 -> {
+                add(0.0, 523.25, 1.00, "sine", 0.14)
+                add(0.0, 659.25, 1.00, "sine", 0.11)
+                add(0.0, 783.99, 1.00, "sine", 0.09)
+            }
+            7 -> {
+                add(0.0, 1568.0, 0.07, "square", 0.10)
+                add(0.12, 1568.0, 0.07, "square", 0.10)
+            }
+            8 -> {
+                knock(0.0)
+                knock(0.19)
+            }
+            9 -> {
+                add(0.0, 659.25, 0.14, "triangle", 0.20)
+                add(0.10, 783.99, 0.14, "triangle", 0.20)
+                add(0.20, 1046.5, 0.14, "triangle", 0.20)
+                add(0.30, 1318.5, 0.30, "triangle", 0.22)
+            }
+            11 -> {
+                for (i in 0 until 3) {
+                    val a = i * 1.65
+                    add(a, 1318.5, 1.55, "sine", 0.64)
+                    add(a + 0.01, 1975.5, 1.25, "sine", 0.46)
+                    add(a + 0.02, 2637.0, 0.70, "sine", 0.45)
+                }
+            }
+            12 -> {
+                for (i in 0 until 3) {
+                    val a = i * 1.7
+                    add(a, 1318.5, 0.30, "sine", 0.60)
+                    add(a + 0.33, 1046.5, 0.30, "sine", 0.56)
+                    add(a + 0.66, 1174.7, 0.30, "sine", 0.58)
+                    add(a + 0.99, 1568.0, 0.62, "triangle", 0.68)
+                }
+            }
+            13 -> {
+                for (i in 0 until 8) {
+                    val a = i * 0.63
+                    add(a, 1568.0, 0.55, "triangle", 0.52)
+                    add(a + 0.005, 1975.5, 0.50, "sine", 0.46)
+                    add(a + 0.01, 2349.3, 0.45, "sine", 0.45)
+                }
+            }
+            14 -> {
+                for (i in 0 until 3) {
+                    val a = i * 1.65
+                    add(a, 523.25, 0.18, "triangle", 0.58)
+                    add(a + 0.16, 659.25, 0.18, "triangle", 0.60)
+                    add(a + 0.32, 783.99, 0.18, "triangle", 0.62)
+                    add(a + 0.48, 1046.5, 0.30, "triangle", 0.66)
+                    add(a + 0.80, 1318.5, 0.85, "triangle", 0.70)
+                }
+            }
+            15 -> {
+                for (i in 0 until 4) {
+                    val a = i * 1.3
+                    for (j in 0 until 2) {
+                        val b = a + j * 0.55
+                        for (c2 in 0 until 6) {
+                            add(b + c2 * 0.07, if (c2 % 2 == 1) 1650.0 else 1320.0, 0.065,
+                                "triangle", if (c2 % 2 == 1) 0.58 else 0.62)
+                        }
+                    }
+                }
+            }
+            16 -> {
+                for (i in 0 until 8) {
+                    val a = i * 0.62
+                    add(a, 880.0, 0.26, "triangle", 0.70)
+                    add(a + 0.30, 659.25, 0.26, "triangle", 0.62)
+                }
+            }
+            17 -> {
+                val mf = listOf(523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 523.25, 783.99)
+                val mv = listOf(0.60, 0.64, 0.62, 0.56, 0.58, 0.60, 0.56, 0.64)
+                for (i in 0 until 16) {
+                    add(i * 0.30, mf[i % 8], if (i == 15) 0.50 else 0.34, "triangle", mv[i % 8])
+                }
+            }
+            18 -> {
+                val of = listOf(1318.5, 1174.7, 1046.5, 1174.7, 1318.5, 1568.0, 1318.5, 1046.5)
+                for (i in 0 until 2) {
+                    val a = i * 2.4
+                    for (j in 0 until 8) {
+                        add(a + j * 0.30, of[j], if (j == 7) 0.55 else 0.30, "sine",
+                            if (j % 2 == 1) 0.55 else 0.60)
+                    }
+                }
+            }
+            19 -> {
+                for (i in 0 until 4) {
+                    val a = i * 1.5
+                    add(a, 150.0, 0.45, "triangle", 0.72, 80.0)
+                    add(a + 0.005, 320.0, 0.30, "triangle", 0.52)
+                    add(a + 0.01, 90.0, 0.50, "sine", 0.55)
+                }
+            }
+            20 -> {
+                for (i in 0 until 8) {
+                    val a = i * 0.62
+                    val f1 = if (i % 2 == 0) 600.0 else 980.0
+                    val f2 = if (i % 2 == 0) 980.0 else 600.0
+                    add(a, f1, 0.60, "sine", 0.52, f2)
+                }
+            }
+            else -> return notesFor(1)
+        }
+        return q
+    }
+
+    private fun wave(type: String, phase: Double): Double {
+        val s = sin(2.0 * PI * phase)
+        return when (type) {
+            "square" -> if (s >= 0) 1.0 else -1.0
+            "triangle" -> (2.0 / PI) * asin(s)
+            else -> s
+        }
+    }
+
+    /** 알림음 하나를 44.1kHz 모노 16-bit PCM 으로 렌더 */
+    fun render(id: Int): Pair<ShortArray, Int> {
+        val notes = notesFor(id)
+        if (notes.isEmpty()) return Pair(ShortArray(0), 0)
+        val total = notes.maxOf { it.at + it.dur }
+        val n = max(1, ((total + 0.05) * SR).toInt())
+        val buf = DoubleArray(n)
+        for (note in notes) {
+            val start = (note.at * SR).toInt()
+            val len = (note.dur * SR).toInt()
+            val peakT = min(0.02, note.dur * 0.25)
+            var ph = 0.0
+            for (i in 0 until len) {
+                val idx = start + i
+                if (idx >= n) break
+                val t = i.toDouble() / SR
+                val f = if (note.to > 0.0) note.f * (note.to / note.f).pow(t / note.dur) else note.f
+                ph += f / SR
+                val env = if (t <= peakT) {
+                    0.0001.pow(1.0 - t / peakT) * note.vol.pow(t / peakT)
+                } else {
+                    val r = ((t - peakT) / (note.dur - peakT)).coerceIn(0.0, 1.0)
+                    note.vol.pow(1.0 - r) * 0.0001.pow(r)
+                }
+                buf[idx] += wave(note.type, ph) * env
+            }
+        }
+        // 겹치는 음이 찢어지지 않게: 최고점이 0.98 을 넘으면 전체를 같은 비율로 낮춘다(웹의 압축기 대응)
+        var peak = 0.0
+        for (s in buf) if (abs(s) > peak) peak = abs(s)
+        val scale = if (peak > 0.98) 0.98 / peak else 1.0
+        val out = ShortArray(n)
+        for (i in 0 until n) {
+            val x = (buf[i] * scale).coerceIn(-1.0, 1.0)
+            out[i] = (x * 32767.0).toInt().toShort()
+        }
+        return Pair(out, ((total + 0.1) * 1000).toInt())
+    }
+
+    /** 실제 재생 — 호출 스레드를 막지 않게 새 스레드에서 AudioTrack 으로 쓴다 */
+    fun play(ctx: Context, id: Int) {
+        val v = id.coerceIn(1, 20)
+        if (v == 10) {
+            SoundAlert.vibrate(ctx, longArrayOf(0, 200, 100, 200))
+            return
+        }
+        val (samples, durMs) = render(v)
+        if (samples.isEmpty()) return
+        Thread {
+            var track: AudioTrack? = null
+            try {
+                val minBuf = AudioTrack.getMinBufferSize(
+                    SR, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                val fmt = AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(SR)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+                track = AudioTrack.Builder()
+                    .setAudioAttributes(attrs)
+                    .setAudioFormat(fmt)
+                    .setBufferSizeInBytes(max(minBuf, samples.size * 2))
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                track.write(samples, 0, samples.size)
+                track.play()
+                Thread.sleep(durMs.toLong().coerceAtLeast(200))
+            } catch (e: Exception) {
+                // 소리를 못 내도 알림 자체는 그대로 남는다
+            } finally {
+                try { track?.stop() } catch (e: Exception) {}
+                try { track?.release() } catch (e: Exception) {}
+            }
+        }.start()
+    }
+}

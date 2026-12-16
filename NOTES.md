@@ -1,3 +1,22 @@
+## v68 (2026-12-16 14:4x) — **진짜 안드로이드 네이티브 앱(WebView + 상시 감시 서비스) · APK 교체** (앱 · sw v53)
+사용자 지시: **"앱꺼도 알림이랑 알림음 제대로해줘 / 웹브라우져 앱이아니라 / 정말 정식앱처럼 만들어놔"** + 삼성 One UI 헤드업 팝업 사진과 "이와 똑같이 뜨게 해 달라"
+### 1) 네이티브 안드로이드 프로젝트 (`android/`, Kotlin + Gradle)
+- 기존 설치형 앱과 **같은 패키지 `io.github.hn_puls.twa`·같은 서명 키(지문 `32:4F:20:…:AA:AC`)·versionCode 3 / versionName 2.0.0** — 기존 폰의 앱 위에 바로 덮어쓰기 업데이트된다. minSdk 26 / targetSdk 34 / compileSdk 34.
+- `MainActivity`: 전체화면 `WebView`(https://hn-puls.github.io/), DOM Storage·JS·캐시·뒤로가기, `tel:`·지도 등 외부 앱 연결, 당겨서 새로고침. 13+ 첫 실행 때 `POST_NOTIFICATIONS` 시스템 권한 창을 한 번 띄운다.
+- `HnNative` JS 브릿지: `isNativeApp()` · `syncAuth(auth, role, soundId, ver)` · `playPreview(soundId)` · `notifStatus()` · `requestNotifPermission()` · `openNotificationSettings()`.
+- `DispatchMonitorService` + `BootReceiver`: 로그인돼 있으면 앱을 스와이프로 닫아도 살아 있는 FGS(`FOREGROUND_SERVICE_TYPE_DATA_SYNC`, 상시 알림 채널 `hn_puls_service` IMPORTANCE_MIN "해남시각플러스 · 배차 알림 대기 중"). **한국 시간 09:00~18:00 에만 30초마다** Apps Script GET(`tabs` → 오늘 날짜 탭 `read` CSV → `notice`)을 읽는다. 최초 기동·날짜 변경 첫 읽기는 기준선만 잡고 울리지 않는다.
+  - 오늘 배차: 내 직책 차량(`3329`: 관리자·대리 / `5988`: 팀장 / `3439`: 김주임) 새 줄을 건별 고유 notificationId로 알림(웹앱 `sndLine` 과 같은 문구). 공지사항: 직책 무관 모든 계정.
+- `SoundSynth`: 웹앱 20가지 알림음을 안드로이드 `AudioTrack` PCM 합성으로 똑같이 재생(1~9 짧은 소리, 10 진동만, 11~20 큰 5초 소리). 벨소리 모드=`AudioManager.ringerMode` NORMAL 이면 고른 소리 / VIBRATE 면 진동 / SILENT 면 무음.
+- 알림 채널 `hn_puls_dispatch_v2`: `IMPORTANCE_HIGH`, `NotificationCompat.Builder` PRIORITY_HIGH · CATEGORY_MESSAGE · VISIBILITY_PUBLIC, 진동 패턴, 소리 URI(무음 리소스 — 실제 소리는 AudioTrack 합성) — 삼성 One UI에서 헤드업 팝업이 뜨도록.
+### 2) 웹앱 최소 연동 (`src/app.js`, sw v53)
+- `hnNative()`·`isNativeApp()`·`hnNativeSync()`·`sndGet()` 추가. `saveAuth`·`startApp`·`sndSet`·`logoutTap`·`authLost` 에서 `HnNative.syncAuth(...)` 호출.
+- 네이티브 앱에서는 `permGateCheck`·`permAskable`을 건너뛰고(시스템 권한 창은 MainActivity가 담당), 첫 화면 「배차 알림 켜기」·설정 「배차 알림」 줄이 네이티브 권한 상태를 그대로 보여 주고 `requestNotifPermission()`을 부른다.
+- 미리듣기(`sndPreview`/`sndPick`)는 네이티브 `playPreview`로 AudioTrack 합성음을 재생. 앱이 열려 있을 때 배차·공지 알림은 네이티브 서비스가 정식 알림으로 띄우므로 웹쪽 소리·OS알림은 끄고 배너·팝업만 보여 준다(이중 울림 방지).
+- `sttest/run.py` 1714 통과 0실패 · `parity.py` 35 통과 0실패.
+### 3) 빌드·배포
+- GitHub App 토큰에 `workflows` 권한이 없어 `.github/workflows/build-apk.yml` 푸시가 거부됨 → 같은 빌드 설정(JDK 17 · Gradle 8.9 · Android SDK platform 34 · build-tools 34.0.0)으로 로컬 빌드했다. 워크플로 파일은 `work/hn-puls-android/build-apk.yml` 에 남겨 두었다(사용자가 GitHub 웹에서 한 번 올리면 CI로도 돈다).
+- `app.apk` **1,729,161 B**, 서명 v2 검증 통과, 인증서 지문 기존과 동일. `javap`식 단위시험 4개(DispatchParser·SoundSynth) 통과.
+
 ## v67 (2026-12-16 13:1x) — **첫 화면 원버튼 「배차 알림 켜기」** (앱 · sw v51)
 사용자 지시: **"그냥 처음화면에 뜨게해줘 버튼하나로 되게"**
 ### 1) 무엇을 바꿨나

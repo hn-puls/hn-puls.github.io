@@ -1,0 +1,143 @@
+package io.github.hn_puls.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.media.AudioAttributes
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+
+/** 정식 안드로이드 알림 — 삼성 One UI 헤드업 팝업까지 뜨는 채널 설정 */
+object Notifier {
+    const val CH_DISPATCH = "hn_puls_dispatch_v2"
+    const val CH_SERVICE = "hn_puls_service"
+    const val SERVICE_NOTIF_ID = 7101
+
+    private val VIBE_PATTERN = longArrayOf(0, 250, 150, 250)
+
+    fun ensureChannels(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 26) {
+            // ── 배차·공지 알림: IMPORTANCE_HIGH + 소리(무음 리소스, 실제 소리는 AudioTrack 합성) + 진동 패턴
+            //    One UI 에서 채널 소리/진동이 꺼진 것으로 보이면 헤드업 팝업을 막으므로, 소리 URI 와 진동 패턴을
+            //    반드시 채널에 넣어 둔다. 실제 사용자 선택 알림음은 SoundSynth(AudioTrack) 가 따로 재생한다.
+            val dispatch = NotificationChannel(CH_DISPATCH, "배차 알림", NotificationManager.IMPORTANCE_HIGH)
+            dispatch.description = "오늘 배차 추가와 공지사항 알림"
+            dispatch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            dispatch.enableVibration(true)
+            dispatch.vibrationPattern = VIBE_PATTERN
+            dispatch.enableLights(true)
+            dispatch.lightColor = Color.rgb(30, 99, 214)
+            dispatch.setShowBadge(true)
+            val silentUri = Uri.parse("android.resource://" + ctx.packageName + "/" + R.raw.hn_silent)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            dispatch.setSound(silentUri, attrs)
+            nm.createNotificationChannel(dispatch)
+
+            // ── 상시 대기 서비스 알림: 조용히 접힌 최소 중요도
+            val svc = NotificationChannel(CH_SERVICE, "배차 알림 대기", NotificationManager.IMPORTANCE_MIN)
+            svc.description = "앱을 닫아도 배차를 감시하는 동안 조용히 표시됩니다"
+            svc.setShowBadge(false)
+            svc.enableVibration(false)
+            svc.enableLights(false)
+            svc.setSound(null, null)
+            svc.lockscreenVisibility = Notification.VISIBILITY_SECRET
+            nm.createNotificationChannel(svc)
+        }
+    }
+
+    private fun contentIntent(ctx: Context, id: Int): PendingIntent {
+        val i = Intent(ctx, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("fromNotification", true)
+        }
+        return PendingIntent.getActivity(
+            ctx, id, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun nextId(ctx: Context): Int {
+        val p = Prefs.get(ctx)
+        var n = p.getInt(Prefs.KEY_NID, 1000) + 1
+        if (n > 2_000_000_000) n = 1001
+        p.edit().putInt(Prefs.KEY_NID, n).apply()
+        return n
+    }
+
+    fun postDispatch(ctx: Context, title: String, body: String) {
+        ensureChannels(ctx)
+        val id = nextId(ctx)
+        val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setColor(ContextCompat.getColor(ctx, R.color.brand))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(VIBE_PATTERN)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setAutoCancel(true)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(false)
+            .setContentIntent(contentIntent(ctx, id))
+            .build()
+        n.flags = n.flags or Notification.FLAG_SHOW_LIGHTS
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm?.notify(id, n)
+    }
+
+    fun postNotice(ctx: Context, text: String) {
+        ensureChannels(ctx)
+        val id = nextId(ctx)
+        val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setColor(ContextCompat.getColor(ctx, R.color.brand))
+            .setContentTitle("📢 공지사항")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(VIBE_PATTERN)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setAutoCancel(true)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(false)
+            .setContentIntent(contentIntent(ctx, id))
+            .build()
+        n.flags = n.flags or Notification.FLAG_SHOW_LIGHTS
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm?.notify(id, n)
+    }
+
+    fun serviceNotification(ctx: Context): Notification {
+        ensureChannels(ctx)
+        return NotificationCompat.Builder(ctx, CH_SERVICE)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setContentTitle("해남시각플러스")
+            .setContentText("배차 알림 대기 중")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(contentIntent(ctx, SERVICE_NOTIF_ID))
+            .build()
+    }
+}
