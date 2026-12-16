@@ -1,4 +1,45 @@
 # 🌐 배차 일정표 — 독립 웹앱(GitHub Pages) 작업 기록
+## v62 (2026-12-16, 미배포 — Apps Script 편집기에서 막힘) — **당일 추가 배차 → 직원 폰 알림 (앱을 꺼 둬도 울린다)**
+사용자 지시: **"시각앱에서 당일 추가 예약을 해당 차량에다가 입력 완료하면(구글시트포함) 알림표시와함께 알림움 내줄수 있냐?(진동모드면 진동으로 알림)"**, **"2번인데 앱을꺼도 울리게해줘"**.
+
+### 지금 상태 (2026-12-16 10:3x)
+- 앱·서비스워커·Apps Script 코드와 테스트는 **완성**(아래 1~4). VAPID 서명은 실제로 만들어 검증까지 했다.
+- **배포만 못 했다** — Apps Script 편집기가 이 프로젝트 크기(4파일 178KB +Push.gs)에서 `프로젝트 저장 중…`이 끝나지 않고 탭이 얼어붙었다(3회, 2026-12-14 `v20` 때와 같은 증상). 라이브는 **그대로 v21(버전 24)** 이고 지금도 정상 동작한다. 프런트엔드도 **일부러 올리지 않았다** — 서버(Push.gs)가 없으면 설정의 🔔 스위치가 "알림 준비가 되지 않았습니다"로 끝나 사용자만 헷갈린다.
+- 남은 배포 순서는 아래 `6)` 참고.
+
+### 1) Apps Script v22 — 새 파일 `Push.gs` (`tools/part5.gs`, 28,043B)
+- **감지**: 오늘(서울 날짜) 탭의 차량 칸(3329·5988·3439)에서 이름이 있는 줄을 뽑아 `push.snap.v1`(지난 목록)과 비교해 **새로 생긴 줄만** 큐(`push.queue.v1`)에 넣는다. 같은 차량에 같은 이름·시간이 이미 있으면 '수정'으로 보고 울리지 않고, 지우기·과거/미래 날짜는 대상이 아니다.
+- **부르는 곳**: ① 앱이 오늘 배차를 넣은 직후 `?action=push_added` ② 구글 시트 직접 편집 → 설치형 onChange 트리거 `pushOnChange` ③ 1분 트리거 `pushTick`(안전망·밀린 알림 발송).
+- **발송**: 빈 페이로드 Web Push + VAPID(ES256). Apps Script V8 에 `crypto.subtle` 이 없어 **P-256 ECDSA 서명을 BigInt 순수 JS**로 계산(low-s 정규화). `UrlFetchApp` POST 에 `Authorization: vapid t=…,k=…` · `TTL: 300` · `Urgency: high`. 12초 간격으로 도배 방지, 푸시 서버가 404/410 이면 그 구독을 지운다.
+- **폰이 내용 받기**: `?action=push_pull&end=<그 기기 끝점>` — 그 기기가 못 본 알림만 주고 `seen` 을 올린다(20분 지난 알림 제외). 공개키는 `?action=push_key`(토큰 없이).
+- **관리자**: `push_setup`(키·트리거·오늘 기준) · `push_test`(설정+시험 발송) · `push_diag`(상태). 개인키는 스크립트 속성에만 있고 응답에 싣지 않는다.
+- **요청을 받는 문**: `Push.gs` 끝의 `doGet` 이 push 요청만 먼저 처리하고 나머지는 `doGetMain` 으로 넘긴다 → **Code.gs 는 `function doGet(e)` 를 `function doGetMain(e)` 로 이름만 바꾸면 된다**(+`VERSION` v22·`BUILD` v22-2026-12-16a). Calendar.gs·Admin.gs·More.gs 는 **손대지 않는다**(배포된 파일과 바이트 동일 — `tools/part2~4.gs` 로 확인).
+
+### 2) 앱 — 설정에 「배차 알림」 스위치
+- `#set_noti`(켜기/끄기 단추 + 한 줄 상태), 관리자에게만 `#set_noti_test`(알림 시험). `notiSupported/notiTap/notiOn/notiOff/notiSync/notiKey/notiKeyBytes/notiTest/notiAdded/pushGet`.
+- 앱 판 `app261215` → **`app261216`**, `sw.js` 캐시 `v46` → **`v47`**.
+
+### 3) 서비스워커 `sw.js`
+- `push` → 그 기기 끝점으로 `?action=push_pull` → `pushText()` 가 events 로 글자를 만들고 `showNotification`(`vibrate:[200,100,200]`·`renotify`·`tag:'hn-puls-add'`·앱 아이콘). 서버가 안 되면 「앱을 열어 오늘 배차를 확인하세요」.
+- `notificationclick` → 앱 창 포커스.
+
+### 4) 테스트
+- `sttest` **1522 통과 0실패**(58장 신설: 스위치·sw.js 정적 검사, 켜기/끄기 흐름, 12시간 재등록 안 함, 권한 거부, 미지원 폰, 관리자만 시험 단추).
+- `gstest` **421 통과 0실패**(+54: 설정·구독·push_added·시트 직접 편집 감지·수정/삭제 무시·끝점별 pull·410 정리·도배 방지·관리자 전용·개인키 비노출·읽기 전용도 구독·문구·20분 만료·오늘 탭 없는 날·doGet 가로채기 뒤 기존 tabs/기본 GET 정상).
+- `parity` **35 통과 0실패**.
+- VAPID: 브라우저 V8 에서 실제 서명 코드를 실행해 파이썬 `cryptography` 로 검증 — ES256 서명 유효·공개키가 개인키 유도점과 일치·aud/exp/sub 정상·low-s (**20ms**).
+
+### 5) 배포 시 주의
+- 편집기에 붙일 것: **Code.gs**(3줄 수정), **Push.gs**(새 파일, `tools/part5.gs` = 모듈+`doGet`). Calendar/Admin/More 는 그대로.
+- 붙인 뒤 `?action=push_key` 로 공개키가 나오는지, `?action=push_setup`(관리자 토큰)으로 트리거 2개가 걸리는지 확인.
+
+### 6) 남은 배포 순서 (다음에 이어서)
+1. 편집기에서 `Code.gs` 의 `function doGet(e) {` → `function doGetMain(e) {`, `var VERSION = 'v21'` → `'v22'`, `'v21-2026-12-15a'` → `'v22-2026-12-16a'`.
+2. 파일 추가 → `Push` 로 새 파일을 만들고 `tools/part5.gs` 전체를 붙여넣기 → **저장**(편집기가 저장에서 멈추면 30초~2분 기다린다. 그래도 멈추면 파일을 둘로 나눠 붙인 뒤 나중에 합친다).
+3. `배포 → 배포 관리 → 활성 배포 수정 → 새 버전 → 배포`(웹앱 URL·배포 ID 그대로) → **버전 25**.
+4. `curl -s "<exec>?action=push_key"` 로 공개키 확인 → `curl -s "<exec>?action=push_setup&auth=<관리자토큰>&ver=0"` 로 키·트리거 설치 확인.
+5. 그 뒤에 `index.html`·`sw.js` 를 GitHub 에 푸시(프런트엔드).
+
 ## v61 (2026-12-15 21:3x) — **일반 회원이 자기 비밀번호를 직접 바꾼다** (앱 + Apps Script v21)
 사용자 지시: **"관리자말고 일반회원들 본인 비밀번호 바꾸기 기능넣어줘"**.
 

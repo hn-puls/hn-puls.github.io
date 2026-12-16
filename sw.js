@@ -1,5 +1,10 @@
 /* hn-puls — 오프라인 껍데기 캐시 (같은 주소의 파일만, 시트 요청은 건드리지 않는다) */
-var CACHE = 'hn-puls-shell-v46';
+var CACHE = 'hn-puls-shell-v47';
+
+/* 당일 배차 알림(Web Push) — 앱을 꺼 둬도 이 서비스워커가 깨어나 알림을 띄운다.
+   서버(Apps Script)는 빈 페이로드 푸시만 보내고(VAPID 서명), 내용은 여기서 받아 온다.
+   주소는 앱의 기본 연동 주소와 같다(공개해도 되는 값). */
+var PUSH_URL = 'https://script.google.com/macros/s/AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r/exec';
 
 self.addEventListener('install', function (e) {
   self.skipWaiting();
@@ -39,4 +44,85 @@ self.addEventListener('fetch', function (e) {
       });
     })
   );
+});
+
+/* ═══ 당일 배차 알림 ═══════════════════════════════════════════════
+   push 를 받으면 → 이 기기의 구독(끝점)으로 서버에 '내가 아직 못 본 알림'을 물어
+   → 상단 알림으로 띄운다. 소리·진동은 폰의 알림 설정(무음·진동 모드)을 그대로 따른다. */
+self.addEventListener('push', function (e) {
+  e.waitUntil(pushHandle());
+});
+
+function pushHandle() {
+  function fallback() {
+    return pushShow({ title: '배차 일정', body: '앱을 열어 오늘 배차를 확인하세요' });
+  }
+  return self.registration.pushManager.getSubscription().then(function (sub) {
+    var end = (sub && sub.endpoint) ? String(sub.endpoint) : '';
+    if (!end) return fallback();
+    var url = PUSH_URL + '?action=push_pull&end=' + encodeURIComponent(end) + '&_=' + Date.now();
+    return fetch(url, { cache: 'no-store' }).then(function (res) {
+      if (!res || !res.ok) return fallback();
+      return res.json().then(function (o) {
+        if (!o || !o.ok) return fallback();
+        var m = pushText(o);
+        if (!m) return fallback();
+        return pushShow(m);
+      }, fallback);
+    }, fallback);
+  }, function () { return fallback(); });
+}
+
+/* 알림 글자 — 서버가 준 events 로 만든다(한 건이면 「차량 시간 이름」 + 구간, 여러 건이면 묶어서) */
+function pushText(o) {
+  var evs = (o && o.events) || [], real = [], i, e;
+  for (i = 0; i < evs.length; i++) if (evs[i] && !evs[i].test) real.push(evs[i]);
+  function line(x) {
+    var t = (x.veh || '') + ' ' + (x.time ? x.time + ' ' : '') + (x.name || '');
+    return t.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  }
+  if (!real.length) {
+    if (!o || !o.title) return null;
+    return { title: o.title, body: o.body || '' };
+  }
+  if (real.length === 1) {
+    e = real[0];
+    return { title: line(e), body: e.route || '오늘 배차에 추가되었습니다' };
+  }
+  return {
+    title: '오늘 배차 ' + real.length + '건 추가',
+    body: line(real[0]) + ' 외 ' + (real.length - 1) + '건'
+  };
+}
+
+function pushShow(m) {
+  var opt = {
+    body: m.body || '',
+    icon: 'icon-192.png',
+    badge: 'icon-192.png',
+    lang: 'ko',
+    tag: 'hn-puls-add',        /* 여러 건이 겹쳐도 한 칸에서 갱신된다 */
+    renotify: true,
+    vibrate: [200, 100, 200],  /* 폰이 진동 모드면 진동으로 */
+    silent: false,
+    timestamp: Date.now(),
+    data: { url: './' }
+  };
+  return self.registration.showNotification(m.title || '배차 일정', opt);
+}
+
+/* 알림을 누르면 앱을 연다(이미 열려 있으면 그 창으로) */
+self.addEventListener('notificationclick', function (e) {
+  try { e.notification.close(); } catch (err) {}
+  var scope = self.registration.scope;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    var i;
+    for (i = 0; i < list.length; i++) {
+      if (list[i].url && list[i].url.indexOf(scope) === 0) {
+        return list[i].focus();
+      }
+    }
+    if (self.clients.openWindow) return self.clients.openWindow('./');
+    return null;
+  }));
 });

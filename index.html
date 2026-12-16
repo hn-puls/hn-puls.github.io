@@ -518,7 +518,7 @@ html[data-theme="dark"] .sheet .sub.fare{color:#FFC08A}
 .setrow:last-child{border-bottom:0}
 .setrow .sl{font-size:.94rem;font-weight:650;letter-spacing:-.02em}
 .setrow .sd{font-size:.78rem;color:var(--t3);margin-top:.16rem;font-weight:400;letter-spacing:-.01em}
-/* 앱 판 이름(app261215) — 설정 맨 아래 회사 안내 밑에 작게. 되돌릴 때 이 이름의 git 태그로 복구한다 */
+/* 앱 판 이름(app261216) — 설정 맨 아래 회사 안내 밑에 작게. 되돌릴 때 이 이름의 git 태그로 복구한다 */
 .aver{margin-top:.4rem;font-size:.68rem;font-weight:700;color:var(--t3);opacity:.85;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .sects{padding:.95rem 0 .1rem;font-size:.72rem;font-weight:700;color:var(--t3);letter-spacing:.02em}
 .chips{display:flex;gap:.16rem;padding:.16rem;background:var(--seg);border-radius:.7rem;flex:0 0 auto}
@@ -611,6 +611,9 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 #set_pw .fld input{text-align:left;letter-spacing:0;font-size:.95rem}
 #set_pw .fld input[type="password"]{letter-spacing:.02em}
 #set_pw .btn{margin-top:.55rem}
+/* 설정 — 배차 알림 단추(켜져 있으면 파란 테두리·글자) */
+#set_noti_btn.on{background:var(--acc);color:#fff;border-color:transparent}
+#set_noti_btn:disabled{opacity:.5}
 .acctmsg.bad{color:var(--warn);background:rgba(240,68,82,.08)}
 
 /* 과거 전체 검색 */
@@ -1305,6 +1308,18 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
     <button class="chip danger" data-act="logout">로그아웃</button>
   </div>
 
+  <!-- 오늘 배차가 새로 들어오면 폰 알림(앱을 꺼 둬도 울린다) -->
+  <div class="setrow" id="set_noti">
+    <div><div class="sl">배차 알림</div><div class="sd" id="set_noti_st">오늘 배차가 추가되면 알려 줍니다</div></div>
+    <button class="chip" id="set_noti_btn" data-act="noti">켜기</button>
+  </div>
+
+  <!-- 알림 시험 (관리자만 보인다) -->
+  <div class="setrow" id="set_noti_test" hidden>
+    <div><div class="sl">알림 시험</div><div class="sd" id="set_noti_tst">등록된 기기로 시험 알림을 보냅니다</div></div>
+    <button class="chip" data-act="notitest">보내기</button>
+  </div>
+
   <div class="setrow" id="set_pw" style="display:block">
     <div class="sl">비밀번호 변경</div>
     <div class="sd">지금 쓰는 비밀번호와 새 비밀번호를 넣으면 바로 바뀝니다. 이 기기는 그대로 열려 있고, 같은 직책으로 로그인한 다른 기기는 다시 로그인해야 합니다.</div>
@@ -1354,7 +1369,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   <div class="setrow" style="display:block">
     <div class="sl">해남군시각장애인플러스지원센터</div>
     <div class="sd" style="margin-top:.26rem">hn-puls · 차량 3329·5988·3439 배차 일정표</div>
-    <div class="aver" id="set_ver">app261215</div>
+    <div class="aver" id="set_ver">app261216</div>
   </div>
 
   <div class="blk"><button class="btn wide" data-act="close">닫기</button></div>
@@ -3858,6 +3873,8 @@ function syncOut(op, rec, day, snap) {
         toast('시트에 같은 배차가 이미 있어요');
       } else {
         toast(op === 'del' ? '시트에서도 지웠어요' : '시트에 저장했어요');
+        /* 오늘 날짜에 새로 넣은 배차 — 다른 직원 폰(앱을 꺼 둔 폰 포함)에 바로 알린다 */
+        if (rec.op === 'add' || (op === 'add' && canAdd)) notiAdded(tabName, rec.veh || '', val.time || '', val.name || '', val.route || '');
       }
       refreshTabThen(tabName);
       return;
@@ -6384,6 +6401,205 @@ function selfPwErr(code) {
   };
   return m[String(code || '')] || ('바꾸지 못했습니다 (' + code + ')');
 }
+/* ── 당일 배차 알림 (Web Push) ────────────────────────────────
+   오늘 날짜 탭에 배차가 새로 들어오면(앱에서 넣든 구글 시트에서 직접 넣든)
+   Apps Script 가 빈 페이로드 푸시를 보내고, 이 폰의 서비스워커(sw.js)가 깨어나
+   상단 알림을 띄운다 — 앱을 완전히 닫아 둬도 울린다.
+   여기서 하는 일은 '이 기기를 알림 받는 기기로 등록/해제' 뿐이다.
+     · 켜기: 브라우저 알림 허용 → pushManager.subscribe(VAPID 공개키) → 서버에 끝점 저장
+     · 끄기: 구독 해제 → 서버 목록에서 제거
+   소리·진동은 폰의 알림 설정(소리·진동·무음 모드)을 그대로 따른다. */
+var NOTI = { busy: false, on: false };
+var LS_PUSH = 'ds.push.v1';      /* 마지막 등록 {end, at} — 12시간에 한 번만 서버에 다시 올린다 */
+
+function notiSupported() {
+  return (typeof Notification !== 'undefined') && (typeof navigator !== 'undefined') &&
+    !!navigator.serviceWorker && (typeof window !== 'undefined') && !!window.PushManager;
+}
+
+function notiPaint() {
+  var btn = byId('set_noti_btn'), st = byId('set_noti_st');
+  if (!btn || !st) return;
+  if (!notiSupported()) {
+    NOTI.on = false;
+    btn.textContent = '켜기';
+    btn.className = 'chip';
+    btn.disabled = true;
+    st.textContent = '이 폰은 홈 화면에 추가한 뒤에 켤 수 있습니다';
+    return;
+  }
+  btn.disabled = !!NOTI.busy;
+  if (NOTI.busy) { btn.textContent = '…'; return; }
+  btn.textContent = NOTI.on ? '끄기' : '켜기';
+  btn.className = 'chip' + (NOTI.on ? ' on' : '');
+  if (NOTI.on) st.textContent = '오늘 배차가 추가되면 소리·진동으로 알립니다';
+  else if (Notification.permission === 'denied') st.textContent = '폰 설정에서 이 사이트의 알림을 허용해야 합니다';
+  else st.textContent = '오늘 배차가 추가되면 알려 줍니다';
+}
+
+/* 설정을 열 때마다 지금 상태를 다시 본다(폰 설정에서 알림을 껐을 수도 있다) */
+function notiSync() {
+  NOTI.on = false;
+  if (!notiSupported()) { notiPaint(); return; }
+  var perm = Notification.permission;
+  var regP = null;
+  try { regP = navigator.serviceWorker.getRegistration(); } catch (e) { regP = null; }
+  if (!regP || !regP.then) { notiPaint(); return; }
+  regP.then(function (reg) {
+    if (!reg || !reg.pushManager || perm !== 'granted') { notiPaint(); return null; }
+    return reg.pushManager.getSubscription().then(function (sub) {
+      NOTI.on = !!sub;
+      notiPaint();
+      if (sub) notiRegister(sub);        /* 서버 목록에서 지워졌으면 다시 올린다 */
+    }, function () { notiPaint(); });
+  }, function () { notiPaint(); });
+}
+
+/* 켜기/끄기 단추 */
+function notiTap() {
+  if (NOTI.busy) return;
+  if (!notiSupported()) { toast('이 폰은 홈 화면에 추가한 뒤에 켤 수 있습니다'); return; }
+  NOTI.busy = true;
+  notiPaint();
+  function done(msg, on) {
+    NOTI.busy = false;
+    if (on !== null) NOTI.on = !!on;
+    notiPaint();
+    if (msg) toast(msg);
+  }
+  var regP = null;
+  try { regP = navigator.serviceWorker.getRegistration(); } catch (e) { regP = null; }
+  if (!regP || !regP.then) { done('알림을 켤 수 없습니다', false); return; }
+  regP.then(function (reg) {
+    if (!reg || !reg.pushManager) { done('알림을 켤 수 없습니다', false); return null; }
+    return reg.pushManager.getSubscription().then(function (sub) {
+      if (sub) { notiOff(sub, done); return null; }
+      notiOn(reg, done);
+      return null;
+    }, function () { done('알림을 바꾸지 못했습니다', null); });
+  }, function () { done('알림을 바꾸지 못했습니다', null); });
+}
+
+function notiOn(reg, done) {
+  var answered = false;
+  function after(perm) {
+    if (answered) return;
+    answered = true;
+    if (perm !== 'granted') { done('폰 설정에서 이 사이트의 알림을 허용해 주세요', false); return; }
+    notiKey(function (key) {
+      if (!key) { done('알림 준비가 되지 않았습니다 · 잠시 뒤 다시 해 보세요', null); return; }
+      var p = null;
+      try {
+        p = reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: notiKeyBytes(key) });
+      } catch (e) { done('알림을 켜지 못했습니다', false); return; }
+      if (!p || !p.then) { done('알림을 켜지 못했습니다', false); return; }
+      p.then(function (sub) {
+        notiRegister(sub, true);
+        done('배차 알림을 켰습니다', true);
+      }, function () { done('알림을 켜지 못했습니다', false); });
+    });
+  }
+  try {
+    var ask = Notification.requestPermission(after);   /* 옛 브라우저: 콜백 */
+    if (ask && ask.then) ask.then(after);              /* 새 브라우저: Promise */
+  } catch (e2) { done('알림을 켤 수 없습니다', false); }
+}
+
+function notiOff(sub, done) {
+  var end = sub && sub.endpoint ? String(sub.endpoint) : '';
+  function after() {
+    if (end) pushGet('push_unsub', { end: end }, null);
+    lsDel(LS_PUSH);
+    done('배차 알림을 껐습니다', false);
+  }
+  try {
+    var p = sub.unsubscribe();
+    if (p && p.then) p.then(after, after);
+    else after();
+  } catch (e) { after(); }
+}
+
+/* 이 기기를 서버 목록에 올린다(12시간에 한 번, 또는 방금 켰을 때) */
+function notiRegister(sub, force) {
+  var j = null;
+  try { j = sub && sub.toJSON ? sub.toJSON() : null; } catch (e) { j = null; }
+  var end = (j && j.endpoint) || (sub && sub.endpoint) || '';
+  if (!end) return;
+  var now = Date.now ? Date.now() : 0;
+  var last = null;
+  try { last = JSON.parse(localStorage.getItem(LS_PUSH) || 'null'); } catch (e2) { last = null; }
+  if (!force && last && last.end === end && (now - (last.at || 0)) < 43200000) return;
+  pushGet('push_sub', { end: end, label: nick() }, function (res) {
+    if (res && res.ok) {
+      try { localStorage.setItem(LS_PUSH, JSON.stringify({ end: end, at: now })); } catch (e3) {}
+    }
+  });
+}
+
+/* 서버가 만든 VAPID 공개키(구독할 때 넘긴다) */
+function notiKey(cb) {
+  if (!SCRIPT_URL) { cb(''); return; }
+  xhrText(SCRIPT_URL + '?action=push_key&_=' + (Date.now ? Date.now() : 0), function (text) {
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    cb((j && j.ok && j.key) ? String(j.key) : '');
+  });
+}
+
+/* base64url → Uint8Array (applicationServerKey) */
+function notiKeyBytes(s) {
+  var t = String(s || '').replace(/-/g, '+').replace(/_/g, '/');
+  while (t.length % 4) t += '=';
+  var bin = '';
+  try { bin = atob(t); } catch (e) { bin = ''; }
+  var out = new Uint8Array(bin.length), i;
+  for (i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/* 관리자 — 등록된 기기로 시험 알림을 한 번 보낸다(설정도 이때 함께 마무리된다) */
+function notiTest() {
+  var d = byId('set_noti_tst');
+  if (d) d.textContent = '보내는 중…';
+  pushGet('push_test', {}, function (res) {
+    if (!d) return;
+    if (res && res.ok) {
+      var s = (res.send || {}), su = (res.setup || {});
+      var n = Number(s.sent) || 0;
+      d.textContent = n ? ('등록된 기기 ' + n + '대에 시험 알림을 보냈습니다 · 안 울리면 폰 알림을 켜 주세요')
+        : '알림을 켠 기기가 없습니다 · 이 폰에서 [배차 알림 켜기]를 먼저 눌러 주세요';
+      if (su.subs != null && n) d.textContent += ' (' + su.subs + ')';
+      return;
+    }
+    if (res && !res.ok) { d.textContent = '보내지 못했습니다 (' + (res.error || '') + ')'; return; }
+    d.textContent = '서버에 연결하지 못했습니다';
+  });
+}
+
+/* 알림 관련 요청은 GET 한 줄로 보낸다(?action=push_…) — Apps Script 의 Push.gs doGet 이 받는다.
+   기존 쓰기(POST) 경로와 섞이지 않아 시트 쓰기 규칙(readonly 등)을 건드리지 않는다. */
+function pushGet(action, extra, cb) {
+  if (!SCRIPT_URL) { if (cb) cb(null); return; }
+  var q = '?action=' + encodeURIComponent(action) +
+    '&auth=' + encodeURIComponent(authToken() || '') +
+    '&ver=' + encodeURIComponent(String(authVer())) + '&_=' + (Date.now ? Date.now() : 0);
+  var k;
+  for (k in (extra || {})) {
+    if (extra.hasOwnProperty(k) && extra[k] != null) q += '&' + k + '=' + encodeURIComponent(String(extra[k]));
+  }
+  xhrText(SCRIPT_URL + q, function (text) {
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (cb) cb(j);
+  });
+}
+
+/* 오늘 날짜 탭에 배차를 넣었을 때 서버에 알린다 — 서버가 그 줄을 확인하고 등록된 폰으로 푸시를 보낸다 */
+function notiAdded(tab, veh, time, name, route) {
+  if (!tab || !veh || !name) return;
+  pushGet('push_added', { tab: tab, veh: veh, time: time, name: name, route: route }, null);
+}
+
 /* 설정 ⚙ — 지금 로그인한 직책 표시 · 로그아웃(다른 번호로 전환). 자유 닉네임 변경은 없다 */
 function renderNick() {
   var d = byId('set_nick');
@@ -8348,6 +8564,8 @@ function onAction(act, el) {
     renderNick();
     setPwClear();
     setPwMsg('', false);
+    show(byId('set_noti_test'), setAdm);
+    notiSync();
     openSheet('setSheet');
   }
   else if (act === 'addrun') openAdd();
@@ -8358,6 +8576,8 @@ function onAction(act, el) {
   else if (act === 'delrun') armDelete('d_del', OPEN.key);
   else if (act === 'savescript') saveScriptUrl();
   else if (act === 'selfpw') selfPwTap();
+  else if (act === 'noti') notiTap();
+  else if (act === 'notitest') notiTest();
   else if (act === 'clearEdits') clearEditsTap();
   else if (act === 'unlock') tryUnlock();
   else if (act === 'refresh') { closeSheets(); loadAll(true); renderTel(); renderBus(); }

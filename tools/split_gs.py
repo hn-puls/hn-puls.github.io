@@ -28,8 +28,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SRC = os.path.join(ROOT, 'apps-script.gs')
 OUT = os.path.join(ROOT, 'parts')
-NAMES = ['Code.gs', 'Calendar.gs', 'Admin.gs', 'More.gs']
-PARTS = ['part1.gs', 'part2.gs', 'part3.gs', 'part4.gs']
+NAMES = ['Code.gs', 'Calendar.gs', 'Admin.gs', 'More.gs', 'Push.gs']
+PARTS = ['part1.gs', 'part2.gs', 'part3.gs', 'part4.gs', 'part5.gs']
+# `/* @PART push ... */` 한 줄이 있으면 그 줄부터 끝까지는 통째로 Push.gs 하나가 된다
+# (v22 부터: 앞 4파일은 그대로 두고 Push.gs 만 새로 붙이면 된다).
+MARKER = '/* @PART push'
 
 
 def split(src_text, n=4):
@@ -74,7 +77,15 @@ def split(src_text, n=4):
 def main():
     check = '--check' in sys.argv
     src = open(SRC, encoding='utf-8').read()
-    chunks, bounds, lines = split(src)
+    lines_all = src.split('\n')
+    mark_at = next((i for i, ln in enumerate(lines_all) if ln.startswith(MARKER)), None)
+    if mark_at is None:
+        chunks, bounds, lines = split(src)
+    else:
+        head = '\n'.join(lines_all[:mark_at])
+        tail = '\n'.join(lines_all[mark_at:])
+        chunks4, bounds, lines = split(head)
+        chunks = chunks4 + [tail]
     if not check:
         os.makedirs(OUT, exist_ok=True)
     total_bytes = len(src.encode())
@@ -95,7 +106,8 @@ def main():
     if not check:
         re_ = '\n'.join(c for c in chunks)
         print('합치면 원본과 동일:', re_ == src)
-    print('나눈 자리(1-based 행):', [bounds[i] + 1 for i in range(1, len(bounds) - 1)])
+    print('나눈 자리(1-based 행):', [bounds[i] + 1 for i in range(1, len(bounds) - 1)] +
+          ([mark_at + 1] if mark_at is not None else []))
 
 
 if __name__ == '__main__':
