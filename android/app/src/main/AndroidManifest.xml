@@ -14,6 +14,9 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- 삼성·구글 엔진을 이름으로 직접 열려면 패키지도 보여야 한다(Android 11+ 패키지 가시성) -->
+        <package android:name="com.google.android.tts" />
+        <package android:name="com.samsung.SMT" />
     </queries>
 
     <application

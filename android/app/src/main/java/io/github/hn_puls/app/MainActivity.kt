@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Notifier.ensureChannels(this)
+        VoiceAlert.warmUp(this)          // 음성 알림(21~30)을 바로 쓸 수 있게 미리 준비
         setContentView(R.layout.activity_main)
 
         webView = findViewById(R.id.web)

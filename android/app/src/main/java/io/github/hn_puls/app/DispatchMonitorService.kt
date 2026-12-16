@@ -84,6 +84,7 @@ class DispatchMonitorService : Service() {
     override fun onCreate() {
         super.onCreate()
         Notifier.ensureChannels(this)
+        VoiceAlert.warmUp(this)          // 30초 감시가 음성 알림(21~30)을 바로 읽을 수 있게
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

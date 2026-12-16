@@ -1,3 +1,22 @@
+## v71 (2026-12-16 16:5x) — **음성 알림(21~30)이 전부 11번 차임벨로만 나오던 문제 수정 · APK v2.1.1** (앱)
+사용자 지시: **"앱에 음성지원 알림음이 하나같이 띵동띵동이냐"**
+### 1) 원인
+- `VoiceAlert.ensureEngine()`이 `Executors` 워커 스레드에서 `TextToSpeech(app)`를 만들었다 — TTS 서비스 바인딩은 메인 Looper 를 쓰므로 위험하고, 실제로 첫 초기화가 실패했다.
+- 더 큰 문제는 `failed = true` — 한 번 실패하면 앱 프로세스가 살아 있는 동안 **영구히** 음성 시도를 포기하고 11번 큰 차임벨만 울렸다. 그래서 21~30번 어느 것을 눌러도 똑같이 띵동띵동이 났다.
+- 기기 기본 엔진이 한국어를 못 잡을 때 삼성(`com.samsung.SMT`)·구글(`com.google.android.tts`) 엔진으로 넘어가는 길이 없었고, `Locale.KOREA`(ko-KR)도 시도하지 않았다.
+### 2) 고친 것 (`VoiceAlert.kt`)
+- TTS 생성은 `Handler(Looper.getMainLooper()).post { }` 로 메인 스레드에서, 워커는 `CountDownLatch` 로만 대기(첫 엔진 10초·다음 엔진 4초·전체 18초). 메인 스레드에서는 기다리지 않는다.
+- 영구 잠금 제거 — 기기 기본 → 삼성 → 구글 → 깔린 다른 엔진 순서로 한국어가 걸리는 엔진을 찾고, 못 찾으면 5초 뒤, 읽던 엔진이 죽으면 20초 뒤 다시 시도.
+- 언어 `Locale.KOREA` → `Locale.KOREAN` 순서, 걸린 뒤 네트워크 불필요 한국어 음성 선택. `AudioAttributes` USAGE_NOTIFICATION / CONTENT_TYPE_SPEECH + 발화마다 스트림(알림)·볼륨 1.0.
+- `onStart` 가 6초 안에 없으면 엔진이 죽은 것으로 보고 새로 열어 다음부터 다시 읽는다(예전엔 이 경우 아무 소리도 안 났다).
+- `MainActivity.onCreate`·`DispatchMonitorService.onCreate` 에서 `VoiceAlert.warmUp()` — 앱을 열 때·감시 서비스가 뜰 때 엔진을 미리 준비해 첫 미리듣기부터 바로 읽는다.
+- 진단 `VoiceAlert.diagnose(ctx)` + 브릿지 `HnNative.voiceStatus()` (기본 엔진·설치된 엔진·쓰는 엔진·마지막 오류·앱 버전).
+- `AndroidManifest.xml` `<queries>` 에 `com.google.android.tts`·`com.samsung.SMT` 추가(Android 11+ 패키지 가시성).
+### 3) 빌드·배포
+- `versionCode 5 / versionName 2.1.1`, 기존 키로 서명(지문 `32:4F:20:…:AA:AC` 동일 → 덮어쓰기 설치). `app.apk` **1,744,861 B**, sha256 `d67a038fc5ebb62b2dc7b1e0029e0a792483c8d9a04fe96f696a01ad007a6c57`.
+- 단위 시험 **20개 통과 0실패**(`ReminderRuleTest` 9 · `VoiceTest` 7 · `ParserSoundTest` 4). 웹·`sw.js`·Apps Script 는 손대지 않았다(v54 그대로).
+- 빌드 중 Gradle 데몬이 메모리 부족으로 죽어 `--no-daemon -Dorg.gradle.jvmargs=-Xmx1280m -Dkotlin.compiler.execution.strategy=in-process`로 다시 빌드했다.
+
 ## v70 (2026-12-16 15:2x) — **구간별 출발 미리 알림 + 한국어 음성 알림 10가지 · APK v2.1.0** (앱 · sw v54)
 사용자 지시: **"읍내 10분전 알림 면단위 20분전알림 / 장거리 해남에서 출발시 15분전 알림 / 장거리 해남에서출발 해서 목적지가 목포 영암이면 50분전 알림 / 광주에서 타서 해남올경우 1시간30분전 알림"** + **"음성알림만 10개만들어봐"**
 ### 1) 구간별 출발 미리 알림 (`ReminderRule.kt`)

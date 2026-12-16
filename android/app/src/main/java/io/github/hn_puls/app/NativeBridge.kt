@@ -46,6 +46,10 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         } catch (e: Exception) {}
     }
 
+    /** 음성 알림(21~30)이 왜 안 나오는지 확인할 때 — 기기 기본 엔진·설치된 엔진·쓰는 엔진·마지막 오류 */
+    @JavascriptInterface
+    fun voiceStatus(): String = VoiceAlert.diagnose(act)
+
     @JavascriptInterface
     fun notifStatus(): String = Prefs.notifStatus(act)
 
