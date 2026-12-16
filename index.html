@@ -4473,10 +4473,10 @@ function applyPresMeta(j) {
     if (t !== NOTICE.text || String(j.notice.updatedAt || '') !== NOTICE.at) {
       NOTICE.text = t; NOTICE.at = String(j.notice.updatedAt || ''); NOTICE.by = String(j.notice.by || '');
       renderNotice();
-      ntcCheck();                                  /* 아직 확인하지 않은 공지면 팝업 */
       if (S.tab === 'admin' && isAdmin()) renderAdmin();
     }
   }
+  ntcCheck();                                      /* 아직 확인하지 않은 공지면 팝업(알림 가능 시간에만) */
   var a = authRecord();
   if (a.v !== AUTH_V || !a.nick || a.nick === ADMIN_ROLE) return;
   if (typeof j.ro === 'boolean' && !!a.ro !== !!j.ro) {
@@ -7211,15 +7211,24 @@ function sndNotify(title, body, kind) {
   } catch (e) {}
   try { new Notification(title || '배차 일정', opt); return true; } catch (e3) { return false; }
 }
+/* 알림 가능 시간 — 한국 시간 09:00~18:00(분 단위, 양 끝 포함).
+   이 밖에는 당일 배차 추가·공지의 배너/팝업·소리·OS 알림을 내지 않는다.
+   단, 설정의 미리듣기(sndPreview → sndPlay 직접)와 관리자 「알림 시험」(서버 force=true·sw test 예외)은 시간과 무관하다. */
+function sndAlertOk() {
+  var m = nowMinutes();
+  return m >= 540 && m <= 1080;
+}
 /* 새 배차 — 소리 + 화면 배너 + 알림창 기록 */
 function sndAlert(items) {
-  if (!items || !items.length) return;
+  if (!items || !items.length) return false;
+  if (!sndAlertOk()) return false;
   sndPlay(sndId());
   var title, body;
   if (items.length === 1) { title = sndLine(items[0]); body = '오늘 배차에 추가되었습니다'; }
   else { title = '배차 ' + items.length + '건 추가'; body = sndLine(items[0]) + ' 외 ' + (items.length - 1) + '건'; }
   sndBanner(title, body);
   sndNotify(title, body);
+  return true;
 }
 /* reset=true 면 '지금 상태를 기준선으로' 만 잡는다(앱을 열거나 새로고침할 때는 울리지 않는다).
    폴링·저장 뒤에는 reset=false — 오늘 배차에 새 줄이 생겼을 때만 고른 소리를 낸다. */
@@ -7231,8 +7240,8 @@ function sndCheck(reset) {
   for (i = 0; i < SND_SEEN.length; i++) seen[SND_SEEN[i]] = 1;
   for (i = 0; i < items.length; i++) if (!seen[items[i].key]) fresh.push(items[i]);
   SND_SEEN = now;
-  if (fresh.length) sndAlert(fresh);
-  return fresh.length;
+  if (fresh.length && sndAlert(fresh)) return fresh.length;
+  return 0;
 }
 
 /* 설정 ⚙ — 지금 로그인한 직책 표시 · 로그아웃(다른 번호로 전환). 자유 닉네임 변경은 없다 */
@@ -7453,6 +7462,7 @@ function ntcCheck() {
   var t = String(NOTICE.text || '').replace(/^\s+|\s+$/g, '');
   if (!t) return 0;
   if (ntcSeen() === ntcKey()) return 0;
+  if (!sndAlertOk()) return 0;                 /* 09:00~18:00 밖에는 팝업·소리·OS 알림을 내지 않는다(확인 처리도 미룬다) */
   return ntcPopup(true) ? 1 : 0;
 }
 /* 「확인」 — 이 공지는 이 기기에서 다시 뜨지 않는다 */

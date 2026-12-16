@@ -28,6 +28,7 @@ var PUSH_QUEUE_PROP = 'push.queue.v1';
 var PUSH_SNAP_PROP = 'push.snap.v1';
 var PUSH_KEY_PROP = 'push.vapid.v1';
 var PUSH_STATE_PROP = 'push.state.v1';
+var PUSH_NOTICE_PROP = 'push.notice.v1';   /* 마지막으로 알린 공지 지문 {k,at,text,seenAt} */
 var PUSH_TTL = 300;            /* 초 — 꺼 둔 폰이 5분 안에 켜지면 받는다 */
 var PUSH_SUB_MAX = 60;         /* 구독(기기) 최대 수 */
 var PUSH_Q_KEEP = 30;          /* 큐에 남겨 두는 최근 알림 수 */
@@ -320,7 +321,8 @@ function pushEmit_(events) {
       if (!e || have[e.key]) continue;
       q.seq = (Number(q.seq) || 0) + 1;
       list.push({ s: q.seq, at: Date.now(), tab: e.tab || '', veh: e.veh || '',
-        time: e.time || '', name: e.name || '', route: e.route || '', k: e.key, T: e.test ? 1 : 0 });
+        time: e.time || '', name: e.name || e.title || '', route: e.route || e.body || '', k: e.key,
+        T: e.test ? 1 : 0, K: e.kind || '', A: e.all ? 1 : 0 });
       have[e.key] = 1;
       n++;
     }
@@ -332,6 +334,25 @@ function pushEmit_(events) {
     pushSetObj_(PUSH_STATE_PROP, st);
     return n;
   });
+}
+
+/* 공지 이벤트인가 — 예전 모양(kind/all)과 큐에 담긴 모양(K/A) 둘 다 받는다 */
+function pushIsNotice_(e) {
+  return !!(e && (e.kind === 'notice' || e.K === 'notice' || e.all || e.A));
+}
+
+/* 새 공지·바뀐 공지 이벤트를 큐에 넣는다(한 번 알린 공지는 지문으로 거른다).
+   force=false 이고 아직 공지를 알린 적이 없으면 기준만 잡고 울리지 않는다. */
+function pushNoticeEmit_(n, force) {
+  var text = normText(n && n.text), at = normText(n && n.updatedAt);
+  if (!text) return 0;
+  var key = 'notice|' + at + '|' + text.slice(0, 200);
+  var prev = pushGetObj_(PUSH_NOTICE_PROP, null);
+  if (prev && prev.k === key) return 0;
+  pushSetObj_(PUSH_NOTICE_PROP, { k: key, at: at, text: text.slice(0, 200), seenAt: stampNow() });
+  if (!prev && !force) return 0;
+  return pushEmit_([{ tab: '', veh: '', time: '', name: text, route: text,
+    kind: 'notice', all: true, key: key }]);
 }
 
 /* 기기가 push 를 받고 내용을 받아 갈 때 — 그 기기가 아직 못 본 알림만 준다.
@@ -348,8 +369,9 @@ function pushPullFor_(who) {
     e = list[j];
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
-    if (!e.T && !pushAllows_(subs[at], e.veh)) continue;   /* 그 차량 담당 직책에만 */
-    out.push({ veh: e.veh, time: e.time, name: e.name, route: e.route, tab: e.tab, test: !!e.T });
+    if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(subs[at], e.veh)) continue;   /* 그 차량 담당 직책에만 */
+    out.push({ veh: e.veh, time: e.time, name: e.name, route: e.route, tab: e.tab, test: !!e.T,
+      kind: e.K || '', all: !!e.A });
   }
   pushLock_(function () {
     var all = pushLoadSubs_(), k;
@@ -366,7 +388,12 @@ function pushPullFor_(who) {
 function pushMessage_(evs) {
   var i, e, s, first;
   if (!evs || !evs.length) return { title: '배차 일정', body: '앱을 열어 오늘 배차를 확인하세요' };
-  for (i = 0; i < evs.length; i++) if (evs[i].test) return { title: '배차 알림 시험', body: '이 알림이 보이면 알림 설정이 끝났습니다' };
+  for (i = 0; i < evs.length; i++) if (evs[i] && evs[i].test) return { title: '배차 알림 시험', body: '이 알림이 보이면 알림 설정이 끝났습니다' };
+  for (i = 0; i < evs.length; i++) {
+    if (!pushIsNotice_(evs[i])) continue;
+    var nt = normText(evs[i].name || evs[i].route || evs[i].title || evs[i].body || '');
+    return { title: normText('[긴급 공지] ' + nt), body: nt };
+  }
   function line(x) {
     var t = (x.veh || '') + ' ' + (x.time ? x.time + ' ' : '') + (x.name || '');
     if (x.route) t += ' · ' + x.route;
@@ -522,17 +549,26 @@ function pushDeliver_(sub) {
 }
 
 /* 이 기기가 아직 못 본 알림 중 '그 차량 담당'인 것만 — 발송 대상을 고르는 데 쓴다 */
-function pushPendingFor_(sub) {
+function pushPendingFor_(sub, onlyTest) {
   var q = pushGetObj_(PUSH_QUEUE_PROP, { seq: 0, list: [] });
   var list = q.list || [], seen = Number(sub && sub.seen) || 0, now = Date.now(), out = [], i, e;
   for (i = 0; i < list.length; i++) {
     e = list[i];
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
-    if (!e.T && !pushAllows_(sub, e.veh)) continue;
+    if (onlyTest && !e.T) continue;
+    if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(sub, e.veh)) continue;
     out.push(e);
   }
   return out;
+}
+
+/* 알림 가능 시간(한국 시간 09:00~18:00) 밖인가 — true 이면 일반 배차·공지 알림을 보내지 않는다 */
+function pushQuietHour_(at) {
+  var now = (typeof at === 'number') ? at : Date.now();
+  var d = new Date(now + 9 * 3600 * 1000);
+  var mins = d.getUTCHours() * 60 + d.getUTCMinutes();
+  return !(mins >= 540 && mins <= 1080);
 }
 
 /* 등록된 기기 중 그 차량 담당에게만 빈 페이로드 푸시를 보낸다.
@@ -541,6 +577,7 @@ function pushFlush_(force) {
   var st = pushGetObj_(PUSH_STATE_PROP, { at: 0, pending: 0 });
   var now = Date.now();
   if (!force && now - (Number(st.at) || 0) < PUSH_GAP_MS) return { ok: true, skipped: 'gap' };
+  var quiet = !force && pushQuietHour_(now);
   var subs = pushLoadSubs_();
   if (!subs.length) {
     st.pending = 0;
@@ -548,14 +585,16 @@ function pushFlush_(force) {
     pushSetObj_(PUSH_STATE_PROP, st);
     return { ok: true, subs: 0, sent: 0 };
   }
-  /* 그 차량을 맡은 기기에만 보낸다 — 직책이 다른 폰은 아예 깨우지 않는다 */
+  /* 그 차량을 맡은 기기에만 보낸다 — 직책이 다른 폰은 아예 깨우지 않는다.
+     알림 가능 시간 밖에는 시험(T) 알림만 보내고 일반 배차·공지 알림은 건너뛴다. */
   var sent = 0, dead = [], errs = [], i, r, targets = [], p;
   for (i = 0; i < subs.length; i++) {
-    p = pushPendingFor_(subs[i]);
+    p = pushPendingFor_(subs[i], quiet);
     if (!p.length) continue;
     targets.push(subs[i]);
   }
   if (!targets.length) {
+    if (quiet) return { ok: true, subs: subs.length, sent: 0, dead: 0, skipped: 'quiet' };
     st.at = now;
     st.pending = 0;
     st.lastSent = 0;
@@ -614,21 +653,34 @@ function pushOnChange(e) {
   } catch (err) { return { ok: false, error: String(err) }; }
 }
 
-/* 1분마다 — onChange 를 놓쳤거나 트리거가 없을 때의 안전망. 큐에 밀린 알림도 여기서 보낸다 */
+/* 새 공지·바뀐 공지 — 관리자 저장 즉시 모든 구독 기기에 알린다(공지는 차량 담당과 무관하게 전체) */
+function pushNoticeBroadcast_(notice) {
+  var n = 0;
+  try {
+    n = pushNoticeEmit_(notice || (typeof noticeLoad === 'function' ? noticeLoad() : null), true);
+    if (n) pushFlush_(false);
+  } catch (err) { n = 0; }
+  return n;
+}
+
+/* 1분마다 — onChange 를 놓쳤거나 트리거가 없을 때의 안전망. 큐에 밀린 알림·바뀐 공지도 여기서 보낸다 */
 function pushTick() {
   try {
     var r = pushScan_({});
+    var nn = 0;
+    try { if (typeof noticeLoad === 'function') nn = pushNoticeEmit_(noticeLoad(), false); } catch (errN) { nn = 0; }
     var st = pushGetObj_(PUSH_STATE_PROP, { at: 0, pending: 0 });
-    if ((r && r.n) || Number(st.pending)) pushFlush_(false);
+    if ((r && r.n) || nn || Number(st.pending)) pushFlush_(false);
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
 }
 
-/* 설정(관리자·편집기에서 한 번) — 키 만들기 + 트리거 걸기 + 오늘 탭 기준 잡기 */
+/* 설정(관리자·편집기에서 한 번) — 키 만들기 + 트리거 걸기 + 오늘 탭·공지 기준 잡기 */
 function pushSetup() {
   var key = pushVapid_();
   var tr = pushEnsureTriggers_();
   var base = pushBaseline_();
+  try { if (typeof noticeLoad === 'function') pushNoticeEmit_(noticeLoad(), false); } catch (err) {}
   return { ok: true, pub: pushVapidPub(), triggers: tr, base: base, subs: pushLoadSubs_().length };
 }
 

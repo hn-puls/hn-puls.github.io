@@ -388,6 +388,8 @@ def block(grid, ops=(), gets=(), merges=None, extra='', cal=None, jan=None, shee
             '__mkSheet("공휴일", [["날짜", "이름"]], []);',
             src,
             'kstToday = function () { return %s; };' % js(GS_TODAY),
+            # 시험은 시각에 기대지 않는다 — 2026-12-14 12:00 KST 로 고정(알림 가능 시간 안)
+            'var __GS_NOW = Date.UTC(2026, 11, 14, 3, 0, 0); Date.now = function () { return __GS_NOW; };',
             # 허용 토큰을 스크립트 속성에 심는다(실제 배포에서는 편집기에서 setAuthTokens 로 한 번)
             'setAuthTokens([%s]);' % js(TOKEN),
             seed_accounts_js(),
@@ -1884,7 +1886,7 @@ def main():
 
     # (나) 앱이 오늘 배차를 넣은 직후 push_added 를 부르면 → 등록된 기기로 그 자리에서 푸시
     r = block(grid, cal=cal_fixture(), pre=PUSH_STUB,
-              gets=[psetup(), psub(), addrow('당일추가', '13:40'),
+              gets=[psetup(), psub(tok=ROLE_TOKENS['김주임']), addrow('당일추가', '13:40'),
                     {'action': 'push_added', 'tab': TAB, 'veh': '3439', 'time': '13:40',
                      'name': '당일추가', 'route': '해남 - 광주', 'auth': TOKEN}],
               extra='var f=__FETCH[0]||{}; __R.push(JSON.stringify({n:__FETCH.length, url:f.url||"",'
@@ -1902,7 +1904,7 @@ def main():
 
     # (다) 같은 줄을 두 번 알리지 않는다
     r = block(grid, cal=cal_fixture(), pre=PUSH_STUB,
-              gets=[psetup(), psub(), addrow('중복확인', '13:55'),
+              gets=[psetup(), psub(tok=ROLE_TOKENS['김주임']), addrow('중복확인', '13:55'),
                     {'action': 'push_added', 'tab': TAB, 'veh': '3439', 'time': '13:55', 'name': '중복확인', 'auth': TOKEN},
                     {'action': 'push_added', 'tab': TAB, 'veh': '3439', 'time': '13:55', 'name': '중복확인', 'auth': TOKEN}],
               extra='__R.push(JSON.stringify({n:__FETCH.length}));')
@@ -1912,7 +1914,7 @@ def main():
 
     # (라) 오늘이 아닌 날짜 탭은 울리지 않는다
     r = block(grid, cal=cal_fixture(), pre=PUSH_STUB,
-              gets=[psetup(), psub(),
+              gets=[psetup(), psub(tok=ROLE_TOKENS['김주임']),
                     {'action': 'push_added', 'tab': '12-15', 'veh': '3439', 'time': '09:00', 'name': '내일추가', 'auth': TOKEN}],
               extra='__R.push(JSON.stringify({n:__FETCH.length}));')
     g = [json.loads(x) for x in r['g']]
@@ -1947,7 +1949,7 @@ def main():
 
     # (바) 폰이 push 를 받고 내용을 받아 간다 — 한 번 받으면 다시 주지 않는다
     r = block(grid, cal=cal_fixture(), pre=PUSH_STUB,
-              gets=[psetup(), psub(), addrow('풀확인', '16:20', '5988', '해남 - 우리병원'),
+              gets=[psetup(), psub(tok=ROLE_TOKENS['팀장']), addrow('풀확인', '16:20', '5988', '해남 - 우리병원'),
                     {'action': 'push_added', 'tab': TAB, 'veh': '5988', 'time': '16:20', 'name': '풀확인',
                      'route': '해남 - 우리병원', 'auth': TOKEN}],
               extra='\n'.join([
@@ -1971,6 +1973,7 @@ def main():
     r = block(grid, cal=cal_fixture(), pre=PUSH_STUB,
               gets=[psetup(), psub()],
               extra='\n'.join([
+                  'pushEmit_([{tab:"12-14", veh:"3329", time:"10:00", name:"죽은기기", route:"", key:"dead|1"}]);',
                   '__FETCH_CODE = 410;',
                   'var f1 = pushFlush_(true);',
                   'var left = pushLoadSubs_().length;',
@@ -1993,7 +1996,7 @@ def main():
 
     # (아) 연달아 넣을 때 도배 방지 — 12초 안에는 두 번 보내지 않는다
     r = block(grid, cal=cal_fixture(), pre=PUSH_STUB,
-              gets=[psetup(), psub(), addrow('도배1', '09:20', '5988'), addrow('도배2', '09:25', '5988'),
+              gets=[psetup(), psub(tok=ROLE_TOKENS['팀장']), addrow('도배1', '09:20', '5988'), addrow('도배2', '09:25', '5988'),
                     {'action': 'push_added', 'tab': TAB, 'veh': '5988', 'time': '09:20', 'name': '도배1', 'auth': TOKEN},
                     {'action': 'push_added', 'tab': TAB, 'veh': '5988', 'time': '09:25', 'name': '도배2', 'auth': TOKEN}],
               extra='\n'.join([
@@ -2083,6 +2086,163 @@ def main():
     g = [json.loads(x) for x in r['g']]
     check('doGet 을 가로채도 기존 tabs 는 그대로 동작한다', g[0].get('ok') is True and TAB in (g[0].get('tabs') or []), g[0])
     check('가로채기 뒤 기본 GET 도 그대로', g[1].get('version') in ('v21', 'v22') and g[1].get('auth') is True, g[1])
+
+    # (하) 직책별 차량 알림 — 그 차량을 맡은 계정 폰만 울린다
+    #   3329 → 관리자·대리 / 5988 → 팀장 / 3439 → 김주임, 그 밖의 직책(센터장·국장·위주임)은 알림 없음
+    def pend(i):
+        return 'https://fcm.googleapis.com/wp/' + (str(i) * 80)
+
+    ROLES6 = [('관리자', ADMIN_TOKEN), ('대리', TOKEN), ('팀장', ROLE_TOKENS['팀장']),
+              ('김주임', ROLE_TOKENS['김주임']), ('위주임', ROLE_TOKENS['위주임']),
+              ('센터장', ROLE_TOKENS['센터장']), ('국장', ROLE_TOKENS['국장'])]
+    r = block(grid, cal=cal_fixture(), pre=PUSH_STUB,
+              gets=([psetup()] + [dict(psub(tok=t), end=pend(i + 1)) for i, (_n, t) in enumerate(ROLES6)]
+                    + [{'action': 'push_key', 'auth': ''}, {'action': 'push_key', 'auth': ROLE_TOKENS['팀장']}]),
+              extra='\n'.join([
+                  'var __S = pushLoadSubs_(), __end = {}, __veh = {}, __i;',
+                  'for (__i = 0; __i < __S.length; __i++) { __end[__S[__i].role] = __S[__i].end;'
+                  ' __veh[__S[__i].role] = pushVehiclesFor_(__S[__i]).join(","); }',
+                  'function __addRow(v, nm, tm) { var g = __SHEETS["12-14"].grid, hv = gridVehHeader(g), c = -1, k;',
+                  ' for (k = 0; k < hv.cols.length; k++) if (normText(g[hv.row][hv.cols[k]]).replace(/\\s+/g, "") === v) c = hv.cols[k];',
+                  ' var r0 = g.length; g.push([]); for (var j = 0; j <= c + 3; j++) g[r0].push("");',
+                  ' g[r0][c] = nm; g[r0][c + 1] = tm; g[r0][c + 2] = "해남 - 광주"; }',
+                  'function __who(f0) { var out = [], i; for (i = f0; i < __FETCH.length; i++)',
+                  ' out.push(String(__FETCH[i].url).replace("https://fcm.googleapis.com/wp/", "").charAt(0)); return out.join(","); }',
+                  'function __drain() { var ss = pushLoadSubs_(); for (var i2 = 0; i2 < ss.length; i2++) pushPullFor_(ss[i2].end); }',
+                  'var res = {}, f0 = 0; res.veh = __veh;',
+                  '__addRow("3329", "필터3329", "14:10"); res.s1 = pushScan_({}); f0 = __FETCH.length; pushFlush_(true); res.w1 = __who(f0); res.dae = pushPullFor_(__end["대리"]); __drain();',
+                  '__addRow("5988", "필터5988", "14:20"); res.s2 = pushScan_({}); f0 = __FETCH.length; pushFlush_(true); res.w2 = __who(f0); res.team = pushPullFor_(__end["팀장"]); __drain();',
+                  '__addRow("3439", "필터3439", "14:30"); res.s3 = pushScan_({}); f0 = __FETCH.length; pushFlush_(true); res.w3 = __who(f0); res.joo = pushPullFor_(__end["김주임"]); __drain();',
+                  'pushEmit_([{tab:"12-14", veh:"1234", time:"14:40", name:"모르는차량", route:"", key:"v1234|1"}]);',
+                  'f0 = __FETCH.length; pushFlush_(true); res.w4 = __who(f0); res.wi = pushPullFor_(__end["위주임"]); __drain();',
+                  'var sp = pushSubscribe_({ endpoint: %s, label: "가짜", auth: %s, role: "관리자" });'
+                  % (js(pend(9)), js(ROLE_TOKENS['위주임'])),
+                  'var all = pushLoadSubs_(), fake = null;',
+                  'for (__i = 0; __i < all.length; __i++) if (all[__i].end === %s) fake = all[__i];' % js(pend(9)),
+                  'res.fake = fake; res.fakeVeh = fake ? pushVehiclesFor_(fake).join(",") : "x";',
+                  'var ts = pushTestSend();',
+                  'res.test = { sent: ts.send.sent, subs: ts.send.subs };',
+                  '__R.push(JSON.stringify(res));',
+              ]))
+    ex = json.loads(r['r'][0])
+    gk = [json.loads(x) for x in r['g']]
+    check('push_key — 로그인 없이는 차량 목록을 주지 않는다(앱은 예전처럼 다 본다)',
+          gk[-2].get('ok') is True and gk[-2].get('veh') is None, gk[-2])
+    check('push_key — 팀장 토큰에는 5988 만 알려 준다', gk[-1].get('veh') == ['5988'], gk[-1])
+    check('구독에 직책·관리자 여부를 서버가 적어 둔다',
+          ex.get('fake', {}).get('role') == '위주임' and not ex.get('fake', {}).get('adm'), ex.get('fake'))
+    check('앱이 보낸 role 은 믿지 않는다(위주임이 관리자라고 해도 위주임)', ex.get('fakeVeh') == '', ex.get('fakeVeh'))
+    check('관리자 계정이 받는 차량은 3329 뿐', ex['veh']['관리자'] == '3329', ex.get('veh'))
+    check('대리 계정이 받는 차량은 3329', ex['veh']['대리'] == '3329', ex.get('veh'))
+    check('팀장 계정이 받는 차량은 5988', ex['veh']['팀장'] == '5988', ex.get('veh'))
+    check('김주임 계정이 받는 차량은 3439', ex['veh']['김주임'] == '3439', ex.get('veh'))
+    check('위주임·센터장·국장은 받는 차량이 없다',
+          ex['veh']['위주임'] == '' and ex['veh']['센터장'] == '' and ex['veh']['국장'] == '', ex.get('veh'))
+    check('3329 배차는 관리자·대리 폰에만 간다', ex.get('w1') == '1,2', ex.get('w1'))
+    check('5988 배차는 팀장 폰에만 간다', ex.get('w2') == '3', ex.get('w2'))
+    check('3439 배차는 김주임 폰에만 간다', ex.get('w3') == '4', ex.get('w3'))
+    check('모르는 차량은 아무에게도 알리지 않는다', ex.get('w4') == '', ex.get('w4'))
+    check('팀장 폰이 받은 내용은 5988 뿐(다른 차량은 걸러진다)',
+          ex['team'].get('n') == 1 and [e.get('veh') for e in (ex['team'].get('events') or [])] == ['5988'], ex.get('team'))
+    check('대리 폰이 받은 내용은 3329 뿐',
+          ex['dae'].get('n') == 1 and [e.get('veh') for e in (ex['dae'].get('events') or [])] == ['3329'], ex.get('dae'))
+    check('김주임 폰이 받은 내용은 3439 뿐',
+          ex['joo'].get('n') == 1 and [e.get('veh') for e in (ex['joo'].get('events') or [])] == ['3439'], ex.get('joo'))
+    check('위주임 폰에는 아무 내용도 가지 않는다', ex['wi'].get('n') == 0, ex.get('wi'))
+    check('관리자 알림 시험은 등록된 모든 폰에 간다', ex.get('test', {}).get('sent') == 8, ex.get('test'))
+
+    # (카2) 알림 가능 시간 — KST 09:00~18:00 밖에는 일반 배차 알림을 보내지 않는다
+    r = block(grid, cal=cal_fixture(), pre=PUSH_STUB, gets=[psetup(), psub()],
+              extra='\n'.join([
+                  'var __k = function (h, m) { return Date.UTC(2026, 11, 14, h - 9, m, 0); };',
+                  'var qh = [pushQuietHour_(__k(8,59)), pushQuietHour_(__k(9,0)),',
+                  '  pushQuietHour_(__k(18,0)), pushQuietHour_(__k(18,1))];',
+                  'var out = { qh: qh };',
+                  'Date.now = function () { return __k(8,59); };',
+                  'pushEmit_([{tab:"12-14", veh:"3329", time:"08:50", name:"아침전", route:"", key:"q|am"}]);',
+                  'out.q1 = pushFlush_(false); out.f1 = __FETCH.length;',
+                  'Date.now = function () { return __k(9,0); };',
+                  'out.q2 = pushFlush_(false); out.f2 = __FETCH.length;',
+                  'Date.now = function () { return __k(18,0); };',
+                  'pushEmit_([{tab:"12-14", veh:"3329", time:"18:00", name:"저녁끝", route:"", key:"q|eve"}]);',
+                  'out.q3 = pushFlush_(false); out.f3 = __FETCH.length;',
+                  'Date.now = function () { return __k(18,1); };',
+                  'pushEmit_([{tab:"12-14", veh:"3329", time:"18:01", name:"저녁후", route:"", key:"q|night"}]);',
+                  'out.q4 = pushFlush_(false); out.f4 = __FETCH.length;',
+                  'out.t1 = pushTestSend(); out.f5 = __FETCH.length;',
+                  '__R.push(JSON.stringify(out));',
+              ]))
+    ex = json.loads(r['r'][0])
+    check('알림 가능 시간 — 08:59·18:01 은 제한, 09:00·18:00 은 허용(양 끝 포함)',
+          ex.get('qh') == [True, False, False, True], ex.get('qh'))
+    check('08:59 새 배차 — 일반 발송을 건너뛴다(깨우지 않음)',
+          ex['q1'].get('skipped') == 'quiet' and ex.get('f1') == 0, ex['q1'])
+    check('09:00 — 미뤄 둔 배차 알림이 나간다', ex['q2'].get('sent') == 1 and ex.get('f2') == 1, ex['q2'])
+    check('18:00 — 그대로 알림이 나간다', ex['q3'].get('sent') == 1 and ex.get('f3') == 2, ex['q3'])
+    check('18:01 새 배차 — 일반 발송을 건너뛴다',
+          ex['q4'].get('skipped') == 'quiet' and ex.get('f4') == 2, ex['q4'])
+    check('관리자 알림 시험(force=true)은 시간 제한 밖(18:01)에도 나간다',
+          ex['t1'].get('send', {}).get('sent') == 1 and ex.get('f5') == 3, ex.get('t1'))
+
+    # (카3) 공지사항 — 새 공지·바뀐 공지가 모든 직책의 구독 기기(전체 아이디)에 간다
+    def pend_roles(i):
+        return 'https://fcm.googleapis.com/wp/' + (str(i) * 80)
+
+    ROLES_N = [('관리자', ADMIN_TOKEN), ('대리', TOKEN), ('팀장', ROLE_TOKENS['팀장']),
+               ('김주임', ROLE_TOKENS['김주임']), ('위주임', ROLE_TOKENS['위주임'])]
+    n_txt = '오늘 15시 이후 3329 정비로 운행 없음'
+    n_txt2 = '오늘 15시 이후 3329 정비로 운행 없음 (정정: 16시)'
+    n_post1 = js(json.dumps(admin_body('admin_notice_set', text=n_txt), ensure_ascii=False))
+    n_post2 = js(json.dumps(admin_body('admin_notice_set', text=n_txt2), ensure_ascii=False))
+    r = block(grid, cal=cal_fixture(), pre=PUSH_STUB,
+              gets=([psetup()] + [dict(psub(tok=t, end=pend_roles(i + 1), label=n))
+                                  for i, (n, t) in enumerate(ROLES_N)]),
+              extra='\n'.join([
+                  'function __notice(s) { return doPost({postData:{contents: s}}).text; }',
+                  'var a1 = __notice(%s);' % n_post1,
+                  'var subs = pushLoadSubs_(), i, one = [], two = [];',
+                  'for (i = 0; i < subs.length; i++) {',
+                  '  var pe = pushPendingFor_(subs[i]); var pp = pushPullFor_(subs[i].end);',
+                  '  one.push({role:subs[i].role, pend:pe.length, n:pp.n, title:pp.title, body:pp.body,',
+                  '    kind:(pp.events[0]||{}).kind, all:(pp.events[0]||{}).all, name:(pp.events[0]||{}).name});',
+                  '}',
+                  'var f1 = __FETCH.length;',
+                  '__GS_NOW += 13000;',
+                  'var a2 = __notice(%s);' % n_post2,
+                  'for (i = 0; i < subs.length; i++) {',
+                  '  var pp2 = pushPullFor_(subs[i].end);',
+                  '  two.push({role:subs[i].role, n:pp2.n, title:pp2.title, body:pp2.body,',
+                  '    kind:(pp2.events[0]||{}).kind, all:(pp2.events[0]||{}).all, name:(pp2.events[0]||{}).name});',
+                  '}',
+                  'var f2 = __FETCH.length;',
+                  'var pm = pushMessage_([{kind:"notice", all:true, name:%s, route:%s}]);' % (js(n_txt), js(n_txt)),
+                  'var q = pushGetObj_("push.queue.v1", {seq:0, list:[]}).list;',
+                  '__R.push(JSON.stringify({a1:JSON.parse(a1), a2:JSON.parse(a2), one:one, two:two,',
+                  '  f1:f1, f2:f2, pm:pm, last:q[q.length-1]}));',
+              ]))
+    ex = json.loads(r['r'][0])
+    check('관리자 공지 등록 응답은 그대로 ok', ex.get('a1', {}).get('ok') is True, ex.get('a1'))
+    check('새 공지는 모든 직책(관리자·대리·팀장·김주임·위주임) 폰으로 푸시가 간다',
+          ex.get('f1') == 5, ex.get('f1'))
+    check('공지 이벤트는 차량 필터를 거치지 않고 전체 아이디에 전달된다(위주임 포함)',
+          len(ex.get('one') or []) == 5 and all(x.get('n') == 1 and x.get('pend') == 1 for x in ex.get('one') or []),
+          ex.get('one'))
+    check('공지 이벤트 모양 — kind=notice · all=true · 공지 내용',
+          all(x.get('kind') == 'notice' and x.get('all') is True and x.get('name') == n_txt
+              for x in ex.get('one') or []), ex.get('one'))
+    check('공지 알림 제목·본문 — [긴급 공지] + 공지 내용',
+          all('[긴급 공지]' in str(x.get('title')) and n_txt in str(x.get('title')) and x.get('body') == n_txt
+              for x in ex.get('one') or []), ex.get('one'))
+    check('공지가 바뀌면 모든 직책 폰에 다시 푸시가 간다', ex.get('f2') == 10, ex.get('f2'))
+    check('바뀐 공지도 전체 아이디에 새 내용으로 간다',
+          len(ex.get('two') or []) == 5 and all(x.get('n') == 1 and x.get('name') == n_txt2
+              and n_txt2 in str(x.get('title')) for x in ex.get('two') or []), ex.get('two'))
+    check('pushMessage_ — 공지 이벤트는 [긴급 공지] <공지 내용> 제목/본문',
+          ex.get('pm', {}).get('title') == '[긴급 공지] ' + n_txt and ex.get('pm', {}).get('body') == n_txt,
+          ex.get('pm'))
+    check('큐에 공지 이벤트가 kind·all 로 남는다',
+          (ex.get('last') or {}).get('K') == 'notice' and (ex.get('last') or {}).get('A') == 1,
+          ex.get('last'))
 
     print('\n결과: %d 통과 / %d 실패' % (OKS[0], len(FAILS)))
     return 0 if not FAILS else 1

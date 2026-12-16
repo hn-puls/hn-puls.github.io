@@ -1,5 +1,5 @@
 /* hn-puls — 오프라인 껍데기 캐시 (같은 주소의 파일만, 시트 요청은 건드리지 않는다) */
-var CACHE = 'hn-puls-shell-v51';
+var CACHE = 'hn-puls-shell-v52';
 
 /* 당일 배차 알림(Web Push) — 앱을 꺼 둬도 이 서비스워커가 깨어나 알림을 띄운다.
    서버(Apps Script)는 빈 페이로드 푸시만 보내고(VAPID 서명), 내용은 여기서 받아 온다.
@@ -53,8 +53,23 @@ self.addEventListener('push', function (e) {
   e.waitUntil(pushHandle());
 });
 
+/* 알림 가능 시간 — 한국 시간 09:00~18:00(분 단위, 양 끝 포함). 밖이면 일반 배차·공지 알림을 띄우지 않는다 */
+function pushTimeOk_() {
+  var d = new Date(Date.now() + 9 * 3600 * 1000);
+  var m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  return m >= 540 && m <= 1080;
+}
+
+/* 시험 알림(관리자 「알림 시험」)은 시간 제한과 무관하게 항상 띄운다 */
+function pushHasTest_(o) {
+  var evs = (o && o.events) || [], i;
+  for (i = 0; i < evs.length; i++) if (evs[i] && evs[i].test) return true;
+  return false;
+}
+
 function pushHandle() {
   function fallback() {
+    if (!pushTimeOk_()) return null;
     return pushShow({ title: '배차 일정', body: '앱을 열어 오늘 배차를 확인하세요' });
   }
   return self.registration.pushManager.getSubscription().then(function (sub) {
@@ -65,6 +80,12 @@ function pushHandle() {
       if (!res || !res.ok) return fallback();
       return res.json().then(function (o) {
         if (!o || !o.ok) return fallback();
+        var test = pushHasTest_(o);
+        if (!test && !pushTimeOk_()) return null;      /* 09:00~18:00 밖 — 일반 알림은 띄우지 않는다 */
+        if (test && !pushTimeOk_()) {
+          return pushShow({ title: o.title || '배차 알림 시험',
+            body: o.body || '이 알림이 보이면 알림 설정이 끝났습니다', kind: 'test' });
+        }
         var m = pushText(o);
         if (!m) return fallback();
         return pushShow(m);
@@ -73,10 +94,19 @@ function pushHandle() {
   }, function () { return fallback(); });
 }
 
-/* 알림 글자 — 서버가 준 events 로 만든다(한 건이면 「차량 시간 이름」 + 구간, 여러 건이면 묶어서) */
+/* 알림 글자 — 서버가 준 events 로 만든다(공지가 있으면 공지, 한 건이면 「차량 시간 이름」 + 구간, 여러 건이면 묶어서) */
 function pushText(o) {
-  var evs = (o && o.events) || [], real = [], i, e;
-  for (i = 0; i < evs.length; i++) if (evs[i] && !evs[i].test) real.push(evs[i]);
+  var evs = (o && o.events) || [], real = [], notice = null, i, e;
+  for (i = 0; i < evs.length; i++) {
+    e = evs[i];
+    if (!e) continue;
+    if (e.kind === 'notice' || e.K === 'notice' || e.all || e.A) notice = e;
+    else if (!e.test) real.push(e);
+  }
+  if (notice) {
+    return { title: '📢 공지사항',
+      body: String(notice.name || notice.route || (o && o.body) || ''), kind: 'notice' };
+  }
   function line(x) {
     var t = (x.veh || '') + ' ' + (x.time ? x.time + ' ' : '') + (x.name || '');
     return t.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
@@ -95,19 +125,21 @@ function pushText(o) {
   };
 }
 
+var pushSeq = 0;
 function pushShow(m) {
   var opt = {
     body: m.body || '',
     icon: 'icon-192.png',
     badge: 'icon-192.png',
     lang: 'ko',
-    tag: 'hn-puls-add-' + Date.now(),   /* 건마다 다른 tag — 겹쳐도 알림창에 기록이 쌓인다 */
+    tag: 'hn-puls-add-' + Date.now() + '-' + (++pushSeq),   /* 건마다 다른 tag — 겹쳐도 알림창에 기록이 쌓인다 */
     renotify: true,
     vibrate: [200, 100, 200],  /* 폰이 진동 모드면 진동으로 */
     silent: false,
     timestamp: Date.now(),
     data: { url: './' }
   };
+  if (m.kind === 'notice') opt.tag = 'hn-puls-notice-' + Date.now() + '-' + pushSeq;
   return self.registration.showNotification(m.title || '배차 일정', opt);
 }
 

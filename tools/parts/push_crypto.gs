@@ -28,6 +28,7 @@ var PUSH_QUEUE_PROP = 'push.queue.v1';
 var PUSH_SNAP_PROP = 'push.snap.v1';
 var PUSH_KEY_PROP = 'push.vapid.v1';
 var PUSH_STATE_PROP = 'push.state.v1';
+var PUSH_NOTICE_PROP = 'push.notice.v1';   /* 마지막으로 알린 공지 지문 {k,at,text,seenAt} */
 var PUSH_TTL = 300;            /* 초 — 꺼 둔 폰이 5분 안에 켜지면 받는다 */
 var PUSH_SUB_MAX = 60;         /* 구독(기기) 최대 수 */
 var PUSH_Q_KEEP = 30;          /* 큐에 남겨 두는 최근 알림 수 */
