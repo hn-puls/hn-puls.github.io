@@ -18,8 +18,10 @@ function pushSubscribe_(b) {
       subs.push(sub);
       while (subs.length > PUSH_SUB_MAX) subs.shift();
     }
+    var who = pushAccountOf_(b.auth);
     sub.label = normText(b.label).slice(0, 24);
-    sub.role = normText(b.role || roleOfToken(b.auth)).slice(0, 24);
+    sub.role = who.role.slice(0, 24);
+    sub.adm = who.adm ? 1 : 0;
     sub.at = stampNow();
     pushSaveSubs_(subs);
     return { ok: true, key: sub.key, n: subs.length };
@@ -79,6 +81,7 @@ function pushPullFor_(who) {
     e = list[j];
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
+    if (!e.T && !pushAllows_(subs[at], e.veh)) continue;   /* 그 차량 담당 직책에만 */
     out.push({ veh: e.veh, time: e.time, name: e.name, route: e.route, tab: e.tab, test: !!e.T });
   }
   pushLock_(function () {

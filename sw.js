@@ -1,5 +1,5 @@
 /* hn-puls — 오프라인 껍데기 캐시 (같은 주소의 파일만, 시트 요청은 건드리지 않는다) */
-var CACHE = 'hn-puls-shell-v47';
+var CACHE = 'hn-puls-shell-v48';
 
 /* 당일 배차 알림(Web Push) — 앱을 꺼 둬도 이 서비스워커가 깨어나 알림을 띄운다.
    서버(Apps Script)는 빈 페이로드 푸시만 보내고(VAPID 서명), 내용은 여기서 받아 온다.
@@ -101,7 +101,7 @@ function pushShow(m) {
     icon: 'icon-192.png',
     badge: 'icon-192.png',
     lang: 'ko',
-    tag: 'hn-puls-add',        /* 여러 건이 겹쳐도 한 칸에서 갱신된다 */
+    tag: 'hn-puls-add-' + Date.now(),   /* 건마다 다른 tag — 겹쳐도 알림창에 기록이 쌓인다 */
     renotify: true,
     vibrate: [200, 100, 200],  /* 폰이 진동 모드면 진동으로 */
     silent: false,

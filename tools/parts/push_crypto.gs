@@ -35,6 +35,53 @@ var PUSH_KEEP_MS = 20 * 60 * 1000;   /* 이보다 오래된 알림은 폰에 띄
 var PUSH_GAP_MS = 12000;       /* 연달아 넣을 때 알림이 도배되지 않게 두 번 사이 간격 */
 var PUSH_CURVE = null;         /* P-256 곡선 상수(BigInt) — 처음 쓸 때 만든다 */
 
+/* ── 차량별 알림 대상 (직책) ──────────────────────────────────────────────
+   예약·배차 알림은 그 차량을 맡은 계정에만 간다 — 다른 직책 폰은 울리지 않는다.
+     3329 → 관리자(ADMIN_ROLE) 또는 대리
+     5988 → 김팀장(직책에 '팀장' 이 들어가는 계정)
+     3439 → 김주임(직책에 '김주임' 이 들어가는 계정)
+   여기 없는 차량은 아무에게도 알리지 않는다(새 차량이 생기면 이 표에 한 줄 더한다). */
+var PUSH_VEH_RULES = [
+  { no: '3329', role: '관리자' },
+  { no: '3329', role: '대리' },
+  { no: '5988', role: '팀장' },
+  { no: '3439', role: '김주임' }
+];
+
+/* 구독에 적힌 직책·관리자 여부 — 등록할 때 토큰으로 확인해 둔 값이다 */
+function pushSubRole_(sub) { return normText(sub && sub.role).replace(/\s+/g, ''); }
+
+/* 이 기기가 그 차량 알림을 받는가 */
+function pushAllows_(sub, veh) {
+  var no = normText(veh).replace(/\s+/g, ''), r = pushSubRole_(sub), adm = !!(sub && sub.adm), i, x;
+  if (!no || (!r && !adm)) return false;
+  for (i = 0; i < PUSH_VEH_RULES.length; i++) {
+    x = PUSH_VEH_RULES[i];
+    if (x.no !== no) continue;
+    if (x.role === ADMIN_ROLE && adm) return true;
+    if (r && r.indexOf(x.role) >= 0) return true;
+  }
+  return false;
+}
+
+/* 이 기기가 받는 차량 번호들 — 설정 화면 안내·진단에 쓴다 */
+function pushVehiclesFor_(sub) {
+  var out = [], seen = {}, i, no;
+  for (i = 0; i < PUSH_VEH_RULES.length; i++) {
+    no = PUSH_VEH_RULES[i].no;
+    if (seen[no]) continue;
+    if (pushAllows_(sub, no)) { seen[no] = 1; out.push(no); }
+  }
+  return out;
+}
+
+/* 토큰 → {role, adm} — 구독에 '누가 등록했는지'를 남긴다(앱이 보낸 값은 믿지 않는다) */
+function pushAccountOf_(tok) {
+  var a = null;
+  try { a = accountByAuth(normText(tok).toLowerCase()); } catch (err) { a = null; }
+  return { role: normText(a && a.role), adm: !!(a && a.isAdmin) };
+}
+
 /* ── 스크립트 속성 읽고 쓰기 ───────────────────────────────────────────── */
 function pushProps_() { return PropertiesService.getScriptProperties(); }
 

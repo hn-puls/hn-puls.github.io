@@ -25,7 +25,21 @@ function pushDeliver_(sub) {
   return res;
 }
 
-/* 등록된 기기 모두에게 빈 페이로드 푸시를 보낸다.
+/* 이 기기가 아직 못 본 알림 중 '그 차량 담당'인 것만 — 발송 대상을 고르는 데 쓴다 */
+function pushPendingFor_(sub) {
+  var q = pushGetObj_(PUSH_QUEUE_PROP, { seq: 0, list: [] });
+  var list = q.list || [], seen = Number(sub && sub.seen) || 0, now = Date.now(), out = [], i, e;
+  for (i = 0; i < list.length; i++) {
+    e = list[i];
+    if (Number(e.s) <= seen) continue;
+    if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
+    if (!e.T && !pushAllows_(sub, e.veh)) continue;
+    out.push(e);
+  }
+  return out;
+}
+
+/* 등록된 기기 중 그 차량 담당에게만 빈 페이로드 푸시를 보낸다.
    두 번 사이 12초 안에는 보내지 않는다(연달아 넣을 때 알림이 도배되지 않게) — force 로 건너뛴다. */
 function pushFlush_(force) {
   var st = pushGetObj_(PUSH_STATE_PROP, { at: 0, pending: 0 });
@@ -38,18 +52,32 @@ function pushFlush_(force) {
     pushSetObj_(PUSH_STATE_PROP, st);
     return { ok: true, subs: 0, sent: 0 };
   }
-  var sent = 0, dead = [], errs = [], i, r;
+  /* 그 차량을 맡은 기기에만 보낸다 — 직책이 다른 폰은 아예 깨우지 않는다 */
+  var sent = 0, dead = [], errs = [], i, r, targets = [], p;
   for (i = 0; i < subs.length; i++) {
-    r = pushDeliver_(subs[i]);
+    p = pushPendingFor_(subs[i]);
+    if (!p.length) continue;
+    targets.push(subs[i]);
+  }
+  if (!targets.length) {
+    st.at = now;
+    st.pending = 0;
+    st.lastSent = 0;
+    pushSetObj_(PUSH_STATE_PROP, st);
+    return { ok: true, subs: subs.length, sent: 0, dead: 0, skipped: 'none' };
+  }
+  for (i = 0; i < targets.length; i++) {
+    r = pushDeliver_(targets[i]);
     if (r.code === 201 || r.code === 202 || r.code === 200) sent++;
-    else if (r.code === 404 || r.code === 410) dead.push(String(subs[i].end).slice(-24));
-    else errs.push({ code: r.code, err: String(r.err || '').slice(0, 120), at: String(subs[i].end).slice(-24) });
+    else if (r.code === 404 || r.code === 410) dead.push(String(targets[i].end).slice(-24));
+    else errs.push({ code: r.code, err: String(r.err || '').slice(0, 120), at: String(targets[i].end).slice(-24) });
   }
   if (dead.length) {
     var keep = [], j;
     for (j = 0; j < subs.length; j++) if (dead.indexOf(String(subs[j].end).slice(-24)) < 0) keep.push(subs[j]);
     pushSaveSubs_(keep);
   }
+  st.targets = targets.length;
   st.at = now;
   st.pending = errs.length ? 1 : 0;
   st.lastSent = sent;
@@ -113,7 +141,7 @@ function pushDiag() {
   var subs = pushLoadSubs_(), st = pushGetObj_(PUSH_STATE_PROP, { at: 0, pending: 0 });
   var q = pushGetObj_(PUSH_QUEUE_PROP, { seq: 0, list: [] });
   var out = [], i;
-  for (i = 0; i < subs.length; i++) out.push({ label: subs[i].label, role: subs[i].role, at: subs[i].at, seen: subs[i].seen, end: String(subs[i].end).slice(-18) });
+  for (i = 0; i < subs.length; i++) out.push({ label: subs[i].label, role: subs[i].role, adm: !!subs[i].adm, veh: pushVehiclesFor_(subs[i]).join('·'), at: subs[i].at, seen: subs[i].seen, end: String(subs[i].end).slice(-18) });
   return { ok: true, subs: out, state: st, queue: { seq: q.seq, n: (q.list || []).length },
     snap: (function () { var s = pushGetObj_(PUSH_SNAP_PROP, null); return s ? { tab: s.tab, date: s.date, n: (s.list || []).length, at: s.at } : null; })(),
     triggers: (function () { var t = ScriptApp.getProjectTriggers(), o = [], j; for (j = 0; j < t.length; j++) o.push(t[j].getHandlerFunction()); return o; })(),
@@ -130,12 +158,21 @@ function pushTestSend() {
   return { ok: true, setup: { triggers: setup.triggers, subs: setup.subs }, send: r };
 }
 
+/* 토큰 → 이 계정이 알림 받는 차량 번호들(모르는 토큰이면 null — 앱은 그때 예전처럼 모든 차량을 본다) */
+function pushMe_(auth, ver) {
+  try {
+    if (!authOk(auth, ver)) return null;
+    var who = pushAccountOf_(auth);
+    return pushVehiclesFor_({ role: who.role, adm: who.adm });
+  } catch (err) { return null; }
+}
+
 /* 폰 알림(Web Push) 요청의 문 — Code.gs 의 doGet 은 doGetMain 으로 이름만 바꾸었고,
    이 함수가 push 요청만 먼저 받아 처리한 뒤 나머지는 doGetMain 으로 넘긴다. */
 function doGet(e) {
   var p = (e && e.parameter) || {};
   try {
-    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub() });
+    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver) });
     if (p.action === 'push_pull') return out(pushPullFor_(p.end || p.k));
     if (p.action === 'push_sub') {
       if (!authOk(p.auth, p.ver)) return unauthorized();
