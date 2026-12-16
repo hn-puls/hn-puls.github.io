@@ -1,3 +1,26 @@
+## v67 (2026-12-16 13:1x) — **첫 화면 원버튼 「배차 알림 켜기」** (앱 · sw v51)
+사용자 지시: **"그냥 처음화면에 뜨게해줘 버튼하나로 되게"**
+### 1) 무엇을 바꿨나
+- 설정(⚙️)까지 들어가지 않아도, 로그인하고 처음 보는 **배차 화면 위(긴급 공지 배너 바로 아래)** 에 파란 단추 한 줄 `#noti_bar` → `[🔔 배차 알림 켜기]`(`#noti_bar_btn`, `data-act="notihome"`).
+- 단추 하나를 누르면 `notiHomeTap()` 이 **권한 요청 → `pushManager.subscribe`(VAPID) → 서버 `push_sub` 등록**까지 한 번에 끝낸다. 성공하면 단추가 사라지고 `배차 알림을 켰습니다` 토스트. 설정의 「배차 알림」 스위치도 함께 「끄기」로 바뀐다.
+- 노출 규칙(`notiHomeSync()`): 아래 중 하나라도 해당하면 **그리지 않는다** — ① 이 기기가 이미 구독 중 ② `/tv` 관제판 ③ 알림 미지원 폰 ④ `Notification.permission === 'denied'` ⑤ 서버 푸시 미준비(`ds.push.cap.v1 !== '1'`) ⑥ **설정에서 직접 끈 기기**.
+### 2) 사용자가 직접 끈 기기는 다시 권하지 않는다
+- `var LS_PUSH_OFF = 'ds.push.off.v1'` 신설. 설정에서 끄면(`notiOff`) `'1'` 로 남기고, 켜면 지운다.
+- `notiAfterGrant()` 는 이 값이 `'1'` 이면 **자동 구독을 건너뛴다**(예전에는 로그인할 때마다 다시 켜 버렸다). 그래서 "껐는데 또 켜져 있음" 이 없다. 켜고 싶으면 설정에서 켜면 된다.
+### 3) 로그인 직후 자동 연결(설정 2번 항목)
+- `startApp()` 의 `notiCap(cb)` 콜백에서 ① `notiHomeSync()` 로 단추 상태를 정하고 ② 서버 푸시가 준비돼 있으면 `notiAfterGrant(notiHomeSync)` — **권한은 허용됐는데 이 기기 등록만 빠진 경우** 로그인하자마자 스스로 `push_sub` 까지 잇는다. `notiAfterGrant()` 는 `Notification.permission === 'granted'` 일 때만 동작하고, 끝나면 콜백으로 단추를 다시 맞춘다.
+- 화면으로 되돌아올 때(`visibilitychange`)도 `notiHomeSync()` — 폰 설정에서 알림을 바꾼 경우를 따라간다.
+### 4) 설치형 APK(권한 창이 안 열림)
+- `notiOn(reg, done, msgNoWin)` 에 세 번째 인자 추가 — 권한이 `default` 로 돌아오면 `이 앱에서는 알림 창이 안 열립니다 · 크롬에서 열어 주세요` 를 띄운다(설정 스위치는 예전 문구 그대로). 실패해도 단추는 제자리로 돌아와 다시 시도할 수 있다.
+- 첫 실행 팝업(`permOk`)이 `default` 로 끝난 기기도 `notiHomeSync()` 로 단추를 남겨 둔다.
+### 5) 테스트 (`work/sttest`)
+- `run.py` **1677 통과 0실패** (v66 1645 → +32). 61장 신설: 정적 7항목(단추 하나·자리·startApp 배선·직접 끔 기억) + 동작 25항목(미구독 시 보임 / 단추 하나로 구독·push_sub·끝점 / 켜면 사라짐·토스트 / 켜진 기기엔 안 보임 / 직접 끄면 기록·안 보임·자동 연결 안 됨 / denied / 서버 푸시 미준비 / `/tv` / APK default 안내·실패 복구 / 미지원 폰 무해).
+- `parity.py` **35 통과 0실패**. TV 화면(`tv.html`)은 `app.js` 를 쓰지 않아 재빌드 없음.
+### 6) 배포 · 확인
+- `sw.js` 캐시 `hn-puls-shell-v50` → **v51**. `src/build.py` → `index.html` → `work/hn-puls-deploy` 동기화 → `hn-puls/hn-puls.github.io` `main` 푸시 `9d4a1f8`.
+- 라이브 https://hn-puls.github.io/ : `sw.js` **`hn-puls-shell-v51`** · `index.html` md5 `8fab9c88831ef5681b0756eb60e7f798`(로컬 빌드와 동일) · `#noti_bar` 5곳 · `notiHomeTap` 2곳.
+- 미리보기 렌더(로컬 QtWebEngine)로 라이트·다크 모두 확인: 헤더 바로 아래 파란 단추 한 줄, 벨 아이콘 + 「배차 알림 켜기」.
+
 ## v66 (2026-12-16 13:0x) — **첫 실행 알림 허용은 기기마다 한 번만** — 「허용」을 누르면 기억한다 (앱 · sw v50)
 사용자 지시: **"최초 한번만 물어보고 허용받으면 유지시켜"**
 ### 1) 문제
