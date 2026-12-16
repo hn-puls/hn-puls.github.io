@@ -139,25 +139,18 @@ object VoiceAlert {
 
     private fun runRequest(app: Context, line: String, style: VoiceStyle) {
         try {
-            // v2.1.2 — 21~30번은 내장 음성 파일(res/raw/v21~v30.mp3)을 MediaPlayer 로 직접 재생한다.
-            // 이 길이 성공하면 TTS·앞멜로디는 쓰지 않는다.
+            // v2.1.5 — 21~30번은 사람 말소리가 아니라 3초 알람 멜로디(res/raw/v21~v30.mp3)다.
+            // 내장 mp3 를 MediaPlayer 로 바로 재생하고 TTS 는 쓰지 않는다.
             if (playClip(app, style.id)) return
-            // 내장 파일 재생이 예외·오류로 실패했을 때만 예전 TTS·고유 멜로디 길로 대신한다.
+            // 내장 파일을 열지 못한 기기에서만 같은 소리의 멜로디를 대신 울린다(말소리 없음).
             if (style.cue.isNotEmpty()) {
                 val (samples, durMs) = SoundSynth.renderCue(style.cue)
                 SoundSynth.playPcm(app, samples, durMs)
-                Thread.sleep(durMs.toLong() + 60)     // 멜로디가 끝난 뒤 읽기 시작
-            }
-            val spoken = (style.prefix + line).trim()
-            if (!speakOnce(app, spoken, style)) return
-            if (style.repeat) {
-                Thread.sleep(700)
-                speakOnce(app, spoken, style)
             }
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
         } catch (e: Exception) {
-            // 읽지 못해도 알림창은 그대로 남는다
+            // 재생을 못 해도 알림창은 그대로 남는다
         }
     }
 
@@ -481,7 +474,7 @@ object VoiceAlert {
         } ?: "(알 수 없음)"
         val installed = installedTtsPackages(app)
         val sb = StringBuilder()
-        sb.append("내장 음성: v21~v30 (").append(if (clipRes(21) != 0) "사용" else "없음").append(")\n")
+        sb.append("내장 알람: v21~v30 (").append(if (clipRes(21) != 0) "사용" else "없음").append(")\n")
         sb.append("기본 엔진: ").append(def).append('\n')
         sb.append("설치된 엔진: ").append(if (installed.isEmpty()) "없음" else installed.joinToString(", ")).append('\n')
         sb.append("쓰는 엔진: ").append(if (isReady()) engineTag else "아직 없음").append('\n')

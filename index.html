@@ -1489,7 +1489,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
     <button class="chip" id="set_noti_btn" data-act="noti">켜기</button>
   </div>
 
-  <!-- 알림음 고르기(30가지: 소리 20 + 음성 알림 10) — 앱이 켜져 있을 때 오늘 배차가 새로 들어오면 이 소리·음성이 난다 -->
+  <!-- 알림음 고르기(30가지: 소리 20 + 3초 알람 10) — 앱이 켜져 있을 때 오늘 배차가 새로 들어오면 이 소리가 난다 -->
   <div class="setrow" id="set_snd">
     <div><div class="sl">알림음</div><div class="sd" id="set_snd_st">배차 알림이 울릴 때 나는 소리</div></div>
     <div class="sndfw">
@@ -1514,16 +1514,16 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
         <option value="18">18. 오르골 멜로디 (5초)</option>
         <option value="19">19. 큰 두드림 (5초)</option>
         <option value="20">20. 사이렌 약음 (5초)</option>
-        <option value="21">21. 음성 · 기본 안내</option>
-        <option value="22">22. 음성 · 간단 호출</option>
-        <option value="23">23. 음성 · 상세 읽기</option>
-        <option value="24">24. 음성 · 다정한 안내</option>
-        <option value="25">25. 음성 · 천천히 또박또박</option>
-        <option value="26">26. 음성 · 빠르고 경쾌하게</option>
-        <option value="27">27. 음성 · 차분한 낮은 톤</option>
-        <option value="28">28. 음성 · 띵동 + 음성</option>
-        <option value="29">29. 음성 · 2회 반복 안내</option>
-        <option value="30">30. 음성 · 긴급 벨 + 음성</option>
+        <option value="21">21. 부드러운 차임 (3초)</option>
+        <option value="22">22. 따뜻한 마림바 (3초)</option>
+        <option value="23">23. 어쿠스틱 피아노 (3초)</option>
+        <option value="24">24. 은은한 윈드차임 (3초)</option>
+        <option value="25">25. 잔잔한 하프 (3초)</option>
+        <option value="26">26. 호텔 로비 벨 (3초)</option>
+        <option value="27">27. 글래스벨 화음 (3초)</option>
+        <option value="28">28. 부드러운 실로폰 (3초)</option>
+        <option value="29">29. 노을빛 오르골 (3초)</option>
+        <option value="30">30. 깊은 벨 하모니 (3초)</option>
       </select>
       <button class="chip" data-act="snd">미리듣기</button>
     </div>
@@ -1543,9 +1543,9 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
     </div>
   </div>
 
-  <!-- 음성 알림 진단 (앱에서만) — 폰의 TTS 엔진·마지막 오류를 그대로 보여 준다 -->
+  <!-- 알람 재생 진단 (앱에서만) — 내장 알람 파일·마지막 오류를 그대로 보여 준다 -->
   <div class="setrow" id="set_vdiag" hidden style="display:block">
-    <div class="sl">음성 알림 진단</div>
+    <div class="sl">알람 재생 진단</div>
     <div class="sd" id="set_vdiag_txt" style="white-space:pre-line;line-height:1.55;margin-top:.3rem">—</div>
     <button class="chip" data-act="vdiag" style="margin-top:.45rem">다시 확인</button>
   </div>
@@ -2944,8 +2944,25 @@ function hnNativeSync() {
     if (typeof n.syncAuth === 'function') {
       n.syncAuth(authToken() || '', roleNow() || '', String(sndGet()), String(authVer() || 0));
     }
+    hnNativeRetSync(n);              /* 복귀 알림 켜짐/꺼짐·복귀 알림음도 함께 넘긴다(v2.1.5) */
     return true;
   } catch (e) { return false; }
+}
+/* 복귀 알림 설정(웹 ds.ret.noti.on.v1 · ds.ret.noti.snd.v1)을 네이티브 백그라운드 감시에 넘긴다.
+   네이티브 앱 v2.1.5+ 에만 있는 문(syncReturn) — 옛 앱이면 그냥 지나간다(그 앱은 웹 대신 알림을 맡지 않는다). */
+function hnNativeRetSync(n) {
+  n = n || hnNative();
+  if (!n || typeof n.syncReturn !== 'function') return false;
+  try {
+    n.syncReturn(vretNotiOn() ? '1' : '0', String(vretSndId()));
+    return true;
+  } catch (e) { return false; }
+}
+/* 내가 방금 누른 복귀 차량 — 이 기기 백그라운드 감시가 그 차 알림을 2분 건너뛴다(v2.1.5) */
+function hnNativeRetTap(veh) {
+  var n = hnNative();
+  if (!n || typeof n.noteReturnTap !== 'function') return false;
+  try { n.noteReturnTap(String(veh || '')); return true; } catch (e) { return false; }
 }
 /* 네이티브가 권한 창 결과·페이지 복귀 때 불러 주는 문 */
 if (typeof window !== 'undefined') {
@@ -7291,14 +7308,15 @@ function notiAdded(tab, veh, time, name, route) {
    · '10. 진동만'은 소리 없이 진동만 울린다(navigator.vibrate).
    · 11~20번은 운전·사무실에서도 또렷하게 들리도록 크고(음량 0.45~0.75) 5초 정도 길게 울린다.
      여러 음이 겹칠 때 찢어지지 않도록 DynamicsCompressorNode 를 거친다.
-   · 21~30번은 한국어 음성 알림이다. v72 부터는 소리마다 고유 앞멜로디(SND_CUE)를 먼저 울린 뒤
-     그 말투로 읽어, 목소리·속도 차이만으로는 구분되지 않던 문제를 없앴다. */
+   · 21~30번은 부드러운 3초 알람 멜로디 10가지다(v2.1.5 — 사람 말소리 음성 알림을 교체).
+     snd/v21~v30.mp3 를 재생하고, 앱은 res/raw/v21~v30.mp3 를 같은 소리로 재생한다.
+     mp3 를 못 여는 기기에서는 고유 앞멜로디(SND_CUE)를 대신 울린다. */
 var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-16 18:31';
-var HN_SW = 'hn-puls-shell-v59';
+var HN_BUILD = '2026-12-16 18:50';
+var HN_SW = 'hn-puls-shell-v60';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -7320,16 +7338,16 @@ var SND_LIST = [
   { id: 18, name: '오르골 멜로디 (5초)' },
   { id: 19, name: '큰 두드림 (5초)' },
   { id: 20, name: '사이렌 약음 (5초)' },
-  { id: 21, name: '음성 · 기본 안내' },
-  { id: 22, name: '음성 · 간단 호출' },
-  { id: 23, name: '음성 · 상세 읽기' },
-  { id: 24, name: '음성 · 다정한 안내' },
-  { id: 25, name: '음성 · 천천히 또박또박' },
-  { id: 26, name: '음성 · 빠르고 경쾌하게' },
-  { id: 27, name: '음성 · 차분한 낮은 톤' },
-  { id: 28, name: '음성 · 띵동 + 음성' },
-  { id: 29, name: '음성 · 2회 반복 안내' },
-  { id: 30, name: '음성 · 긴급 벨 + 음성' }
+  { id: 21, name: '부드러운 차임 (3초)' },
+  { id: 22, name: '따뜻한 마림바 (3초)' },
+  { id: 23, name: '어쿠스틱 피아노 (3초)' },
+  { id: 24, name: '은은한 윈드차임 (3초)' },
+  { id: 25, name: '잔잔한 하프 (3초)' },
+  { id: 26, name: '호텔 로비 벨 (3초)' },
+  { id: 27, name: '글래스벨 화음 (3초)' },
+  { id: 28, name: '부드러운 실로폰 (3초)' },
+  { id: 29, name: '노을빛 오르골 (3초)' },
+  { id: 30, name: '깊은 벨 하모니 (3초)' }
 ];
 var SND_MAX = 30;
 /* 21~30 — 한국어 음성 알림 10가지의 말투. 읽는 속도·높낮이·반복·머리말
@@ -7362,9 +7380,8 @@ var SND_CUE = {
   30: [[0, 988.0, 0.12, 'square', 0.26], [0.16, 1318.5, 0.12, 'square', 0.26], [0.32, 988.0, 0.12, 'square', 0.26], [0.48, 1318.5, 0.28, 'square', 0.30]] /* 긴급 벨 */
 };
 var SND_CUE_GAP = 0.40;             /* 대체 재생(멜로디 두 번) 사이 쉼 */
-/* 21~30 음성 — 같은 안내 문장을 미리 녹음해 둔 파일.
-   폰의 음성 합성(TTS)이 안 되는 기기(안드로이드 WebView 에는 speechSynthesis 가 없고,
-   앱 v2.1.1 의 TTS 는 어떤 폰에서 실패해 차임벨로 떨어진다)에서도 말소리가 나오게 한다. */
+/* 21~30 알람 — 부드러운 3초 멜로디/차임 10가지를 합성해 둔 파일(v2.1.5 · loudnorm 동일 음량).
+   앱 res/raw/v21~v30.mp3 와 같은 파일이다. */
 var SND_CLIP = {
   21: 'snd/v21.mp3', 22: 'snd/v22.mp3', 23: 'snd/v23.mp3', 24: 'snd/v24.mp3', 25: 'snd/v25.mp3',
   26: 'snd/v26.mp3', 27: 'snd/v27.mp3', 28: 'snd/v28.mp3', 29: 'snd/v29.mp3', 30: 'snd/v30.mp3'
@@ -7662,16 +7679,20 @@ function sndLong_(c, t0, v) {
   sndSeq_(c, t0, q);
   return q.length;
 }
-/* 20가지 소리 + 음성 알림 10가지 — 하나하나 다른 세기·음높이·길이로 구분된다(21~30은 앞멜로디 + 말투) */
+/* 알림음이 울릴 때 진동도 길게 한 번(700ms) 함께 — v2.1.5 지시. 무음 모드는 폰(OS)이 막는다 */
+function sndVibeLong_() {
+  try {
+    if (typeof navigator !== 'undefined' && navigator && typeof navigator.vibrate === 'function') {
+      navigator.vibrate([0, 700]);
+    }
+  } catch (e) {}
+}
+/* 20가지 소리 + 3초 알람 10가지 — 하나하나 다른 세기·음높이·길이로 구분된다(21~30은 snd/v21~30.mp3) */
 function sndPlay(id, text) {
   var v = sndOk(id) || 1, c, t0;
   if (sndVoice(v)) return sndVoicePlay(v, text);
-  if (v === 10) {                       /* 진동만 — 소리 없이 진동(폰이 진동을 막아 두면 아무 것도 없다) */
-    try {
-      if (typeof navigator !== 'undefined' && navigator && typeof navigator.vibrate === 'function') {
-        navigator.vibrate([200, 100, 200]);
-      }
-    } catch (e) {}
+  if (v === 10) {                       /* 진동만 — 소리 없이 길게 한 번(700ms) 진동 */
+    sndVibeLong_();
     return true;
   }
   c = sndCtx_();
@@ -7831,20 +7852,12 @@ function sndSpeakLine(text, id) {
     return true;
   } catch (e) { return false; }
 }
-/* 21~30 재생 — 고유 멜로디를 먼저 울리고, 이어서 그 말투로 읽는다.
-   읽기는 ①녹음해 둔 음성 파일 ②브라우저 speechSynthesis(있으면) ③멜로디 한 번 더 순서다. */
+/* 21~30 재생 — 부드러운 3초 알람 mp3(snd/v21~30.mp3)를 그대로 재생한다(v2.1.5).
+   말소리(TTS) 없음. mp3 를 못 여는 기기에서만 같은 곡의 멜로디(SND_CUE)를 대신 울린다. */
 function sndVoicePlay(id, text) {
   var v = sndVoice(id) || 21;
-  var line = text || '배차 알림입니다';
-  var ms = sndCuePlay_(v, 1);
-  function go() {
-    /* 알림 내용이 매번 다르므로, 브라우저 음성으로 읽을 수 있으면 그 문장을 읽는다 */
-    if (sndSpeakLine(line, v)) return true;
-    if (sndClipPlay_(v)) return true;                 /* 음성 합성을 못 쓰는 WebView — 녹음으로 */
-    sndCuePlay_(v, 1);               /* 그것도 안 되면 그 소리의 멜로디를 한 번 더 울린다 */
-    return true;
-  }
-  if (ms > 0) setTimeout(go, ms + 80); else go();
+  if (sndClipPlay_(v, function () { sndCuePlay_(v, 1); })) return true;
+  sndCuePlay_(v, 1);
   return true;
 }
 
@@ -7854,12 +7867,12 @@ function sndSync() {
   SND.id = v;
   if (sel) { try { sel.value = String(v); } catch (e) {} }
   if (st) st.textContent = (v === 10) ? '소리 없이 진동으로 알립니다'
-    : (sndVoice(v) ? '음성으로 알려 줍니다' : '배차 알림이 울릴 때 나는 소리');
+    : (sndVoice(v) ? '부드러운 3초 알람이 울립니다' : '배차 알림이 울릴 때 나는 소리');
 }
 /* 고르는 순간 저장하고 그 소리를 바로 들려준다 */
-/* 미리듣기 — 네이티브 앱은 안드로이드 AudioTrack 합성음·TTS 로, 브라우저는 Web Audio·speechSynthesis 로
-   같은 소리를 낸다. 앱이 아직 21~30번 앞멜로디(v2.1.2)를 모르는 버전이면 웹이 그 멜로디를 먼저 울려
-   주고 나서 앱에 음성을 청한다 — 앱을 새로 깔지 않아도 21~30번이 서로 다르게 들린다. */
+/* 미리듣기 — 네이티브 앱은 AudioTrack 합성음·내장 mp3 로, 브라우저는 Web Audio·snd/v*.mp3 로
+   같은 소리를 낸다. v2.1.5 부터 21~30번은 3초 알람 mp3 다 — 앱 v2.1.5+ 는 앱에 내장된 같은 파일을
+   재생하고, 그보다 옛 앱이나 브라우저는 웹의 새 mp3(snd/v21~30.mp3)를 울린다. */
 function sndNativeCues(n) {
   /* 앱 v2.1.2 부터 21~30번 앞멜로디를 앱이 스스로 낸다 — 그보다 낮은 앱에서는 웹이 먼저 울려 준다 */
   try {
@@ -7870,23 +7883,27 @@ function sndNativeCues(n) {
     return (a > 2) || (a === 2 && (b > 1 || (b === 1 && c >= 2)));
   } catch (e) { return false; }
 }
+/* 앱 v2.1.5+ 는 21~30번으로 새 3초 알람 mp3(res/raw)를 가지고 있다 */
+function sndNativeAlarm30(n) {
+  try {
+    var v = String((n && typeof n.appVersion === 'function') ? n.appVersion() : '');
+    var m = /^(\d+)\.(\d+)\.(\d+)/.exec(v);
+    if (!m) return false;
+    var a = Number(m[1]), b = Number(m[2]), c = Number(m[3]);
+    return (a > 2) || (a === 2 && (b > 1 || (b === 1 && c >= 5)));
+  } catch (e) { return false; }
+}
 function sndPreviewPlay(v) {
-  var n = hnNative(), voice = sndVoice(v), ms = 0;
-  /* 앱이 21~30번 앞멜로디를 아는 버전(2.1.2 이상)이면 웹은 겹쳐 울리지 않고 앱에 맡긴다 */
-  if (voice && n && sndNativeCues(n)) {
-    if (typeof n.playPreview === 'function') { try { n.playPreview(String(v)); return true; } catch (e) {} }
-  }
+  var n = hnNative(), voice = sndVoice(v);
   if (voice) {
-    /* 웹이 맡는다 — 그 소리의 멜로디를 **두 번** 울려(소리마다 곡이 다르다) 귀로 바로 구분되게 하고,
-       말소리는 ①녹음해 둔 음성 ②앱 v2.1.1 미만의 TTS ③브라우저 음성 순서로 낸다. */
-    ms = sndCuePlay_(v, 2);
-    var later = function () {
-      if (sndClipPlay_(v)) return;
-      if (n && typeof n.playPreview === 'function') { try { n.playPreview(String(v)); return; } catch (e) {} }
-      if (sndSpeakLine(sndVoicePreviewText(v), v)) return;
-      sndCuePlay_(v, 1);               /* 음성을 아예 못 쓰는 기기 — 멜로디 한 번 더 */
-    };
-    setTimeout(later, ms + 80);
+    /* 앱 v2.1.5+ — 앱에 내장된 같은 3초 알람 mp3 를 재생 */
+    if (n && sndNativeAlarm30(n) && typeof n.playPreview === 'function') {
+      try { n.playPreview(String(v)); return true; } catch (e) {}
+    }
+    /* 브라우저·옛 앱 — 웹의 새 3초 알람 mp3. 못 열면 같은 곡의 멜로디 */
+    if (sndClipPlay_(v, function () { sndCuePlay_(v, 1); })) return true;
+    if (n && typeof n.playPreview === 'function') { try { n.playPreview(String(v)); return true; } catch (e) {} }
+    sndCuePlay_(v, 1);
     return true;
   }
   if (n && typeof n.playPreview === 'function') {
@@ -7894,7 +7911,7 @@ function sndPreviewPlay(v) {
   }
   return sndPlay(v, '');
 }
-/* 음성 알림 진단 — 앱이 알려 주는 TTS 엔진·마지막 오류를 설정에 그대로 보여 준다(폰에서 왜 안 되는지 알기 위해) */
+/* 알람 재생 진단 — 앱이 알려 주는 내장 알람 파일·마지막 오류를 설정에 그대로 보여 준다 */
 function sndDiagSync() {
   var box = byId('set_vdiag'), t = byId('set_vdiag_txt'), n = hnNative();
   if (!box) return;
@@ -8007,7 +8024,7 @@ function sndNotify(title, body, kind) {
   SND_SEQ++;
   var head = (kind === 'notice') ? 'hn-puls-notice-' : 'hn-puls-add-';
   var opt = { body: body || '', icon: 'icon-192.png', badge: 'icon-192.png', lang: 'ko',
-    tag: head + now + '-' + SND_SEQ, renotify: true, vibrate: [200, 100, 200], silent: false };
+    tag: head + now + '-' + SND_SEQ, renotify: true, vibrate: [0, 700], silent: false };
   try {
     var sw = (typeof navigator !== 'undefined' && navigator) ? navigator.serviceWorker : null;
     if (sw && sw.ready && sw.ready.then) {
@@ -8040,6 +8057,7 @@ function sndAlert(items) {
     return true;
   }
   var sid = sndId();
+  sndVibeLong_();                    /* 알림음과 함께 진동도 길게 한 번(700ms) */
   sndPlay(sid, sndVoice(sid) ? sndVoiceAddedText(items, sid) : '');
   sndBanner(title, body);
   sndNotify(title, body);
@@ -8272,6 +8290,7 @@ function ntcPopup(loud) {
     if (isNativeApp()) {
       /* 네이티브 앱: 소리·알림창은 상시 서비스가 정식 알림으로 띄운다 */
     } else {
+      sndVibeLong_();                  /* 알림음과 함께 진동도 길게 한 번(700ms) */
       sndPlay(sndId(), sndVoice(sndId()) ? sndVoiceNoticeText(t, sndId()) : '');
       sndNotify('📢 공지사항', t, 'notice');
     }
@@ -8478,7 +8497,8 @@ function vretSync() {
     sel.disabled = !on;
   }
   if (sst) sst.textContent = !on ? '복귀 알림이 꺼져 있어 소리를 내지 않습니다'
-    : (v === 10 ? '소리 없이 진동으로 알립니다' : (sndVoice(v) ? '음성으로 알려 줍니다' : '복귀 알림이 울릴 때 나는 소리'));
+    : (v === 10 ? '소리 없이 진동으로 알립니다' : (sndVoice(v) ? '부드러운 3초 알람이 울립니다' : '복귀 알림이 울릴 때 나는 소리'));
+  hnNativeRetSync();                 /* 네이티브 백그라운드 감시에도 켜짐/꺼짐·복귀 알림음 전달 */
 }
 function retVehs() {
   try {
@@ -8547,6 +8567,7 @@ function vretAlert(list) {
   if (!vretNotiOn()) return true;                 /* 설정에서 복귀 알림을 꺼 두었다 */
   if (isNativeApp()) return true;                 /* 네이티브: 알림창·소리는 백그라운드 서비스가 맡는다 */
   var sid = vretSndId();
+  sndVibeLong_();                                  /* 복귀 알림음과 함께 진동도 길게 한 번(700ms) */
   sndPlay(sid, sndVoice(sid) ? (vretLine(list[0]) + '.') : '');
   sndNotify(title, body, 'vret');
   return true;
@@ -8605,7 +8626,7 @@ function vretTap(no) {
     function (state, res) {
       RET.busy = '';
       if (state === 'ok' && res && res.ok) {
-        if (res.op === 'set') VRET_MINE[v] = Date.now ? Date.now() : 0;   /* 내가 누른 차 — 알림 생략 */
+        if (res.op === 'set') { VRET_MINE[v] = Date.now ? Date.now() : 0; hnNativeRetTap(v); }   /* 내가 누른 차 — 알림 생략 */
         applyVRet(res.returns);
         renderVBar();
         toast(res.op === 'clear' ? (v + ' 복귀를 해제했습니다') : (v + ' · ' + res.time + ' 복귀중'));

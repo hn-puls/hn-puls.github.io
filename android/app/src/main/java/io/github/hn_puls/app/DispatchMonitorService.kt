@@ -16,7 +16,8 @@ import java.util.concurrent.Executors
 
 /**
  * 앱을 완전히 스와이프로 닫아도 살아 있는 상시 감시 서비스.
- *  - 한국 시간 09:00~18:00 에만 30초마다 Apps Script GET API(tabs · read · notice)를 읽는다.
+ *  - 30초마다 Apps Script GET API를 읽는다 — 한국 시간 09:00~18:00 에는 tabs · read · notice,
+ *    그 밖에는 복귀 출발(vret)만 읽는다(복귀 알림은 18시 이후에도 오므로 시간 제한 없음, v2.1.5).
  *  - 오늘 배차에 내 직책 차량의 새 줄이 생기면 정식 안드로이드 알림(헤드업·잠금화면·고유 ID)으로 알린다.
  *  - ⏰ 구간별 출발 미리 알림(v2.1.0): 배차 시각 몇 분 전(읍내 10 · 면 20 · 장거리 15 · 목포·영암 50 · 광주 90)
  *    에 한 번 더 헤드업 알림을 띄운다. 알림 시각에서 GRACE_MIN(15분)이 지난 건은 늦게 켜도 울리지 않는다.
@@ -139,46 +140,107 @@ class DispatchMonitorService : Service() {
             return POLL_MS
         }
         val now = ZonedDateTime.now(Prefs.KST)
-        if (!Prefs.inAlertWindow(now)) return POLL_MS   // 09:00~18:00 밖 — 네트워크 요청도 하지 않는다
-
+        val inWindow = Prefs.inAlertWindow(now)   // 09:00~18:00 — 배차·공지·미리 알림 창
         val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
         val ver = p.getInt(Prefs.KEY_VER, 0).toString()
         val today = now.toLocalDate()
         val vehs = Prefs.allowedVehicles(role)
         var unauthorized = false
 
-        // 1) 탭 목록 → 오늘 날짜 탭 → 그 탭 CSV 읽기
-        val tabsText = ApiClient.get("tabs", mapOf("auth" to auth, "ver" to ver))
-        if (ApiClient.isUnauthorized(tabsText)) unauthorized = true
-        else if (tabsText != null) {
-            val tabs = parseTabs(tabsText)
-            if (vehs.isNotEmpty()) {
-                val tab = DispatchParser.findTodayTab(tabs, today)
-                if (tab != null) {
-                    val csv = ApiClient.get("read", mapOf("auth" to auth, "ver" to ver, "tab" to tab))
-                    if (ApiClient.isUnauthorized(csv)) unauthorized = true
-                    else if (csv != null) {
-                        val head = csv.trimStart()
-                        if (head.isNotEmpty() && !head.startsWith("{") && !head.startsWith("<")) {
-                            val grid = DispatchParser.parseCsv(csv)
-                            if (DispatchParser.isDispatch(grid)) {
-                                val items = DispatchParser.runsForVehicles(grid, vehs)
-                                processDispatch(p, today.toString(), items)
-                                processReminders(p, today.toString(), now.hour * 60 + now.minute, items)
+        if (inWindow) {
+            // 1) 탭 목록(+vret) → 오늘 날짜 탭 → 그 탭 CSV 읽기
+            val tabsText = ApiClient.get("tabs", mapOf("auth" to auth, "ver" to ver))
+            if (ApiClient.isUnauthorized(tabsText)) unauthorized = true
+            else if (tabsText != null) {
+                processVretJson(p, tabsText, "vret", today.toString())
+                val tabs = parseTabs(tabsText)
+                if (vehs.isNotEmpty()) {
+                    val tab = DispatchParser.findTodayTab(tabs, today)
+                    if (tab != null) {
+                        val csv = ApiClient.get("read", mapOf("auth" to auth, "ver" to ver, "tab" to tab))
+                        if (ApiClient.isUnauthorized(csv)) unauthorized = true
+                        else if (csv != null) {
+                            val head = csv.trimStart()
+                            if (head.isNotEmpty() && !head.startsWith("{") && !head.startsWith("<")) {
+                                val grid = DispatchParser.parseCsv(csv)
+                                if (DispatchParser.isDispatch(grid)) {
+                                    val items = DispatchParser.runsForVehicles(grid, vehs)
+                                    processDispatch(p, today.toString(), items)
+                                    processReminders(p, today.toString(), now.hour * 60 + now.minute, items)
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // 2) 긴급 공지 — 직책과 무관하게 모든 계정
-        if (!unauthorized) {
-            val noticeText = ApiClient.get("notice", mapOf("auth" to auth, "ver" to ver))
-            if (ApiClient.isUnauthorized(noticeText)) unauthorized = true
-            else if (noticeText != null) processNoticeJson(p, noticeText)
+            // 2) 긴급 공지 — 직책과 무관하게 모든 계정
+            if (!unauthorized) {
+                val noticeText = ApiClient.get("notice", mapOf("auth" to auth, "ver" to ver))
+                if (ApiClient.isUnauthorized(noticeText)) unauthorized = true
+                else if (noticeText != null) processNoticeJson(p, noticeText)
+            }
+        } else {
+            // 09:00~18:00 밖 — 배차·공지는 쉬지만, 복귀 알림은 퇴근길 등 18시 이후에도 온다.
+            // vret 만 가볍게 읽어 새 복귀 출발을 알린다(웹 정책과 같다 — 시간 제한 없음).
+            val vretText = ApiClient.get("vret", mapOf("auth" to auth, "ver" to ver))
+            if (ApiClient.isUnauthorized(vretText)) unauthorized = true
+            else if (vretText != null) processVretJson(p, vretText, "returns", today.toString())
         }
         return if (unauthorized) UNAUTH_BACKOFF_MS else POLL_MS
+    }
+
+    /**
+     * ↩ 차량 복귀 출발 (v2.1.5) — tabs 응답의 `vret` 또는 vret 응답의 `returns`.
+     *  - 서비스 최초 기동·날짜가 바뀐 첫 읽기는 기준선만 잡고 울리지 않는다(배차 스냅샷과 같은 규칙).
+     *  - 이전에 없던 차량이거나 time·at 이 바뀐 차량만 새 복귀로 본다.
+     *  - 설정(복귀 알림)이 꺼져 있으면 알림을 내보내지 않지만 스냅샷은 갱신한다(켠 뒤 옛 복귀로 울리지 않게).
+     *  - 내가 누른 복귀(by == 내 직책, 또는 방금 이 기기에서 누른 차량)는 이 기기에서 생략한다.
+     */
+    private fun processVretJson(p: SharedPreferences, text: String, key: String, today: String) {
+        try {
+            val j = JSONObject(text)
+            if (!j.optBoolean("ok", false)) return
+            val o = j.optJSONObject(key) ?: return
+            val cur = ArrayList<VehicleReturn>()
+            val ks = o.keys()
+            while (ks.hasNext()) {
+                val veh = ks.next()
+                val e = o.optJSONObject(veh) ?: continue
+                val date = e.optString("date", "")
+                val time = e.optString("time", "")
+                if (date != today || time.isEmpty()) continue
+                cur.add(VehicleReturn(veh, date, time, e.optLong("at", 0L), e.optString("by", "")))
+            }
+            val savedDate = p.getString(Prefs.KEY_RET_SNAP_DATE, null)
+            val saved = p.getString(Prefs.KEY_RET_SNAP, null)
+            p.edit()
+                .putString(Prefs.KEY_RET_SNAP_DATE, today)
+                .putString(Prefs.KEY_RET_SNAP, ReturnAlertRule.encode(cur))
+                .apply()
+            if (savedDate == null || saved == null || savedDate != today) return   // 기준선만
+
+            val fresh = ReturnAlertRule.fresh(cur, ReturnAlertRule.decode(saved), today)
+            if (fresh.isEmpty()) return
+            if (!p.getBoolean(Prefs.KEY_RET_ON, true)) return
+
+            val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
+            val mineVeh = p.getString(Prefs.KEY_RET_MINE_VEH, "").orEmpty()
+            val mineAt = p.getLong(Prefs.KEY_RET_MINE_AT, 0L)
+            val nowMs = System.currentTimeMillis()
+            val toAlert = fresh.filter { !ReturnAlertRule.isMine(it, role, mineVeh, mineAt, nowMs) }
+            if (toAlert.isEmpty()) return
+
+            for (e in toAlert) {
+                Notifier.postReturn(applicationContext, ReturnAlertRule.title(e), ReturnAlertRule.body(e))
+            }
+            val sid = Prefs.retSoundId(this)
+            val first = toAlert[0]
+            SoundAlert.alert(
+                applicationContext, sid,
+                if (VoiceAlert.isVoice(sid)) VoiceText.returned(first.veh, first.time, sid) else ""
+            )
+        } catch (e: Exception) {}
     }
 
     private fun parseTabs(text: String): List<String> {

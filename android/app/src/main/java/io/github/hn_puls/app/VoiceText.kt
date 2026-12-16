@@ -84,6 +84,18 @@ object VoiceText {
         }
     }
 
+    /** ↩ 차량 복귀 출발 — 스타일별 문장 (v2.1.5) */
+    fun returned(veh: String, time: String, soundId: Int = 21): String {
+        val v = if (veh.isBlank()) "" else veh.trim() + "호"
+        val h = spokenTime(time)
+        val tail = if (h.isEmpty()) "복귀 출발" else "$h 복귀 출발"
+        return when (soundId) {
+            22 -> "$v 복귀"
+            24 -> "안녕하세요, $v 복귀 출발했습니다"
+            else -> listOf(v, tail).filter { it.isNotEmpty() }.joinToString(" ")
+        }
+    }
+
     /** 공지사항 — 스타일별 문장. 너무 길면 200자까지만 읽는다 */
     fun notice(text: String, soundId: Int = 21): String {
         val t = text.replace(Regex("\\s+"), " ").trim()

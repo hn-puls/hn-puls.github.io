@@ -29,11 +29,40 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
                 .putInt(Prefs.KEY_SOUND, s)
                 .putInt(Prefs.KEY_VER, v)
             if (a != oldAuth || r != oldRole) {
-                // 계정·직책이 바뀌면 새 기준선을 잡는다(로그인 직후 이미 있던 배차로 울리지 않게)
+                // 계정·직책이 바뀌면 새 기준선을 잡는다(로그인 직후 이미 있던 배차·복귀로 울리지 않게)
                 e.remove(Prefs.KEY_SNAP_KEYS).remove(Prefs.KEY_SNAP_DATE).remove(Prefs.KEY_NOTICE_SIG)
+                e.remove(Prefs.KEY_RET_SNAP).remove(Prefs.KEY_RET_SNAP_DATE)
             }
             e.apply()
             act.runOnUiThread { act.ensureServiceState(true) }
+        } catch (e: Exception) {}
+    }
+
+    /** ↩ 복귀 알림 설정 동기화 (v2.1.5) — 웹 ds.ret.noti.on.v1 / ds.ret.noti.snd.v1
+     *  on: '1'/'0' · snd: 1~30. 앱이 꺼진 백그라운드 서비스가 이 값을 읽어 복귀 출발을 알린다. */
+    @JavascriptInterface
+    fun syncReturn(on: String?, snd: String?) {
+        try {
+            val v = (on ?: "").trim().lowercase()
+            val isOn = !(v == "0" || v == "false" || v == "off")
+            val s = snd?.toIntOrNull()?.coerceIn(1, 30) ?: 1
+            Prefs.get(act).edit()
+                .putBoolean(Prefs.KEY_RET_ON, isOn)
+                .putInt(Prefs.KEY_RET_SND, s)
+                .apply()
+        } catch (e: Exception) {}
+    }
+
+    /** 내가 방금 누른 복귀 차량 — 이 기기 백그라운드 감시가 그 차 알림을 2분 건너뛴다 */
+    @JavascriptInterface
+    fun noteReturnTap(veh: String?) {
+        try {
+            val v = (veh ?: "").replace(Regex("\\s+"), "")
+            if (v.isEmpty()) return
+            Prefs.get(act).edit()
+                .putString(Prefs.KEY_RET_MINE_VEH, v)
+                .putLong(Prefs.KEY_RET_MINE_AT, System.currentTimeMillis())
+                .apply()
         } catch (e: Exception) {}
     }
 

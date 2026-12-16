@@ -24,6 +24,14 @@ object Prefs {
     const val KEY_NOTICE_SIG = "notice_sig"
     const val KEY_NID = "nid"
 
+    /** ↩ 복귀 알림 설정 (v2.1.5) — 웹 ds.ret.noti.on.v1 · ds.ret.noti.snd.v1 과 동기화 */
+    const val KEY_RET_ON = "ret_on"                 // Boolean — 없으면 켜짐(웹 기본값과 같다)
+    const val KEY_RET_SND = "ret_snd"               // Int 1~30 — 없으면 1
+    const val KEY_RET_SNAP = "ret_snap"             // 오늘 복귀 스냅샷 문자열
+    const val KEY_RET_SNAP_DATE = "ret_snap_date"   // 스냅샷 날짜(KST YYYY-MM-DD)
+    const val KEY_RET_MINE_VEH = "ret_mine_veh"     // 내가 방금 누른 복귀 차량
+    const val KEY_RET_MINE_AT = "ret_mine_at"       // 그때 시각(ms)
+
     /** ⏰ 미리 알림 기록 — 'reminded_2026-12-16_3329|9:10|김금숙' = true (하루에 한 번만 울린다) */
     const val PREFIX_REMINDED = "reminded_"
 
@@ -34,6 +42,12 @@ object Prefs {
 
     fun soundId(ctx: Context): Int =
         get(ctx).getInt(KEY_SOUND, 1).coerceIn(1, 30)
+
+    /** 복귀 알림 켜짐 여부 — 저장 전(기본)에는 웹처럼 켜짐 */
+    fun retNotiOn(ctx: Context): Boolean = get(ctx).getBoolean(KEY_RET_ON, true)
+
+    /** 복귀 알림음 1~30 — 기본 1번(맑은 차임) */
+    fun retSoundId(ctx: Context): Int = get(ctx).getInt(KEY_RET_SND, 1).coerceIn(1, 30)
 
     /** 한국 시간 09:00~18:00 (같은 초 단위까지, 웹앱 sndAlertOk 와 같은 기준) */
     fun inAlertWindow(now: ZonedDateTime = ZonedDateTime.now(KST)): Boolean {

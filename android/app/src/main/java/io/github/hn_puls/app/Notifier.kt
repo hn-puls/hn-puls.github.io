@@ -19,7 +19,8 @@ object Notifier {
     const val CH_SERVICE = "hn_puls_service"
     const val SERVICE_NOTIF_ID = 7101
 
-    private val VIBE_PATTERN = longArrayOf(0, 250, 150, 250)
+    /** v2.1.5 — 짧은 울림 패턴 → 길게 한 번(700ms) */
+    private val VIBE_PATTERN = longArrayOf(0, 700)
 
     fun ensureChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
@@ -103,6 +104,33 @@ object Notifier {
     fun postReminder(ctx: Context, title: String, body: String, notifId: Int = -1) {
         ensureChannels(ctx)
         val id = if (notifId > 0) notifId else nextId(ctx)
+        val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setColor(ContextCompat.getColor(ctx, R.color.brand))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(VIBE_PATTERN)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setAutoCancel(true)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(false)
+            .setContentIntent(contentIntent(ctx, id))
+            .build()
+        n.flags = n.flags or Notification.FLAG_SHOW_LIGHTS
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm?.notify(id, n)
+    }
+
+    /** ↩ 차량 복귀 출발 — 「[3329 복귀] 18:40 복귀 출발」 (v2.1.5)
+     *  배차 미리 알림과 같은 채널·진동을 쓰고 건별 고유 ID 라서 알림창에 차마다 따로 남는다. */
+    fun postReturn(ctx: Context, title: String, body: String) {
+        ensureChannels(ctx)
+        val id = nextId(ctx)
         val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .setColor(ContextCompat.getColor(ctx, R.color.brand))

@@ -11,6 +11,8 @@ import android.os.VibratorManager
 /** 폰의 벨소리/진동/무음 모드에 맞춰 소리·진동을 낸다 (웹앱 규칙 그대로) */
 object SoundAlert {
     private val SHORT_VIBE = longArrayOf(0, 200, 100, 200)
+    /** v2.1.5 — 알림음이 울릴 때 진동도 길게 한 번(700ms) 함께 */
+    private val LONG_VIBE = longArrayOf(0, 700)
 
     fun vibrate(ctx: Context, pattern: LongArray) {
         try {
@@ -34,7 +36,7 @@ object SoundAlert {
         val v = id.coerceIn(1, 30)
         when {
             VoiceAlert.isVoice(v) -> VoiceAlert.speak(ctx, VoiceText.preview(v), v)
-            v == 10 -> vibrate(ctx, SHORT_VIBE)
+            v == 10 -> vibrate(ctx, LONG_VIBE)
             else -> SoundSynth.play(ctx, v)
         }
     }
@@ -55,17 +57,19 @@ object SoundAlert {
         val v = id.coerceIn(1, 30)
         when (mode) {
             AudioManager.RINGER_MODE_NORMAL -> {
+                // v2.1.5 — 알림음이 울릴 때(벨소리 모드) 진동도 길게 한 번(700ms) 함께
+                vibrate(ctx, LONG_VIBE)
                 when {
-                    // '진동만' — 채널 진동이 꺼져 있을 때만 직접 진동
-                    v == 10 -> if (!channelVibrates(ctx)) vibrate(ctx, SHORT_VIBE)
-                    // 21~30번 — 내장 음성 파일을 알림 스트림으로 바로 재생한다(실패 시에만 TTS·고유 멜로디)
+                    // '진동만' — 위의 긴 진동 하나로 끝(소리 없음)
+                    v == 10 -> {}
+                    // 21~30번 — 내장 3초 알람 mp3(res/raw/v21~v30.mp3)를 알림 스트림으로 바로 재생
                     VoiceAlert.isVoice(v) -> VoiceAlert.speak(ctx, if (speech.isBlank()) "배차 알림입니다" else speech, v)
                     else -> SoundSynth.play(ctx, v)
                 }
             }
             AudioManager.RINGER_MODE_VIBRATE -> {
-                // 채널에 진동 패턴이 있어 시스템이 진동시킨다. 혹시 채널 진동이 꺼졌으면 직접 울린다.
-                if (!channelVibrates(ctx)) vibrate(ctx, longArrayOf(0, 300, 150, 300))
+                // 진동 모드 — 소리 없이 길게 한 번(700ms). 채널 진동과 겹쳐도 길게 한 번이 느껴지게 한다.
+                vibrate(ctx, LONG_VIBE)
             }
             else -> {
                 // RINGER_MODE_SILENT — 소리·진동 없이 알림만 남긴다
