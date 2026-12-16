@@ -851,6 +851,17 @@ html[data-theme="dark"] .ntcpop-eb,html[data-theme="dark"] .ntcpop-eb svg{color:
 html[data-theme="dark"] .notice .ni{color:#FFC078}
 .notice .ni svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .notice .nt{flex:1 1 auto;min-width:0;font-size:.82rem;font-weight:650;line-height:1.45;letter-spacing:-.015em;color:var(--t1);word-break:keep-all;overflow-wrap:anywhere}
+/* ── 첫 화면 원버튼 「배차 알림 켜기」 (헤더 바로 아래 한 줄) ──
+   아직 이 기기가 알림을 안 켰을 때만 그린다 — 켜고 나면 사라져 화면을 차지하지 않는다. */
+.notibar{padding:0 .75rem .45rem}
+.notibar>button{width:100%;display:flex;align-items:center;justify-content:center;gap:.4rem;
+  height:2.4rem;padding:0 .8rem;border:1px solid transparent;border-radius:.72rem;
+  background:var(--acc);color:#fff;font-size:.85rem;font-weight:740;letter-spacing:-.02em;
+  box-shadow:0 2px 6px rgba(49,130,246,.22);cursor:pointer}
+.notibar>button:active{background:var(--acc-d);transform:scale(.995)}
+.notibar>button:disabled{opacity:.66;box-shadow:none}
+.notibar svg{flex:0 0 auto;width:1.02rem;height:1.02rem;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+html[data-theme="dark"] .notibar>button{box-shadow:0 2px 8px rgba(0,0,0,.34)}
 
 /* ── 차량 메모 칩 (헤더 둘째 줄 왼쪽) ── */
 .vbar{display:flex;align-items:center;min-width:0}
@@ -1182,6 +1193,12 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
     </div>
   </div>
   <div class="notice" id="notice" hidden aria-live="polite"></div>
+  <div class="notibar" id="noti_bar" hidden>
+    <button id="noti_bar_btn" data-act="notihome" aria-label="배차 알림 켜기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.9a5.5 5.5 0 0 0-5.5 5.5v3.5L5.1 16.2h13.8l-1.4-3.3V9.4A5.5 5.5 0 0 0 12 3.9z"/><path d="M9.9 18.6a2.2 2.2 0 0 0 4.2 0"/></svg>
+      <span id="noti_bar_tx">배차 알림 켜기</span>
+    </button>
+  </div>
 </header>
 
 <nav class="seg" id="seg"></nav>
@@ -6594,6 +6611,7 @@ function notiTap() {
     NOTI.busy = false;
     if (on !== null) NOTI.on = !!on;
     notiPaint();
+    notiHomeSync();                  /* 첫 화면 단추도 같이 맞춘다 */
     if (msg) toast(msg);
   }
   var regP = null;
@@ -6609,12 +6627,17 @@ function notiTap() {
   }, function () { done('알림을 바꾸지 못했습니다', null); });
 }
 
-function notiOn(reg, done) {
+function notiOn(reg, done, msgNoWin) {
   var answered = false;
   function after(perm) {
     if (answered) return;
     answered = true;
-    if (perm !== 'granted') { done('폰 설정에서 이 사이트의 알림을 허용해 주세요', false); return; }
+    if (perm !== 'granted') {
+      /* 설치형 APK 등 권한 창 자체가 안 열린 경우(default)는 그에 걸맞은 안내를 준다 */
+      done((perm === 'default') && msgNoWin ? msgNoWin
+        : '폰 설정에서 이 사이트의 알림을 허용해 주세요', false);
+      return;
+    }
     notiKey(function (key) {
       if (!key) { done('알림 준비가 되지 않았습니다 · 잠시 뒤 다시 해 보세요', null); return; }
       var p = null;
@@ -6624,6 +6647,8 @@ function notiOn(reg, done) {
       if (!p || !p.then) { done('알림을 켜지 못했습니다', false); return; }
       p.then(function (sub) {
         notiRegister(sub, true);
+        lsDel(LS_PUSH_OFF);
+        notiHomeShow(false);
         done('배차 알림을 켰습니다', true);
       }, function () { done('알림을 켜지 못했습니다', false); });
     });
@@ -6639,6 +6664,8 @@ function notiOff(sub, done) {
   function after() {
     if (end) pushGet('push_unsub', { end: end }, null);
     lsDel(LS_PUSH);
+    lsSet(LS_PUSH_OFF, '1');          /* 내가 직접 껐다 — 앱을 다시 열어도 저절로 켜지 않는다 */
+    notiHomeShow(false);
     done('배차 알림을 껐습니다', false);
   }
   try {
@@ -6700,6 +6727,73 @@ function notiCap(cb) {
     if (ok && res.veh) sndVehSet(res.veh);
     if (cb) cb(ok);
   });
+}
+
+/* ── 첫 화면 원버튼 배차 알림 ──────────────────────────────
+   설정(⚙️)까지 들어가지 않아도, 로그인하고 처음 보는 화면에서 단추 하나로
+   권한 요청 → pushManager.subscribe → 서버 등록까지 한 번에 끝낸다.
+     · 이 기기가 이미 구독 중이면 단추를 그리지 않는다(화면을 차지하지 않게 사라진다).
+     · 서버 푸시가 아직 준비되지 않았거나(?action=push_key 실패) · /tv 관제판 ·
+       알림을 지원하지 않는 폰 · 알림을 거절한 폰이면 그리지 않는다.
+     · 설정에서 직접 끈 기기(ds.push.off.v1)는 다시 권하지 않는다 — 켜고 싶을 때 설정에서 켜면 된다.
+     · 설치형 APK 처럼 권한 창이 안 열리면(default) 짧게 한 번 안내한다. */
+var LS_PUSH_OFF = 'ds.push.off.v1';   /* 사용자가 설정에서 직접 껐다 — 저절로 다시 켜지 않는다 */
+var NOTI_HOME_TX = '배차 알림 켜기';
+
+function notiHomeShow(on) {
+  var bar = byId('noti_bar');
+  if (!bar) return;
+  bar.hidden = !on;
+}
+function notiHomeBusy(on) {
+  var btn = byId('noti_bar_btn'), tx = byId('noti_bar_tx');
+  if (btn) btn.disabled = !!on;
+  if (tx) tx.textContent = on ? '켜는 중…' : NOTI_HOME_TX;
+}
+/* 지금 이 기기 상태를 보고 단추를 그릴지 정한다(켜져 있으면 숨김) */
+function notiHomeSync() {
+  notiHomeShow(false);
+  notiHomeBusy(false);
+  if (!notiSupported() || permIsTv()) return;
+  if (lsGet(LS_PUSH_OFF) === '1') return;
+  if (!notiCapCached()) return;                        /* 서버가 푸시를 아직 모른다 */
+  if (String(Notification.permission || '') === 'denied') return;
+  var regP = null;
+  try { regP = navigator.serviceWorker.getRegistration(); } catch (e) { regP = null; }
+  if (!regP || !regP.then) return;
+  regP.then(function (reg) {
+    if (!reg || !reg.pushManager) return null;
+    return reg.pushManager.getSubscription().then(function (sub) {
+      notiHomeShow(!sub);                              /* 이미 켜져 있으면 그리지 않는다 */
+      return null;
+    }, function () { return null; });
+  }, function () {});
+}
+/* 단추 하나 — 누르면 권한 요청부터 서버 등록까지 그 자리에서 끝낸다 */
+function notiHomeTap() {
+  if (NOTI.busy) return;
+  if (!notiSupported()) { toast('이 폰은 홈 화면에 추가한 뒤에 켤 수 있습니다'); return; }
+  NOTI.busy = true;
+  notiHomeBusy(true);
+  function done(msg, on) {
+    NOTI.busy = false;
+    if (on !== null) NOTI.on = !!on;
+    notiPaint();
+    if (on === true) { lsDel(LS_PUSH_OFF); notiHomeShow(false); }
+    else notiHomeSync();                             /* 실패해도 단추는 제자리에 */
+    if (msg) toast(msg);
+  }
+  var regP = null;
+  try { regP = navigator.serviceWorker.getRegistration(); } catch (e) { regP = null; }
+  if (!regP || !regP.then) { done('알림을 켤 수 없습니다', false); return; }
+  regP.then(function (reg) {
+    if (!reg || !reg.pushManager) { done('알림을 켤 수 없습니다', false); return null; }
+    return reg.pushManager.getSubscription().then(function (sub) {
+      if (sub) { notiRegister(sub, true); done('배차 알림을 켰습니다', true); return null; }
+      notiOn(reg, done, '이 앱에서는 알림 창이 안 열립니다 · 크롬에서 열어 주세요');
+      return null;
+    }, function () { done('알림을 켜지 못했습니다', null); });
+  }, function () { done('알림을 켜지 못했습니다', null); });
 }
 
 /* 관리자 — 등록된 기기로 시험 알림을 한 번 보낸다(설정도 이때 함께 마무리된다) */
@@ -7425,9 +7519,10 @@ function permOk() {
     PERMGATE.blocked = false;
     permPaint('permask', false);
     permPaint('permblock', false);
-    if (perm === 'granted') { notiAfterGrant(); return; }
+    if (perm === 'granted') { notiAfterGrant(notiHomeSync); return; }
     /* default — 시스템 권한 창이 열리지 않는 환경(설치형 APK 등): 한 번만 짧게 안내한다 */
     toast('이 환경에서는 알림 창이 열리지 않습니다 · 크롬에서 열어 주세요');
+    notiHomeSync();                   /* 첫 화면 단추는 그대로 두어 다시 시도할 수 있게 한다 */
   }
   try {
     var r = Notification.requestPermission(after);   /* 옛 브라우저: 콜백, 새 브라우저: Promise */
@@ -7455,25 +7550,30 @@ function permRetry() {
   permOk();
 }
 /* 허용된 뒤 — 서버 푸시 키가 있으면 이 기기를 등록까지(없으면 OS 알림만으로 충분) */
-function notiAfterGrant() {
-  if (!notiSupported()) return;
+function notiAfterGrant(done) {
+  var sent = false;
+  function fin() { if (sent) return; sent = true; if (done) done(); }
+  if (!notiSupported()) { fin(); return; }
+  if (lsGet(LS_PUSH_OFF) === '1') { fin(); return; }   /* 설정에서 직접 끈 기기 — 다시 켜지 않는다 */
+  if (String(Notification.permission || '') !== 'granted') { fin(); return; }
   var regP = null;
-  try { regP = navigator.serviceWorker.getRegistration(); } catch (e) { return; }
-  if (!regP || !regP.then) return;
+  try { regP = navigator.serviceWorker.getRegistration(); } catch (e) { fin(); return; }
+  if (!regP || !regP.then) { fin(); return; }
   regP.then(function (reg) {
-    if (!reg || !reg.pushManager) return null;
+    if (!reg || !reg.pushManager) { fin(); return null; }
     return reg.pushManager.getSubscription().then(function (sub) {
-      if (sub) { notiRegister(sub); return null; }
+      if (sub) { notiRegister(sub); fin(); return null; }
       notiKey(function (key) {
-        if (!key) return;
+        if (!key) { fin(); return; }
         try {
           var p = reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: notiKeyBytes(key) });
-          if (p && p.then) p.then(function (sb) { notiRegister(sb, true); }, function () {});
-        } catch (e2) {}
+          if (p && p.then) p.then(function (sb) { notiRegister(sb, true); fin(); }, fin);
+          else fin();
+        } catch (e2) { fin(); }
       });
       return null;
-    }, function () { return null; });
-  }, function () {});
+    }, function () { fin(); return null; });
+  }, fin);
 }
 
 /* ── 차량 메모 막대 (차량 선택 바 아래) ──
@@ -9279,6 +9379,7 @@ function onAction(act, el) {
   else if (act === 'delrun') armDelete('d_del', OPEN.key);
   else if (act === 'savescript') saveScriptUrl();
   else if (act === 'selfpw') selfPwTap();
+  else if (act === 'notihome') notiHomeTap();
   else if (act === 'noti') notiTap();
   else if (act === 'snd') sndPreview();
   else if (act === 'notitest') notiTest();
@@ -9496,6 +9597,7 @@ function bindEvents() {
     if (Date.now() - LAST_LOAD < 3000) return;
     loadAll(true);
     accessPing(false);                 /* 돌아온 것도 접속 한 번으로 남긴다(3분 디바운스) */
+    notiHomeSync();                    /* 폰 설정에서 알림을 바꿨을 수도 있다 — 첫 화면 단추를 다시 본다 */
     if (isAdmin()) presenceTick();     /* 관리자는 돌아오면 접속 목록을 바로 새로 읽는다 */
     if (isAdmin() && S.tab === 'admin') loadAdmin();
   }, false);
@@ -9690,7 +9792,12 @@ function startApp() {
   accessPing(true);                   /* 로그인 직후 접속 한 번 기록(관리자는 기록하지 않음) */
   loadVNotes();                       /* 차량 메모도 한 번 받아 둔다 */
   loadVehicles(true);                 /* 관리자가 바꾼 차량 목록을 따라간다 */
-  notiCap(null);                      /* 내가 알림 받는 차량(서버가 직책으로 정한다)을 받아 둔다 — 실패해도 그대로 진행 */
+  notiCap(function (okCap) {        /* 내가 알림 받는 차량(서버가 직책으로 정한다)도 함께 받아 둔다 */
+    notiHomeSync();                   /* 첫 화면 「배차 알림 켜기」 단추 — 이미 켜져 있으면 숨김 */
+    /* 권한은 허용됐는데 이 기기 등록만 아직 안 된 경우: 로그인 직후 스스로 잇는다
+       (설정에서 직접 끈 기기는 notiAfterGrant 가 건너뛴다) */
+    if (okCap) notiAfterGrant(notiHomeSync);
+  });
   wxLoad(false);                      /* 헤더의 해남 날씨 */
   wxfLoad(false);                     /* 달력의 비·눈 예보 */
   try {
