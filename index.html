@@ -1497,16 +1497,16 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
         <option value="18">18. 오르골 멜로디 (5초)</option>
         <option value="19">19. 큰 두드림 (5초)</option>
         <option value="20">20. 사이렌 약음 (5초)</option>
-        <option value="21">21. 음성 · 기본 안내</option>
-        <option value="22">22. 음성 · 간단 호출</option>
-        <option value="23">23. 음성 · 상세 읽기</option>
-        <option value="24">24. 음성 · 다정한 안내</option>
-        <option value="25">25. 음성 · 천천히 또박또박</option>
-        <option value="26">26. 음성 · 빠르고 경쾌하게</option>
-        <option value="27">27. 음성 · 차분한 낮은 톤</option>
-        <option value="28">28. 음성 · 띵동 + 음성</option>
-        <option value="29">29. 음성 · 2회 반복 안내</option>
-        <option value="30">30. 음성 · 긴급 벨 + 음성</option>
+        <option value="21">21. 음성 · 예약 추가</option>
+        <option value="22">22. 음성 · 콜 추가</option>
+        <option value="23">23. 음성 · 예약, 예약</option>
+        <option value="24">24. 음성 · 추가, 추가</option>
+        <option value="25">25. 음성 · 콜 확인</option>
+        <option value="26">26. 음성 · 예약 확인</option>
+        <option value="27">27. 음성 · 새 예약입니다</option>
+        <option value="28">28. 음성 · 새 콜입니다</option>
+        <option value="29">29. 음성 · 배차 확인해 주세요</option>
+        <option value="30">30. 음성 · 예약 들어왔습니다</option>
       </select>
       <button class="chip" data-act="snd">미리듣기</button>
     </div>
@@ -7267,8 +7267,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-16 17:48';
-var HN_SW = 'hn-puls-shell-v57';
+var HN_BUILD = '2026-12-16 18:02';
+var HN_SW = 'hn-puls-shell-v58';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -7290,16 +7290,16 @@ var SND_LIST = [
   { id: 18, name: '오르골 멜로디 (5초)' },
   { id: 19, name: '큰 두드림 (5초)' },
   { id: 20, name: '사이렌 약음 (5초)' },
-  { id: 21, name: '음성 · 기본 안내' },
-  { id: 22, name: '음성 · 간단 호출' },
-  { id: 23, name: '음성 · 상세 읽기' },
-  { id: 24, name: '음성 · 다정한 안내' },
-  { id: 25, name: '음성 · 천천히 또박또박' },
-  { id: 26, name: '음성 · 빠르고 경쾌하게' },
-  { id: 27, name: '음성 · 차분한 낮은 톤' },
-  { id: 28, name: '음성 · 띵동 + 음성' },
-  { id: 29, name: '음성 · 2회 반복 안내' },
-  { id: 30, name: '음성 · 긴급 벨 + 음성' }
+  { id: 21, name: '음성 · 예약 추가' },
+  { id: 22, name: '음성 · 콜 추가' },
+  { id: 23, name: '음성 · 예약, 예약' },
+  { id: 24, name: '음성 · 추가, 추가' },
+  { id: 25, name: '음성 · 콜 확인' },
+  { id: 26, name: '음성 · 예약 확인' },
+  { id: 27, name: '음성 · 새 예약입니다' },
+  { id: 28, name: '음성 · 새 콜입니다' },
+  { id: 29, name: '음성 · 배차 확인해 주세요' },
+  { id: 30, name: '음성 · 예약 들어왔습니다' }
 ];
 var SND_MAX = 30;
 /* 21~30 — 한국어 음성 알림 10가지의 말투. 읽는 속도·높낮이·반복·머리말

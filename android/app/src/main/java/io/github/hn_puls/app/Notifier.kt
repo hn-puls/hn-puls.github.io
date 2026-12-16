@@ -154,7 +154,7 @@ object Notifier {
         ensureChannels(ctx)
         return NotificationCompat.Builder(ctx, CH_SERVICE)
             .setSmallIcon(R.drawable.ic_stat_notify)
-            .setContentTitle("해남시각플러스")
+            .setContentTitle(ctx.getString(R.string.app_name))
             .setContentText("배차 알림 대기 중")
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
