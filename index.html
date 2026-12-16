@@ -618,6 +618,13 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 .sndfw{display:flex;align-items:center;gap:.4rem;flex:0 1 auto;min-width:0}
 #set_snd_sel{height:2rem;max-width:9.4rem;padding:0 .42rem;border-radius:.6rem;border:1px solid transparent;background:var(--fill);color:var(--t1);font-size:.8rem;font-weight:650;letter-spacing:-.01em}
 .sndfw .chip{height:2rem;flex:0 0 auto}
+/* 복귀 알림음 줄 — 30개 목록이라 이름이 길어도 좁은 폰에서 단추가 잘리지 않게 조금 좁힌다 */
+#set_vret_snd_sel{height:2rem;max-width:7.4rem;padding:0 .42rem;border-radius:.6rem;border:1px solid transparent;background:var(--fill);color:var(--t1);font-size:.78rem;font-weight:650;letter-spacing:-.01em}
+#set_vret_snd{flex-wrap:wrap;row-gap:.5rem}
+#set_vret_snd .sndfw{flex:0 0 auto;min-width:0;margin-left:auto}
+/* 좁은 폰에서 배차 알림음 줄의 「미리듣기」가 화면 밖으로 잘리지 않게 — 안 들어가면 단추만 아랫줄로 */
+#set_snd .sndfw{flex-wrap:wrap;justify-content:flex-end;row-gap:.4rem}
+#set_vret_snd_sel:disabled{opacity:.55}
 .acctmsg.bad{color:var(--warn);background:rgba(240,68,82,.08)}
 
 /* 과거 전체 검색 */
@@ -863,13 +870,32 @@ html[data-theme="dark"] .notice .ni{color:#FFC078}
 .notibar svg{flex:0 0 auto;width:1.02rem;height:1.02rem;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
 html[data-theme="dark"] .notibar>button{box-shadow:0 2px 8px rgba(0,0,0,.34)}
 
-/* ── 차량 메모 칩 (헤더 둘째 줄 왼쪽) ── */
-.vbar{display:flex;align-items:center;min-width:0}
-.vchip{display:inline-flex;align-items:center;gap:.3rem;height:1.9rem;padding:0 .62rem;border-radius:.62rem;background:var(--card);border:1px solid var(--ln);color:var(--t2);font-size:.78rem;font-weight:650;letter-spacing:-.02em;box-shadow:0 1px 1px rgba(15,23,42,.03)}
+/* ── 차량 메모 칩 · 복귀 칩 (헤더 둘째 줄 왼쪽) ── */
+.vbar{display:flex;align-items:center;gap:.3rem;min-width:0;overflow:hidden}
+.vchip{display:inline-flex;align-items:center;gap:.3rem;height:1.9rem;padding:0 .62rem;border-radius:.62rem;background:var(--card);border:1px solid var(--ln);color:var(--t2);font-size:.78rem;font-weight:650;letter-spacing:-.02em;box-shadow:0 1px 1px rgba(15,23,42,.03);flex:0 0 auto}
 .vchip:active{background:var(--fill)}
 .vchip svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .vchip.on{color:var(--acc);border-color:rgba(49,130,246,.3);background:var(--acc-weak)}
 .vchip .vd{width:.32rem;height:.32rem;border-radius:50%;background:var(--warn);margin-left:.1rem}
+/* 2026-12-16 지시: 복귀 버튼은 차량 메모 옆에 «복귀» 두 글자로 심플하게, 내 담당 차량 것 하나만.
+   누르면 그 시각이 서버(veh.return.v1)에 저장되고 관제 TV 그 차량 칸에 「18:12 복귀중」이 뜼다. */
+.vretbar{display:flex;align-items:center;gap:.3rem;min-width:0;flex:0 0 auto}
+.vretb{display:inline-flex;align-items:center;gap:.3rem;height:1.9rem;padding:0 .66rem;border-radius:.62rem;
+  background:var(--card);border:1px solid var(--ln);color:var(--t2);
+  font-size:.78rem;font-weight:750;letter-spacing:-.02em;box-shadow:0 1px 1px rgba(15,23,42,.03);white-space:nowrap}
+.vretb:active{background:var(--fill)}
+.vretb .vri{flex:0 0 auto;width:.34rem;height:.34rem;border-radius:50%;background:#C9D2DE}
+.vretb b{font-weight:800;font-variant-numeric:tabular-nums}
+/* 복귀중 — TV 띠와 같은 금빛(#FFF9E8 · #E9B01F · #6A4200) */
+.vretb.on{background:linear-gradient(180deg,#FFF9E8,#FDEFC6);border-color:#E9B01F;color:#6A4200;
+  box-shadow:0 1px 2px rgba(201,148,19,.18)}
+.vretb.on .vri{background:radial-gradient(circle at 35% 30%,#F6DD8E 0%,#D4A42A 55%,#A87A12 100%)}
+.vretb.arm{border-color:var(--warn);color:var(--warn);background:rgba(240,68,82,.08)}
+.vretb.arm .vri{background:var(--warn)}
+.vretb[disabled]{opacity:.62}
+html[data-theme="dark"] .vretb{background:var(--card);border-color:var(--ln2);color:var(--t2)}
+html[data-theme="dark"] .vretb.on{background:linear-gradient(180deg,rgba(233,176,31,.20),rgba(233,176,31,.10));border-color:#C99A1C;color:#F2C879}
+html[data-theme="dark"] .vretb.arm{color:#FF8A90;border-color:rgba(255,107,115,.5);background:rgba(255,107,115,.10)}
 
 /* ── 자주 가는 곳 칩 (배차 입력) ── */
 .favwrap{margin:.7rem 0 0}
@@ -1005,16 +1031,7 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 .rpast button{color:var(--acc);font-weight:700}
 
 /* ══ 차량 담당 연차 · 입력 중 ═════════ */
-/* v31: 배차 탭의 '고정 운행 N건 빠짐' 알림 줄(.fixbar)은 화면에서 없앴다 */
-.vretbar{display:flex;gap:.4rem;flex-wrap:wrap;margin:.5rem 0 0}
-.vretb{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:.34rem;min-height:2.7rem;padding:.5rem .8rem;border-radius:.8rem;background:linear-gradient(180deg,#FFFFFF,#F6F8FB);border:1.5px solid var(--ln2);color:var(--t1);font-size:.95rem;font-weight:800;letter-spacing:-.02em;box-shadow:0 1px 2px rgba(15,23,42,.06)}
-.vretb b{font-weight:900;font-variant-numeric:tabular-nums}
-.vretb .vri{font-size:1.05em;line-height:1}
-.vretb:active{transform:translateY(1px)}
-.vretb.on{background:linear-gradient(180deg,#0E9F6E,#0B7A56);border-color:#0B7A56;color:#FFFFFF;box-shadow:0 4px 14px rgba(11,122,86,.28)}
-.vretb[disabled]{opacity:.75}
-html[data-theme="dark"] .vretb{background:linear-gradient(180deg,#1D2330,#161B26);border-color:var(--ln2);color:var(--t1)}
-html[data-theme="dark"] .vretb.on{background:linear-gradient(180deg,#0E9F6E,#0B7A56);border-color:#0B7A56;color:#FFFFFF}
+/* v31: 배차 탭의 '고정 운행 N건 빠짐' 알림 줄(.fixbar)은 화면에서 없앴다 — 복귀 칩(.vretb)은 위 헤더(차량 메모 옆)에 있다 */
 .vleav{display:flex;gap:.3rem;flex-wrap:wrap;margin:.5rem 0 0}
 .vleav span{font-size:.72rem;font-weight:750;padding:.22rem .5rem;border-radius:.5rem;
   background:rgba(240,68,82,.09);color:#B42318;border:1px solid rgba(240,68,82,.22)}
@@ -1497,18 +1514,32 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
         <option value="18">18. 오르골 멜로디 (5초)</option>
         <option value="19">19. 큰 두드림 (5초)</option>
         <option value="20">20. 사이렌 약음 (5초)</option>
-        <option value="21">21. 음성 · 예약 추가</option>
-        <option value="22">22. 음성 · 콜 추가</option>
-        <option value="23">23. 음성 · 예약, 예약</option>
-        <option value="24">24. 음성 · 추가, 추가</option>
-        <option value="25">25. 음성 · 콜 확인</option>
-        <option value="26">26. 음성 · 예약 확인</option>
-        <option value="27">27. 음성 · 새 예약입니다</option>
-        <option value="28">28. 음성 · 새 콜입니다</option>
-        <option value="29">29. 음성 · 배차 확인해 주세요</option>
-        <option value="30">30. 음성 · 예약 들어왔습니다</option>
+        <option value="21">21. 음성 · 기본 안내</option>
+        <option value="22">22. 음성 · 간단 호출</option>
+        <option value="23">23. 음성 · 상세 읽기</option>
+        <option value="24">24. 음성 · 다정한 안내</option>
+        <option value="25">25. 음성 · 천천히 또박또박</option>
+        <option value="26">26. 음성 · 빠르고 경쾌하게</option>
+        <option value="27">27. 음성 · 차분한 낮은 톤</option>
+        <option value="28">28. 음성 · 띵동 + 음성</option>
+        <option value="29">29. 음성 · 2회 반복 안내</option>
+        <option value="30">30. 음성 · 긴급 벨 + 음성</option>
       </select>
       <button class="chip" data-act="snd">미리듣기</button>
+    </div>
+  </div>
+
+  <!-- 차량 복귀 알림 — 배차 알림과 **따로** 켜고 끄고, 소리도 따로 고른다(2026-12-16 지시).
+       담당 직원이 「복귀」를 누르면 그 차량 칸이 관제 TV에 「복귀중」으로 뜨고, 그때 이 알림이 울린다. -->
+  <div class="setrow" id="set_vret">
+    <div><div class="sl">복귀 알림</div><div class="sd" id="set_vret_st">차량이 복귀 출발하면 알려 줍니다</div></div>
+    <button class="chip" id="set_vret_btn" data-act="vretnoti">켜짐</button>
+  </div>
+  <div class="setrow" id="set_vret_snd">
+    <div><div class="sl">복귀 알림음</div><div class="sd" id="set_vret_snd_st">복귀 알림이 울릴 때 나는 소리</div></div>
+    <div class="sndfw">
+      <select id="set_vret_snd_sel" aria-label="복귀 알림음 고르기"></select>
+      <button class="chip" data-act="vretsnd">듣기</button>
     </div>
   </div>
 
@@ -4558,8 +4589,7 @@ function presenceTick() {
     if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
     if (!j || !j.ok || !j.online) return;          /* 실패하면 지금 목록을 그대로 둔다 */
     applyPresMeta(j);
-    var vch = applyVRet(j.vret);                   /* 차량 복귀 상태(같은 5초 응답에 실려 온다) */
-    for (i = 0; i < j.online.length; i++) {
+    var vch = applyVRet(j.vret);                   /* 차량 복귀 상태(같은 5초 응답에 실려 온다) */    for (i = 0; i < j.online.length; i++) {
       nm = cleanNick(j.online[i]);
       if (adm && nm === ADMIN_ROLE) continue;      /* 관리자는 목록에 넣지 않는다(스텔스) */
       if (nm && !seen[nm]) { seen[nm] = 1; list.push(nm); }
@@ -4574,7 +4604,7 @@ function presenceTick() {
     }
     PRES.editing = ed;
     setPresence(list);
-    if (vch && S.tab === 'bus' && !SHEET_OPEN) renderBus();
+    if (vch) { if (S.tab === 'bus' && !SHEET_OPEN) renderBus(); renderVBar(); }
   });
 }
 
@@ -7117,7 +7147,7 @@ function notiCap(cb) {
     /* 내가 「복귀」를 누를 수 있는 차량(관리자는 전 차량, 직원은 맡은 차량) — 옛 서버(ret 없음)면 그대로 둔다 */
     if (ok && res.ret && typeof res.ret.length === 'number') {
       var rvBefore = retVehs().join(','), rvAfter = (retVehSet(res.ret) || []).join(',');
-      if (rvBefore !== rvAfter && S.tab === 'bus' && !SHEET_OPEN) renderBus();
+      if (rvBefore !== rvAfter) renderVBar();
     }
     if (cb) cb(ok);
   });
@@ -7267,8 +7297,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-16 18:02';
-var HN_SW = 'hn-puls-shell-v58';
+var HN_BUILD = '2026-12-16 18:31';
+var HN_SW = 'hn-puls-shell-v59';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -7290,16 +7320,16 @@ var SND_LIST = [
   { id: 18, name: '오르골 멜로디 (5초)' },
   { id: 19, name: '큰 두드림 (5초)' },
   { id: 20, name: '사이렌 약음 (5초)' },
-  { id: 21, name: '음성 · 예약 추가' },
-  { id: 22, name: '음성 · 콜 추가' },
-  { id: 23, name: '음성 · 예약, 예약' },
-  { id: 24, name: '음성 · 추가, 추가' },
-  { id: 25, name: '음성 · 콜 확인' },
-  { id: 26, name: '음성 · 예약 확인' },
-  { id: 27, name: '음성 · 새 예약입니다' },
-  { id: 28, name: '음성 · 새 콜입니다' },
-  { id: 29, name: '음성 · 배차 확인해 주세요' },
-  { id: 30, name: '음성 · 예약 들어왔습니다' }
+  { id: 21, name: '음성 · 기본 안내' },
+  { id: 22, name: '음성 · 간단 호출' },
+  { id: 23, name: '음성 · 상세 읽기' },
+  { id: 24, name: '음성 · 다정한 안내' },
+  { id: 25, name: '음성 · 천천히 또박또박' },
+  { id: 26, name: '음성 · 빠르고 경쾌하게' },
+  { id: 27, name: '음성 · 차분한 낮은 톤' },
+  { id: 28, name: '음성 · 띵동 + 음성' },
+  { id: 29, name: '음성 · 2회 반복 안내' },
+  { id: 30, name: '음성 · 긴급 벨 + 음성' }
 ];
 var SND_MAX = 30;
 /* 21~30 — 한국어 음성 알림 10가지의 말투. 읽는 속도·높낮이·반복·머리말
@@ -8380,14 +8410,76 @@ function notiAfterGrant(done) {
   }, fin);
 }
 
-/* ── 차량 복귀 (장거리 복귀 알림) ───────────────────────────
-   차량 담당자(3329 관리자·대리 / 5988 팀장 / 3439 김주임)가 오늘 배차표 맨 위의 「복귀」를 누르면
-   그 시각(KST HH:MM)이 서버(veh.return.v1)에 저장되고, 관제 TV 그 차량 칸에 크게 「17:42 복귀중」이 뜬다.
+/* ── 차량 복귀 ───────────────────────────────────────────
+   2026-12-16 지시: "복귀버튼은 복귀 두글자 심플하게" · "차량 메모 옆에 복귀알림 나둘까? 버튼은 하나만 있으면 되
+   대리는 3329 김팀장은 5988 김주임은 3439니까 각자계정에서 본인이 누르면 티비용에 본인 칸에 복귀중 뜨게" ·
+   "이건 그냥 장거리 없이도 그냥 누르게 나둬".
+   → 버튼은 **차량 메모 옆**(헤더 둘째 줄 .vbar)에 **내 담당 차량 것 하나만**, 글자는 「복귀」(활성 시 「18:12 복귀중」).
+   누르면 그 시각(KST HH:MM)이 서버(veh.return.v1)에 저장되고, 관제 TV 그 차량 칸에 「18:12 복귀중」 띠가 뜬다.
    · 상태는 presence(5초 폴링) 응답의 vret 로 받는다 — 추가 요청 없음.
    · 날짜가 바뀌면(todayISO 기준) 어제 값은 그리지 않는다.
-   · 서버에 아직 기능이 없을 때(vret·ret 없음)는 버튼을 그리지 않아 기존 화면 그대로다. */
+   · 서버에 아직 기능이 없을 때(vret·ret 없음)는 칩을 그리지 않아 기존 화면 그대로다.
+   · 장거리 배차 여부는 보지 않는다 — 아무 때나 누르고, 복귀중일 때 한 번 더 누르면 해제(두 번 확인). */
 var LS_RVEH = 'ds.ret.veh.v1';
-var RET = { map: {}, busy: '', raw: '{}' };
+var RET = { map: {}, busy: '', raw: '{}', arm: '', armT: 0 };
+/* 복귀 알림(2026-12-16 지시: "복귀버튼 누르면 앱 알림도 추가") —
+   5초 폴링에서 **새로 복귀중이 된 차량**을 찾아 배차 추가 알림과 같은 방식(배너·고른 소리·알림창)으로 알린다.
+   · 앱을 열었을 때 이미 복귀중이던 차량은 기준으로만 잡고 울리지 않는다(첫 폴링 제외).
+   · 내가 방금 누른 차량은 2분 동안 알리지 않는다(내 기기에서 내 버튼에 울리지 않게). */
+var VRET_SEEN = null;              /* 마지막으로 본 복귀 상태(JSON) — null 이면 아직 기준을 안 잡았다 */
+var VRET_MINE = {};                /* 내가 방금 누른 차량: {"3329": <누른 시각 ms>} */
+/* 복귀 알림 설정(2026-12-16 지시: "복귀 알림은 따로 설정하게 해줘") — 배차 알림·알림음과 **별도**.
+   · ds.ret.noti.on.v1  '0' 이면 끔 (기본 켜짐)
+   · ds.ret.noti.snd.v1  복귀 알림음 1~30 (기본 1 · 맑은 차임) */
+var LS_VRET_ON = 'ds.ret.noti.on.v1';
+var LS_VRET_SND = 'ds.ret.noti.snd.v1';
+function vretNotiOn() {
+  try { return localStorage.getItem(LS_VRET_ON) !== '0'; } catch (e) { return true; }
+}
+function vretNotiSet(on) {
+  try { localStorage.setItem(LS_VRET_ON, on ? '1' : '0'); } catch (e) {}
+  vretSync();
+  return !!on;
+}
+function vretSndId() {
+  var v = 0;
+  try { v = sndOk(localStorage.getItem(LS_VRET_SND)); } catch (e) { v = 0; }
+  return v || 1;
+}
+function vretSndSet(id) {
+  var v = sndOk(id) || 1;
+  try { localStorage.setItem(LS_VRET_SND, String(v)); } catch (e) {}
+  vretSync();
+  return v;
+}
+function vretSndPick(val) {
+  var v = vretSndSet(val);
+  vretSync();
+  if (!sndPreviewPlay(v)) toast('이 폰에서는 소리를 낼 수 없습니다');
+}
+/* 설정 화면의 「복귀 알림」 줄을 지금 값에 맞춘다(알림음 목록도 반응형으로 같이 채운다) */
+function vretSync() {
+  var btn = byId('set_vret_btn'), st = byId('set_vret_st');
+  var sel = byId('set_vret_snd_sel'), sst = byId('set_vret_snd_st');
+  var on = vretNotiOn(), v = vretSndId(), i, opt;
+  if (btn) {
+    btn.textContent = on ? '켜짐' : '꺼짐';
+    btn.className = 'chip' + (on ? '' : ' off');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  if (st) st.textContent = on ? '복귀 출발 알림이 울립니다' : '복귀 알림을 끈 상태입니다';
+  if (sel) {
+    if (!sel.options || !sel.options.length || sel.options.length !== SND_LIST.length) {
+      var html = [];
+      for (i = 0; i < SND_LIST.length; i++) html.push('<option value="' + SND_LIST[i].id + '">' + SND_LIST[i].id + '. ' + esc(SND_LIST[i].name) + '</option>');
+      sel.innerHTML = html.join('');
+    }
+    try { sel.value = String(v); } catch (e) {}
+    sel.disabled = !on;
+  }
+  if (sst) sst.textContent = !on ? '복귀 알림이 꺼져 있어 소리를 내지 않습니다'
+    : (v === 10 ? '소리 없이 진동으로 알립니다' : (sndVoice(v) ? '음성으로 알려 줍니다' : '복귀 알림이 울릴 때 나는 소리'));
+}
 function retVehs() {
   try {
     var s = localStorage.getItem(LS_RVEH);
@@ -8417,10 +8509,46 @@ function vretMap(j) {
   }
   return out;
 }
-function applyVRet(j) {
+function applyVRet(j, quiet) {
   var m = vretMap(j), raw = JSON.stringify(m);
-  if (raw === RET.raw) return false;
+  if (raw === RET.raw) { if (VRET_SEEN === null) VRET_SEEN = raw; return false; }
+  var prev = RET.map || {}, first = (VRET_SEEN === null), fresh = [], k, e, now = Date.now ? Date.now() : 0;
   RET.raw = raw; RET.map = m;
+  VRET_SEEN = raw;
+  if (!quiet && !first) {
+    for (k in m) {
+      if (!m.hasOwnProperty(k)) continue;
+      e = m[k];
+      if (prev[k] && String(prev[k].time) === String(e.time)) continue;   /* 이미 알고 있던 복귀 */
+      if (VRET_MINE[k] && (now - VRET_MINE[k]) < 120000) continue;       /* 내가 방금 누른 차 */
+      fresh.push({ no: k, time: e.time, by: e.by || '' });
+    }
+    if (fresh.length) vretAlert(fresh);
+  }
+  return true;
+}
+/* 복귀 알림 글 — 「[3329 복귀] 18:27 복귀 출발」 */
+function vretLine(x) {
+  return '[' + String((x && x.no) || '').replace(/\s+/g, '') + ' 복귀] ' + String((x && x.time) || '') + ' 복귀 출발';
+}
+/* 새로 복귀중이 된 차량을 배차 추가 알림과 같은 방식으로 — 배너 + 복귀 알림음 + 알림창 기록.
+   소리·알림창은 설정의 「복귀 알림」이 켜져 있을 때만, 끄면 화면 배너만 남긴다. */
+function vretAlert(list) {
+  if (!list || !list.length) return false;
+  var title, body;
+  if (list.length === 1) {
+    title = vretLine(list[0]);
+    body = (list[0].by ? list[0].by + ' · ' : '') + '관제 TV에 「복귀중」으로 떴습니다';
+  } else {
+    title = '차량 ' + list.length + '대 복귀 출발';
+    body = vretLine(list[0]) + ' 외 ' + (list.length - 1) + '대';
+  }
+  sndBanner(title, body);
+  if (!vretNotiOn()) return true;                 /* 설정에서 복귀 알림을 꺼 두었다 */
+  if (isNativeApp()) return true;                 /* 네이티브: 알림창·소리는 백그라운드 서비스가 맡는다 */
+  var sid = vretSndId();
+  sndPlay(sid, sndVoice(sid) ? (vretLine(list[0]) + '.') : '');
+  sndNotify(title, body, 'vret');
   return true;
 }
 function vretOf(no) {
@@ -8428,22 +8556,26 @@ function vretOf(no) {
   if (!e || e.date !== todayISO()) return null;
   return e;
 }
-function vretBarHtml(day) {
-  /* 오늘 배차표에서만 — 다른 날짜를 볼 때는 오늘 복귀 버튼이 뜻이 없다 */
-  if (!day || day.id !== (M.today || todayISO())) return '';
-  var mine = retVehs(), out = [], i, no, e;
+function vretBarHtml() {
+  /* 차량 메모 오른쪽 — 내가 누를 수 있는 차량(서버 push_key.ret)마다 하나.
+     한 대면 「복귀」 두 글자, 관리자처럼 여러 대면 어느 차인지 알아보게 번호를 붙인다(「3329 복귀」).
+     날짜와 상관없이 늘 보인다 — 장거리 여부·배차표 날짜를 보지 않는다(2026-12-16 "그냥 누르게 나둬"). */
+  var mine = retVehs(), out = [], i, no, e, multi = mine.length > 1;
   if (!mine.length) return '';
   for (i = 0; i < mine.length; i++) {
     no = mine[i];
     e = vretOf(no);
     if (RET.busy === no) {
-      out.push('<button class="vretb on" disabled><span class="vri">🚗</span><b>' + esc(no) + '</b> 저장 중…</button>');
+      out.push('<button class="vretb on" disabled><span class="vri" aria-hidden="true"></span>저장 중…</button>');
     } else if (e) {
-      out.push('<button class="vretb on" data-act="vret" data-v="' + esc(no) + '" aria-label="' + esc(no) + ' 복귀 해제">' +
-        '<span class="vri">🚗</span><b>' + esc(no) + '</b> 복귀중 (' + esc(e.time) + ') · 해제</button>');
+      out.push('<button class="vretb on' + (RET.arm === no ? ' arm' : '') + '" data-act="vret" data-v="' + esc(no) + '"' +
+        ' aria-label="' + esc(no) + ' ' + esc(e.time) + ' 복귀중 · 해제" aria-pressed="true">' +
+        '<span class="vri" aria-hidden="true"></span>' + (multi ? esc(no) + ' ' : '') +
+        '<b>' + esc(e.time) + '</b> 복귀중</button>');
     } else {
-      out.push('<button class="vretb" data-act="vret" data-v="' + esc(no) + '" aria-label="' + esc(no) + ' 복귀">' +
-        '<span class="vri">🚗</span><b>' + esc(no) + '</b> 복귀</button>');
+      out.push('<button class="vretb" data-act="vret" data-v="' + esc(no) + '"' +
+        ' aria-label="' + esc(no) + ' 복귀" aria-pressed="false">' +
+        '<span class="vri" aria-hidden="true"></span>' + (multi ? esc(no) + ' 복귀' : '복귀') + '</button>');
     }
   }
   return '<div class="vretbar" aria-label="차량 복귀">' + out.join('') + '</div>';
@@ -8454,14 +8586,28 @@ function vretTap(no) {
   if (RET.busy) return;
   if (isReadonly()) { toast('읽기 전용 직책입니다 · 복귀 상태를 바꿀 수 없어요'); return; }
   var cur = vretOf(v), op = cur ? 'clear' : 'set';
+  /* 복귀중일 때 한 번 누르면 확인 단계 — 3.5초 안에 한 번 더 누르면 해제(잘못 눌러 TV 띠가 꺼지지 않게) */
+  if (op === 'clear' && RET.arm !== v) {
+    RET.arm = v;
+    toast(v + ' 복귀를 해제할까요? 한 번 더 누르세요');
+    if (typeof setTimeout === 'function') {
+      try { if (RET.armT) clearTimeout(RET.armT); } catch (e) {}
+      RET.armT = setTimeout(function () { RET.arm = ''; RET.armT = 0; renderVBar(); }, 3500);
+    }
+    renderVBar();
+    return;
+  }
+  RET.arm = '';
+  if (typeof setTimeout === 'function') { try { if (RET.armT) clearTimeout(RET.armT); } catch (e) {} RET.armT = 0; }
   RET.busy = v;
-  if (S.tab === 'bus' && !SHEET_OPEN) renderBus();
+  renderVBar();
   postScript({ secret: SCRIPT_SECRET, action: 'veh_return', op: op, veh: v, actor: nick() },
     function (state, res) {
       RET.busy = '';
       if (state === 'ok' && res && res.ok) {
+        if (res.op === 'set') VRET_MINE[v] = Date.now ? Date.now() : 0;   /* 내가 누른 차 — 알림 생략 */
         applyVRet(res.returns);
-        if (S.tab === 'bus' && !SHEET_OPEN) renderBus();
+        renderVBar();
         toast(res.op === 'clear' ? (v + ' 복귀를 해제했습니다') : (v + ' · ' + res.time + ' 복귀중'));
         return;
       }
@@ -8471,19 +8617,20 @@ function vretTap(no) {
       if (/readonly/i.test(err)) { setRoLocal(true); toast('읽기 전용 직책입니다 · 복귀 상태를 바꿀 수 없어요'); }
       else if (/forbidden/i.test(err)) toast('이 차량의 복귀 버튼을 누를 수 없습니다');
       else toast('복귀 상태를 저장하지 못했습니다 · 잠시 후 다시 시도해 주세요');
-      if (S.tab === 'bus' && !SHEET_OPEN) renderBus();
+      renderVBar();
     });
 }
 
 /* ── 차량 메모 막대 (차량 선택 바 아래) ──
-   메모가 하나라도 적혀 있으면 점을 찍어 눈에 띄게 한다. */
+   메모가 하나라도 적혀 있으면 점을 찍어 눈에 띄게 한다.
+   2026-12-16 지시: 바로 옆에 「복귀」 칩 — 내 담당 차량 하나만(버튼은 하나면 된다). */
 function renderVBar() {
   var box = byId('vbar');
   if (!box) return;
   var has = vnoteCount() > 0;
   box.innerHTML = '<button class="vchip' + (has ? ' on' : '') + '" data-act="vnotes">' +
     '<svg viewBox="0 0 24 24"><path d="M5.4 16.4V9.6l1.7-3.2h9.8l1.7 3.2v6.8"/><path d="M4.2 16.4h15.6M7.6 19.4v-3M16.4 19.4v-3"/><circle cx="8.4" cy="12.4" r=".9"/><circle cx="15.6" cy="12.4" r=".9"/></svg>' +
-    '차량 메모' + (has ? '<i class="vd"></i>' : '') + '</button>';
+    '차량 메모' + (has ? '<i class="vd"></i>' : '') + '</button>' + vretBarHtml();
 }
 function vnoteCount() {
   var n = 0, k;
@@ -8704,7 +8851,7 @@ function renderBus() {
       '<br><span class="hint">시트에 이 날짜 탭이 아직 없습니다.</span></div>';
     return;
   }
-  var pre = busExtras(d) + vretBarHtml(d);
+  var pre = busExtras(d);
   if (!d.total) {
     el.innerHTML = pre + '<div class="empty"><div class="ic">' + ICON.calx + '</div>' + esc(korDay(d.id) + ' (' + d.w + ')') + ' — 배차가 없습니다.</div>';
     return;
@@ -10260,6 +10407,7 @@ function onAction(act, el) {
     show(byId('set_noti_test'), setAdm);
     notiSync();
     sndSync();
+    vretSync();                       /* 「복귀 알림」 켜기/끄기·복귀 알림음(2026-12-16 별도 설정) */
     sndDiagSync();                    /* 음성 알림이 안 되는 폰에서 원인을 볼 수 있게 진단 줄을 채운다 */
     /* 서버가 푸시를 모르면 알림 줄은 숨긴다(알림음 줄은 그대로 — 앱이 켜져 있을 때는 그것만으로도 울린다) */
     var capNow = notiCapCached();
@@ -10282,6 +10430,8 @@ function onAction(act, el) {
   else if (act === 'notihome') notiHomeTap();
   else if (act === 'noti') notiTap();
   else if (act === 'snd') sndPreview();
+  else if (act === 'vretnoti') { var von = vretNotiSet(!vretNotiOn()); toast(von ? '복귀 알림을 켰습니다' : '복귀 알림을 껐습니다'); }
+  else if (act === 'vretsnd') { if (!vretNotiOn()) { toast('복귀 알림이 꺼져 있습니다'); } else if (!sndPreviewPlay(vretSndId())) toast('이 폰에서는 소리를 낼 수 없습니다'); }
   else if (act === 'vdiag') sndDiagSync();
   else if (act === 'notitest') notiTest();
   else if (act === 'clearEdits') clearEditsTap();
@@ -10478,6 +10628,7 @@ function bindEvents() {
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t && t.id === 'set_snd_sel') sndPick(t.value);
+    if (t && t.id === 'set_vret_snd_sel') vretSndPick(t.value);
     if (t && t.id === 'fx_date' && /^\d{4}-\d{2}-\d{2}$/.test(String(t.value || ''))) {
       FXRUN.date = String(t.value); FXRUN.msg = ''; if (isAdmin()) renderAdmin();
     }

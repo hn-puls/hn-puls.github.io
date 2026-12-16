@@ -33,8 +33,9 @@ function pushPendingFor_(sub, onlyTest) {
     e = list[i];
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
-    if (onlyTest && !e.T) continue;
+    if (onlyTest && !e.T && !pushIsVret_(e)) continue;      /* 시간 밖에도 차량 복귀는 보낸다 */
     if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(sub, e.veh)) continue;
+    if (pushIsVret_(e) && e.R && sub.role === e.R) continue;   /* 내가 누른 복귀 — 내 기기에는 안 보낸다 */
     out.push(e);
   }
   return out;
@@ -197,7 +198,7 @@ function pushMe_(auth, ver) {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   try {
-    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver) });
+    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver) });
     if (p.action === 'push_pull') return out(pushPullFor_(p.end || p.k));
     if (p.action === 'push_sub') {
       if (!authOk(p.auth, p.ver)) return unauthorized();

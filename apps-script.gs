@@ -2437,6 +2437,20 @@ function vehReturnApply(b) {
     appendLog(null, normText(a.role) || ADMIN_ROLE, '차량 복귀', veh,
       op === 'clear' ? '복귀 해제' : (hm + ' 복귀중'));
   } catch (err2) { /* 기록 때문에 저장이 실패하지 않게 */ }
+  /* 앱이 꺼져 있어도 알림이 가게 — 복귀 출발을 푸시 큐에 넣는다(2026-12-16 지시).
+     그 차량 담당 기기에만 가고, 누른 본인 직책 기기에는 가지 않는다(R). 실패해도 저장은 그대로 성공. */
+  if (lock) { /* noop — 잠금은 이미 풀었다 */ }
+  try {
+    if (typeof pushEmit_ === 'function') {
+      if (op === 'clear') {
+        /* 해제는 조용히 — 알림을 보내지 않는다 */
+      } else {
+        pushEmit_([{ tab: '', veh: veh, time: hm, name: '복귀 출발', route: '', kind: 'vret',
+          by: normText(a.role) || ADMIN_ROLE, key: 'vret|' + today + '|' + veh + '|' + hm }]);
+        try { pushFlush_(false); } catch (errF) {}
+      }
+    }
+  } catch (errP) { /* 푸시 때문에 복귀 저장이 실패하지 않게 */ }
   return { ok: true, op: op, veh: veh, date: today, time: op === 'clear' ? '' : hm,
     returns: vehReturnToday_() };
 }
@@ -4187,7 +4201,7 @@ function pushEmit_(events) {
       q.seq = (Number(q.seq) || 0) + 1;
       list.push({ s: q.seq, at: Date.now(), tab: e.tab || '', veh: e.veh || '',
         time: e.time || '', name: e.name || e.title || '', route: e.route || e.body || '', k: e.key,
-        T: e.test ? 1 : 0, K: e.kind || '', A: e.all ? 1 : 0 });
+        T: e.test ? 1 : 0, K: e.kind || '', A: e.all ? 1 : 0, R: e.by || '' });
       have[e.key] = 1;
       n++;
     }
@@ -4199,6 +4213,11 @@ function pushEmit_(events) {
     pushSetObj_(PUSH_STATE_PROP, st);
     return n;
   });
+}
+
+/* 차량 복귀 이벤트인가 — 큐에 담긴 모양(K)과 보내는 쪽 모양(kind) 둘 다 받는다 */
+function pushIsVret_(e) {
+  return !!(e && (e.kind === 'vret' || e.K === 'vret'));
 }
 
 /* 공지 이벤트인가 — 예전 모양(kind/all)과 큐에 담긴 모양(K/A) 둘 다 받는다 */
@@ -4235,6 +4254,7 @@ function pushPullFor_(who) {
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
     if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(subs[at], e.veh)) continue;   /* 그 차량 담당 직책에만 */
+    if (pushIsVret_(e) && e.R && subs[at].role === e.R) continue;   /* 내가 누른 복귀 — 내 기기에는 안 보낸다 */
     out.push({ veh: e.veh, time: e.time, name: e.name, route: e.route, tab: e.tab, test: !!e.T,
       kind: e.K || '', all: !!e.A });
   }
@@ -4258,6 +4278,14 @@ function pushMessage_(evs) {
     if (!pushIsNotice_(evs[i])) continue;
     var nt = normText(evs[i].name || evs[i].route || evs[i].title || evs[i].body || '');
     return { title: normText('[긴급 공지] ' + nt), body: nt };
+  }
+  /* 차량 복귀(장거리 복귀 출발) — 「[3329 복귀] 17:42 복귀 출발」 (2026-12-16 지시) */
+  for (i = 0; i < evs.length; i++) {
+    if (!pushIsVret_(evs[i])) continue;
+    e = evs[i];
+    return { title: normText('[' + (e.veh || '') + ' 복귀] ' + (e.time || '') + ' 복귀 출발'),
+      body: normText((e.R || e.by || '') ? ((e.R || e.by) + ' · 관제 TV에 복귀중으로 표시됩니다')
+        : '관제 TV에 복귀중으로 표시됩니다') };
   }
   function line(x) {
     var t = (x.veh || '') + ' ' + (x.time ? x.time + ' ' : '') + (x.name || '');
@@ -4421,8 +4449,9 @@ function pushPendingFor_(sub, onlyTest) {
     e = list[i];
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
-    if (onlyTest && !e.T) continue;
+    if (onlyTest && !e.T && !pushIsVret_(e)) continue;      /* 시간 밖에도 차량 복귀는 보낸다 */
     if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(sub, e.veh)) continue;
+    if (pushIsVret_(e) && e.R && sub.role === e.R) continue;   /* 내가 누른 복귀 — 내 기기에는 안 보낸다 */
     out.push(e);
   }
   return out;
