@@ -44,6 +44,9 @@ class MainActivity : Activity() {
 
         setupWebView()
 
+        // v2.1.7 — 설정 창 등에서 위아래로 스크롤할 때 "당겨서 새로고침" 동그라미가 스크롤을 가로채지 않게 끈다.
+        // (5초 자동 동기화와 앱 상단 새로고침 버튼은 그대로 동작한다)
+        swipe.isEnabled = false
         swipe.setOnRefreshListener { webView.reload() }
         swipe.setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
 

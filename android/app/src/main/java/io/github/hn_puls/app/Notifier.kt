@@ -15,7 +15,9 @@ import androidx.core.content.ContextCompat
 
 /** 정식 안드로이드 알림 — 삼성 One UI 헤드업 팝업까지 뜨는 채널 설정 */
 object Notifier {
-    const val CH_DISPATCH = "hn_puls_dispatch_v2"
+    // v2.1.7 — 기존 기기에 이미 만들어진 채널(v2)은 진동 패턴을 바꿔도 반영되지 않으므로 새 채널 ID(v3)로 만든다.
+    const val CH_DISPATCH = "hn_puls_dispatch_v3"
+    private const val LEGACY_CH_DISPATCH = "hn_puls_dispatch_v2"
     const val CH_SERVICE = "hn_puls_service"
     const val SERVICE_NOTIF_ID = 7101
 
@@ -43,6 +45,8 @@ object Notifier {
                 .build()
             dispatch.setSound(silentUri, attrs)
             nm.createNotificationChannel(dispatch)
+            // 새 채널이 만들어지면 예전 채널(v2)은 지워 설정 화면에 중복으로 남지 않게 한다
+            try { nm.deleteNotificationChannel(LEGACY_CH_DISPATCH) } catch (e: Exception) {}
 
             // ── 상시 대기 서비스 알림: 조용히 접힌 최소 중요도
             val svc = NotificationChannel(CH_SERVICE, "배차 알림 대기", NotificationManager.IMPORTANCE_MIN)

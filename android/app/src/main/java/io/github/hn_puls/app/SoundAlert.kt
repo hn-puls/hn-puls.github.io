@@ -2,8 +2,10 @@ package io.github.hn_puls.app
 
 import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -24,7 +26,27 @@ object SoundAlert {
                 (ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator) ?: return
             }
             if (!vib.hasVibrator()) return
-            vib.vibrate(VibrationEffect.createWaveform(pattern, -1))
+            val effect = VibrationEffect.createWaveform(pattern, -1)
+            when {
+                Build.VERSION.SDK_INT >= 33 -> {
+                    // v2.1.7 — 삼성 One UI(Android 13+)에서 알림 진동으로 확실히 울리도록
+                    // 알림 용도(USAGE_NOTIFICATION) 진동 속성을 함께 넘긴다.
+                    val vAttrs = VibrationAttributes.Builder()
+                        .setUsage(VibrationAttributes.USAGE_NOTIFICATION)
+                        .build()
+                    vib.vibrate(effect, vAttrs)
+                }
+                Build.VERSION.SDK_INT >= 26 -> {
+                    // API 26~32 — 알림 용도 AudioAttributes 와 함께
+                    val aAttrs = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    @Suppress("DEPRECATION")
+                    vib.vibrate(effect, aAttrs)
+                }
+                else -> vib.vibrate(effect)
+            }
         } catch (e: Exception) {
             // 진동을 못 내도 알림은 그대로
         }
@@ -34,9 +56,11 @@ object SoundAlert {
      *  21~30번은 내장 음성 파일(res/raw/v21~v30.mp3)을 알림 스트림으로 바로 재생한다(VoiceAlert). */
     fun preview(ctx: Context, id: Int) {
         val v = id.coerceIn(1, 30)
+        // v2.1.7 — 모든 번호(1~30) 미리듣기에서 실제 배차 알림과 똑같이 0.7초 × 3회 진동을 함께 울린다
+        vibrate(ctx, LONG_VIBE)
         when {
             VoiceAlert.isVoice(v) -> VoiceAlert.speak(ctx, VoiceText.preview(v), v)
-            v == 10 -> vibrate(ctx, LONG_VIBE)
+            v == 10 -> {}
             else -> SoundSynth.play(ctx, v)
         }
     }
