@@ -155,12 +155,14 @@ class MainActivity : Activity() {
         }
     }
 
-    /** 지금 저장된 로그인·권한 상태에 맞춰 상시 감시 서비스를 켜거나 끈다 */
-    fun ensureServiceState() {
+    /** 지금 저장된 로그인·권한 상태에 맞춰 상시 감시 서비스를 켜거나 끈다.
+     *  force=true 면(로그인·알림음 변경 직후) 돌고 있는 서비스에도 바로 다음 확인을 하게 알린다. */
+    fun ensureServiceState(force: Boolean = false) {
         val p = Prefs.get(this)
         val auth = p.getString(Prefs.KEY_AUTH, "").orEmpty()
         if (auth.isNotEmpty() && Prefs.notifGranted(this)) {
             if (!DispatchMonitorService.isRunning) DispatchMonitorService.start(this)
+            else if (force) DispatchMonitorService.sync(this)
         } else if (auth.isEmpty()) {
             DispatchMonitorService.stop(this)
         }

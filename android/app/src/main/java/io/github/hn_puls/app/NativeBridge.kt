@@ -33,7 +33,7 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
                 e.remove(Prefs.KEY_SNAP_KEYS).remove(Prefs.KEY_SNAP_DATE).remove(Prefs.KEY_NOTICE_SIG)
             }
             e.apply()
-            act.runOnUiThread { act.ensureServiceState() }
+            act.runOnUiThread { act.ensureServiceState(true) }
         } catch (e: Exception) {}
     }
 
