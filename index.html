@@ -1384,6 +1384,11 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   <h2 id="c_name">—</h2>
   <div class="ctags" id="c_tags"></div>
 
+  <div class="blk" id="c_rideBlk" hidden>
+    <div class="lb">이용 기록</div>
+    <div class="val2" id="c_rideSum"></div>
+  </div>
+
   <div class="blk" id="c_phBlk1">
     <div class="lb">전화</div>
     <div class="callwrap">
@@ -3122,7 +3127,8 @@ var AUTH_V = 5;   /* 인증 저장 포맷 버전 — v:1~v:4 기기는 한 번 �
                   v:5 그대로 두고 ver(강제 로그아웃 세대)·ro(읽기 전용) 칸만 더했다 — 기존 기기는 다시 잠기지 않는다 */
 
 var S = { tab: 'bus', date: null, veh: 'all', q: '', fs: 'md', theme: 'auto', calY: 0, calM: 0, sel: null, telCap: 40 };
-var M = { days: [], byId: {}, cals: [], contacts: [], byName: {}, byNm: {}, holidays: {}, vehicles: [], tabs: [], newest: 0, loaded: false };
+var M = { days: [], byId: {}, cals: [], contacts: [], byName: {}, byNm: {}, holidays: {}, vehicles: [], tabs: [], newest: 0, loaded: false,
+  rideStats: null, lastRide: {}, rideCount: {}, recent: {} };
 var LD = { busy: false, failed: false, names: [], map: {}, at: 0 };
 var LAST_LOAD = 0;
 var EDITS = { items: [] };
@@ -3592,6 +3598,7 @@ function loadAll(force) {
   LOADING_SINCE = Date.now();
   setBusy(!M.loaded);
   LD.failed = false;
+  loadRideStats(true);          /* 숨긴 지난 날짜까지 합친 이용자별 이용 통계 — 탭 읽기와 나란히 받아 둔다 */
   if (paintFromCache()) {
     if (!S.date) S.date = defaultDate();
     setBusy(false);
@@ -3684,36 +3691,107 @@ function rebuild() {
   }
 }
 
-/* 이용자별 최근 탑승일·최근 배차 — 연락처 카드의 '최근 이용 12/14' 와 '최근 배차 5건'에 쓴다.
-   배차 탭 모델(M.days)만 본다(지난 탭은 서버가 숨겨 목록에서 빠진다). */
+/* 이용자 이름 비교용 키 — 공백·보이지 않는 문자를 모두 뺀다(서버 normKey 와 같은 규칙) */
+function rideNameKey(name) {
+  return String(name == null ? '' : name).replace(/[\s\u00a0\u200b\u200c\u200d\ufeff]+/g, '');
+}
+/* 시간 비교용 키 — HH:MM 으로 맞춘다(서버 normTime 과 같은 모양) */
+function rideTimeKey(t) {
+  var v = timeVal(t);
+  return v || String(t == null ? '' : t).replace(/\s+/g, '');
+}
+/* 배차 한 줄의 중복 판정 키 — 날짜|시간|차량|이름 (서버 rideKey_ 와 같은 모양) */
+function rideKeyOf(d, veh, time, name) {
+  return String(d || '') + '|' + rideTimeKey(time) + '|' +
+    String(veh || '').replace(/\s+/g, '') + '|' + rideNameKey(name);
+}
+
+/* 이용자별 최근 탑승일·총 이용 횟수·최근 배차 — 연락처 카드의 '최근 이용 12/14 · 총 12회' 와
+   상세의 '최근 배차 5건'에 쓴다.
+   · 서버 ride_stats(M.rideStats)는 숨긴 지난 날짜 탭·지워진 탭의 스냅샷까지 합친 기록이다.
+   · 지금 보이는 탭(M.days)의 '오늘 이후' 기록은 서버가 이미 센 배차(liveKeys·최근 목록)와
+     '날짜|시간|차량|이름' 키가 같은 것만 건너뛰고 새 배차만 더한다(중복 없이 합산).
+   · 서버에 ride_stats 가 없으면(배포 전 서버·오프라인) 예전처럼 M.days 만으로 계산한다. */
 function buildRideIndex() {
-  var last = {}, list = {}, i, j, k, d, v, r, nm;
-  for (i = 0; i < M.days.length; i++) {
-    d = M.days[i];
-    for (j = 0; j < d.vehicles.length; j++) {
-      v = d.vehicles[j];
-      for (k = 0; k < (v.runs || []).length; k++) {
-        r = v.runs[k];
-        nm = String(r.name || '').replace(/\s+/g, '');
-        if (!nm) continue;
-        if (!list[nm]) list[nm] = [];
-        list[nm].push({ d: d.id, veh: v.no, run: r });
-        if (!last[nm] || d.id > last[nm]) last[nm] = d.id;
+  var byNm = {}, i, j, k, d, v, r, nm, key, s2;
+  function slot(nmk, disp) {
+    if (!byNm[nmk]) byNm[nmk] = { name: disp || nmk, last: '', total: 0, recent: [], seen: {} };
+    else if (!byNm[nmk].name && disp) byNm[nmk].name = disp;
+    return byNm[nmk];
+  }
+
+  /* 1) 서버 통계 — 숨긴 날짜·스냅샷까지 포함 */
+  var srv = M.rideStats;
+  var hasSrv = !!(srv && srv.people && typeof srv.people === 'object');
+  var liveSeen = {}, srvDates = {}, srvName = '';
+  if (hasSrv) {
+    for (i = 0; i < (srv.liveKeys || []).length; i++) liveSeen[String(srv.liveKeys[i])] = 1;
+    for (i = 0; i < (srv.dates || []).length; i++) srvDates[String(srv.dates[i])] = 1;
+    for (nm in srv.people) {
+      if (!srv.people.hasOwnProperty(nm)) continue;
+      var p = srv.people[nm] || {};
+      srvName = p.name || nm;
+      var sl = slot(nm, srvName);
+      sl.total = parseInt(p.totalCount, 10) || 0;
+      if (p.lastDate) sl.last = String(p.lastDate);
+      var rec = (p.recent && p.recent.length) ? p.recent : [];
+      for (i = 0; i < rec.length; i++) {
+        var it = rec[i] || {};
+        var rd = String(it.date || ''), rt = it.time || '', rv = String(it.veh || '');
+        key = rideKeyOf(rd, rv, rt, srvName);
+        if (sl.seen[key]) continue;
+        sl.seen[key] = 1;
+        sl.recent.push({ d: rd, veh: rv, run: { time: rt, name: srvName, route: it.route || '', key: '' } });
       }
     }
   }
-  for (nm in list) {
-    if (!list.hasOwnProperty(nm)) continue;
-    list[nm].sort(function (a, b) {
-      if (a.d !== b.d) return a.d < b.d ? 1 : -1;              /* 최신 날짜부터 */
+
+  /* 2) 지금 보이는 배차(M.days) — 오늘 이후 기록 중 서버가 아직 안 센 배차만 더한다 */
+  var today = M.today || todayISO();
+  var hasLive = hasSrv && Object.prototype.toString.call(srv.liveKeys) === '[object Array]';
+  for (i = 0; i < M.days.length; i++) {
+    d = M.days[i];
+    if (hasSrv && String(d.id) < today) continue;         /* 지난 날짜는 서버(스냅샷·숨긴 탭) 기록이 맡는다 */
+    for (j = 0; j < (d.vehicles || []).length; j++) {
+      v = d.vehicles[j];
+      for (k = 0; k < (v.runs || []).length; k++) {
+        r = v.runs[k];
+        nm = rideNameKey(r.name);
+        if (!nm) continue;
+        key = rideKeyOf(d.id, v.no, r.time, r.name);
+        if (hasSrv) {
+          if (hasLive && liveSeen[key]) continue;         /* 서버가 보이는 탭에서 이미 센 배차 */
+          if (!hasLive && srvDates[String(d.id)]) continue; /* liveKeys 없는 응답 — 날짜라도 겹치면 건너뜀 */
+        }
+        s2 = slot(nm, r.name);
+        if (s2.seen[key]) continue;                       /* 최근 목록·다른 탭과 같은 배차 */
+        s2.seen[key] = 1;
+        s2.total += 1;
+        if (!s2.last || String(d.id) > s2.last) s2.last = String(d.id);
+        s2.recent.push({ d: d.id, veh: String(v.no || ''), run: r });
+      }
+    }
+  }
+
+  /* 3) 사람별로 최근 배차 정렬(최신 날짜·같은 날 늦은 시간부터)하고 최근 5건만 남긴다 */
+  var last = {}, list = {}, count = {};
+  for (nm in byNm) {
+    if (!byNm.hasOwnProperty(nm)) continue;
+    var e = byNm[nm];
+    e.recent.sort(function (a, b) {
+      if (a.d !== b.d) return a.d < b.d ? 1 : -1;
       var ka = runMinutes(a.run.time), kb = runMinutes(b.run.time);
       if (ka < 0) ka = 1e6;
       if (kb < 0) kb = 1e6;
       return kb - ka;
     });
-    if (list[nm].length > 12) list[nm] = list[nm].slice(0, 12);
+    if (e.recent.length > 5) e.recent = e.recent.slice(0, 5);
+    if (e.last) last[nm] = e.last;
+    count[nm] = e.total;
+    list[nm] = e.recent;
   }
   M.lastRide = last;
+  M.rideCount = count;
   M.recent = list;
 }
 
@@ -4531,6 +4609,7 @@ function refreshTabThen(tabName, cb) {
     if (dropped) { saveEdits(); renderEditCount(); }
     rebuild();
     renderAll();
+    loadRideStats(true);        /* 오늘 배차가 바뀌었으니 이용 통계도 새로 받는다 */
     sndCheck(false);            /* 오늘 배차에 새 줄이 생겼으면 고른 알림음 */
     if (cb) cb(dropped > 0);
   });
@@ -4639,6 +4718,7 @@ function pollTick() {
   wxLoad(false);                    /* 10분마다 날씨를 새로 받아 헤더 배지를 맞춘다 */
   groupTick();                      /* 정오(12:00)가 지나면 오전/오후 순서를 스스로 바꾼다 */
   if (POLL.n % 120 === 0) loadVehicles(true);
+  if (POLL.n % POLL_FULL_EVERY === 0) loadRideStats(false);
   /* 응답이 안 와 멈춘 읽기·폴링은 버리고 다시 돈다(한 번 막히면 영영 안 도는 것을 막는다) */
   if (LOADING > 0 && LOADING_SINCE && now - LOADING_SINCE > 30000) { LOADING = 0; LOADING_SINCE = 0; }
   if (POLL.busy && POLL.since && now - POLL.since > 25000) POLL.busy = false;
@@ -7446,8 +7526,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-16 20:45';
-var HN_SW = 'hn-puls-shell-v64';
+var HN_BUILD = '2026-12-16 21:00';
+var HN_SW = 'hn-puls-shell-v65';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -9076,6 +9156,7 @@ function busExtras(d) {
 
 function renderTel() {
   var box = byId('cres'), q = String(S.q || '').trim();
+  if (!RS.busy && (!RS.at || Date.now() - RS.at > 60000)) loadRideStats(false);
   show(byId('cqClr'), q.length > 0);
   var out = [], i;
   if (!q) {
@@ -9140,16 +9221,26 @@ function renderTel() {
 
 /* 최근 탑승일 — '12/14' (없으면 '') */
 function lastRideText(c) {
-  var nm = String((c && c.n) || '').replace(/\s+/g, '');
+  var nm = rideNameKey(c && c.n);
   var iso = (M.lastRide || {})[nm];
   if (!iso) return '';
   var p = dateParts(iso);
   return p.m + '/' + p.d;
 }
+/* 연락처 카드·상세에 쓰는 한 줄 — '최근 이용 12/14 · 총 12회' (기록 없으면 '') */
+function rideSummaryText(c) {
+  var nm = rideNameKey(c && c.n);
+  var iso = (M.lastRide || {})[nm];
+  if (!iso) return '';
+  var p = dateParts(iso);
+  var n = (M.rideCount || {})[nm];
+  if (n == null) n = 0;
+  return '최근 이용 ' + p.m + '/' + p.d + ' · 총 ' + n + '회';
+}
 function crow(c) {
   var ph = (c.p && c.p.length) ? c.p[0] : '';
   var gd = (c.gd && c.gd.length) ? c.gd[0] : '';
-  var nm = String(c.n || '?'), sum = 0, j, last = lastRideText(c);
+  var nm = String(c.n || '?'), sum = 0, j, last = rideSummaryText(c);
   for (j = 0; j < nm.length; j++) sum += nm.charCodeAt(j);
   var av = 'av' + (sum % 4 === 0 ? '' : ' v' + (sum % 4 + 1));
   /* 이름 옆 배지 — 명부(이용자 입력셀)의 수급자·재가. 없으면 이름만(행 높이 그대로) */
@@ -9163,7 +9254,7 @@ function crow(c) {
     '<div class="' + av + '">' + esc(nm.charAt(0)) + '</div>' +
     '<div class="cn"><span class="cnm"><b>' + esc(c.n) + '</b>' + nmB + '</span>' +
     '<span>' + esc(c.ad || (c.g || '')) + '</span>' +
-    (last ? '<span class="last">최근 이용 ' + esc(last) + '</span>' : '') + '</div>' +
+    (last ? '<span class="last">' + esc(last) + '</span>' : '') + '</div>' +
     '<div class="cp">' + cpHtml + '</div></div>';
 }
 
@@ -9942,8 +10033,13 @@ function openContact(cid) {
     byId('c_google').setAttribute('href', 'https://www.google.com/maps/search/?api=1&query=' + q);
   } else show(byId('c_adBlk'), false);
 
-  /* 최근 배차 5건 — 오늘 앞뒤를 가리지 않고 최신 날짜부터. 누르면 그 배차로 간다 */
-  var rec = (M.recent || {})[String(c.n).replace(/\s+/g, '')] || [], html = [];
+  /* 최근 이용 요약 — 목록 카드와 같은 문구('최근 이용 12/14 · 총 12회') */
+  var rsum = rideSummaryText(c);
+  if (rsum) { show(byId('c_rideBlk'), true); byId('c_rideSum').textContent = rsum; }
+  else show(byId('c_rideBlk'), false);
+
+  /* 최근 배차 5건 — 오늘 앞뒤를 가리지 않고 최신 날짜부터(숨긴 지난 날짜 기록 포함). 누르면 그 배차로 간다 */
+  var rec = (M.recent || {})[rideNameKey(c.n)] || [], html = [];
   if (rec.length) {
     show(byId('c_runBlk'), true);
     byId('c_runlb').textContent = '최근 배차 ' + rec.length + '건';
@@ -10966,6 +11062,30 @@ function wxfLoad(force) {
     try { lsSet(LS_WXF, JSON.stringify({ at: WXF.at, days: days })); } catch (e4) {}
     wxfRender();
   }, 9000);
+}
+
+/* 이용자별 배차 이용 통계 — 서버 ?action=ride_stats (숨긴 지난 날짜 탭·스냅샷까지 합산).
+   받아 오면 M.rideStats 에 두고 buildRideIndex 로 다시 합산한다 — 연락처 카드·상세가 바로 갱신된다. */
+var RS = { busy: false, at: 0, ok: false };
+function loadRideStats(force) {
+  if (!SCRIPT_URL || !authToken()) return;
+  if (RS.busy) return;
+  if (!force && RS.at && (Date.now() - RS.at) < 15000) return;
+  RS.busy = true;
+  xhrText(SCRIPT_URL + '?action=ride_stats&auth=' + encodeURIComponent(authToken()) + verParam() +
+    '&_=' + (Date.now ? Date.now() : 0), function (text) {
+    RS.busy = false;
+    RS.at = Date.now();
+    if (isUnauthorized(text)) { authLost(); return; }
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (j && j.ok && j.people && typeof j.people === 'object') {
+      M.rideStats = j;
+      RS.ok = true;
+      buildRideIndex();
+      if (S.tab === 'tel') renderTel();
+    }
+  }, 15000);
 }
 
 function loadVehicles(force) {

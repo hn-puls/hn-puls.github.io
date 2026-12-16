@@ -137,7 +137,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v22';
-var BUILD = 'v22-2026-12-16c';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v22-2026-12-16d';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -609,6 +609,7 @@ function doGetMain(e) {
       return out(adminLogs(p.limit, p.auth));
     }
     if (p.action === 'reserve') return out(reserveLoad());
+    if (p.action === 'ride_stats') return out(rideStats_());
     if (p.action === 'admin_month') {
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
       return out(adminMonth(p));
@@ -640,7 +641,7 @@ function doGetMain(e) {
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
       auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
         'vehicles', 'cal_ensure', 'admin_logs', 'admin_stats', 'admin_trash', 'admin_search', 'admin_sheets',
-        'admin_hidepast', 'reserve', 'admin_month', 'admin_year', 'vret'],
+        'admin_hidepast', 'reserve', 'admin_month', 'admin_year', 'vret', 'ride_stats'],
       writes: ['dispatch', 'calendar', 'vehicle', 'admin', 'reserve', 'contact', 'self_password', 'veh_return'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
@@ -3509,6 +3510,141 @@ function adminStats(p) {
   return res;
 }
 
+
+/* ═══════════ 이용자별 배차 이용 통계 (?action=ride_stats) ═══════════
+   연락처 화면이 숨긴 지난 날짜 탭까지 합쳐 '최근 이용 MM/DD · 총 N회' 와 '최근 배차 5건'을 보여 줄 때 쓴다.
+   · 숨긴 지난 날짜 탭·지워진 탭의 배차는 스냅샷(stats.snap.v1.<날짜>)에서 센다.
+   · 스냅샷이 없는 숨긴 날짜 탭은 그 탭을 직접 읽어 더한다(읽은 뒤 스냅샷으로도 남겨 둔다).
+   · 지금 보이는 날짜 탭은 그 내용을 그대로 읽어 더한다(스냅샷보다 최신일 수 있다).
+   · 같은 배차는 '날짜|시간|차량|이름' 키 하나로 센다 — 스냅샷과 탭이 겹쳐도 한 번만 센다.
+   · 로그인한 직책이면 누구나 읽는다(관리자 전용 아님 — 연락처 화면이 쓰는 자료).
+   응답: { ok:true, dates:[…], total, liveKeys:[…],
+           people:{ '이름(공백 뺀 키)': { name, lastDate, totalCount,
+                     recent:[{date, time, veh, route}, … 최대 5건(최신 날짜·늦은 시간부터)] } }, … }
+   · liveKeys — 지금 보이는 날짜 탭에서 센 배차 키 목록. 화면은 M.days 의 '오늘 이후' 기록을
+     이 키와 대조해 이미 센 배차는 건너뛰고 새 배차만 더한다(중복 합산 방지). */
+
+var RIDE_RECENT_MAX = 5;
+
+/* 배차 한 줄의 중복 판정 키 — 날짜|시간|차량|이름 (화면 index.html 의 rideKeyOf 와 같은 모양) */
+function rideKey_(date, veh, time, name) {
+  return normText(date) + '|' + normTime(time) + '|' +
+    normText(veh).replace(/\s+/g, '') + '|' + normKey(name);
+}
+
+function rideStatAdd_(st, date, veh, time, name, route, isLive) {
+  date = normText(date);
+  var nm = normKey(name);
+  if (!nm || !date) return;
+  var key = rideKey_(date, veh, time, name);
+  if (isLive && !st.liveSeen[key]) { st.liveSeen[key] = 1; st.liveKeys.push(key); }
+  if (st.seen[key]) return;
+  st.seen[key] = 1;
+  st.dates[date] = 1;
+  var p = st.people[nm];
+  if (!p) { p = st.people[nm] = { name: normText(name), lastDate: '', totalCount: 0, rides: [] }; }
+  if (!p.name) p.name = normText(name);
+  p.totalCount += 1;
+  if (!p.lastDate || date > p.lastDate) p.lastDate = date;
+  p.rides.push({ date: date, time: normTime(time) || normText(time), veh: normText(veh), route: normText(route) });
+}
+
+function rideStatsFromGrid_(st, date, grid, isLive) {
+  if (!grid || !date) return;
+  var s = statSnapFromGrid('__ride__', grid);
+  if (!s || !s.v) return;
+  var k, runs, r;
+  for (k in s.v) {
+    if (!s.v.hasOwnProperty(k)) continue;
+    runs = s.v[k] || [];
+    for (r = 0; r < runs.length; r++) {
+      if (!runs[r]) continue;
+      rideStatAdd_(st, date, k, runs[r][0], runs[r][1], runs[r][2], isLive);
+    }
+  }
+}
+
+function rideStats_() {
+  var st = { people: {}, seen: {}, liveSeen: {}, liveKeys: [], dates: {} };
+  var idx = statIndexLoad(), dates = idx.dates || [], i, d, snap, k, vv, runs, r;
+  var ss = null, shs = [], nm, hid, dt, grid;
+  var visTabs = [], hidTabs = [], visDate = {}, snapDate = {};
+  try { ss = SpreadsheetApp.openById(SHEET_ID); shs = ss.getSheets(); } catch (err) { shs = []; }
+  for (i = 0; i < shs.length; i++) {
+    nm = shs[i].getName();
+    if (sheetProtected_(nm)) continue;
+    dt = dateFromTabName(nm);
+    if (!dt) continue;
+    hid = false;
+    try { hid = (typeof shs[i].isSheetHidden === 'function') ? !!shs[i].isSheetHidden() : false; } catch (errH) { hid = false; }
+    if (hid) hidTabs.push({ nm: nm, date: dt });
+    else { visTabs.push({ nm: nm, date: dt }); visDate[dt] = 1; }
+  }
+  /* 1) 스냅샷 — 지금 보이는 날짜 탭이 아닌 날짜(숨긴 지난 날짜·지워진 탭)만. 보이는 날짜는 아래 3)에서 최신 내용으로 센다. */
+  for (i = 0; i < dates.length; i++) {
+    d = normText(dates[i]);
+    if (!d || visDate[d]) continue;
+    snapDate[d] = 1;
+    snap = statSnapLoad(d);
+    if (!snap || !snap.v) continue;
+    vv = snap.v;
+    for (k in vv) {
+      if (!vv.hasOwnProperty(k)) continue;
+      runs = vv[k] || [];
+      for (r = 0; r < runs.length; r++) {
+        if (!runs[r]) continue;
+        rideStatAdd_(st, d, k, runs[r][0], runs[r][1], runs[r][2], false);
+      }
+    }
+  }
+  /* 2) 숨긴 날짜 탭 — 스냅샷이 없는 탭만 직접 읽어 더한다(스냅샷이 있으면 1)에서 이미 셌다) */
+  for (i = 0; i < hidTabs.length; i++) {
+    d = hidTabs[i].date;
+    if (snapDate[d]) continue;
+    grid = null;
+    try { grid = tabGrid(hidTabs[i].nm); } catch (errG) { grid = null; }
+    if (!grid) continue;
+    snapDate[d] = 1;
+    rideStatsFromGrid_(st, d, grid, false);
+    try { statMaybeSave(hidTabs[i].nm, grid); } catch (errS) { /* 저장 실패해도 이번 응답에는 이미 셌다 */ }
+  }
+  /* 3) 지금 보이는 날짜 탭 — 최신 내용을 그대로 읽어 더하고, 그 배차 키를 liveKeys 에 남긴다 */
+  for (i = 0; i < visTabs.length; i++) {
+    d = visTabs[i].date;
+    grid = null;
+    try { grid = tabGrid(visTabs[i].nm); } catch (errV) { grid = null; }
+    if (!grid) continue;
+    rideStatsFromGrid_(st, d, grid, true);
+    try { statMaybeSave(visTabs[i].nm, grid); } catch (errS2) { /* 스냅샷 갱신 실패는 응답에 영향 없음 */ }
+  }
+  /* 사람별 최근 5건 — 최신 날짜부터, 같은 날은 늦은 시간부터 */
+  function timeOrd_(t) {
+    var s = normTime(t);
+    return s || '00:00';
+  }
+  var people = {}, names = [], nk, p, rides, total = 0;
+  for (nk in st.people) if (st.people.hasOwnProperty(nk)) names.push(nk);
+  names.sort();
+  for (i = 0; i < names.length; i++) {
+    nk = names[i]; p = st.people[nk]; rides = p.rides || [];
+    rides.sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      var ta = timeOrd_(a.time), tb = timeOrd_(b.time);
+      if (ta !== tb) return ta < tb ? 1 : -1;
+      if (a.veh !== b.veh) return a.veh < b.veh ? -1 : 1;
+      return 0;
+    });
+    p.recent = rides.slice(0, RIDE_RECENT_MAX);
+    delete p.rides;
+    people[nk] = p;
+    total += p.totalCount;
+  }
+  var ds = [], dd;
+  for (dd in st.dates) if (st.dates.hasOwnProperty(dd)) ds.push(dd);
+  ds.sort();
+  return { ok: true, dates: ds, total: total, liveKeys: st.liveKeys, people: people,
+    source: { dates: dates.length, tabs: shs.length, latest: ds.length ? ds[ds.length - 1] : '' } };
+}
 
 /* ═══════════ 달력 시트 규격 통일 · 자동 생성 (v15) ═══════════
    사용자 요청: "달력시트는 니가 자동으로 만들고 규격화 시켜줘 사이즈가 재각각이네 같은규격으로
