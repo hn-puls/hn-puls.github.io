@@ -1812,11 +1812,14 @@ function reserveKind(kind, from, to) {
 }
 
 /* ── 장거리 예약 순번(예정) ──────────────────────────────────────────────
-   장거리(관외) 예약은 차가 아직 미정이면 실제 배차에서 마지막으로 장거리를 다녀온 차의 **다음 순번**을
-   「3329 예정」처럼 붙인다. 순환: 3439(김주임) → 5988(김팀장) → 3329(박대리) → 3439 …
-   변수(순서와 상관없이 다른 차가 먼저 다녀옴)는 실제 배차 데이터에서 자동으로 다시 잡는다. */
+   장거리(관외) 예약은 차가 아직 미정이면 대기열(큐)의 맨 앞 차량을 「3329 예정」처럼 붙인다.
+   기본 순환: 3439(김주임) → 5988(김팀장) → 3329(박대리) → 3439 …
+   · 오늘까지 실제 장거리를 다녀온 이력(M.days, 은광 통학 제외)을 날짜·시간순으로 따라가며
+     다녀온 차량을 큐에서 뽑아 맨 뒤로 보낸다(변수 운행도 자동 반영).
+   · 예약 날짜에 담당이 연차(M.cals, 기존 drvLeaves 와 같은 판정)면 그 차량은 큐에 그대로
+     남겨 둔 채 건너뛰고, 연차가 아닌 다음 차량을 뽑아 예정으로 붙인 뒤 뽑힌 차량만 맨 뒤로 보낸다.
+   · 세 차량 모두 연차면 큐 맨 앞 차량을 그대로 표시한다(큐는 그대로). */
 var LONG_CYCLE = ['3439', '5988', '3329'];
-var LONG_FALLBACK = '5988';        /* 실제 장거리 배차 기록이 하나도 없을 때의 기준 — 다음 예정은 3329 */
 
 /* 그 배차 줄이 '실제 장거리 운행'인가 — 관외 지명이 있고, 매일 도는 은광학교 통학(영암 은광)은 뺀다 */
 function longRunHit(run) {
@@ -1827,39 +1830,57 @@ function longRunHit(run) {
   return true;
 }
 
-/* 가장 최근 날짜(오늘까지)에 실제 장거리를 다녀온 차량 — 없으면 ''.
-   같은 날 여러 차가 장거리를 다녀왔으면 그날 가장 늦게 출발한 장거리 운행의 차를 마지막으로 본다. */
-function longLastVeh(days, todayIso) {
-  var today = todayIso || todayISO(), bestD = '', bestV = '', bestM = -1, bestR = -1, i, j, k;
+/* 오늘까지의 실제 장거리 운행 이력을 날짜·시간순으로 따라간 대기열 — 차량 번호 배열(앞이 다음 순번).
+   기본 순환에서 시작해, 다녀온 차량을 큐에서 뽑아 맨 뒤로 보낸다. 같은 시각이면 기본 순환 순서. */
+function longQueue(days, todayIso) {
+  var today = todayIso || todayISO();
+  var q = LONG_CYCLE.slice(), ev = [], i, j, k;
   for (i = 0; i < (days || []).length; i++) {
     var d = days[i];
     if (!d || !d.id || d.id > today) continue;      /* 내일 예정표는 아직 안 다녀왔다 — 오늘까지 실제 배차만 */
     for (j = 0; j < (d.vehicles || []).length; j++) {
       var v = d.vehicles[j], no = String((v && v.no) || ''), runs = (v && v.runs) || [];
+      var rk = indexOf(LONG_CYCLE, no);
+      if (rk < 0) continue;                         /* 기본 순환 밖의 차는 큐와 상관없다 */
       for (k = 0; k < runs.length; k++) {
         if (!longRunHit(runs[k])) continue;
         var m = runMinutes(runs[k].time);
-        if (m < 0) m = 0;
-        var rk = indexOf(LONG_CYCLE, no);
-        if (d.id > bestD || (d.id === bestD && (m > bestM || (m === bestM && rk > bestR)))) {
-          bestD = d.id; bestV = no; bestM = m; bestR = rk;
-        }
+        if (m < 0) m = 1e6;                         /* 시간이 없는 줄은 그날 맨 뒤로 */
+        ev.push({ d: d.id, m: m, r: rk, no: no });
       }
     }
   }
-  return bestV;
+  ev.sort(function (a, b) {
+    if (a.d !== b.d) return a.d < b.d ? -1 : 1;
+    if (a.m !== b.m) return a.m - b.m;
+    return a.r - b.r;
+  });
+  for (i = 0; i < ev.length; i++) {
+    var at = indexOf(q, ev[i].no);
+    if (at < 0) continue;
+    q.splice(at, 1);
+    q.push(ev[i].no);
+  }
+  return q;
 }
 
-/* 지금 기준 다음 예정 차량 — 마지막 장거리 차의 다음 순번(기록이 없으면 5988 다음 = 3329) */
+/* 지금 기준 다음 예정 차량 — 대기열 맨 앞 */
 function longNextVeh(days, todayIso) {
-  var a = longLastVeh(days, todayIso), i = indexOf(LONG_CYCLE, a);
-  if (i < 0) i = indexOf(LONG_CYCLE, LONG_FALLBACK);
-  return LONG_CYCLE[(i + 1) % LONG_CYCLE.length];
+  return longQueue(days, todayIso)[0];
 }
 
-/* 미배정 장거리 예약(오늘 이후)에 순번대로 예정 차량을 붙인다.
+/* 그 날짜에 연차인 장거리 차량 번호 — 기존 연차 경고(drvLeaves: 달력 연차 + 담당 이름)와 같은 판정 */
+function longLeaveNos(iso) {
+  var lv = drvLeaves(iso), out = [], i;
+  for (i = 0; i < lv.length; i++) out.push(String(lv[i].no));
+  return out;
+}
+
+/* 미배정 장거리 예약(오늘 이후)에 대기열 순번대로 예정 차량을 붙인다.
    list: [{n, date, time, kind, veh}] → { '행번호': '3329', ... }
-   이미 차량이 있는 건 · 관내 · 지난 건 · 다른 구분은 빠진다. 날짜·시간 오름차순 순번. */
+   이미 차량이 있는 건 · 관내 · 지난 건 · 다른 구분은 빠진다. 날짜·시간 오름차순 순번.
+   그 날짜에 담당이 연차인 차량은 큐에 그대로 남긴 채 건너뛰고, 뽑힌 차량만 맨 뒤로 보낸다.
+   세 차량 모두 연차면 큐 맨 앞 차량을 그대로 표시하고 큐는 바꾸지 않는다. */
 function longPlanMap(list, days, todayIso) {
   var out = {}, q = [], i, r, today = todayIso || todayISO();
   for (i = 0; i < (list || []).length; i++) {
@@ -1878,11 +1899,23 @@ function longPlanMap(list, days, todayIso) {
     if (ka !== kb) return ka - kb;
     return (Number(a.n) || 0) - (Number(b.n) || 0);
   });
-  var a = longLastVeh(days, today), idx = indexOf(LONG_CYCLE, a);
-  if (idx < 0) idx = indexOf(LONG_CYCLE, LONG_FALLBACK);
+  var queue = longQueue(days, today), lvByDate = {}, lv, j, pick, picked;
   for (i = 0; i < q.length; i++) {
-    idx = (idx + 1) % LONG_CYCLE.length;
-    out[String(q[i].n)] = LONG_CYCLE[idx];
+    var dt = q[i].date;
+    if (!lvByDate.hasOwnProperty(dt)) lvByDate[dt] = longLeaveNos(dt);
+    lv = lvByDate[dt];
+    pick = -1;
+    for (j = 0; j < queue.length; j++) {
+      if (indexOf(lv, queue[j]) < 0) { pick = j; break; }
+    }
+    if (pick < 0) {                                 /* 세 차량 모두 연차 — 큐 맨 앞 표시, 큐 그대로 */
+      out[String(q[i].n)] = queue[0];
+      continue;
+    }
+    picked = queue[pick];
+    out[String(q[i].n)] = picked;
+    queue.splice(pick, 1);                          /* 뽑힌 차량만 맨 뒤로 — 연차 차량은 제자리 */
+    queue.push(picked);
   }
   return out;
 }
@@ -7392,8 +7425,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-16 20:35';
-var HN_SW = 'hn-puls-shell-v62';
+var HN_BUILD = '2026-12-16 20:40';
+var HN_SW = 'hn-puls-shell-v63';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
