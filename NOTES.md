@@ -1,3 +1,25 @@
+## v65 (2026-12-16 12:4x) — **첫 실행 알림 허용 무한 루프 긴급 수정 + 알림음 11~20(크고 5초) 추가** (앱 · sw v49)
+### 1) 긴급 핫픽스 — 설치형 APK(TWA)에서 알림 허용 팝업이 다시 뜨던 무한 루프
+- 원인: `Notification.requestPermission()` 이 시스템 창을 못 띄우고 곧바로 `'default'` 를 돌려주면 `permOk()` 의 `after()` 가 `permPaint('permask', true)` 로 팝업을 그 자리에서 다시 띄워 빠져나올 수 없었다.
+- 수정: `PERMGATE.asked` 추가 — `permOk()` 에서 `default` 가 돌아오면 `asked = true` · 팝업 닫기(`permPaint('permask', false)`) · `toast('이 환경에서는 알림 창이 열리지 않습니다 · 크롬에서 열어 주세요')`. `permGateCheck()` 맨 앞에 `if (PERMGATE.asked) return 0;` 으로 같은 세션(탭 전환 포함)에서는 다시 띄우지 않는다. **localStorage 에는 기록하지 않아** 앱을 완전히 다시 열면(새 세션) 한 번 더 묻는다.
+- 기존 동작 유지: granted → 바로 진입 · denied → 알림 꺼짐 안내로 막음 · 취소 → 막힘 화면 · 이미 granted 인 기기/TV는 안 물음.
+
+### 2) 알림음 10가지 추가 — 11~20번 (크고 5초 정도)
+- `SND_LIST` 20개 · `SND_MAX = 20`: 11 큰 차임벨 (5초) · 12 큰 딩동댕 (5초) · 13 맑은 핸드벨 (5초) · 14 경쾌한 팡파레 (5초) · 15 전화 벨소리형 (5초) · 16 비상 호출음 (5초) · 17 마림바 연주 (5초) · 18 오르골 멜로디 (5초) · 19 큰 두드림 (5초) · 20 사이렌 약음 (5초). 1~10번은 그대로.
+- Web Audio 합성(외부 파일 없음). 11~20번은 음량 0.45~0.75 · 길이 4.5~5.2초 · `DynamicsCompressorNode`(threshold -18dB · knee 24 · ratio 12 · attack 0.003 · release 0.25)를 한 번만 만들어 거쳐 겹치는 음의 클리핑을 막는다. `sndTone_` 은 `SND.out`(압축기)가 있으면 그쪽으로 연결.
+- `src/shell.html` 설정 `#set_snd_sel` 에 11~20 `<option>` 추가(이름은 `SND_LIST` 와 같게 `번호. 이름`).
+- `sw.js` 캐시 `hn-puls-shell-v48` → **v49**.
+
+### 3) 테스트
+- `sttest/run.py` **1633 통과 0실패** (기존 1617 + 16).
+  - 60장: `requestPermission → 'default'` 시 허용 클릭 뒤 팝업 닫힘·막힘 없음·안내 토스트·`PERMGATE.asked`·localStorage 무변경·같은 세션 재확인 시 팝업 없음·`restart()`(새 세션) 시 다시 질문 = 7항목.
+  - 59장: 10가지 → 20가지 갱신, FakeAC 에 `stop` 시각·gain peak·`createDynamicsCompressor` 기록 추가해 11~20번의 음 개수·길이(4.5~5.2초)·음량(0.45~0.75)·압축기 경유를 실제 재생으로 검증(9항목 추가). `ds.snd.v1='21'` 로 범위 밖 값 검사 갱신.
+- `parity.py` 35 통과 0실패.
+
+### 4) 배포·확인
+- `src/build.py` → `index.html` → `work/hn-puls-deploy` 동기화 → `hn-puls/hn-puls.github.io` `main` 푸시.
+- 라이브 https://hn-puls.github.io/ : `index.html` md5 로컬과 동일 · `sw.js` `hn-puls-shell-v49` 확인.
+
 ## v64 (2026-12-16) — 직책별 차량 알림 · 알림 배너/알림창 · 공지 팝업 · 첫 실행 알림 허용
 사용자 지시: **"배차 예약은 3329 는 관리자 또는 대리만, 5988 은 김팀장 계정만, 3439 계정은 김주임만 뜨게"** · **"화면 상단에 먼저 뜨고 알림창에 기록되게 해줘"** · **"공지사항도 팝업 뜨게 해줘"** · **"맨처음 키면 알림켜기 허용/취소 나오게, 취소 누르면 어플 꺼지게, 다시키면 다시 물어보는 구조"**
 

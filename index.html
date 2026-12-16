@@ -614,7 +614,7 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 /* 설정 — 배차 알림 단추(켜져 있으면 파란 테두리·글자) */
 #set_noti_btn.on{background:var(--acc);color:#fff;border-color:transparent}
 #set_noti_btn:disabled{opacity:.5}
-/* 설정 — 알림음 고르기(10가지): 좁은 폰에서도 한 줄에 서고, 이름이 길어도 잘리지 않게 */
+/* 설정 — 알림음 고르기(20가지): 좁은 폰에서도 한 줄에 서고, 이름이 길어도 잘리지 않게 */
 .sndfw{display:flex;align-items:center;gap:.4rem;flex:0 1 auto;min-width:0}
 #set_snd_sel{height:2rem;max-width:9.4rem;padding:0 .42rem;border-radius:.6rem;border:1px solid transparent;background:var(--fill);color:var(--t1);font-size:.8rem;font-weight:650;letter-spacing:-.01em}
 .sndfw .chip{height:2rem;flex:0 0 auto}
@@ -1406,7 +1406,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
     <button class="chip" id="set_noti_btn" data-act="noti">켜기</button>
   </div>
 
-  <!-- 알림음 고르기(10가지) — 앱이 켜져 있을 때 오늘 배차가 새로 들어오면 이 소리가 난다 -->
+  <!-- 알림음 고르기(20가지) — 앱이 켜져 있을 때 오늘 배차가 새로 들어오면 이 소리가 난다 -->
   <div class="setrow" id="set_snd">
     <div><div class="sl">알림음</div><div class="sd" id="set_snd_st">배차 알림이 울릴 때 나는 소리</div></div>
     <div class="sndfw">
@@ -1421,6 +1421,16 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
         <option value="8">8. 노크 2회</option>
         <option value="9">9. 상승 멜로디</option>
         <option value="10">10. 진동만</option>
+        <option value="11">11. 큰 차임벨 (5초)</option>
+        <option value="12">12. 큰 딩동댕 (5초)</option>
+        <option value="13">13. 맑은 핸드벨 (5초)</option>
+        <option value="14">14. 경쾌한 팡파레 (5초)</option>
+        <option value="15">15. 전화 벨소리형 (5초)</option>
+        <option value="16">16. 비상 호출음 (5초)</option>
+        <option value="17">17. 마림바 연주 (5초)</option>
+        <option value="18">18. 오르골 멜로디 (5초)</option>
+        <option value="19">19. 큰 두드림 (5초)</option>
+        <option value="20">20. 사이렌 약음 (5초)</option>
       </select>
       <button class="chip" data-act="snd">미리듣기</button>
     </div>
@@ -6735,14 +6745,16 @@ function notiAdded(tab, veh, time, name, route) {
   pushGet('push_added', { tab: tab, veh: veh, time: time, name: name, route: route }, null);
 }
 
-/* ── 알림음 고르기 (10가지) ──────────────────────────────────
+/* ── 알림음 고르기 (20가지) ──────────────────────────────────
    앱이 켜져 있을 때 오늘 배차가 새로 들어오면(5초 폴링이 알아챔) 고른 소리를 직접 만든다.
    외부 오디오 파일이 없어(Web Audio 로 합성) 인터넷이 느려도 바로 난다.
    · 폰이 완전히 꺼져 있을 때 OS 가 띄우는 알림은 폰의 알림 설정(소리·진동·무음)을 따르고
      이 소리는 쓰이지 않는다(웹 표준상 백그라운드 알림에는 앱 소리를 넣을 수 없다).
-   · '10. 진동만'은 소리 없이 진동만 울린다(navigator.vibrate). */
+   · '10. 진동만'은 소리 없이 진동만 울린다(navigator.vibrate).
+   · 11~20번은 운전·사무실에서도 또렷하게 들리도록 크고(음량 0.45~0.75) 5초 정도 길게 울린다.
+     여러 음이 겹칠 때 찢어지지 않도록 DynamicsCompressorNode 를 거친다. */
 var LS_SND = 'ds.snd.v1';
-var SND = { id: 1, ctx: null };
+var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null };
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -6753,9 +6765,19 @@ var SND_LIST = [
   { id: 7, name: '짧은 비프' },
   { id: 8, name: '노크 2회' },
   { id: 9, name: '상승 멜로디' },
-  { id: 10, name: '진동만' }
+  { id: 10, name: '진동만' },
+  { id: 11, name: '큰 차임벨 (5초)' },
+  { id: 12, name: '큰 딩동댕 (5초)' },
+  { id: 13, name: '맑은 핸드벨 (5초)' },
+  { id: 14, name: '경쾌한 팡파레 (5초)' },
+  { id: 15, name: '전화 벨소리형 (5초)' },
+  { id: 16, name: '비상 호출음 (5초)' },
+  { id: 17, name: '마림바 연주 (5초)' },
+  { id: 18, name: '오르골 멜로디 (5초)' },
+  { id: 19, name: '큰 두드림 (5초)' },
+  { id: 20, name: '사이렌 약음 (5초)' }
 ];
-var SND_MAX = 10;
+var SND_MAX = 20;
 
 function sndOk(id) { var v = parseInt(id, 10); return (v >= 1 && v <= SND_MAX) ? v : 0; }
 function sndId() {
@@ -6798,7 +6820,7 @@ function sndTone_(c, at, f, dur, type, vol, to) {
     g.gain.exponentialRampToValueAtTime(v, peak);
     g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   } catch (e4) { g.gain.value = v; }
-  try { o.connect(g); g.connect(c.destination); } catch (e5) {}
+  try { o.connect(g); g.connect((SND.out && SND.outCtx === c) ? SND.out : c.destination); } catch (e5) {}
   try { o.start(at); o.stop(stop); } catch (e6) {}
 }
 /* 노크 — 낮은 두 음이 아주 짧게 떨어진다 */
@@ -6806,7 +6828,116 @@ function sndKnock_(c, at) {
   sndTone_(c, at, 190, 0.08, 'triangle', 0.30, 95);
   sndTone_(c, at, 120, 0.10, 'sine', 0.16, 70);
 }
-/* 10가지 소리 — 하나하나 다른 세기·음높이·길이로 구분된다 */
+/* 큰 소리(11~20)용 출력 — 합쳐서 찢어지지 않게 DynamicsCompressorNode 를 한 번만 만들어 거친다 */
+function sndLoudOut_(c) {
+  if (!c) return null;
+  if (SND.out && SND.outCtx === c) return SND.out;
+  if (SND.comp && SND.compCtx === c) { SND.out = SND.comp; SND.outCtx = c; return SND.out; }
+  if (typeof c.createDynamicsCompressor !== 'function') return c.destination;
+  try {
+    var cp = c.createDynamicsCompressor();
+    try { cp.threshold.value = -18; } catch (e1) {}
+    try { cp.knee.value = 24; } catch (e2) {}
+    try { cp.ratio.value = 12; } catch (e3) {}
+    try { cp.attack.value = 0.003; } catch (e4) {}
+    try { cp.release.value = 0.25; } catch (e5) {}
+    cp.connect(c.destination);
+    SND.comp = cp; SND.compCtx = c;
+    SND.out = cp; SND.outCtx = c;
+    return cp;
+  } catch (e) { return c.destination; }
+}
+/* 큰 소리 음표 목록 — [시작지연(초), 주파수, 길이, 파형, 음량, (선택)끝주파수] */
+function sndSeq_(c, t0, notes) {
+  var i, n;
+  for (i = 0; i < notes.length; i++) {
+    n = notes[i];
+    sndTone_(c, t0 + n[0], n[1], n[2], n[3], n[4], n[5]);
+  }
+}
+/* 11~20 — 크고 5초 정도 우는 소리 10가지 (겹치는 음은 압축기로 눌러 클리핑 방지) */
+function sndLong_(c, t0, v) {
+  var q = [], i, j, a, b, c2, f1, f2;
+  if (v === 11) {                       /* 큰 차임벨 — 맑은 차임 3회 */
+    for (i = 0; i < 3; i++) {
+      a = i * 1.65;
+      q.push([a, 1318.5, 1.55, 'sine', 0.64]);
+      q.push([a + 0.01, 1975.5, 1.25, 'sine', 0.46]);
+      q.push([a + 0.02, 2637.0, 0.70, 'sine', 0.45]);
+    }
+  } else if (v === 12) {                /* 큰 딩동댕 — 높은 4음 멜로디 3회 */
+    for (i = 0; i < 3; i++) {
+      a = i * 1.7;
+      q.push([a, 1318.5, 0.30, 'sine', 0.60]);
+      q.push([a + 0.33, 1046.5, 0.30, 'sine', 0.56]);
+      q.push([a + 0.66, 1174.7, 0.30, 'sine', 0.58]);
+      q.push([a + 0.99, 1568.0, 0.62, 'triangle', 0.68]);
+    }
+  } else if (v === 13) {                /* 맑은 핸드벨 — 높은 벨 화음 연타 8번 */
+    for (i = 0; i < 8; i++) {
+      a = i * 0.63;
+      q.push([a, 1568.0, 0.55, 'triangle', 0.52]);
+      q.push([a + 0.005, 1975.5, 0.50, 'sine', 0.46]);
+      q.push([a + 0.01, 2349.3, 0.45, 'sine', 0.45]);
+    }
+  } else if (v === 14) {                /* 경쾌한 팡파레 — 상승 멜로디 3회 */
+    for (i = 0; i < 3; i++) {
+      a = i * 1.65;
+      q.push([a, 523.25, 0.18, 'triangle', 0.58]);
+      q.push([a + 0.16, 659.25, 0.18, 'triangle', 0.60]);
+      q.push([a + 0.32, 783.99, 0.18, 'triangle', 0.62]);
+      q.push([a + 0.48, 1046.5, 0.30, 'triangle', 0.66]);
+      q.push([a + 0.80, 1318.5, 0.85, 'triangle', 0.70]);
+    }
+  } else if (v === 15) {                /* 전화 벨소리형 — 따르릉 4번 */
+    for (i = 0; i < 4; i++) {
+      a = i * 1.3;
+      for (j = 0; j < 2; j++) {
+        b = a + j * 0.55;
+        for (c2 = 0; c2 < 6; c2++) {
+          q.push([b + c2 * 0.07, (c2 % 2 ? 1650 : 1320), 0.065, 'triangle', (c2 % 2 ? 0.58 : 0.62)]);
+        }
+      }
+    }
+  } else if (v === 16) {                /* 비상 호출음 — 강조 2음 교차 8번 */
+    for (i = 0; i < 8; i++) {
+      a = i * 0.62;
+      q.push([a, 880.0, 0.26, 'triangle', 0.70]);
+      q.push([a + 0.30, 659.25, 0.26, 'triangle', 0.62]);
+    }
+  } else if (v === 17) {                /* 마림바 연주 — 통통 튀는 리듬 16음 */
+    var mf = [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 523.25, 783.99];
+    var mv = [0.60, 0.64, 0.62, 0.56, 0.58, 0.60, 0.56, 0.64];
+    for (i = 0; i < 16; i++) {
+      q.push([i * 0.30, mf[i % 8], (i === 15 ? 0.50 : 0.34), 'triangle', mv[i % 8]]);
+    }
+  } else if (v === 18) {                /* 오르골 멜로디 — 선명한 8음 프레이즈 2회 */
+    var of = [1318.5, 1174.7, 1046.5, 1174.7, 1318.5, 1568.0, 1318.5, 1046.5];
+    for (i = 0; i < 2; i++) {
+      a = i * 2.4;
+      for (j = 0; j < 8; j++) {
+        q.push([a + j * 0.30, of[j], (j === 7 ? 0.55 : 0.30), 'sine', (j % 2 ? 0.55 : 0.60)]);
+      }
+    }
+  } else if (v === 19) {                /* 큰 두드림 — 묵직한 신호음 4번 */
+    for (i = 0; i < 4; i++) {
+      a = i * 1.5;
+      q.push([a, 150, 0.45, 'triangle', 0.72, 80]);
+      q.push([a + 0.005, 320, 0.30, 'triangle', 0.52]);
+      q.push([a + 0.01, 90, 0.50, 'sine', 0.55]);
+    }
+  } else if (v === 20) {                /* 사이렌 약음 — 상하행 8번 */
+    for (i = 0; i < 8; i++) {
+      a = i * 0.62;
+      f1 = (i % 2 === 0) ? 600 : 980;
+      f2 = (i % 2 === 0) ? 980 : 600;
+      q.push([a, f1, 0.60, 'sine', 0.52, f2]);
+    }
+  }
+  sndSeq_(c, t0, q);
+  return q.length;
+}
+/* 20가지 소리 — 하나하나 다른 세기·음높이·길이로 구분된다 */
 function sndPlay(id) {
   var v = sndOk(id) || 1, c, t0;
   if (v === 10) {                       /* 진동만 — 소리 없이 진동(폰이 진동을 막아 두면 아무 것도 없다) */
@@ -6821,6 +6952,14 @@ function sndPlay(id) {
   if (!c) return false;
   try { if (c.state === 'suspended' && c.resume) c.resume(); } catch (e2) {}
   t0 = (typeof c.currentTime === 'number' ? c.currentTime : 0) + 0.02;
+  if (v >= 11) {                        /* 11~20 — 크고 5초 정도 우는 소리(압축기를 거쳐 클리핑 방지) */
+    SND.out = sndLoudOut_(c);
+    SND.outCtx = c;
+    sndLong_(c, t0, v);
+    SND.out = null; SND.outCtx = null;
+    return true;
+  }
+  SND.out = null; SND.outCtx = null;
   if (v === 1) {                        /* 맑은 차임 — 높은 종소리 2겹 */
     sndTone_(c, t0, 1318.5, 0.60, 'sine', 0.20);
     sndTone_(c, t0 + 0.01, 1975.5, 0.45, 'sine', 0.09);
@@ -7232,11 +7371,14 @@ function ntcOk() {
 /* ── 첫 실행 알림 허용 안내 ──────────────────────────────────────
    앱을 처음 열었을 때(권한이 아직 default) 「허용 / 취소」 팝업을 띄운다.
    · 허용 → 브라우저 권한 창 → granted 면 바로 들어가고(서버 푸시가 준비돼 있으면 기기 등록까지),
-     denied 면 알림이 꺼졌다고 알리고, 다시 default 면 다음에 또 묻는다.
+     denied 면 알림이 꺼졌다고 알리고 알림 차단 안내를 띄운다.
+   · 허용을 눌렀는데 requestPermission 이 곧바로 default 를 돌려주면(설치형 APK 등 시스템 창이
+     열리지 않는 환경) 이번 세션에서는 팝업을 닫고 앱을 쓸 수 있게 한다 — 같은 자리에서 다시
+     띄우면 무한 루프가 된다. localStorage 에는 남기지 않으므로 앱을 완전히 다시 열면 한 번 더 묻는다.
    · 취소 → 창 닫기를 시도하고, 보안상 못 닫히면 '알림을 허용해야 사용할 수 있습니다' 화면으로 막는다.
      (권한이 default 로 남아 있으므로 앱을 다시 열면 같은 팝업이 다시 뜬다.)
    · 이미 granted 인 기기와 TV 관제판(/tv)에서는 묻지 않는다. */
-var PERMGATE = { blocked: false, closeTried: 0 };
+var PERMGATE = { blocked: false, closeTried: 0, asked: false };
 function permIsTv() {
   try {
     var u = String((typeof location !== 'undefined' && location && (location.href || location.pathname)) || '');
@@ -7257,6 +7399,7 @@ function permPaint(id, on) {
 /* 앱을 열 때 · 화면이 다시 보일 때 — 아직 안 물었고 권한이 default 면 팝업 */
 function permGateCheck() {
   if (PERMGATE.blocked) return 0;
+  if (PERMGATE.asked) return 0;        /* 이번 세션에서 이미 물어봤다 — 다시 띄우지 않는다 */
   if (!permAskable()) return 0;
   permPaint('permask', true);
   return 1;
@@ -7271,7 +7414,11 @@ function permOk() {
     perm = String(perm || (typeof Notification !== 'undefined' && Notification ? Notification.permission : '') || '');
     if (perm === 'granted') { permPaint('permblock', false); PERMGATE.blocked = false; notiAfterGrant(); return; }
     if (perm === 'denied') { permBlock('알림이 꺼져 있습니다 · 폰 설정에서 이 사이트의 알림을 허용해 주세요'); return; }
-    permPaint('permask', true);          /* 아직 정하지 않음 — 다음에 또 묻는다 */
+    /* default — 시스템 권한 창이 열리지 않는 환경(설치형 APK 등): 이번 세션은 닫고 들어가게 하고
+       짧게 안내만 남긴다. localStorage 에는 기록하지 않아 앱을 완전히 다시 열면 다시 묻는다. */
+    PERMGATE.asked = true;
+    permPaint('permask', false);
+    toast('이 환경에서는 알림 창이 열리지 않습니다 · 크롬에서 열어 주세요');
   }
   try {
     var r = Notification.requestPermission(after);   /* 옛 브라우저: 콜백, 새 브라우저: Promise */
