@@ -6,6 +6,17 @@ import android.webkit.WebView
 /** 웹앱(app.js)이 부르는 네이티브 다리 — window.HnNative */
 class NativeBridge(private val act: MainActivity, @Suppress("unused") private val webView: WebView) {
 
+    /** 웹 화면에 바텀시트·팝업·잠금 화면이 열려 있는지 — v2.1.8 당겨서 새로고침 차단 판단에 쓴다.
+     *  (JavascriptInterface 는 별도 스레드에서 불리므로 volatile) */
+    @Volatile
+    var overlayOpen: Boolean = false
+
+    /** 웹 감시 스크립트(SwipeRefreshRule.GUARD_JS)가 열림 상태가 바뀔 때만 부른다 */
+    @JavascriptInterface
+    fun setRefreshBlocked(blocked: Boolean) {
+        overlayOpen = blocked
+    }
+
     @JavascriptInterface
     fun isNativeApp(): Boolean = true
 

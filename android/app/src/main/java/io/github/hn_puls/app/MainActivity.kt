@@ -6,10 +6,12 @@ import android.app.Activity
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -44,11 +46,13 @@ class MainActivity : Activity() {
 
         setupWebView()
 
-        // v2.1.7 — 설정 창 등에서 위아래로 스크롤할 때 "당겨서 새로고침" 동그라미가 스크롤을 가로채지 않게 끈다.
-        // (5초 자동 동기화와 앱 상단 새로고침 버튼은 그대로 동작한다)
-        swipe.isEnabled = false
+        // v2.1.8 — 당겨서 새로고침은 메인 화면 맨 위(scrollY == 0)이고 설정 창·팝업·잠금 화면이
+        // 하나도 열려 있지 않을 때만 허용한다(SwipeRefreshRule).
+        swipe.isEnabled = true
         swipe.setOnRefreshListener { webView.reload() }
-        swipe.setOnChildScrollUpCallback { _, _ -> webView.scrollY > 0 }
+        swipe.setOnChildScrollUpCallback { _, _ ->
+            SwipeRefreshRule.shouldBlockPull(webView.scrollY, bridge.overlayOpen)
+        }
 
         val restored = if (savedInstanceState != null) webView.restoreState(savedInstanceState) else null
         if (restored == null) webView.loadUrl(HOME_URL)
@@ -99,9 +103,16 @@ class MainActivity : Activity() {
                 return handleUrl(url)
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                bridge.overlayOpen = false
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 swipe.isRefreshing = false
+                // 웹 파일을 바꾸지 않고, 시트·팝업·잠금 화면의 열림 상태를 감시해 당겨서 새로고침을 막는다
+                view?.evaluateJavascript(SwipeRefreshRule.GUARD_JS, null)
                 view?.evaluateJavascript("window.HnNativeSync && window.HnNativeSync();", null)
             }
 
@@ -238,6 +249,16 @@ class MainActivity : Activity() {
         } catch (e: Exception) {
             try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } catch (e2: Exception) {}
         }
+    }
+
+    /** 손가락이 닿는 순간 열림 상태를 한 번 더 확인 — 감시가 놓친 경우에도 당겨서 새로고침이 끼어들지 않게 */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && ::webView.isInitialized) {
+            try {
+                webView.evaluateJavascript("window.__hnSwipeGuard && window.__hnSwipeGuard();", null)
+            } catch (e: Exception) {}
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onResume() {
