@@ -1,2 +1,0 @@
-
-  if (tailMemo) memo = normText((memo ? memo + ' · ' : '') + tailMemo);
