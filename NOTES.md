@@ -14,7 +14,7 @@
 - 미리듣기(`sndPreview`/`sndPick`)는 네이티브 `playPreview`로 AudioTrack 합성음을 재생. 앱이 열려 있을 때 배차·공지 알림은 네이티브 서비스가 정식 알림으로 띄우므로 웹쪽 소리·OS알림은 끄고 배너·팝업만 보여 준다(이중 울림 방지).
 - `sttest/run.py` 1714 통과 0실패 · `parity.py` 35 통과 0실패.
 ### 3) 빌드·배포
-- GitHub App 토큰에 `workflows` 권한이 없어 `.github/workflows/build-apk.yml` 푸시가 거부됨 → 같은 빌드 설정(JDK 17 · Gradle 8.9 · Android SDK platform 34 · build-tools 34.0.0)으로 로컬 빌드했다. 워크플로 파일은 `work/hn-puls-android/build-apk.yml` 에 남겨 두었다(사용자가 GitHub 웹에서 한 번 올리면 CI로도 돈다).
+- GitHub App 토큰에 `workflows` 권한이 없어 `.github/workflows/build-apk.yml` 푸시가 거부됨 → 같은 빌드 설정(JDK 17 · Gradle 8.9 · Android SDK platform 34 · build-tools 34.0.0)으로 로컬 빌드했다. 워크플로 파일은 `work/hn-puls-android/build-apk.yml` 에 남겨 두었다(GitHub 웹에서 `.github/workflows/` 로 올리고 저장소 Secrets 에 `HN_KEYSTORE_B64`·비밀번호를 넣으면 CI로도 돈다). 서명 키스토어는 공개 저장소에 올리지 않고 `work/hn-puls-android/release.keystore` 에만 보관한다.
 - `app.apk` **1,729,321 B**, 서명 v2 검증 통과, 인증서 지문 기존과 동일. `javap`식 단위시험 4개(DispatchParser·SoundSynth) 통과.
 
 ## v67 (2026-12-16 13:1x) — **첫 화면 원버튼 「배차 알림 켜기」** (앱 · sw v51)
