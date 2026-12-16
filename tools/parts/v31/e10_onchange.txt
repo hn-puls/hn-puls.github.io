@@ -1,0 +1,3 @@
+
+    /* 날짜 탭 전달사항에 예약을 새로 적으면 바로 예약현황으로 — 시트를 고치는 그 순간 옮긴다 */
+    try { reserveSyncNotes_({ force: true, actor: '시트 편집' }); } catch (errR) { /* 연동 실패는 알림과 무관 */ }

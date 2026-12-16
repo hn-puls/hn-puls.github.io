@@ -1,0 +1,2 @@
+
+      try { longTailDaily_({}); } catch (errL) { /* 장거리 3건 표를 못 고쳐도 목록은 준다 */ }

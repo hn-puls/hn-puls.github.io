@@ -1,0 +1,2 @@
+
+  try { reserveSyncNotes_({}); } catch (errS) { /* 연동이 실패해도 목록은 그대로 준다 */ }

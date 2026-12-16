@@ -3001,8 +3001,8 @@ function reserveEnsureOnce_() {
 }
 
 function reserveLoad() {
-  var sh = reserveSheet_();
   try { reserveSyncNotes_({}); } catch (errS) { /* 연동이 실패해도 목록은 그대로 준다 */ }
+  var sh = reserveSheet_();
   var rows = reserveRows_(sh);
   try { SpreadsheetApp.flush(); } catch (err) { /* 그대로 */ }
   return { ok: true, tab: RESERVE_TAB, rows: rows };
@@ -5059,15 +5059,13 @@ function pushEnsureTriggers_() {
 
 /* 시트가 바뀌면(사람이 직접 고쳐도) 부른다 — 오늘 탭만 본다 */
 function pushOnChange(e) {
-  var rr = null;
   try {
     var r = pushScan_({});
     if (r && r.n) pushFlush_(false);
-    rr = r;
-  } catch (err) { rr = { ok: false, error: String(err) }; }
-  /* 날짜 탭 전달사항에 예약을 새로 적으면 바로 예약현황으로 — 시트를 고치는 그 순간 옮긴다 */
-  try { reserveSyncNotes_({ force: true, actor: '시트 편집' }); } catch (errR) { /* 연동 실패는 알림과 무관 */ }
-  return rr;
+    /* 날짜 탭 전달사항에 예약을 새로 적으면 바로 예약현황으로 — 시트를 고치는 그 순간 옮긴다 */
+    try { reserveSyncNotes_({ force: true, actor: '시트 편집' }); } catch (errR) { /* 연동 실패는 알림과 무관 */ }
+    return r;
+  } catch (err) { return { ok: false, error: String(err) }; }
 }
 
 /* 새 공지·바뀐 공지 — 관리자 저장 즉시 모든 구독 기기에 알린다(공지는 차량 담당과 무관하게 전체) */

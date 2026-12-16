@@ -1,0 +1,2 @@
+
+    try { longTailSync_(iso, { actor: normText(b.actor) || '시스템' }); } catch (errT2) { /* 표가 낡아도 새 탭은 그대로 */ }
