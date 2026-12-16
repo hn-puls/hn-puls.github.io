@@ -12,7 +12,7 @@
 - `index.html`: `navigator.serviceWorker.register('sw.js', {updateViaCache:'none'})` + `reg.update()`.
 - **화면이 스스로 새 판을 확인한다**: 5분마다 · 화면으로 돌아올 때마다 · 앱이 `HnNativeSync()` 를 부를 때(=`onResume`) `build.json` 을 `cache:'no-store'` 로 읽어
   `HN_BUILD` 와 다르면 `location.replace('/?b=<판>')` 로 **저절로 다시 연다**(`?b=` 가 HTTP 캐시를 건너뛰게 한다). 입력 중이면 입력을 마칠 때까지 미루고, 화면을 벗어날 때 바꾼다.
-- 설정 맨 아래에 **화면 판**을 표시: `app261216 · sw56 · 화면 2026-12-16 17:40` — 폰이 어느 판인지 바로 알 수 있다.
+- 설정 맨 아래에 **화면 판**을 표시: `app261216 · sw56 · 화면 2026-12-16 17:20` — 폰이 어느 판인지 바로 알 수 있다.
 ### 3) 고친 것 — (나) TTS 가 죽어 있어도 21~30번이 서로 다르게
 - **앞멜로디를 두 번** 울린 뒤 말소리를 낸다(미리듣기). Web Audio 를 못 만드는 WebView 에서는 같은 멜로디를 **WAV** 로 만들어 `<audio>` 로 울린다(`sndCueWav_`).
   Web Audio 가 만들어져도 잠겨 있어(자동재생 차단) 300ms 뒤에도 소리가 안 나면, 예약한 음을 멈추고 같은 멜로디를 WAV 로 대신 울린다(안전망).
