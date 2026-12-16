@@ -1068,6 +1068,9 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   .admcard b{font-size:.76rem}
   .nstat b{font-size:1.2rem}
 }
+.admlog{display:flex;margin:.5rem .05rem 0}
+.admlog a{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:.3rem;background:var(--acc);color:#fff;text-decoration:none;font-weight:800;font-size:.78rem;letter-spacing:-.02em;padding:.6rem .7rem;border-radius:.72rem;box-shadow:0 3px 10px rgba(49,130,246,.24)}
+.admlog a:active{opacity:.85}
 .admbody{margin-top:.6rem}
 
 /* ══ 관리자 — 월별 보고서 · 연간 결산 · 감사 증빙 ══════ */
@@ -2867,6 +2870,8 @@ var LS_MIG = 'ds.migrated.v8';   /* 한 번짜리 정리(예전 버전에서 쌓
    (설정 칸을 비우면 이 기본 주소로 돌아간다 → 어느 기기에서든 시트 양방향 연동이 바로 된다.) */
 var DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r/exec';
 var SCRIPT_SECRET = 'pickle-bus-2026';
+/* 관리자 화면 전용 — 오늘 3329호 운행일지(.xlsx) 구글 드라이브 최신 파일 */
+var ADM_LOG_3329_URL = 'https://drive.google.com/uc?export=download&id=1SMk9eykC6KVqcuWAs_Vdaul2LHen7Oq-';
 
 /* 화면이 보일 때 시트를 다시 읽는 간격(5초). 2번에 한 번은 탭 목록까지 읽어(10초) 새 날짜 탭·지운 날짜 탭을
    바로 맞추고, 12번에 한 번은 모든 탭을 다시 읽는다(60초). */
@@ -4803,6 +4808,13 @@ function admGridHtml() {
   return '<div class="admgrid">' + out.join('') + '</div>';
 }
 
+/* 관리자 화면에만 — 오늘 3329호 운행일지 엑셀 받기 버튼(일반 직책에는 절대 그리지 않는다) */
+function admLogBtnHtml() {
+  if (!isAdmin()) return '';
+  return '<div class="admlog"><a id="adm_3329_log" href="' + ADM_LOG_3329_URL + '" target="_blank" rel="noopener">' +
+    '📒 오늘 3329호 일지 (.xlsx) 받기</a></div>';
+}
+
 function renderAdmin() {
   var el = byId('pAdmin');
   if (!el) return;
@@ -4813,6 +4825,7 @@ function renderAdmin() {
   out.push(noticeAdminHtml());
   out.push(admNumsHtml());
   out.push(admGridHtml());
+  out.push(admLogBtnHtml());
   if (ADM.err) out.push('<div class="admnote bad">관리자 자료를 불러오지 못했습니다 (' + esc(ADM.err) + ')</div>');
   else if (!ADM.ok) out.push('<div class="admnote">' + (ADM.busy ? '불러오는 중…' : '아직 불러오지 않았습니다. 오른쪽 위 ↻ 를 눌러 주세요.') + '</div>');
   out.push('<div class="admbody">' + admBodyHtml() + '</div>');

@@ -185,8 +185,14 @@ class MainActivity : Activity() {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
                 PackageManager.PERMISSION_GRANTED) {
                 Prefs.get(this).edit().putBoolean(Prefs.KEY_PERM_DENIED, false).apply()
-                deliverPermission("granted")
-                ensureServiceState()
+                if (Prefs.notifStatus(this) == "granted") {
+                    deliverPermission("granted")
+                    ensureServiceState()
+                } else {
+                    // 시스템 권한은 있으나 앱 알림 자체가 꺼진 경우 — 앱 알림 설정 화면으로
+                    openNotificationSettings()
+                    deliverPermission("denied")
+                }
                 return
             }
             val p = Prefs.get(this)

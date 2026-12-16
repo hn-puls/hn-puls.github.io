@@ -15,7 +15,10 @@
 - `sttest/run.py` 1714 통과 0실패 · `parity.py` 35 통과 0실패.
 ### 3) 빌드·배포
 - GitHub App 토큰에 `workflows` 권한이 없어 `.github/workflows/build-apk.yml` 푸시가 거부됨 → 같은 빌드 설정(JDK 17 · Gradle 8.9 · Android SDK platform 34 · build-tools 34.0.0)으로 로컬 빌드했다. 워크플로 파일은 `work/hn-puls-android/build-apk.yml` 에 남겨 두었다(GitHub 웹에서 `.github/workflows/` 로 올리고 저장소 Secrets 에 `HN_KEYSTORE_B64`·비밀번호를 넣으면 CI로도 돈다). 서명 키스토어는 공개 저장소에 올리지 않고 `work/hn-puls-android/release.keystore` 에만 보관한다.
-- `app.apk` **1,729,321 B**, 서명 v2 검증 통과, 인증서 지문 기존과 동일. `javap`식 단위시험 4개(DispatchParser·SoundSynth) 통과.
+- `app.apk` **1,729,333 B**, 서명 v2 검증 통과, 인증서 지문 기존과 동일. `javap`식 단위시험 4개(DispatchParser·SoundSynth) 통과.
+### 4) 관리자 전용 「📒 오늘 3329호 일지 (.xlsx) 받기」 버튼 (같은 날 추가 요청)
+- `renderAdmin()`(=`isAdmin()`일 때만 그려지는 관리자 탭)에 `admLogBtnHtml()` 버튼 추가 — 누르면 `https://drive.google.com/uc?export=download&id=1SMk9eykC6KVqcuWAs_Vdaul2LHen7Oq-` 를 새 창/다운로드로 연다(`target="_blank" rel="noopener"`).
+- 일반 직책은 `isAdmin()` 거짓이라 관리자 화면 `innerHTML` 자체가 비고 `admLogBtnHtml()` 도 빈 문자열 — 버튼·주소가 화면에 절대 안 나온다. `sttest` 1725 통과 0실패(관리자 보임·일반 직책 숨김 9항목 추가).
 
 ## v67 (2026-12-16 13:1x) — **첫 화면 원버튼 「배차 알림 켜기」** (앱 · sw v51)
 사용자 지시: **"그냥 처음화면에 뜨게해줘 버튼하나로 되게"**
