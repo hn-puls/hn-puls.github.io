@@ -7315,8 +7315,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-16 18:50';
-var HN_SW = 'hn-puls-shell-v60';
+var HN_BUILD = '2026-12-16 19:00';
+var HN_SW = 'hn-puls-shell-v61';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -7679,11 +7679,11 @@ function sndLong_(c, t0, v) {
   sndSeq_(c, t0, q);
   return q.length;
 }
-/* 알림음이 울릴 때 진동도 길게 한 번(700ms) 함께 — v2.1.5 지시. 무음 모드는 폰(OS)이 막는다 */
+/* 알림음이 울릴 때 진동도 0.7초 × 3회(쉼 0.3초) 패턴으로 함께 — v2.1.6 지시. 무음 모드는 폰(OS)이 막는다 */
 function sndVibeLong_() {
   try {
     if (typeof navigator !== 'undefined' && navigator && typeof navigator.vibrate === 'function') {
-      navigator.vibrate([0, 700]);
+      navigator.vibrate([0, 700, 300, 700, 300, 700]);
     }
   } catch (e) {}
 }
@@ -7691,7 +7691,7 @@ function sndVibeLong_() {
 function sndPlay(id, text) {
   var v = sndOk(id) || 1, c, t0;
   if (sndVoice(v)) return sndVoicePlay(v, text);
-  if (v === 10) {                       /* 진동만 — 소리 없이 길게 한 번(700ms) 진동 */
+  if (v === 10) {                       /* 진동만 — 소리 없이 0.7초 × 3회(쉼 0.3초) 진동 */
     sndVibeLong_();
     return true;
   }
@@ -8024,7 +8024,7 @@ function sndNotify(title, body, kind) {
   SND_SEQ++;
   var head = (kind === 'notice') ? 'hn-puls-notice-' : 'hn-puls-add-';
   var opt = { body: body || '', icon: 'icon-192.png', badge: 'icon-192.png', lang: 'ko',
-    tag: head + now + '-' + SND_SEQ, renotify: true, vibrate: [0, 700], silent: false };
+    tag: head + now + '-' + SND_SEQ, renotify: true, vibrate: [0, 700, 300, 700, 300, 700], silent: false };
   try {
     var sw = (typeof navigator !== 'undefined' && navigator) ? navigator.serviceWorker : null;
     if (sw && sw.ready && sw.ready.then) {
@@ -8057,7 +8057,7 @@ function sndAlert(items) {
     return true;
   }
   var sid = sndId();
-  sndVibeLong_();                    /* 알림음과 함께 진동도 길게 한 번(700ms) */
+  sndVibeLong_();                    /* 알림음과 함께 진동도 0.7초 × 3회(쉼 0.3초) */
   sndPlay(sid, sndVoice(sid) ? sndVoiceAddedText(items, sid) : '');
   sndBanner(title, body);
   sndNotify(title, body);
@@ -8290,7 +8290,7 @@ function ntcPopup(loud) {
     if (isNativeApp()) {
       /* 네이티브 앱: 소리·알림창은 상시 서비스가 정식 알림으로 띄운다 */
     } else {
-      sndVibeLong_();                  /* 알림음과 함께 진동도 길게 한 번(700ms) */
+      sndVibeLong_();                  /* 알림음과 함께 진동도 0.7초 × 3회(쉼 0.3초) */
       sndPlay(sndId(), sndVoice(sndId()) ? sndVoiceNoticeText(t, sndId()) : '');
       sndNotify('📢 공지사항', t, 'notice');
     }
@@ -8567,7 +8567,7 @@ function vretAlert(list) {
   if (!vretNotiOn()) return true;                 /* 설정에서 복귀 알림을 꺼 두었다 */
   if (isNativeApp()) return true;                 /* 네이티브: 알림창·소리는 백그라운드 서비스가 맡는다 */
   var sid = vretSndId();
-  sndVibeLong_();                                  /* 복귀 알림음과 함께 진동도 길게 한 번(700ms) */
+  sndVibeLong_();                                  /* 복귀 알림음과 함께 진동도 0.7초 × 3회(쉼 0.3초) */
   sndPlay(sid, sndVoice(sid) ? (vretLine(list[0]) + '.') : '');
   sndNotify(title, body, 'vret');
   return true;

@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.hn_puls.twa"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "2.1.5"
+        versionCode = 10
+        versionName = "2.1.6"
         resourceConfigurations += listOf("ko")
     }
 

@@ -11,8 +11,8 @@ import android.os.VibratorManager
 /** 폰의 벨소리/진동/무음 모드에 맞춰 소리·진동을 낸다 (웹앱 규칙 그대로) */
 object SoundAlert {
     private val SHORT_VIBE = longArrayOf(0, 200, 100, 200)
-    /** v2.1.5 — 알림음이 울릴 때 진동도 길게 한 번(700ms) 함께 */
-    private val LONG_VIBE = longArrayOf(0, 700)
+    /** v2.1.6 — 알림음이 울릴 때 진동도 0.7초 × 3회(쉼 0.3초) 패턴으로 함께 */
+    private val LONG_VIBE = longArrayOf(0, 700, 300, 700, 300, 700)
 
     fun vibrate(ctx: Context, pattern: LongArray) {
         try {
@@ -57,10 +57,10 @@ object SoundAlert {
         val v = id.coerceIn(1, 30)
         when (mode) {
             AudioManager.RINGER_MODE_NORMAL -> {
-                // v2.1.5 — 알림음이 울릴 때(벨소리 모드) 진동도 길게 한 번(700ms) 함께
+                // v2.1.6 — 알림음이 울릴 때(벨소리 모드) 진동도 0.7초 × 3회(쉼 0.3초) 함께
                 vibrate(ctx, LONG_VIBE)
                 when {
-                    // '진동만' — 위의 긴 진동 하나로 끝(소리 없음)
+                    // '진동만' — 위의 진동 패턴(0.7초 × 3회) 하나로 끝(소리 없음)
                     v == 10 -> {}
                     // 21~30번 — 내장 3초 알람 mp3(res/raw/v21~v30.mp3)를 알림 스트림으로 바로 재생
                     VoiceAlert.isVoice(v) -> VoiceAlert.speak(ctx, if (speech.isBlank()) "배차 알림입니다" else speech, v)
@@ -68,7 +68,7 @@ object SoundAlert {
                 }
             }
             AudioManager.RINGER_MODE_VIBRATE -> {
-                // 진동 모드 — 소리 없이 길게 한 번(700ms). 채널 진동과 겹쳐도 길게 한 번이 느껴지게 한다.
+                // 진동 모드 — 소리 없이 0.7초 × 3회(쉼 0.3초). 채널 진동과 겹쳐도 이 패턴이 느껴지게 한다.
                 vibrate(ctx, LONG_VIBE)
             }
             else -> {

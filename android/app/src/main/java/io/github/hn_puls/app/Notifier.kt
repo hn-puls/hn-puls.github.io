@@ -19,8 +19,8 @@ object Notifier {
     const val CH_SERVICE = "hn_puls_service"
     const val SERVICE_NOTIF_ID = 7101
 
-    /** v2.1.5 — 짧은 울림 패턴 → 길게 한 번(700ms) */
-    private val VIBE_PATTERN = longArrayOf(0, 700)
+    /** v2.1.6 — 짧은 울림 패턴 → 0.7초 × 3회(쉼 0.3초) */
+    private val VIBE_PATTERN = longArrayOf(0, 700, 300, 700, 300, 700)
 
     fun ensureChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
