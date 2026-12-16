@@ -614,6 +614,10 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 /* 설정 — 배차 알림 단추(켜져 있으면 파란 테두리·글자) */
 #set_noti_btn.on{background:var(--acc);color:#fff;border-color:transparent}
 #set_noti_btn:disabled{opacity:.5}
+/* 설정 — 알림음 고르기(10가지): 좁은 폰에서도 한 줄에 서고, 이름이 길어도 잘리지 않게 */
+.sndfw{display:flex;align-items:center;gap:.4rem;flex:0 1 auto;min-width:0}
+#set_snd_sel{height:2rem;max-width:9.4rem;padding:0 .42rem;border-radius:.6rem;border:1px solid transparent;background:var(--fill);color:var(--t1);font-size:.8rem;font-weight:650;letter-spacing:-.01em}
+.sndfw .chip{height:2rem;flex:0 0 auto}
 .acctmsg.bad{color:var(--warn);background:rgba(240,68,82,.08)}
 
 /* 과거 전체 검색 */
@@ -1312,6 +1316,26 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
   <div class="setrow" id="set_noti">
     <div><div class="sl">배차 알림</div><div class="sd" id="set_noti_st">오늘 배차가 추가되면 알려 줍니다</div></div>
     <button class="chip" id="set_noti_btn" data-act="noti">켜기</button>
+  </div>
+
+  <!-- 알림음 고르기(10가지) — 앱이 켜져 있을 때 오늘 배차가 새로 들어오면 이 소리가 난다 -->
+  <div class="setrow" id="set_snd">
+    <div><div class="sl">알림음</div><div class="sd" id="set_snd_st">배차 알림이 울릴 때 나는 소리</div></div>
+    <div class="sndfw">
+      <select id="set_snd_sel" aria-label="알림음 고르기">
+        <option value="1">1. 맑은 차임</option>
+        <option value="2">2. 딩동 2음</option>
+        <option value="3">3. 부드러운 벨</option>
+        <option value="4">4. 경쾌한 3음</option>
+        <option value="5">5. 물방울</option>
+        <option value="6">6. 따뜻한 화음</option>
+        <option value="7">7. 짧은 비프</option>
+        <option value="8">8. 노크 2회</option>
+        <option value="9">9. 상승 멜로디</option>
+        <option value="10">10. 진동만</option>
+      </select>
+      <button class="chip" data-act="snd">미리듣기</button>
+    </div>
   </div>
 
   <!-- 알림 시험 (관리자만 보인다) -->
@@ -3211,6 +3235,7 @@ function finishLoad() {
   if (dropConfirmedEdits()) { saveEdits(); renderEditCount(); }
   rebuild();
   M.loaded = true;
+  sndCheck(true);                 /* 앱을 열 때·새로고침 때는 기준선만 잡고 울리지 않는다 */
   var any = 0;
   for (var i = 0; i < M.days.length; i++) any++;
   if (!any && !M.contacts.length) LD.failed = true;
@@ -4098,6 +4123,7 @@ function refreshTabThen(tabName, cb) {
     if (dropped) { saveEdits(); renderEditCount(); }
     rebuild();
     renderAll();
+    sndCheck(false);            /* 오늘 배차에 새 줄이 생겼으면 고른 알림음 */
     if (cb) cb(dropped > 0);
   });
 }
@@ -4158,7 +4184,7 @@ function quietSync(names, done) {
         if (--left > 0) return;
         var dropped = got > 0 ? dropConfirmedEdits() : 0;
         if (dropped) { saveEdits(); renderEditCount(); }
-        if (got > 0 || dropped > 0) { rebuild(); paintQuiet(); }
+        if (got > 0 || dropped > 0) { rebuild(); paintQuiet(); sndCheck(false); }
         if (done) done(got > 0 || dropped > 0);
       });
     })(names[i]);
@@ -6557,6 +6583,20 @@ function notiKeyBytes(s) {
   return out;
 }
 
+/* 서버가 푸시를 아직 모를 때(배포 전·다른 주소)는 설정의 「배차 알림」 줄을 숨긴다.
+   서버가 준비되면 그 줄이 스스로 나타난다 — 기기에 마지막 결과를 기억해 두고 설정을 열 때마다 확인한다. */
+var LS_PCAP = 'ds.push.cap.v1';
+function notiCapCached() {
+  try { return localStorage.getItem(LS_PCAP) === '1'; } catch (e) { return false; }
+}
+function notiCap(cb) {
+  pushGet('push_key', {}, function (res) {
+    var ok = !!(res && res.ok && res.key);
+    try { localStorage.setItem(LS_PCAP, ok ? '1' : '0'); } catch (e) {}
+    if (cb) cb(ok);
+  });
+}
+
 /* 관리자 — 등록된 기기로 시험 알림을 한 번 보낸다(설정도 이때 함께 마무리된다) */
 function notiTest() {
   var d = byId('set_noti_tst');
@@ -6598,6 +6638,175 @@ function pushGet(action, extra, cb) {
 function notiAdded(tab, veh, time, name, route) {
   if (!tab || !veh || !name) return;
   pushGet('push_added', { tab: tab, veh: veh, time: time, name: name, route: route }, null);
+}
+
+/* ── 알림음 고르기 (10가지) ──────────────────────────────────
+   앱이 켜져 있을 때 오늘 배차가 새로 들어오면(5초 폴링이 알아챔) 고른 소리를 직접 만든다.
+   외부 오디오 파일이 없어(Web Audio 로 합성) 인터넷이 느려도 바로 난다.
+   · 폰이 완전히 꺼져 있을 때 OS 가 띄우는 알림은 폰의 알림 설정(소리·진동·무음)을 따르고
+     이 소리는 쓰이지 않는다(웹 표준상 백그라운드 알림에는 앱 소리를 넣을 수 없다).
+   · '10. 진동만'은 소리 없이 진동만 울린다(navigator.vibrate). */
+var LS_SND = 'ds.snd.v1';
+var SND = { id: 1, ctx: null };
+var SND_LIST = [
+  { id: 1, name: '맑은 차임' },
+  { id: 2, name: '딩동 2음' },
+  { id: 3, name: '부드러운 벨' },
+  { id: 4, name: '경쾌한 3음' },
+  { id: 5, name: '물방울' },
+  { id: 6, name: '따뜻한 화음' },
+  { id: 7, name: '짧은 비프' },
+  { id: 8, name: '노크 2회' },
+  { id: 9, name: '상승 멜로디' },
+  { id: 10, name: '진동만' }
+];
+var SND_MAX = 10;
+
+function sndOk(id) { var v = parseInt(id, 10); return (v >= 1 && v <= SND_MAX) ? v : 0; }
+function sndId() {
+  var v = 0;
+  try { v = sndOk(localStorage.getItem(LS_SND)); } catch (e) { v = 0; }
+  return v || 1;
+}
+function sndSet(id) {
+  var v = sndOk(id) || 1;
+  SND.id = v;
+  try { localStorage.setItem(LS_SND, String(v)); } catch (e) {}
+  return v;
+}
+function sndName(id) {
+  var v = sndOk(id) || 1, i;
+  for (i = 0; i < SND_LIST.length; i++) if (SND_LIST[i].id === v) return SND_LIST[i].name;
+  return '';
+}
+
+/* 소리 만들기 — AudioContext 는 처음 울릴 때 한 번만 만든다(브라우저 정책) */
+function sndCtx_() {
+  if (SND.ctx) return SND.ctx;
+  var AC = (typeof window !== 'undefined' && window) ? (window.AudioContext || window.webkitAudioContext) : null;
+  if (!AC) return null;
+  try { SND.ctx = new AC(); } catch (e) { SND.ctx = null; }
+  return SND.ctx;
+}
+/* 한 음 — at(초)에 시작해 dur 동안 지수적으로 사라진다. to 를 주면 그 음까지 미끄러진다 */
+function sndTone_(c, at, f, dur, type, vol, to) {
+  var o, g, v = (vol == null ? 0.22 : vol), peak = at + Math.min(0.02, dur * 0.25), stop = at + dur + 0.03;
+  try {
+    o = c.createOscillator();
+    g = c.createGain();
+  } catch (e) { return; }
+  try { o.type = type || 'sine'; } catch (e1) {}
+  try { o.frequency.setValueAtTime(f, at); } catch (e2) { o.frequency.value = f; }
+  if (to) { try { o.frequency.exponentialRampToValueAtTime(to, at + dur); } catch (e3) {} }
+  try {
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(v, peak);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  } catch (e4) { g.gain.value = v; }
+  try { o.connect(g); g.connect(c.destination); } catch (e5) {}
+  try { o.start(at); o.stop(stop); } catch (e6) {}
+}
+/* 노크 — 낮은 두 음이 아주 짧게 떨어진다 */
+function sndKnock_(c, at) {
+  sndTone_(c, at, 190, 0.08, 'triangle', 0.30, 95);
+  sndTone_(c, at, 120, 0.10, 'sine', 0.16, 70);
+}
+/* 10가지 소리 — 하나하나 다른 세기·음높이·길이로 구분된다 */
+function sndPlay(id) {
+  var v = sndOk(id) || 1, c, t0;
+  if (v === 10) {                       /* 진동만 — 소리 없이 진동(폰이 진동을 막아 두면 아무 것도 없다) */
+    try {
+      if (typeof navigator !== 'undefined' && navigator && typeof navigator.vibrate === 'function') {
+        navigator.vibrate([200, 100, 200]);
+      }
+    } catch (e) {}
+    return true;
+  }
+  c = sndCtx_();
+  if (!c) return false;
+  try { if (c.state === 'suspended' && c.resume) c.resume(); } catch (e2) {}
+  t0 = (typeof c.currentTime === 'number' ? c.currentTime : 0) + 0.02;
+  if (v === 1) {                        /* 맑은 차임 — 높은 종소리 2겹 */
+    sndTone_(c, t0, 1318.5, 0.60, 'sine', 0.20);
+    sndTone_(c, t0 + 0.01, 1975.5, 0.45, 'sine', 0.09);
+  } else if (v === 2) {                 /* 딩동 2음 */
+    sndTone_(c, t0, 1046.5, 0.22, 'sine', 0.28);
+    sndTone_(c, t0 + 0.24, 784.0, 0.42, 'sine', 0.24);
+  } else if (v === 3) {                 /* 부드러운 벨 — 길고 여린 두 음 */
+    sndTone_(c, t0, 880.0, 0.90, 'sine', 0.17);
+    sndTone_(c, t0, 1320.0, 0.90, 'sine', 0.07);
+  } else if (v === 4) {                 /* 경쾌한 3음 — 짧게 톡톡톡 */
+    sndTone_(c, t0, 1046.5, 0.12, 'triangle', 0.24);
+    sndTone_(c, t0 + 0.14, 1318.5, 0.12, 'triangle', 0.24);
+    sndTone_(c, t0 + 0.28, 1568.0, 0.20, 'triangle', 0.24);
+  } else if (v === 5) {                 /* 물방울 — 톤이 아래로 미끄러지는 두 방울 */
+    sndTone_(c, t0, 1300, 0.16, 'sine', 0.26, 620);
+    sndTone_(c, t0 + 0.17, 1000, 0.18, 'sine', 0.18, 520);
+  } else if (v === 6) {                 /* 따뜻한 화음 — 세 음이 같이 길게 */
+    sndTone_(c, t0, 523.25, 1.00, 'sine', 0.14);
+    sndTone_(c, t0, 659.25, 1.00, 'sine', 0.11);
+    sndTone_(c, t0, 783.99, 1.00, 'sine', 0.09);
+  } else if (v === 7) {                 /* 짧은 비프 — 아주 짧은 두 번 */
+    sndTone_(c, t0, 1568, 0.07, 'square', 0.10);
+    sndTone_(c, t0 + 0.12, 1568, 0.07, 'square', 0.10);
+  } else if (v === 8) {                 /* 노크 2회 */
+    sndKnock_(c, t0);
+    sndKnock_(c, t0 + 0.19);
+  } else if (v === 9) {                 /* 상승 멜로디 — 네 음이 올라간다 */
+    sndTone_(c, t0, 659.25, 0.14, 'triangle', 0.20);
+    sndTone_(c, t0 + 0.10, 783.99, 0.14, 'triangle', 0.20);
+    sndTone_(c, t0 + 0.20, 1046.5, 0.14, 'triangle', 0.20);
+    sndTone_(c, t0 + 0.30, 1318.5, 0.30, 'triangle', 0.22);
+  }
+  return true;
+}
+
+/* 설정 화면의 고르기 칸·안내를 지금 값에 맞춘다 */
+function sndSync() {
+  var sel = byId('set_snd_sel'), st = byId('set_snd_st'), v = sndId();
+  SND.id = v;
+  if (sel) { try { sel.value = String(v); } catch (e) {} }
+  if (st) st.textContent = (v === 10) ? '소리 없이 진동으로 알립니다' : '배차 알림이 울릴 때 나는 소리';
+}
+/* 고르는 순간 저장하고 그 소리를 바로 들려준다 */
+function sndPick(val) {
+  var v = sndSet(val);
+  sndSync();
+  sndPlay(v);
+}
+function sndPreview() {
+  var v = sndId();
+  sndSync();
+  if (!sndPlay(v)) toast('이 폰에서는 소리를 낼 수 없습니다');
+}
+
+/* 오늘 배차 목록의 지문(차량|시간|이름) — 새 줄이 생겼는지만 본다 */
+function sndTodayKeys() {
+  var d = M.byId[M.today || todayISO()], out = [], i, j, v, r, nm;
+  if (!d || !d.vehicles) return out;
+  for (i = 0; i < d.vehicles.length; i++) {
+    v = d.vehicles[i];
+    for (j = 0; j < (v.runs || []).length; j++) {
+      r = v.runs[j];
+      nm = String(r.name || '').replace(/\s+/g, '');
+      if (!nm) continue;
+      out.push(String(v.no || '') + '|' + String(r.time || '') + '|' + nm);
+    }
+  }
+  out.sort();
+  return out;
+}
+var SND_SEEN = null;
+/* reset=true 면 '지금 상태를 기준선으로' 만 잡는다(앱을 열거나 새로고침할 때는 울리지 않는다).
+   폴링·저장 뒤에는 reset=false — 오늘 배차에 새 줄이 생겼을 때만 고른 소리를 낸다. */
+function sndCheck(reset) {
+  var now = sndTodayKeys(), seen = {}, fresh = 0, i;
+  if (reset || SND_SEEN === null) { SND_SEEN = now; return 0; }
+  for (i = 0; i < SND_SEEN.length; i++) seen[SND_SEEN[i]] = 1;
+  for (i = 0; i < now.length; i++) if (!seen[now[i]]) fresh++;
+  SND_SEEN = now;
+  if (fresh > 0) sndPlay(sndId());
+  return fresh;
 }
 
 /* 설정 ⚙ — 지금 로그인한 직책 표시 · 로그아웃(다른 번호로 전환). 자유 닉네임 변경은 없다 */
@@ -8566,6 +8775,15 @@ function onAction(act, el) {
     setPwMsg('', false);
     show(byId('set_noti_test'), setAdm);
     notiSync();
+    sndSync();
+    /* 서버가 푸시를 모르면 알림 줄은 숨긴다(알림음 줄은 그대로 — 앱이 켜져 있을 때는 그것만으로도 울린다) */
+    var capNow = notiCapCached();
+    show(byId('set_noti'), capNow);
+    show(byId('set_noti_test'), setAdm && capNow);
+    notiCap(function (okCap) {
+      show(byId('set_noti'), okCap);
+      show(byId('set_noti_test'), setAdm && okCap);
+    });
     openSheet('setSheet');
   }
   else if (act === 'addrun') openAdd();
@@ -8577,6 +8795,7 @@ function onAction(act, el) {
   else if (act === 'savescript') saveScriptUrl();
   else if (act === 'selfpw') selfPwTap();
   else if (act === 'noti') notiTap();
+  else if (act === 'snd') sndPreview();
   else if (act === 'notitest') notiTest();
   else if (act === 'clearEdits') clearEditsTap();
   else if (act === 'unlock') tryUnlock();
@@ -8754,6 +8973,11 @@ function bindEvents() {
     if (t.id === 'r_from' || t.id === 'r_to') { resKindPaint(); }
     if (t.id === 'r_date') { resKindPaint(); }
     if (t.id === 'ce_guard' || t.id === 'ce_phone') { /* 입력 중에는 다시 그리지 않는다 */ }
+  }, false);
+
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t && t.id === 'set_snd_sel') sndPick(t.value);
   }, false);
 
   /* 포커스가 있는 칸(출발/도착)을 기억해, 자주 가는 곳 칩이 그 칸에 들어가게 */

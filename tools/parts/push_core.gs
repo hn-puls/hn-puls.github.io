@@ -1,0 +1,228 @@
+/* @PART PushCore.gs — part5.gs(푸시 모듈)를 함수 경계에서 나눈 조각이다.
+   이어 붙이면 part5.gs 와 같아진다(tools/split_push.py). 편집기에서는 이 파일 하나만 붙인다. */
+function pushSubscribe_(b) {
+  var end = normText(b.endpoint);
+  if (!/^https:\/\//i.test(end) || end.length < 40 || end.length > 900) return { ok: false, error: 'endpoint' };
+  return pushLock_(function () {
+    var subs = pushLoadSubs_(), i, sub = null, q;
+    for (i = 0; i < subs.length; i++) if (subs[i].end === end) { sub = subs[i]; break; }
+    if (!sub) {
+      q = pushGetObj_(PUSH_QUEUE_PROP, { seq: 0, list: [] });
+      sub = {
+        id: 's' + String(Date.now().toString(36)) + String(Math.floor(Math.random() * 46656).toString(36)),
+        key: pushBytesHex_(pushRandBytes_(16)),
+        end: end,
+        seen: Number(q.seq) || 0,        /* 방금 등록한 기기에는 지난 알림을 주지 않는다 */
+        at: stampNow()
+      };
+      subs.push(sub);
+      while (subs.length > PUSH_SUB_MAX) subs.shift();
+    }
+    sub.label = normText(b.label).slice(0, 24);
+    sub.role = normText(b.role || roleOfToken(b.auth)).slice(0, 24);
+    sub.at = stampNow();
+    pushSaveSubs_(subs);
+    return { ok: true, key: sub.key, n: subs.length };
+  });
+}
+
+function pushUnsubscribe_(b) {
+  var end = normText(b.endpoint), key = normText(b.key);
+  return pushLock_(function () {
+    var subs = pushLoadSubs_(), keep = [], i, n = 0;
+    for (i = 0; i < subs.length; i++) {
+      if ((end && subs[i].end === end) || (key && subs[i].key === key)) { n++; continue; }
+      keep.push(subs[i]);
+    }
+    if (n) pushSaveSubs_(keep);
+    return { ok: true, removed: n, n: keep.length };
+  });
+}
+
+/* ── 알림 큐 ──────────────────────────────────────────────────────────── */
+function pushEmit_(events) {
+  if (!events || !events.length) return 0;
+  return pushLock_(function () {
+    var q = pushGetObj_(PUSH_QUEUE_PROP, { seq: 0, list: [] });
+    var list = q.list || [], have = {}, i, e, n = 0;
+    for (i = 0; i < list.length; i++) have[list[i].k] = 1;
+    for (i = 0; i < events.length; i++) {
+      e = events[i];
+      if (!e || have[e.key]) continue;
+      q.seq = (Number(q.seq) || 0) + 1;
+      list.push({ s: q.seq, at: Date.now(), tab: e.tab || '', veh: e.veh || '',
+        time: e.time || '', name: e.name || '', route: e.route || '', k: e.key, T: e.test ? 1 : 0 });
+      have[e.key] = 1;
+      n++;
+    }
+    while (list.length > PUSH_Q_KEEP) list.shift();
+    q.list = list;
+    pushSetObj_(PUSH_QUEUE_PROP, q);
+    var st = pushGetObj_(PUSH_STATE_PROP, { at: 0, pending: 0 });
+    st.pending = 1;
+    pushSetObj_(PUSH_STATE_PROP, st);
+    return n;
+  });
+}
+
+/* 기기가 push 를 받고 내용을 받아 갈 때 — 그 기기가 아직 못 본 알림만 준다.
+   끝점(endpoint)은 그 기기만 아는 값이라 열쇠 노릇을 한다(알림 내용도 기기 것만 준다). */
+function pushPullFor_(who) {
+  var subs = pushLoadSubs_(), i, at = -1;
+  for (i = 0; i < subs.length; i++) {
+    if (subs[i].end === who || (subs[i].key && subs[i].key === who)) { at = i; break; }
+  }
+  if (at < 0) return { ok: false, error: 'nosub' };
+  var q = pushGetObj_(PUSH_QUEUE_PROP, { seq: 0, list: [] });
+  var list = q.list || [], seen = Number(subs[at].seen) || 0, now = Date.now(), out = [], j, e;
+  for (j = 0; j < list.length; j++) {
+    e = list[j];
+    if (Number(e.s) <= seen) continue;
+    if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
+    out.push({ veh: e.veh, time: e.time, name: e.name, route: e.route, tab: e.tab, test: !!e.T });
+  }
+  pushLock_(function () {
+    var all = pushLoadSubs_(), k;
+    for (k = 0; k < all.length; k++) {
+      if (all[k].end === subs[at].end) { all[k].seen = Number(q.seq) || 0; all[k].lastAt = stampNow(); }
+    }
+    pushSaveSubs_(all);
+  });
+  var m = pushMessage_(out);
+  return { ok: true, n: out.length, title: m.title, body: m.body, events: out, today: kstToday() };
+}
+
+/* 알림 제목·본문 — 앱이 꺼져 있어도 이 글자로 상단 알림이 뜬다 */
+function pushMessage_(evs) {
+  var i, e, s, first;
+  if (!evs || !evs.length) return { title: '배차 일정', body: '앱을 열어 오늘 배차를 확인하세요' };
+  for (i = 0; i < evs.length; i++) if (evs[i].test) return { title: '배차 알림 시험', body: '이 알림이 보이면 알림 설정이 끝났습니다' };
+  function line(x) {
+    var t = (x.veh || '') + ' ' + (x.time ? x.time + ' ' : '') + (x.name || '');
+    if (x.route) t += ' · ' + x.route;
+    return normText(t);
+  }
+  if (evs.length === 1) {
+    e = evs[0];
+    return { title: normText(line(e)).slice(0, 60), body: '오늘 배차에 추가되었습니다' };
+  }
+  first = line(evs[0]);
+  return { title: '오늘 배차 ' + evs.length + '건 추가', body: normText(first + ' 외 ' + (evs.length - 1) + '건').slice(0, 120) };
+}
+
+/* ── 오늘 탭 읽기·비교 ────────────────────────────────────────────────── */
+/* 오늘 날짜 탭(서울 기준) — 탭 이름의 날짜가 오늘이고 차량 머리행이 있는 탭 */
+function pushTodayTab_(iso) {
+  var ss = SpreadsheetApp.openById(SHEET_ID), shs = ss.getSheets(), i, nm, grid, hv;
+  for (i = 0; i < shs.length; i++) {
+    nm = shs[i].getName();
+    if (dateFromTabName(nm) !== iso) continue;
+    try {
+      grid = shs[i].getDataRange().getDisplayValues();
+      hv = gridVehHeader(grid);
+      if (!hv) continue;                       /* 배차판이 아니면 건너뛴다 */
+    } catch (err) { continue; }
+    return { tab: nm, sh: shs[i], iso: iso };
+  }
+  return null;
+}
+
+function pushKeyOf_(e) {
+  return [e.veh || '', e.time || '', normKey(e.name), normKey(e.route)].join('|');
+}
+
+/* 차량 칸마다 (이름이 있는) 배차 줄을 뽑는다. 이름 없는 줄은 구분선·메모다. */
+function pushEntriesFromGrid_(grid, tab) {
+  var hv = gridVehHeader(grid), out = [], i, r, c, no, name, time, route, e;
+  if (!hv) return out;
+  for (i = 0; i < hv.cols.length; i++) {
+    c = hv.cols[i];
+    no = normText((grid[hv.row] || [])[c]).replace(/\s+/g, '');
+    if (!/^\d{4}$/.test(no)) continue;
+    for (r = hv.row + 1; r < grid.length; r++) {
+      name = normText((grid[r] || [])[c]);
+      if (!name) continue;
+      time = normTime((grid[r] || [])[c + 1]);
+      route = normText((grid[r] || [])[c + 2]);
+      e = { tab: tab, veh: no, time: time, name: name, route: route };
+      e.key = pushKeyOf_(e);
+      out.push(e);
+    }
+  }
+  return out;
+}
+
+/* 새 줄인가 — 같은 차량에 같은 이름이나 같은 시간이 이미 있었으면 '수정'으로 본다 */
+function pushIsNew_(e, prev) {
+  var i, nm = normKey(e.name);
+  for (i = 0; i < prev.length; i++) {
+    if (prev[i].v !== e.veh) continue;
+    if (e.time && prev[i].t === e.time) return false;
+    if (nm && prev[i].n === nm) return false;
+  }
+  return true;
+}
+
+/* 오늘 탭을 읽어 지난 스냅샷과 비교 → 새 줄만 큐에 넣는다.
+   opt.add 가 있으면(앱이 방금 넣은 줄) 오늘 첫 스캔에서도 그 줄은 알린다. */
+function pushScan_(opt) {
+  opt = opt || {};
+  var iso = kstToday();
+  var loc = (opt.tab && opt.sh) ? { tab: opt.tab, sh: opt.sh, iso: iso } : pushTodayTab_(iso);
+  if (!loc) return { ok: true, tab: '', n: 0, total: 0 };
+  var grid;
+  try { grid = loc.sh.getDataRange().getDisplayValues(); }
+  catch (err) { return { ok: false, error: String(err), tab: loc.tab, n: 0 }; }
+  var entries = pushEntriesFromGrid_(grid, loc.tab);
+  var snap = pushGetObj_(PUSH_SNAP_PROP, null);
+  var base = (snap && snap.tab === loc.tab && snap.date === iso && snap.list) ? snap.list : null;
+  var added = [], i, seen = {}, keys = [];
+  if (base) {
+    for (i = 0; i < entries.length; i++) if (pushIsNew_(entries[i], base)) added.push(entries[i]);
+  } else if (opt.add) {
+    added.push(opt.add);
+  }
+  for (i = 0; i < entries.length; i++) {
+    if (seen[entries[i].key]) continue;
+    seen[entries[i].key] = 1;
+    keys.push({ v: entries[i].veh, t: entries[i].time || '', n: normKey(entries[i].name), k: entries[i].key });
+  }
+  if (opt.add && !seen[opt.add.key]) {
+    keys.push({ v: opt.add.veh, t: opt.add.time || '', n: normKey(opt.add.name), k: opt.add.key });
+  }
+  pushSetObj_(PUSH_SNAP_PROP, { tab: loc.tab, date: iso, at: stampNow(), list: keys });
+  if (added.length) pushEmit_(added);
+  return { ok: true, tab: loc.tab, n: added.length, total: entries.length, base: !!base };
+}
+
+/* 오늘 탭의 지금 상태를 '기준'으로만 저장한다(알리지 않는다) — 설정할 때 한 번 */
+function pushBaseline_() {
+  var iso = kstToday();
+  var loc = pushTodayTab_(iso);
+  if (!loc) return { ok: true, tab: '', n: 0 };
+  var grid = loc.sh.getDataRange().getDisplayValues();
+  var entries = pushEntriesFromGrid_(grid, loc.tab), keys = [], seen = {}, i;
+  for (i = 0; i < entries.length; i++) {
+    if (seen[entries[i].key]) continue;
+    seen[entries[i].key] = 1;
+    keys.push({ v: entries[i].veh, t: entries[i].time || '', n: normKey(entries[i].name), k: entries[i].key });
+  }
+  pushSetObj_(PUSH_SNAP_PROP, { tab: loc.tab, date: iso, at: stampNow(), list: keys });
+  return { ok: true, tab: loc.tab, n: entries.length };
+}
+
+/* 앱이 오늘 탭에 배차를 넣었을 때(doPost → applyDispatch) 바로 부른다 */
+function pushAfterAdd_(tab, veh, time, name, route) {
+  try {
+    if (!tab || dateFromTabName(tab) !== kstToday()) return null;
+    var e = { tab: tab, veh: normText(veh).replace(/\s+/g, ''), time: normTime(time),
+      name: normText(name), route: normText(route) };
+    if (!/^\d{4}$/.test(e.veh) || !e.name) return null;
+    e.key = pushKeyOf_(e);
+    var r = pushScan_({ tab: tab, add: e });
+    if (r && r.n) pushFlush_(false);
+    return r;
+  } catch (err) { return null; }
+}
+
+/* ── 실제 발송 ────────────────────────────────────────────────────────── */
