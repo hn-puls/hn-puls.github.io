@@ -137,7 +137,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v22';
-var BUILD = 'v22-2026-12-16b';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v22-2026-12-16c';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -2683,26 +2683,55 @@ function reserveValues_(b, old) {
   ];
 }
 
+/* 차량 담당의 다른 이름 — 3439 담당 김주임이 곧 김재성 님이다(웹 index.html 의 DRV_ALIAS 와 같은 표).
+   달력에는 '김재성연차'·'김재성 연차'로 적히므로, 3439 연차를 볼 때는 두 이름을 모두 담당 이름으로 본다.
+   (차량 목록이 어느 쪽 이름을 주더라도 둘 다 인식하도록 별칭에 둘을 모두 적는다) */
+var DRV_ALIAS = { '3439': ['김주임', '김재성'] };
+
+/* 그 차량 담당으로 인정하는 이름들(공백 뺀 형태) — 목록의 담당 이름 + 위 다른 이름, 중복 없이 */
+function drvNames_(no, drv) {
+  var out = [], extra = DRV_ALIAS[String(no == null ? '' : no)] || [], i;
+  function add(x) {
+    x = normText(x).replace(/\s+/g, '');
+    if (x && out.indexOf(x) < 0) out.push(x);
+  }
+  add(drv);
+  for (i = 0; i < extra.length; i++) add(extra[i]);
+  return out;
+}
+
+/* 그 달력 줄이 이 차량 담당(다른 이름 포함)의 연차인가 — 이름이 줄 안에 그대로 있어야 한다.
+   웹 index.html 의 drvLeaveHit 과 같은 규칙: 공백 무시, 이름→줄 방향만 본다.
+   (줄→이름 역방향까지 보면 '주임 연차' 같은 짧은 이름이 '김주임'에 걸려 오탐이 난다) */
+function drvLeaveHit_(no, drv, label) {
+  var lab = normText(label).replace(/\s+/g, ''), names = drvNames_(no, drv), i;
+  for (i = 0; i < names.length; i++) if (lab.indexOf(names[i]) >= 0) return true;
+  return false;
+}
+
+/* 그 달력 줄이 연차·휴가인가 — 웹 index.html calKindOf 의 'lv' 와 같은 낱말 */
+function calIsLeave_(text) {
+  return /연차|휴가|반차|병가|월차|대체휴무/.test(normText(text));
+}
+
 /* 그 날짜에 차량 담당(박대리·김팀장·김주임…) 연차가 있는지 → ['3329 박대리', …]
-   앱(app.js drvLeaves)과 같은 규칙 — 담당이 아닌 직원(예: 김재성) 연차는 장거리를 막지 않는다. */
+   앱(index.html drvLeaves)과 같은 규칙 — 담당 이름과 그 차량의 다른 이름(3439 의 김재성)만 보고,
+   담당이 아닌 직원의 연차는 장거리를 막지 않는다. */
 function reserveDriverLeaves_(iso) {
   var s = String(iso || ''), y = parseInt(s.slice(0, 4), 10), m = parseInt(s.slice(5, 7), 10), d = parseInt(s.slice(8, 10), 10);
   if (!y || !m || !d) return [];
   var f = null;
   try { f = calTabForMonth(y, m); } catch (err) { f = null; }
   if (!f) return [];
-  var ent = calDayEntries(f.grid), labels = ent[String(d)] || [], leaves = [], i, j, names;
-  for (i = 0; i < labels.length; i++) {
-    names = leaveNames(labels[i]);
-    for (j = 0; j < names.length; j++) leaves.push(names[j]);
-  }
-  if (!leaves.length) return [];
-  var veh = vehiclesLoad(), out = [], k, drv;
+  var ent = calDayEntries(f.grid), labels = ent[String(d)] || [], out = [], veh, i, k, drv;
+  if (!labels.length) return [];
+  veh = vehiclesLoad();
   for (k = 0; k < veh.length; k++) {
     drv = normText(veh[k].driver);
     if (!drv) continue;
-    for (j = 0; j < leaves.length; j++) {
-      if (leaves[j].indexOf(drv) >= 0 || drv.indexOf(leaves[j]) >= 0) { out.push(veh[k].no + ' ' + drv); break; }
+    for (i = 0; i < labels.length; i++) {
+      if (!calIsLeave_(labels[i])) continue;
+      if (drvLeaveHit_(veh[k].no, drv, labels[i])) { out.push(veh[k].no + ' ' + drv); break; }
     }
   }
   return out;
