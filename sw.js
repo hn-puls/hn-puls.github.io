@@ -1,5 +1,5 @@
 /* hn-puls — 오프라인 껍데기 캐시 (같은 주소의 파일만, 시트 요청은 건드리지 않는다) */
-var CACHE = 'hn-puls-shell-v55';
+var CACHE = 'hn-puls-shell-v56';
 
 /* 당일 배차 알림(Web Push) — 앱을 꺼 둬도 이 서비스워커가 깨어나 알림을 띄운다.
    서버(Apps Script)는 빈 페이로드 푸시만 보내고(VAPID 서명), 내용은 여기서 받아 온다.
@@ -16,7 +16,14 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
     return Promise.all(keys.map(function (k) { return k === CACHE ? null : caches.delete(k); }));
-  }).then(function () { return self.clients.claim(); }));
+  }).then(function () { return self.clients.claim(); }).then(function () {
+    /* 새 껍데기로 바뀌었으니 열려 있는 화면에도 알린다(화면은 받으면 build.json 을 다시 본다) */
+    return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        try { list[i].postMessage({ type: 'hn-shell', cache: CACHE }); } catch (err) {}
+      }
+    });
+  }).catch(function () {}));
 });
 
 self.addEventListener('fetch', function (e) {
@@ -31,7 +38,10 @@ self.addEventListener('fetch', function (e) {
   /* TV 관제 화면(/tv · /tv.html)은 따로 — 앱 껍데기·옛 캐시에 걸리지 않게 한다. */
   if (url.pathname.indexOf('/tv') === 0) return;
   e.respondWith(
-    fetch(req).then(function (res) {
+    /* cache:'no-cache' — 브라우저 HTTP 캐시(깃허브 페이지는 max-age=600)를 그대로 믿지 않고
+       서버에 바뀐 게 있는지 늘 물어본다. 안 바뀌었으면 304 라 데이터는 거의 안 쓴다.
+       이게 없으면 화면을 고쳐 올려도 폰이 최대 10분 동안 옛 화면을 계속 보여 준다. */
+    fetch(req, { cache: 'no-cache' }).then(function (res) {
       var copy = res.clone();
       caches.open(CACHE).then(function (c) { c.put(req, copy); }).catch(function () {});
       return res;

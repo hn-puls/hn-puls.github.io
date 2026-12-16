@@ -1503,6 +1503,13 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
     </div>
   </div>
 
+  <!-- 음성 알림 진단 (앱에서만) — 폰의 TTS 엔진·마지막 오류를 그대로 보여 준다 -->
+  <div class="setrow" id="set_vdiag" hidden style="display:block">
+    <div class="sl">음성 알림 진단</div>
+    <div class="sd" id="set_vdiag_txt" style="white-space:pre-line;line-height:1.55;margin-top:.3rem">—</div>
+    <button class="chip" data-act="vdiag" style="margin-top:.45rem">다시 확인</button>
+  </div>
+
   <!-- 알림 시험 (관리자만 보인다) -->
   <div class="setrow" id="set_noti_test" hidden>
     <div><div class="sl">알림 시험</div><div class="sd" id="set_noti_tst">등록된 기기로 시험 알림을 보냅니다</div></div>
@@ -2890,6 +2897,7 @@ function nativeNotifStatus() {
   try { return String(n.notifStatus() || 'default'); } catch (e) { return 'default'; }
 }
 function hnNativeSync() {
+  hnCheckNewer_(false);            /* 앱이 화면으로 돌아올 때마다 새 화면이 있는지 살짝 본다(60초에 한 번만) */
   var n = hnNative();
   if (!n) return false;
   try {
@@ -7240,7 +7248,11 @@ function notiAdded(tab, veh, time, name, route) {
    · 21~30번은 한국어 음성 알림이다. v72 부터는 소리마다 고유 앞멜로디(SND_CUE)를 먼저 울린 뒤
      그 말투로 읽어, 목소리·속도 차이만으로는 구분되지 않던 문제를 없앴다. */
 var LS_SND = 'ds.snd.v1';
-var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null };
+var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
+/* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
+   휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
+var HN_BUILD = '2026-12-16 17:40';
+var HN_SW = 'hn-puls-shell-v56';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -7304,6 +7316,38 @@ var SND_CUE = {
   30: [[0, 988.0, 0.12, 'square', 0.26], [0.16, 1318.5, 0.12, 'square', 0.26], [0.32, 988.0, 0.12, 'square', 0.26], [0.48, 1318.5, 0.28, 'square', 0.30]] /* 긴급 벨 */
 };
 var SND_CUE_GAP = 0.40;             /* 대체 재생(멜로디 두 번) 사이 쉼 */
+/* 21~30 음성 — 같은 안내 문장을 미리 녹음해 둔 파일.
+   폰의 음성 합성(TTS)이 안 되는 기기(안드로이드 WebView 에는 speechSynthesis 가 없고,
+   앱 v2.1.1 의 TTS 는 어떤 폰에서 실패해 차임벨로 떨어진다)에서도 말소리가 나오게 한다. */
+var SND_CLIP = {
+  21: 'snd/v21.mp3', 22: 'snd/v22.mp3', 23: 'snd/v23.mp3', 24: 'snd/v24.mp3', 25: 'snd/v25.mp3',
+  26: 'snd/v26.mp3', 27: 'snd/v27.mp3', 28: 'snd/v28.mp3', 29: 'snd/v29.mp3', 30: 'snd/v30.mp3'
+};
+var SND_CLIP_EL = {};               /* 한 번 만든 <audio> 를 다시 쓴다 */
+function sndClipSrc(v) { return SND_CLIP[sndVoice(v) || 0] || ''; }
+/* 녹음해 둔 음성을 튼다 — 틀었으면 true, 파일이 없거나 막혔으면 false(부르는 쪽이 다른 길로) */
+function sndClipPlay_(v, onFail) {
+  var src = sndClipSrc(v);
+  if (!src) return false;
+  try {
+    if (typeof window === 'undefined' || !window || typeof window.Audio !== 'function') return false;
+    var a = SND_CLIP_EL[sndVoice(v)];
+    if (!a) {
+      a = new window.Audio(src);
+      try { a.preload = 'auto'; } catch (e0) {}
+      SND_CLIP_EL[sndVoice(v)] = a;
+      a.onerror = function () {
+        try { SND_CLIP_EL[sndVoice(v)] = null; } catch (e1) {}
+        try { if (onFail) onFail(); } catch (e2) {}
+      };
+    }
+    SND.audio = a;                       /* 재생 중에 지워지지 않게 붙잡아 둔다 */
+    try { a.currentTime = 0; } catch (e3) {}
+    var p = a.play();
+    if (p && p.catch) p.catch(function () { try { if (onFail) onFail(); } catch (e4) {} });
+    return true;
+  } catch (e) { return false; }
+}
 function sndVoice(id) { var v = parseInt(id, 10); return (v >= 21 && v <= 30) ? v : 0; }
 function sndVoiceStyle(id) { return SND_VOICE[sndVoice(id) || 21]; }
 function sndCueNotes(v) { return SND_CUE[sndVoice(v) || 21] || SND_CUE[21]; }
@@ -7313,10 +7357,15 @@ function sndCueMs(v) {
   for (i = 0; i < q.length; i++) if (q[i][0] + q[i][2] > end) end = q[i][0] + q[i][2];
   return Math.round((end + 0.02) * 1000);
 }
-/* 멜로디 울리기 — times 번 반복(음성을 못 쓸 때는 2). 울린 길이(ms)를 돌려준다 */
+/* 멜로디 울리기 — times 번 반복(음성을 못 쓸 때는 2). 울린 길이(ms)를 돌려준다.
+   Web Audio 를 못 만드는 WebView(안드로이드 앱 껍데기)에서는 같은 곡을 WAV 로 만들어 <audio> 로 울린다 —
+   앱 쪽 소리(옛 버전의 TTS)가 서로 비슷해도 이 멜로디만은 소리마다 다르게 들리게 하기 위해서다. */
 function sndCuePlay_(v, times) {
   var c = sndCtx_(), q = sndCueNotes(v), ms = sndCueMs(v), n = times || 1;
-  if (!c) return 0;
+  if (!c) {
+    sndCueWav_(v, n);
+    return ms * n + Math.round(SND_CUE_GAP * 1000) * (n - 1);
+  }
   try { if (c.state === 'suspended' && c.resume) c.resume(); } catch (e0) {}
   var t0 = (typeof c.currentTime === 'number' ? c.currentTime : 0) + 0.02, k, i, off;
   SND.out = sndLoudOut_(c);
@@ -7327,6 +7376,68 @@ function sndCuePlay_(v, times) {
   }
   SND.out = null; SND.outCtx = null;
   return ms * n + Math.round(SND_CUE_GAP * 1000) * (n - 1);
+}
+/* 그 멜로디를 WAV(16비트·모노·22050Hz) 바이트로 만든다 — Web Audio 없이 <audio> 로 울리기 위한 것 */
+function sndCueWavBytes_(v, times) {
+  var q = sndCueNotes(v), ms = sndCueMs(v), gap = Math.round(SND_CUE_GAP * 1000), n = times || 1;
+  var total = ms * n + gap * (n - 1), rate = 22050;
+  var len = Math.ceil(total / 1000 * rate) + Math.ceil(rate * 0.05);
+  var buf = [], i, j, k, b;
+  for (i = 0; i < len; i++) buf.push(0);
+  for (k = 0; k < n; k++) {
+    var off = k * (ms + gap);
+    for (i = 0; i < q.length; i++) {
+      var at = off + q[i][0] * 1000, dur = q[i][2], f = q[i][1], type = q[i][3], vol = q[i][4];
+      var s0 = Math.round(at / 1000 * rate), ns = Math.round(dur * rate), pk = Math.min(0.02, dur * 0.25);
+      for (j = 0; j < ns; j++) {
+        var t = j / rate, env, ph = 2 * Math.PI * f * t, w;
+        if (t < pk) env = 0.0001 * Math.pow(vol / 0.0001, t / pk);
+        else env = vol * Math.pow(0.0001 / vol, (t - pk) / Math.max(0.001, dur - pk));
+        if (type === 'triangle') w = 2 / Math.PI * Math.asin(Math.sin(ph));
+        else if (type === 'square') w = Math.sin(ph) >= 0 ? 1 : -1;
+        else w = Math.sin(ph);
+        var idx = s0 + j;
+        if (idx >= 0 && idx < len) buf[idx] += env * w;
+      }
+    }
+  }
+  var bytes = [];
+  function w16(x) { bytes.push(x & 255, (x >> 8) & 255); }
+  function w32(x) { bytes.push(x & 255, (x >> 8) & 255, (x >> 16) & 255, (x >> 24) & 255); }
+  var dataLen = len * 2;
+  w32(0x46464952); w32(36 + dataLen); w32(0x45564157);   /* 'RIFF' 크기 'WAVE' */
+  w32(0x20746D66); w32(16); w16(1); w16(1);              /* 'fmt ' 16 PCM 모노 */
+  w32(rate); w32(rate * 2); w16(2); w16(16);             /* 초당바이트·블록·16비트 */
+  w32(0x61746164); w32(dataLen);                         /* 'data' */
+  for (i = 0; i < len; i++) {
+    b = buf[i];
+    if (b > 1) b = 1; else if (b < -1) b = -1;
+    j = Math.round(b * 32767);
+    bytes.push(j & 255, (j >> 8) & 255);
+  }
+  return bytes;
+}
+function sndB64_(bytes) {
+  var s = '', i, step = 8192, part;
+  for (i = 0; i < bytes.length; i += step) {
+    part = bytes.slice(i, i + step);
+    s += String.fromCharCode.apply(null, part);
+  }
+  try { return btoa(s); } catch (e) { return ''; }
+}
+/* WAV 로 울리기 — Web Audio 를 못 쓸 때의 길. 울렸으면 1 */
+function sndCueWav_(v, times) {
+  try {
+    if (typeof window === 'undefined' || !window || typeof window.Audio !== 'function') return 0;
+    var b64 = sndB64_(sndCueWavBytes_(v, times));
+    if (!b64) return 0;
+    var a = new window.Audio('data:audio/wav;base64,' + b64);
+    try { a.volume = 1; } catch (e1) {}
+    SND.audio = a;                     /* 재생이 끝날 때까지 붙잡아 둔다 */
+    var p = a.play();
+    if (p && p.catch) p.catch(function () {});
+    return 1;
+  } catch (e) { return 0; }
 }
 
 function sndOk(id) { var v = parseInt(id, 10); return (v >= 1 && v <= SND_MAX) ? v : 0; }
@@ -7658,15 +7769,16 @@ function sndSpeakLine(text, id) {
   } catch (e) { return false; }
 }
 /* 21~30 재생 — 고유 멜로디를 먼저 울리고, 이어서 그 말투로 읽는다.
-   음성을 못 쓰는 기기(엔진·한국어 없음·미지원)에서는 11번 차임벨 하나로 몰지 않고
-   그 소리의 멜로디를 두 번 울려 10가지가 서로 다르게 들리게 한다. */
+   읽기는 ①녹음해 둔 음성 파일 ②브라우저 speechSynthesis(있으면) ③멜로디 한 번 더 순서다. */
 function sndVoicePlay(id, text) {
   var v = sndVoice(id) || 21;
   var line = text || '배차 알림입니다';
   var ms = sndCuePlay_(v, 1);
   function go() {
+    /* 알림 내용이 매번 다르므로, 브라우저 음성으로 읽을 수 있으면 그 문장을 읽는다 */
     if (sndSpeakLine(line, v)) return true;
-    sndCuePlay_(v, 1);               /* 음성을 못 쓰면 그 소리의 멜로디를 한 번 더 울린다(11번 하나로 몰지 않는다) */
+    if (sndClipPlay_(v)) return true;                 /* 음성 합성을 못 쓰는 WebView — 녹음으로 */
+    sndCuePlay_(v, 1);               /* 그것도 안 되면 그 소리의 멜로디를 한 번 더 울린다 */
     return true;
   }
   if (ms > 0) setTimeout(go, ms + 80); else go();
@@ -7696,16 +7808,39 @@ function sndNativeCues(n) {
   } catch (e) { return false; }
 }
 function sndPreviewPlay(v) {
-  var n = hnNative(), ms = 0;
-  if (n && sndVoice(v) && !sndNativeCues(n)) ms = sndCuePlay_(v, 1);
+  var n = hnNative(), voice = sndVoice(v), ms = 0;
+  /* 앱이 21~30번 앞멜로디를 아는 버전(2.1.2 이상)이면 웹은 겹쳐 울리지 않고 앱에 맡긴다 */
+  if (voice && n && sndNativeCues(n)) {
+    if (typeof n.playPreview === 'function') { try { n.playPreview(String(v)); return true; } catch (e) {} }
+  }
+  if (voice) {
+    /* 웹이 맡는다 — 그 소리의 멜로디를 **두 번** 울려(소리마다 곡이 다르다) 귀로 바로 구분되게 하고,
+       말소리는 ①녹음해 둔 음성 ②앱 v2.1.1 미만의 TTS ③브라우저 음성 순서로 낸다. */
+    ms = sndCuePlay_(v, 2);
+    var later = function () {
+      if (sndClipPlay_(v)) return;
+      if (n && typeof n.playPreview === 'function') { try { n.playPreview(String(v)); return; } catch (e) {} }
+      if (sndSpeakLine(sndVoicePreviewText(v), v)) return;
+      sndCuePlay_(v, 1);               /* 음성을 아예 못 쓰는 기기 — 멜로디 한 번 더 */
+    };
+    setTimeout(later, ms + 80);
+    return true;
+  }
   if (n && typeof n.playPreview === 'function') {
-    if (ms > 0) {
-      setTimeout(function () { try { n.playPreview(String(v)); } catch (e) {} }, ms + 80);
-      return true;
-    }
     try { n.playPreview(String(v)); return true; } catch (e) {}
   }
-  return sndPlay(v, sndVoice(v) ? sndVoicePreviewText(v) : '');
+  return sndPlay(v, '');
+}
+/* 음성 알림 진단 — 앱이 알려 주는 TTS 엔진·마지막 오류를 설정에 그대로 보여 준다(폰에서 왜 안 되는지 알기 위해) */
+function sndDiagSync() {
+  var box = byId('set_vdiag'), t = byId('set_vdiag_txt'), n = hnNative();
+  if (!box) return;
+  if (!n || typeof n.voiceStatus !== 'function') { box.hidden = true; return; }
+  box.hidden = false;
+  if (!t) return;
+  var s = '';
+  try { s = String(n.voiceStatus() || ''); } catch (e) { s = ''; }
+  t.textContent = s || '확인할 수 없습니다';
 }
 function sndPick(val) {
   var v = sndSet(val);
@@ -9997,6 +10132,7 @@ function onAction(act, el) {
     show(byId('set_noti_test'), setAdm);
     notiSync();
     sndSync();
+    sndDiagSync();                    /* 음성 알림이 안 되는 폰에서 원인을 볼 수 있게 진단 줄을 채운다 */
     /* 서버가 푸시를 모르면 알림 줄은 숨긴다(알림음 줄은 그대로 — 앱이 켜져 있을 때는 그것만으로도 울린다) */
     var capNow = notiCapCached();
     show(byId('set_noti'), capNow);
@@ -10018,6 +10154,7 @@ function onAction(act, el) {
   else if (act === 'notihome') notiHomeTap();
   else if (act === 'noti') notiTap();
   else if (act === 'snd') sndPreview();
+  else if (act === 'vdiag') sndDiagSync();
   else if (act === 'notitest') notiTest();
   else if (act === 'clearEdits') clearEditsTap();
   else if (act === 'unlock') tryUnlock();
@@ -10449,7 +10586,99 @@ function startApp() {
   wxfLoad(false);                     /* 달력의 비·눈 예보 */
   try {
     if ('serviceWorker' in navigator && location && location.protocol === 'https:') {
-      navigator.serviceWorker.register('sw.js');
+      /* updateViaCache:'none' — 서비스워커 파일도 브라우저 캐시(10분)를 거치지 않고 늘 새로 확인한다 */
+      var swRegP = navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      if (swRegP && swRegP.then) swRegP.then(function (reg) {
+        hnSwReg_ = reg;
+        try { if (reg && typeof reg.update === 'function') reg.update(); } catch (e) {}
+      }, function () {});
+    }
+  } catch (e) {}
+  setTimeout(function () { hnCheckNewer_(true); hnVerPaint_(); }, 2500);   /* 새 화면이 있으면 스스로 다시 연다 */
+}
+
+/* ── 새 화면으로 저절로 바뀌기 ────────────────────────────────
+   깃허브 페이지는 index.html 을 10분(max-age=600) 캐시하게 하고, 앱(WebView)은
+   마지막에 연 화면을 그대로 들고 있다. 그래서 화면을 고쳐 올려도 앱을 껐다 켜기
+   전에는 옛 화면이 계속 돌았다(21~30번 알림음 수정이 폰에 닿지 않은 이유).
+   이제는 ①서비스워커가 화면을 HTTP 캐시 건너뛰고 받고
+   ②화면이 5분마다·화면으로 돌아올 때마다 build.json 을 확인해
+   새 판이면 스스로 다시 연다(입력 중이면 입력을 마칠 때까지 미룸). */
+var hnReloading_ = false, hnVerAt_ = 0, hnVerBusy_ = false, hnPendingBuild_ = '', hnSwReg_ = null;
+
+function hnVerPaint_() {
+  var el = byId('set_ver');
+  if (!el) return;
+  var sw = String(HN_SW || '').replace('hn-puls-shell-v', '');
+  el.textContent = 'app261216 · sw' + sw + ' · 화면 ' + HN_BUILD
+    + (hnPendingBuild_ ? (' → ' + hnPendingBuild_ + ' 준비됨') : '');
+}
+/* 지금 새로 열어도 되는가 — 무언가 입력 중이면 미룬다 */
+function hnCanReload_() {
+  try {
+    var a = document.activeElement;
+    if (a && a.tagName && /^(INPUT|TEXTAREA|SELECT)$/.test(String(a.tagName))) return false;
+    var ins = (document.querySelectorAll ? document.querySelectorAll('input,textarea,select') : []), i, el;
+    for (i = 0; i < (ins ? ins.length : 0); i++) {
+      el = ins[i];
+      if (!el || el.type === 'hidden' || el.offsetParent === null) continue;
+      if (typeof el.value === 'string' && el.value.length > 0) return false;
+    }
+  } catch (e) {}
+  return true;
+}
+function hnReloadTo_(build) {
+  if (hnReloading_) return;
+  hnReloading_ = true;
+  try {
+    /* ?b= 를 붙여 연다 — 같은 주소의 옛 캐시(10분)를 건너뛰고 새 화면을 받기 위해서다 */
+    location.replace(location.pathname + '?b=' + encodeURIComponent(String(build || Date.now())) + (location.hash || ''));
+  } catch (e) { hnReloading_ = false; }
+}
+function hnCheckNewer_(force) {
+  var t = Date.now();
+  if (hnReloading_ || hnVerBusy_) return;
+  if (!force && hnVerAt_ && t - hnVerAt_ < 60 * 1000) return;
+  hnVerAt_ = t;
+  hnVerBusy_ = true;
+  try {
+    fetch('build.json?t=' + t, { cache: 'no-store' }).then(function (r) {
+      hnVerBusy_ = false;
+      if (!r || !r.ok) return null;
+      return r.json();
+    }).then(function (o) {
+      if (!o || !o.build) return;
+      if (String(o.build) === String(HN_BUILD)) {
+        if (hnPendingBuild_) { hnPendingBuild_ = ''; hnVerPaint_(); }
+        return;
+      }
+      if (hnCanReload_()) { hnReloadTo_(o.build); return; }
+      hnPendingBuild_ = String(o.build);
+      hnVerPaint_();
+      try { toast('새 화면이 준비되었습니다 — 입력을 마치면 새로 열립니다'); } catch (e) {}
+    }, function () { hnVerBusy_ = false; });
+  } catch (e) { hnVerBusy_ = false; }
+}
+function hnSwUpdate_() {
+  try { if (hnSwReg_ && typeof hnSwReg_.update === 'function') hnSwReg_.update(); } catch (e) {}
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { if (hnPendingBuild_) hnReloadTo_(hnPendingBuild_); return; }
+    hnCheckNewer_(false);
+    hnSwUpdate_();
+  }, false);
+  document.addEventListener('focusout', function () {
+    if (!hnPendingBuild_) return;
+    setTimeout(function () { if (hnPendingBuild_ && hnCanReload_()) hnReloadTo_(hnPendingBuild_); }, 1500);
+  }, false);
+  setInterval(function () { if (!document.hidden) hnCheckNewer_(false); }, 5 * 60 * 1000);
+  try {
+    if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
+      navigator.serviceWorker.addEventListener('message', function (e) {
+        var d = e && e.data;
+        if (d && d.type === 'hn-shell') hnCheckNewer_(true);   /* 새 껍데기로 바뀌었다 — 새 화면이면 바로 연다 */
+      });
     }
   } catch (e) {}
 }
