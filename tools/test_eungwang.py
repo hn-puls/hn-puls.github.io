@@ -115,7 +115,6 @@ var __sync = reserveSyncNow('시험');
 __T.sync = {added: __sync.added, corrected: __sync.corrected, filled: __sync.filled, rows: (__sync.rows || []).length};
 __T.sheet = __SHEETS['예약현황'].grid;
 __T.load = reserveLoad();
-__T.eplan = reserveEungwangPlan_(reserveRows_(reserveSheet_()));
 __G.push(JSON.stringify(__T));
 """
 
@@ -148,14 +147,13 @@ __G.push(JSON.stringify(__T));
     G.check('은광 정정이 sync 응답에 잡힌다', (T['sync'] or {}).get('corrected') == 1, T['sync'])
     G.check('sync 가 줄을 새로 붙이지 않는다', (T['sync'] or {}).get('added') == 0, T['sync'])
 
-    # eplan — 은광 관내 줄에 요일 규칙 차량
-    ep = T['eplan'] if isinstance(T['eplan'], dict) else json.loads(T['eplan'] or '{}')
-    G.check('eplan — 12/18(금) 은광 줄은 3329', ep.get('16') == '3329', ep)
-    G.check('eplan — 1/6(수) 은광 줄은 3439', ep.get('14') == '3439', ep)
-    G.check('eplan — 은광 아닌 줄은 넣지 않는다', '13' not in ep and '15' not in ep, ep)
+    # eplan — 은광 관내 줄에 요일 규칙 차량(줄마다 붙는다)
     load = json.loads(T['load']) if isinstance(T['load'], str) else T['load']
-    G.check('reserveLoad 응답에 eplan 이 실린다', isinstance(load.get('eplan'), dict) and load['eplan'].get('16') == '3329',
-            (load.get('eplan') if isinstance(load, dict) else None))
+    byrow = {str(x.get('row')): x for x in (load.get('rows') or [])}
+    G.check('eplan — 12/18(금) 은광 줄은 3329', (byrow.get('16') or {}).get('eplan') == '3329', byrow.get('16'))
+    G.check('eplan — 1/6(수) 은광 줄은 3439', (byrow.get('14') or {}).get('eplan') == '3439', byrow.get('14'))
+    G.check('eplan — 은광 아닌 줄에는 붙지 않는다', 'eplan' not in (byrow.get('13') or {}) and 'eplan' not in (byrow.get('15') or {}),
+            (byrow.get('13'), byrow.get('15')))
 
     # 앱에서 새로 추가하는 은광 예약도 관내
     r2 = run('', sheets, tab_1214)  # 이 실행은 시트를 새로 만든다(상태 초기화) — 아래 ops 로 확인
