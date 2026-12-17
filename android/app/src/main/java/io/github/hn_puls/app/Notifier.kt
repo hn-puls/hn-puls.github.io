@@ -60,6 +60,18 @@ object Notifier {
         }
     }
 
+    /**
+     * 알림 왼쪽 큰 원(large icon)에 이 앱의 런처 아이콘을 넣는다 (v2.1.10)
+     *
+     * 넣지 않으면 안드로이드가 **작은 아이콘(종)** 을 회색 원 위에 얹어 보여 준다. `AppIcon.large` 가
+     * 아이콘을 비트맵으로 만들어 주고, 그것이 실패하면(메모리 부족 등) 큰 아이콘 없이 알림을 그대로 띄운다.
+     * 큰 원은 비트맵만 받으므로(`setSmallIcon` 은 단색 실루엣 규격) 앱 아이콘은 여기에만 넣는다.
+     */
+    private fun NotificationCompat.Builder.largeAppIcon(ctx: Context): NotificationCompat.Builder {
+        AppIcon.large(ctx)?.let { setLargeIcon(it) }
+        return this
+    }
+
     private fun contentIntent(ctx: Context, id: Int): PendingIntent {
         val i = Intent(ctx, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -83,6 +95,7 @@ object Notifier {
         val id = nextId(ctx)
         val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
             .setSmallIcon(R.drawable.ic_stat_notify)
+            .largeAppIcon(ctx)
             .setColor(ContextCompat.getColor(ctx, R.color.brand))
             .setContentTitle(title)
             .setContentText(body)
@@ -110,6 +123,7 @@ object Notifier {
         val id = if (notifId > 0) notifId else nextId(ctx)
         val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
             .setSmallIcon(R.drawable.ic_stat_notify)
+            .largeAppIcon(ctx)
             .setColor(ContextCompat.getColor(ctx, R.color.brand))
             .setContentTitle(title)
             .setContentText(body)
@@ -137,6 +151,7 @@ object Notifier {
         val id = nextId(ctx)
         val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
             .setSmallIcon(R.drawable.ic_stat_notify)
+            .largeAppIcon(ctx)
             .setColor(ContextCompat.getColor(ctx, R.color.brand))
             .setContentTitle(title)
             .setContentText(body)
@@ -164,6 +179,7 @@ object Notifier {
         val id = nextId(ctx)
         val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
             .setSmallIcon(R.drawable.ic_stat_notify)
+            .largeAppIcon(ctx)
             .setColor(ContextCompat.getColor(ctx, R.color.brand))
             .setContentTitle(title)
             .setContentText(body)
@@ -189,6 +205,7 @@ object Notifier {
         val id = nextId(ctx)
         val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
             .setSmallIcon(R.drawable.ic_stat_notify)
+            .largeAppIcon(ctx)
             .setColor(ContextCompat.getColor(ctx, R.color.brand))
             .setContentTitle("📢 공지사항")
             .setContentText(text)
@@ -213,6 +230,7 @@ object Notifier {
         ensureChannels(ctx)
         return NotificationCompat.Builder(ctx, CH_SERVICE)
             .setSmallIcon(R.drawable.ic_stat_notify)
+            .largeAppIcon(ctx)
             .setContentTitle(ctx.getString(R.string.app_name))
             .setContentText("배차 알림 대기 중")
             .setPriority(NotificationCompat.PRIORITY_MIN)

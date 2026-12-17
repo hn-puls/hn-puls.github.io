@@ -1,3 +1,37 @@
+## v84 (2026-12-17 12:13) — **안드로이드 알림 왼쪽 큰 원에 앱 아이콘(회색 원 + 흰 종 → 앱 아이콘) · 앱 v2.1.10 · versionCode 14** (웹 sw 변경 없음 · Apps Script 변경 없음 — 버전 35 그대로 · APK 는 지니/chris님 쪽에서 재빌드)
+
+chris(@chrischan) 님 지시(지니 전달)로 **안드로이드 네이티브 알림의 큰 아이콘(large icon)** 만 고쳤다. 웹 화면·TV·설치 페이지·Apps Script 는 그대로다.
+
+### 1) 원인 — 큰 아이콘이 아예 없었다
+- `Notifier.kt` 의 알림 6곳(배차 추가 `postDispatch` · 구간 미리 알림 `postReminder` · 차량 복귀 `postReturn` · 배차 취소 `postCancel` · 공지 `postNotice` · 상시 대기 서비스 `serviceNotification`) 모두 **`.setLargeIcon(...)` 이 없었다.** 큰 아이콘이 없으면 안드로이드가 **작은 아이콘**(`R.drawable.ic_stat_notify` — 흰 종 실루엣)을 **회색 원** 위에 얹어 보여 준다. 사용자가 본 `[3439 복귀]`·`[5988 복귀]` 알림의 "회색 원 + 흰 종"이 그것이다.
+- 작은 아이콘(`setSmallIcon`)은 안드로이드 규격상 **단색 실루엣**만 받는다(컬러 그림을 넣으면 흰 덩어리로 나온다). 앱 아이콘은 **큰 아이콘에만** 넣을 수 있다 — 그래서 작은 아이콘은 종 실루엣 그대로 두고 큰 아이콘을 채웠다.
+
+### 2) 고친 것
+- **새 파일** `android/app/src/main/java/io/github/hn_puls/app/AppIcon.kt`
+  - `AppIcon.large(ctx)` — 런처 아이콘(`R.mipmap.ic_launcher`)을 **정사각 비트맵**으로 만들어 돌려준다. 크기는 안드로이드가 정한 알림 큰 아이콘 크기(`notification_large_icon_width/height`, 보통 64dp)를 쓰고 64~256px 로 자른다(256px = 256KB, 메모리 보호).
+  - **한 번만 변환해 캐시** — `@Volatile` + `synchronized` 이중 확인. 알림이 여러 번 떠도 아이콘은 앱마다 한 번만 그린다.
+  - **갈래별 아이콘** — `standard`(일반용)·`admin`(관리자용) 각자 `app/src/<갈래>/res/mipmap-*/ic_launcher.png` 를 갖고 있어서 `R.mipmap.ic_launcher` 하나로 **각 앱 자기 아이콘**이 잡힌다(코드가 갈래를 가르지 않는다). 관리자용은 금색 `관리자` 띠가 붙은 그 아이콘 그대로다.
+  - **PNG·벡터·적응형 모두** — `Drawable` 로 받아 캔버스에 그린다. 적응형(`AdaptiveIconDrawable`)은 108dp 중 **런처가 보여 주는 가운데 72dp** 만 남겨 1.5배로 키우고 원으로 잘라 홈 화면 아이콘과 같은 모습으로 만든다(`AdaptiveFit` — 배율 1.5 · 이동 -size/6).
+  - **null-safe / OOM-safe** — 아이콘을 못 찾으면 시스템 앱 아이콘으로 대체, 그리다 실패하거나 `OutOfMemoryError` 가 나면 **null** 을 돌려주고 **알림은 큰 아이콘 없이 그대로 뜬다**(알림 자체를 잃지 않는다). 원래 `bounds` 는 되돌린다.
+- **`Notifier.kt`** — `NotificationCompat.Builder.largeAppIcon(ctx)` 헬퍼를 넣고, 알림 **6곳 전부** `.setSmallIcon(R.drawable.ic_stat_notify)` 바로 뒤에 `.largeAppIcon(ctx)` 를 붙였다. 알림을 만드는 파일은 `Notifier.kt` 하나뿐임을 확인했다(다른 .kt 에는 빌더가 없다).
+- **`android/app/build.gradle.kts`** — `versionCode 13 → 14` · `versionName 2.1.9 → 2.1.10`. 두 갈래가 한 곳(`defaultConfig`)을 함께 쓰므로 app.apk·admin.apk 가 같은 버전이다. 웹의 앱 버전 판정(`sndNativeAlarm30` = 2.1.5+)은 3자리 비교라 `2.1.10`(c=10)을 그대로 통과한다(path 3번째 자리 `10 ≥ 5`).
+
+### 3) 검증 — 이 환경에는 JDK·안드로이드 SDK 가 없어 APK 빌드는 돌리지 못했다(빌드는 지니/chris님 쪽). 빌드에서 깨질 수 있는 것을 소스·리소스 수준에서 미리 봤다
+- **`python3 tools/test_notifier_icon.py` — 326항목 0실패**
+  - 알림 6곳 모두 큰 아이콘 지정 · 작은 아이콘 유지 · 큰 아이콘에 리소스 id 를 넣지 않음(비트맵이어야 한다) · 알림을 만드는 파일은 `Notifier.kt` 하나
+  - `AppIcon` 안전장치 11가지(런처 아이콘 사용·시스템 아이콘 대체·적응형 분기·둥글게 자르기·`catch (t: Throwable)`·`@Volatile` 캐시·`synchronized`·크기 상한·규격 크기·`Bitmap.createBitmap`·bounds 원복)
+  - **Kotlin 문법 파서(tree-sitter-kotlin)로 앱의 .kt 25개 전부 오류 0** + 괄호 균형·탭 없음·패키지 선언·끝줄 개행
+  - **Kotlin 이 R 로 참조하는 리소스 전부 실제 존재**(mipmap·drawable·raw·color·string·id — id 는 `layout` 의 `@+id`), `ic_launcher` 가 **일반용·관리자용 양쪽 5밀도**에 있음, `values/strings.xml` 에 `app_name` 중복 없음
+  - **아이콘 PNG 20장**(2갈래 × 5밀도 × ic_launcher/round): PNG 헤더 · 크기(48/72/96/144/192) · 가운데 불투명 · 모서리가 밝은 바탕 · 둥근 원 안 채움 비율 · 관리자용이 일반용과 다름
+  - 적응형 자르기 계산을 파이썬으로 **다시 계산**: 배율 1.5 · 이동 -size/6 · 보이는 영역 왼쪽 끝→0·오른쪽 끝→폭·가운데→가운데 (64~256px)
+  - 버전 2.1.10/14 · 갈래가 버전을 따로 정하지 않음 · `publishApks`/`checkApkPair` 유지 · 웹의 3자리 버전 판정 통과
+- **검사가 실제로 잡는지 확인(일부러 깨 보기 4가지)** — ① 알림 하나에서 `.largeAppIcon` 제거 ② versionName 2.1.9 로 되돌림 ③ `AppIcon.kt` 괄호 하나 삭제 ④ 없는 `R.mipmap.ic_launcher_nope` 참조 → **4가지를 모두 실패로 잡았고**, 되돌리면 다시 0실패.
+- **그림 미리보기**(이 환경에서 실제 아이콘 PNG 로 그림) — `tmpwork/hn-puls-android-icon-preview/preview_notification.png`(수정 전 회색 원+종 / 수정 후 앱 아이콘, 일반용·관리자용), `large_icon_circle_standard.png`·`large_icon_circle_admin.png`, `appicon_bitmap_{standard,admin}_256.png`
+- **단위 시험 추가** `app/src/test/java/io/github/hn_puls/app/AdaptiveFitTest.kt` — `tools/build-apks.sh` 가 두 갈래에 대해 돌리는 `testStandardReleaseUnitTest`·`testAdminReleaseUnitTest` 에서 함께 돈다(이 환경에서는 못 돌림 — JVM 만 있으면 돈다).
+
+### 4) 남은 일 — **APK 재빌드·설치**
+- 지금 폰에 깔린 앱(v2.1.9, versionCode 13)에는 큰 아이콘이 없어 **그대로 회색 원 + 종**이 뜬다. 지니/chris님 쪽에서 `tools/build-apks.sh` 로 **app.apk·admin.apk(v2.1.10)를 함께** 빌드해 설치해야 알림 큰 원에 앱 아이콘이 보인다.
+
 ## v83 (2026-12-17 12:10) — **달력 칸 글: 글씨 크기 모드별 1줄 글자 수(8·6·5자) · 하루 6건 읽기 · 세부사항 전체 표시** (sw v78 · 화면 2026-12-17 12:10 · Apps Script 변경 없음 — 버전 35 그대로)
 
 chris(@chrischan) 님 지시(지니 전달)로 **달력 화면의 날짜 칸 글**만 고쳤다. 앱 화면·설치 페이지·TV·APK·서버는 그대로다.
