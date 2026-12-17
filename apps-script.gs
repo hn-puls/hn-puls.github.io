@@ -2772,13 +2772,17 @@ function fixedLinesFromGrid_(grid) {
 }
 
 /* 전달사항 한 줄을 예약으로 — '12/16(수) 김광준 13:30 15:30 북일 - 해남 터미널' 같은 모양.
-   날짜·요일·시간을 떼고, 앞의 2~5글자 이름과 '-'(또는 →)로 나뉜 출발·도착을 읽는다.
+   1) 날짜(M/D + 요일 괄호)를 먼저 떼고
+   2) 시간(HH:MM·N시) 위치를 기준점으로 삼아 — 앞쪽에서 이용자 이름(동승자 'A,B'·'A·B' 포함, 없으면 뒤쪽 기관·첫 장소명),
+      뒤쪽에서 출발-도착 구간과 (재가)·(수급자) 비고를 읽는다.
+   띄어쓰기가 빠져도('08:00은광학교 14:00목포평화광장-해남') 깨지지 않는다.
    예약이 아닌 줄(차량 배정 메모·연차사항·'까지' 기한·'X' 취소·요일별 고정 운행)은 null. */
 function reserveNoteParse_(v) {
   var s = normText(v);
   if (!s) return null;
   if (FIXED_RUN_RE_.test(s)) return null;                      /* (월,금) 박일수 … 요일별 고정 운행 줄 — 예약이 아니다 */
   if (/연차|까지|방학|이용\s*X|예약\s*X|사항/.test(s)) return null;
+  /* 1) 날짜 — '12/16(수)' · '1/6(수)' · '12.18' */
   var m = /^(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*(?:\(\s*[일월화수목금토]\s*\))?\s*(.*)$/.exec(s);
   if (!m) return null;
   var iso = adminDateIso_(m[1] + '/' + m[2]);
@@ -2786,43 +2790,87 @@ function reserveNoteParse_(v) {
   var rest = normText(m[3]);
   if (!rest) return null;
   if (/^[-–~]?\s*\d{4}\b/.test(rest)) return null;              /* 12.2-5988 같은 차량 메모 */
-  /* 시간 — 여러 개면 첫 시간을 예약 시간으로, 나머지는 비고에 */
-  var times = [], re = /(\d{1,2}\s*시(?:\s*\d{1,2}\s*분)?|\d{1,2}\s*[:：]\s*\d{2})/g, tm;
-  while ((tm = re.exec(rest))) { var t = reserveTime_(tm[1]); if (t) times.push(t); }
-  rest = normText(rest.replace(re, ' ')).replace(/\s+/g, ' ');
-  if (!rest) return null;
-  /* 이름 — 앞의 한글 2~5글자(없으면 첫 낱말) */
-  var nm = /^([가-힣]{2,5})(?=\s|[^가-힣]|$)/.exec(rest);
-  var name = '', after = rest;
-  if (nm) { name = nm[1]; after = normText(rest.slice(nm[1].length)); }
-  else {
-    var toks = rest.split(' '), i, tk;
-    for (i = 0; i < toks.length; i++) {
-      tk = toks[i];
-      if (!tk || /^[()[\]·,.\-]+$/.test(tk) || /^\d+$/.test(tk)) continue;
-      name = tk; after = normText(rest.slice(rest.indexOf(tk) + tk.length)); break;
+  /* 2) 시간 기준점 — '08:00' · '9시' · '오후 13:05' · '11시 30분' */
+  var anchors = [], re = /(오전|오후)?\s*(\d{1,2})\s*(?:[:：]\s*(\d{1,2})|시(?:\s*(\d{1,2})\s*분)?)/g, tm;
+  while ((tm = re.exec(rest))) {
+    var h = parseInt(tm[2], 10), mi = parseInt(tm[3] || tm[4] || '0', 10);
+    if (!(h >= 0 && h <= 23) || !(mi >= 0 && mi <= 59)) continue;
+    if (tm[1] === '오후' && h < 12) h += 12;
+    if (tm[1] === '오전' && h === 12) h = 0;
+    anchors.push({ idx: tm.index, end: tm.index + tm[0].length,
+      time: (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi });
+  }
+  if (!anchors.length) return null;
+  var first = anchors[0], i;
+  var head = normText(rest.slice(0, first.idx)).replace(/^[,·\s]+|[,·\s]+$/g, '');
+  /* 시간 뒤쪽 구간들 — 시간 기준점 사이/끝의 글 */
+  var segs = [];
+  for (i = 0; i < anchors.length; i++) {
+    segs.push(normText(rest.slice(anchors[i].end, i + 1 < anchors.length ? anchors[i + 1].idx : rest.length)));
+  }
+  /* 끝에 붙은 괄호 비고 — '우리병원 (재가)' → 비고 '재가' */
+  function tailParen(txt) {
+    var tmemo = '', t2 = /\(\s*([^()]{1,20})\s*\)?\s*$/.exec(txt);
+    if (t2 && t2.index > 0) { tmemo = normText(t2[1]); txt = normText(txt.slice(0, t2.index)); }
+    return { text: txt, memo: tmemo };
+  }
+  var name = '', after = '', memo = '', from = '', to = '';
+  if (head) {
+    /* 3-앞: 시간 앞쪽에 이름(동승자 '전예은,김성님'·'홍길동·김철수'는 한 덩어리로) */
+    var nm = /^([가-힣]{2,5}(?:\s*[,·\/]\s*[가-힣]{2,5})*)/.exec(head);
+    if (nm) name = nm[1].replace(/\s*([,·\/])\s*/g, '$1');
+    else {
+      var toks = head.split(/\s+/), tk;
+      for (i = 0; i < toks.length; i++) {
+        tk = toks[i];
+        if (!tk || /^[()[\]·,.\-]+$/.test(tk) || /^\d+$/.test(tk)) continue;
+        name = tk; break;
+      }
     }
+    if (!name || name.length < 2) return null;
+    if (/학교|센터|병원|터미널|복지관/.test(name)) return null;
+    /* 구간 글은 첫 번째로 글자가 있는 시간 뒤 칸 — '13:30 15:30 북일 - 해남 터미널' 이면 15:30 뒤 칸 */
+    var routeIdx = -1;
+    for (i = 0; i < anchors.length; i++) if (segs[i]) { routeIdx = i; break; }
+    after = routeIdx >= 0 ? segs[routeIdx] : '';
+    var tp = tailParen(after);
+    after = tp.text; if (tp.memo) memo = tp.memo;
+    var bits = after ? after.split(/\s*[-–~→]\s*/) : [];
+    if (bits.length > 1) {
+      from = normText(bits[0]); to = normText(bits[1]);
+      if (bits.length > 2) memo = normText((memo ? memo + ' · ' : '') + bits.slice(2).join(' '));
+    } else if (after) memo = normText((memo ? memo + ' · ' : '') + after);
+    /* 둘째 시각부터는 비고로 — 예전과 같은 '시간 15:30' 꼴, 뒤에 글자가 있으면 '15:30 그 글' */
+    if (anchors.length > 1) {
+      var more = [], plain = [];
+      for (i = 1; i < anchors.length; i++) {
+        if (i !== routeIdx && segs[i]) more.push(anchors[i].time + ' ' + segs[i]);
+        else plain.push(anchors[i].time);
+      }
+      if (plain.length) memo = normText((memo ? memo + ' · ' : '') + '시간 ' + plain.join(', '));
+      if (more.length) memo = normText((memo ? memo + ' · ' : '') + more.join(' · '));
+    }
+  } else {
+    /* 3-뒤: 시간 앞에 이름이 없다 — 첫 시간 뒤 기관·첫 장소명을 이용자·출발로, 다음 시간의 구간은 도착·비고로
+       예: '1/6(수) 08:00은광학교 14:00목포평화광장-해남'
+       → 08:00 · 이용자 은광학교 · 출발 은광학교 · 도착 목포평화광장→해남 · 비고 '14:00 목포평화광장-해남' */
+    var tp0 = tailParen(segs[0] || ''), seg0 = tp0.text;
+    if (!seg0) return null;
+    name = seg0.split(/\s+/)[0]; from = seg0;
+    var extras = [];
+    for (i = 1; i < anchors.length; i++) {
+      var sg = segs[i] || '';
+      if (!sg) { extras.push(anchors[i].time); continue; }
+      var tpi = tailParen(sg); sg = tpi.text;
+      if (!to && sg) to = sg.replace(/\s*[-–—~→]\s*/g, '→');
+      var sgN = sg.replace(/\s*([-–—~→])\s*/g, '$1');
+      extras.push(anchors[i].time + ' ' + sgN + (tpi.memo ? ' (' + tpi.memo + ')' : ''));
+    }
+    if (tp0.memo) extras.unshift(tp0.memo);
+    memo = extras.join(' · ');
   }
   if (!name || name.length < 2) return null;
-  if (/학교|센터|병원|터미널|복지관/.test(name)) return null;
-  var from = '', to = '', memo = '';
-  /* 끝에 붙은 괄호는 비고로 — '우리병원 (재가)' → 도착 '우리병원', 비고 '재가'
-     (12/18 송철섭 · 12/18 김일호(재가 처럼 괄호가 닫히지 않은 줄도 같이 읽는다) */
-  var tailMemo = '', tm2 = /\(\s*([^()]{1,20})\s*\)?\s*$/.exec(after);
-  if (tm2 && tm2.index > 0) {
-    tailMemo = normText(tm2[1]);
-    after = normText(after.slice(0, tm2.index));
-  }
-  var bits = after.split(/\s*[-–~→]\s*/);
-  if (bits.length > 1) {
-    from = normText(bits[0]); to = normText(bits[1]);
-    if (bits.length > 2) memo = normText(bits.slice(2).join(' '));
-  } else {
-    memo = after;
-  }
-  if (tailMemo) memo = normText((memo ? memo + ' · ' : '') + tailMemo);
-  if (times.length > 1) memo = normText((memo ? memo + ' · ' : '') + '시간 ' + times.slice(1).join(', '));
-  return { date: iso, time: times.length ? times[0] : '', name: name, from: from, to: to,
+  return { date: iso, time: first.time, name: name, from: from, to: to,
     kind: reserveKind_('', from, to), memo: memo };
 }
 
@@ -2975,12 +3023,32 @@ function reserveRowHas_(rows, p) {
   return null;
 }
 
+/* 예전 파서가 잘못 넣은 같은 예약 줄인가 — 새 파싱 결과로 고쳐야 할 줄을 찾는다.
+   ① 동승자 이름이 첫 사람만 잘려 저장된 줄: '전예은' vs '전예은,김성님' (같은 날짜·시간·도착)
+   ② 날짜 괄호를 이름으로 오인한 줄: 이름에 ( ) 가 섞이고 시간·출발·도착이 비어 있음 */
+function reserveRowFixable_(rows, p) {
+  var i, r, rk, pk;
+  for (i = 0; i < rows.length; i++) {
+    r = rows[i];
+    if (r.date && p.date && r.date !== p.date) continue;
+    rk = normKey(r.name); pk = normKey(p.name);
+    if (!rk || rk === pk) continue;
+    if (p.time && r.time === p.time && String(p.name || '').indexOf(String(r.name || '')) === 0 &&
+        /^[,·\/]/.test(String(p.name || '').slice(String(r.name || '').length) || '')) {
+      /* 같은 도착이거나, 예전 파서가 출발 칸 앞에 ',김성님 ' 처럼 동승자를 붙여 놓은 줄 */
+      if (!p.to || !r.to || normKey(r.to) === normKey(p.to) || /^[,·\/]/.test(String(r.from || ''))) return r;
+    }
+    if (/[()]/.test(String(r.name || '')) && !r.time && !r.from && !r.to) return r;
+  }
+  return null;
+}
+
 /* 날짜 탭 O~R열에 새로 적힌 예약을 예약현황에 덧붙인다 — 없으면 그대로 둔다(지우지 않는다).
    opts.force(캐시 무시) · opts.actor(활동기록에 남길 이름) */
 function reserveSyncNotes_(opts) {
   opts = opts || {};
   var today = kstToday();
-  var res = { ok: true, added: 0, filled: 0, notes: 0, scanned: 0, rows: [], at: today };
+  var res = { ok: true, added: 0, filled: 0, corrected: 0, notes: 0, scanned: 0, rows: [], at: today };
   var cache = null;
   try { cache = CacheService.getScriptCache(); } catch (errC) { cache = null; }
   if (!opts.force && cache) {
@@ -2993,7 +3061,7 @@ function reserveSyncNotes_(opts) {
     var sh = reserveSheet_();
     var rows = reserveRows_(sh);
     var seen = reserveSeenLoad_();
-    var notes = reserveNoteScan_(today), i, p, hit, key, fixed = 0, added = 0, touched = [];
+    var notes = reserveNoteScan_(today), i, p, hit, key, fixed = 0, corrected = 0, added = 0, touched = [];
     res.notes = notes.length;
     for (i = 0; i < notes.length && added < RESERVE_SYNC_MAX_ADD; i++) {
       p = notes[i];
@@ -3008,6 +3076,19 @@ function reserveSyncNotes_(opts) {
         }
         continue;
       }
+      /* 예전 파서가 깨뜨려 넣은 같은 예약 줄이 있으면 새 파싱 결과로 그 자리에서 고친다(줄을 늘리지 않는다) */
+      var bad = reserveRowFixable_(rows, p);
+      if (bad) {
+        var want = [p.date, p.kind, p.time, p.name, p.from, p.to, (bad.veh && bad.veh !== '미정' ? bad.veh : '미정'), p.memo];
+        try {
+          sh.getRange(bad.row, 1, 1, 8).setValues([want]);
+          bad.date = p.date; bad.kind = p.kind; bad.time = p.time; bad.name = p.name;
+          bad.from = p.from; bad.to = p.to; bad.memo = p.memo;
+          seen[key] = 1; corrected++;
+          touched.push('정정 ' + reserveLine_(want) + ' (' + p.tab + ')');
+          continue;
+        } catch (errCorr) { /* 못 고치면 아래에서 새 줄로 붙인다 */ }
+      }
       var vals = [p.date, p.kind, p.time, p.name, p.from, p.to, '미정', p.memo, '예약'];
       sh.appendRow(vals);
       rows.push({ row: sh.getLastRow(), date: p.date, kind: p.kind, time: p.time, name: p.name,
@@ -3018,17 +3099,19 @@ function reserveSyncNotes_(opts) {
     }
     res.added = added;
     res.filled = fixed;
+    res.corrected = corrected;
     res.seen = reserveSeenSave_(seen, today);
     res.seenN = 0;
     for (var sk in res.seen) if (res.seen.hasOwnProperty(sk)) res.seenN++;
     delete res.seen;
     res.touched = touched;
-    if (added || fixed) {
+    if (added || fixed || corrected) {
       try {
         SpreadsheetApp.flush();
         appendLog(SpreadsheetApp.openById(SHEET_ID), normText(opts.actor) || '시스템',
           '예약 자동연동', RESERVE_TAB,
           (added ? added + '건 추가' : '') + (added && fixed ? ' · ' : '') + (fixed ? fixed + '건 날짜 채움' : '') +
+          (corrected ? (added || fixed ? ' · ' : '') + corrected + '건 정정' : '') +
           (touched.length ? ' — ' + touched.join(' / ') : ''));
       } catch (errA) { /* 기록 때문에 연동이 실패하지 않게 */ }
     }
@@ -3036,7 +3119,7 @@ function reserveSyncNotes_(opts) {
     res.rows = reserveRows_(sh);
     return res;
   } catch (err) {
-    return { ok: false, error: String(err), added: res.added, filled: res.filled, notes: res.notes };
+    return { ok: false, error: String(err), added: res.added, filled: res.filled, corrected: res.corrected, notes: res.notes };
   } finally {
     if (lock) { try { lock.releaseLock(); } catch (errR) { /* 무시 */ } }
   }
@@ -3952,7 +4035,10 @@ function adminStats(p) {
    · 로그인한 직책이면 누구나 읽는다(관리자 전용 아님 — 연락처 화면이 쓰는 자료).
    응답: { ok:true, dates:[…], total, liveKeys:[…],
            people:{ '이름(공백 뺀 키)': { name, lastDate, totalCount,
-                     recent:[{date, time, veh, route}, … 최대 5건(최신 날짜·늦은 시간부터)] } }, … }
+                     recent:[{date, time, veh, route}, … 최대 5건(최신 날짜·늦은 시간부터)],
+                     history:[{date, time, veh, route}, … 전체 배차 기록(최신 날짜·늦은 시간부터)] } }, … }
+   · history — 연락처 검색의 '배차 기록 N' 목록이 숨긴 날짜 탭·스냅샷까지 포함해 전체 이력을
+     보여 줄 때 쓴다(총 N회와 같은 수만큼 전부). recent 는 예전 화면 호환용 5건이다.
    · liveKeys — 지금 보이는 날짜 탭에서 센 배차 키 목록. 화면은 M.days 의 '오늘 이후' 기록을
      이 키와 대조해 이미 센 배차는 건너뛰고 새 배차만 더한다(중복 합산 방지). */
 
@@ -4067,6 +4153,7 @@ function rideStats_() {
       return 0;
     });
     p.recent = rides.slice(0, RIDE_RECENT_MAX);
+    p.history = rides;
     delete p.rides;
     people[nk] = p;
     total += p.totalCount;

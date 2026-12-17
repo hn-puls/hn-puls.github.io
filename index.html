@@ -377,6 +377,7 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .sect{padding:1.15rem .9rem .1rem;font-size:.72rem;font-weight:700;color:var(--t3);letter-spacing:.02em}
 .hit{display:flex;gap:.7rem;align-items:center;padding:.62rem .85rem;transition:background .14s ease}
 .hit+.hit{border-top:1px solid var(--ln)}
+.runhist{max-height:min(52vh,26rem);overflow-y:auto;-webkit-overflow-scrolling:touch}
 .hit:active{background:var(--fill)}
 .hit .hd2{flex:0 0 4.5rem;font-size:.8rem;color:var(--t2);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .hit .hb{flex:1 1 auto;min-width:0}
@@ -3847,7 +3848,7 @@ function buildRideIndex() {
       var sl = slot(nm, srvName);
       sl.total = parseInt(p.totalCount, 10) || 0;
       if (p.lastDate) sl.last = String(p.lastDate);
-      var rec = (p.recent && p.recent.length) ? p.recent : [];
+      var rec = (p.history && p.history.length) ? p.history : ((p.recent && p.recent.length) ? p.recent : []);
       for (i = 0; i < rec.length; i++) {
         var it = rec[i] || {};
         var rd = String(it.date || ''), rt = it.time || '', rv = String(it.veh || '');
@@ -3887,7 +3888,7 @@ function buildRideIndex() {
     }
   }
 
-  /* 3) 사람별로 최근 배차 정렬(최신 날짜·같은 날 늦은 시간부터)하고 최근 5건만 남긴다 */
+  /* 3) 사람별로 전체 배차 기록을 최신 날짜·늦은 시간 순으로 정렬한다(건수 제한 없음 — '배차 기록 N' 전부) */
   var last = {}, list = {}, count = {};
   for (nm in byNm) {
     if (!byNm.hasOwnProperty(nm)) continue;
@@ -3899,7 +3900,6 @@ function buildRideIndex() {
       if (kb < 0) kb = 1e6;
       return kb - ka;
     });
-    if (e.recent.length > 5) e.recent = e.recent.slice(0, 5);
     if (e.last) last[nm] = e.last;
     count[nm] = e.total;
     list[nm] = e.recent;
@@ -7657,8 +7657,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-17 09:26';
-var HN_SW = 'hn-puls-shell-v69';
+var HN_BUILD = '2026-12-17 09:38';
+var HN_SW = 'hn-puls-shell-v70';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -9404,25 +9404,50 @@ function renderTel() {
     out.push('</div>');
   }
 
-  var runHits = [];
+  /* 배차 기록 — 보이는 날짜 탭(M.days)뿐 아니라 숨긴 날짜 탭·스냅샷까지 합친 전체 이력(M.recent)을
+     검색어에 맞는 사람 기준으로 모두 보여 준다(최신 날짜·늦은 시간 순). 보이는 탭과 겹치면 한 번만. */
+  var runHits = [], hitSeen = {};
+  function pushHit(iso, veh, time, name, route, key, day) {
+    var hk = rideKeyOf(iso, veh, time, name);
+    if (hitSeen[hk]) return;
+    hitSeen[hk] = 1;
+    runHits.push({ d: iso, veh: String(veh || ''), time: time || '', name: name || '', route: route || '', key: key || '', day: day || null });
+  }
   for (i = 0; i < M.days.length; i++) {
     var d = M.days[i], list2 = runsOf(d, 'all');
     for (j = 0; j < list2.length; j++) {
       var run = list2[j].run;
       if ((run.name || '').indexOf(q) >= 0 || (run.ride || '').indexOf(q) >= 0 || (run.route || '').indexOf(q) >= 0) {
-        runHits.push({ day: d, veh: list2[j].veh, run: run });
+        pushHit(d.id, list2[j].veh, run.time, run.name, run.route, run.key, d);
       }
     }
   }
+  var recAll = M.recent || {}, qk = rideNameKey(q);
+  for (var rnm in recAll) {
+    if (!recAll.hasOwnProperty(rnm)) continue;
+    var rlist = recAll[rnm] || [], pMatch = qk && rnm.indexOf(qk) >= 0;
+    for (j = 0; j < rlist.length; j++) {
+      var rr = rlist[j], rrun = (rr && rr.run) || {};
+      if (!pMatch && !((rrun.name || '').indexOf(q) >= 0 || (rrun.route || '').indexOf(q) >= 0)) continue;
+      pushHit(rr.d, rr.veh, rrun.time, rrun.name, rrun.route, rrun.key, null);
+    }
+  }
+  runHits.sort(function (a, b) {
+    if (a.d !== b.d) return a.d < b.d ? 1 : -1;
+    var ka = runMinutes(a.time), kb = runMinutes(b.time);
+    if (ka < 0) ka = 1e6;
+    if (kb < 0) kb = 1e6;
+    return kb - ka;
+  });
   if (runHits.length) {
     out.push('<div class="sect">배차 기록 ' + runHits.length + '</div>');
-    out.push('<div class="gcard">');
-    for (i = 0; i < Math.min(runHits.length, 40); i++) {
-      var h = runHits[i];
-      out.push('<div class="hit" data-act="godate" data-d="' + esc(h.day.id) + '" data-k="' + esc(h.run.key) + '">' +
-        '<div class="hd2">' + esc(dateParts(h.day.id).m + '/' + dateParts(h.day.id).d) + ' ' + esc(padTime(h.run.time)) + '</div>' +
-        '<div class="hb"><b>' + esc(h.run.name ? runLabel(h.run) : '') + '</b>' +
-        '<span>' + esc(h.veh) + (h.run.route ? ' · ' + esc(h.run.route) : '') + '</span></div></div>');
+    out.push('<div class="gcard runhist">');
+    for (i = 0; i < runHits.length; i++) {
+      var h = runHits[i], hp = dateParts(h.d);
+      out.push('<div class="hit" data-act="godate" data-d="' + esc(h.d) + '" data-k="' + esc(h.key) + '">' +
+        '<div class="hd2">' + esc(hp.m + '/' + hp.d) + ' ' + esc(h.time ? padTime(h.time) : '') + '</div>' +
+        '<div class="hb"><b>' + esc(h.name || '') + '</b>' +
+        '<span>' + esc(h.veh) + (h.route ? ' · ' + esc(h.route) : '') + '</span></div></div>');
     }
     out.push('</div>');
   }
@@ -10283,12 +10308,14 @@ function openContact(cid) {
   if (rsum) { show(byId('c_rideBlk'), true); byId('c_rideSum').textContent = rsum; }
   else show(byId('c_rideBlk'), false);
 
-  /* 최근 배차 5건 — 오늘 앞뒤를 가리지 않고 최신 날짜부터(숨긴 지난 날짜 기록 포함). 누르면 그 배차로 간다 */
+  /* 배차 기록 전체 — 숨긴 지난 날짜 탭·스냅샷까지 합친 전체 이력(M.recent). 많으면 이 칸 안에서 굴린다 */
   var rec = (M.recent || {})[rideNameKey(c.n)] || [], html = [];
   if (rec.length) {
     show(byId('c_runBlk'), true);
-    byId('c_runlb').textContent = '최근 배차 ' + rec.length + '건';
-    for (i = 0; i < Math.min(rec.length, 5); i++) {
+    byId('c_runlb').textContent = '배차 기록 ' + rec.length + '건';
+    var crEl = byId('c_runs');
+    if (crEl) crEl.className = 'runhist';
+    for (i = 0; i < rec.length; i++) {
       var rr = rec[i], dp = dateParts(rr.d);
       html.push('<div class="memo-line" data-act="godate" data-d="' + esc(rr.d) + '" data-k="' + esc(rr.run.key || '') + '" style="cursor:pointer">' +
         '<b>' + esc(dp.m + '/' + dp.d + ' (' + dp.w + ') ' + (rr.run.time ? padTime(rr.run.time) : '')) + '</b> ' +
