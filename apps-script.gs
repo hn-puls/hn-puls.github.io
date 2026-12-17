@@ -2646,18 +2646,127 @@ var LONG_PLACES = ['목포', '광주', '영암', '강진', '완도', '진도', '
   '장흥', '보성', '무안', '함평', '신안', '장성', '곡성', '구례', '고흥', '광양', '전주', '남원', '순창',
   '부산', '서울', '대구', '대전', '울산', '제주', '창원', '진주', '김해', '익산', '군산', '정읍', '보령'];
 
+/* 관내 우선 지명 — 이 낱말이 구간에 있으면 관외 지명(목포·광주…)이 함께 적혀 있어도 **관내**로 본다.
+   2026-12-17 chris 님 지시: 은광학교(전남 영암) 통학·행사 줄은 모두 관내이고 장거리 순번에서도 뺀다.
+   · 분류(reserveKind_) · 시트 정정(reserveKindFixRows_) · 관내/장거리 집계 · 앱 index.html 의 IN_PLACES 가 같은 표를 따른다.
+   · 장거리 3건(O~R 파란 칸)도 예전부터 은광 통학을 빼 왔다(longTailTripsOf_). */
+var IN_PLACES = ['은광'];
+
+/* 관내 우선 지명에 걸리는 낱말(없으면 '') */
+function inPlaceHit_(text) {
+  var s = normText(text).replace(/\s+/g, '');
+  if (!s) return '';
+  for (var i = 0; i < IN_PLACES.length; i++) if (s.indexOf(IN_PLACES[i]) >= 0) return IN_PLACES[i];
+  return '';
+}
+
 function longPlaceHit_(text) {
   var s = normText(text).replace(/\s+/g, '');
   if (!s) return '';
+  if (inPlaceHit_(s)) return '';                 /* 은광학교 — 관외 지명이 함께 있어도 관내 */
   for (var i = 0; i < LONG_PLACES.length; i++) if (s.indexOf(LONG_PLACES[i]) >= 0) return LONG_PLACES[i];
   return '';
 }
 
-/* 출발·도착(또는 구간 글)을 보고 관내/장거리를 정한다 — 사람이 고른 값이 있으면 그대로 */
+/* 출발·도착(또는 구간 글)을 보고 관내/장거리를 정한다.
+   관내 우선 지명(은광)은 사람이 고른 값·관외 지명보다 먼저 본다 — 2026-12-17 지시. 그 밖에는 사람이 고른 값을 믿는다. */
 function reserveKind_(kind, from, to) {
   var k = normText(kind);
+  if (inPlaceHit_(normText(from) + ' ' + normText(to))) return '관내';
   if (k === '장거리' || k === '관내') return k;
   return longPlaceHit_(from) || longPlaceHit_(to) ? '장거리' : '관내';
+}
+
+/* 예약현황에 이미 적힌 구분을 지금 기준으로 바로잡는다 — 구간에 은광(은광학교)이 있으면 관내.
+   2026-12-17 지시로 14행(2027-01-06 은광학교 · 장거리 → 관내)을 reserveSyncNow 한 번에 맞춘다.
+   그 밖의 줄은 건드리지 않는다(사람이 고른 관내/장거리는 그대로). */
+function reserveKindFixRows_(sh, rows) {
+  var fixed = 0, touched = [], i, r;
+  for (i = 0; i < rows.length; i++) {
+    r = rows[i];
+    if (!r || r.kindRaw === '관내') continue;      /* 시트에 관내로 적힌 줄은 그대로(사람이 고른 값 포함) */
+    if (!inPlaceHit_(normText(r.from) + ' ' + normText(r.to))) continue;
+    try {
+      sh.getRange(r.row, 2, 1, 1).setValues([['관내']]);
+      r.kind = '관내';
+      fixed++;
+      touched.push('구분 관내 · ' + normText(r.date) + ' ' + normText(r.name));
+    } catch (err) { /* 한 줄을 못 고쳐도 나머지 연동은 그대로 */ }
+  }
+  return { fixed: fixed, touched: touched };
+}
+
+/* ═══════════ 은광학교 요일별 담당 차량 (2026-12-17 지시) ═══════════
+   월 김팀장 5988 · 화 운행 없음 · 수 김주임 3439 · 목 그 주 화요일에 산이·마산(노래교실) 다녀온 차량 · 금 박대리 3329
+   · 은광 줄은 관내라 장거리 순번(longPlanMap)에서 빠지므로, 예약현황의 '○○ 예정'은 이 규칙으로 정한다.
+   · 앱 index.html 의 eungwangVeh 와 **같은 규칙** — 한쪽을 고치면 다른 쪽도 같이 고친다.
+   · 연차 배지 경고(drvLeaves)는 구분과 상관없이 그대로 보여 준다(금요일 3329 박대리 연차 등). */
+var EUNGWANG_VEH = { 1: '5988', 3: '3439', 5: '3329' };   /* 0=일 … 6=토 */
+var EUNGWANG_ROUTE_RE = /산이|마산|노래교실/;
+
+/* 'YYYY-MM-DD' 의 요일 (0=일 … 6=토, 못 읽으면 -1) */
+function isoWeekday_(iso) {
+  var p = String(iso || '').split('-');
+  var y = parseInt(p[0], 10), mo = parseInt(p[1], 10), d = parseInt(p[2], 10);
+  if (!y || !mo || !d) return -1;
+  return new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+}
+
+/* 목요일 은광 — 그 주 화요일 날짜 탭에서 산이·마산(노래교실)을 다녀온 차량 번호(없으면 '') */
+function eungwangTueVeh_(iso) {
+  var w = isoWeekday_(iso);
+  if (w < 0) return '';
+  var tue = isoShiftDays_(iso, 2 - w), ss, shs, i, j, r, c, sh, d, grid, hv, no, row, route;
+  if (!tue) return '';
+  ss = SpreadsheetApp.openById(SHEET_ID);
+  shs = ss.getSheets();
+  for (i = 0; i < shs.length; i++) {
+    sh = shs[i];
+    if (sheetProtected_(sh.getName())) continue;
+    d = dateFromTabName(sh.getName());
+    if (d !== tue) continue;
+    try { grid = sh.getDataRange().getDisplayValues(); } catch (err) { return ''; }
+    hv = gridVehHeader(grid);
+    if (!hv) return '';
+    for (j = 0; j < hv.cols.length; j++) {
+      c = hv.cols[j];
+      no = normText(grid[hv.row][c]).replace(/\s+/g, '');
+      if (!/^\d{4}$/.test(no)) continue;
+      for (r = hv.row + 1; r < grid.length; r++) {
+        row = grid[r] || [];
+        if (isCancelText(row[c + 1]) || isCancelText(row[c + 2])) continue;
+        route = normText(row[c + 2]);
+        if (!route || !EUNGWANG_ROUTE_RE.test(route)) continue;
+        return no;
+      }
+    }
+    return '';
+  }
+  return '';
+}
+
+/* 그 날짜 은광학교 담당 차량 — 월 5988 · 수 3439 · 목(그 주 화요일 산이·마산 다녀온 차) · 금 3329, 화·주말은 운행 없음('') */
+function eungwangVeh_(iso) {
+  var w = isoWeekday_(iso);
+  if (w < 0 || w === 0 || w === 2 || w === 6) return '';   /* 일·화·토 — 은광학교 운행 없음 */
+  if (EUNGWANG_VEH[w]) return EUNGWANG_VEH[w];
+  if (w === 4) return eungwangTueVeh_(iso);
+  return '';
+}
+
+/* 예약현황 은광 줄의 '예정 차량' — { '줄번호': '3329', … }. 차량 칸이 비어 있는 관내 은광 줄만 */
+function reserveEungwangPlan_(rows) {
+  var out = {}, i, r, v;
+  for (i = 0; i < rows.length; i++) {
+    r = rows[i];
+    if (!r || r.kind !== '관내') continue;
+    if (!inPlaceHit_(normText(r.from) + ' ' + normText(r.to))) continue;
+    v = normText(r.veh);
+    if (v && v !== '미정') continue;
+    v = eungwangVeh_(r.date);
+    if (v) out[String(r.row)] = v;
+  }
+  return out;
 }
 
 /* '11시', '11시 30분', '9:05', '오후 3시' → 'HH:MM' */
@@ -3061,7 +3170,9 @@ function reserveSyncNotes_(opts) {
     var sh = reserveSheet_();
     var rows = reserveRows_(sh);
     var seen = reserveSeenLoad_();
-    var notes = reserveNoteScan_(today), i, p, hit, key, fixed = 0, corrected = 0, added = 0, touched = [];
+    /* 이미 적힌 구분부터 지금 기준으로 — 은광학교 줄을 관내로 (14행 장거리→관내) */
+    var kindFix = reserveKindFixRows_(sh, rows);
+    var notes = reserveNoteScan_(today), i, p, hit, key, fixed = 0, corrected = kindFix.fixed, added = 0, touched = kindFix.touched.slice();
     res.notes = notes.length;
     for (i = 0; i < notes.length && added < RESERVE_SYNC_MAX_ADD; i++) {
       p = notes[i];
@@ -3138,6 +3249,7 @@ function reserveRows_(sh) {
       row: r + 1,
       date: adminDateIso_(row[0]) || normText(row[0]),
       kind: reserveKind_(row[1], row[4], row[5]),
+      kindRaw: normText(row[1]),          /* 시트에 적힌 그대로 — 자동 정정(reserveKindFixRows_)이 이 값을 본다 */
       time: reserveTime_(row[2]) || normText(row[2]),
       name: normText(row[3]), from: normText(row[4]), to: normText(row[5]),
       veh: normText(row[6]) || '미정', memo: normText(row[7]), status: normText(row[8]) || '예약'
@@ -3165,7 +3277,7 @@ function reserveLoad() {
   var sh = reserveSheet_();
   var rows = reserveRows_(sh);
   try { SpreadsheetApp.flush(); } catch (err) { /* 그대로 */ }
-  return { ok: true, tab: RESERVE_TAB, rows: rows };
+  return { ok: true, tab: RESERVE_TAB, rows: rows, eplan: reserveEungwangPlan_(rows) };
 }
 
 /* 예약 줄 찾기 — row(1부터)가 있으면 그 줄, 없으면 (날짜·시간·이용자)로 */

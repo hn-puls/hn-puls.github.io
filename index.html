@@ -1870,9 +1870,20 @@ var LONG_PLACES = ['목포', '광주', '영암', '강진', '완도', '진도', '
   '장흥', '보성', '무안', '함평', '신안', '장성', '곡성', '구례', '고흥', '광양', '전주', '남원', '순창',
   '부산', '서울', '대구', '대전', '울산', '제주', '창원', '진주', '김해', '익산', '군산', '정읍', '보령'];
 
+/* 관내 우선 지명 — 이 낱말이 구간에 있으면 관외 지명이 함께 적혀도 관내 (2026-12-17 chris 님 지시: 은광학교).
+   Apps Script 의 IN_PLACES 와 같은 표 — 서버·앱·TV 가 같은 구분을 쓰게 한다. */
+var IN_PLACES = ['은광'];
+function inPlaceHit(text) {
+  var s = String(text == null ? '' : text).replace(/\s+/g, '');
+  if (!s) return '';
+  for (var i = 0; i < IN_PLACES.length; i++) if (s.indexOf(IN_PLACES[i]) >= 0) return IN_PLACES[i];
+  return '';
+}
+
 function longPlaceHit(text) {
   var s = String(text == null ? '' : text).replace(/\s+/g, '');
   if (!s) return '';
+  if (inPlaceHit(s)) return '';                  /* 은광학교 — 목포 등이 함께 있어도 관내 */
   for (var i = 0; i < LONG_PLACES.length; i++) if (s.indexOf(LONG_PLACES[i]) >= 0) return LONG_PLACES[i];
   return '';
 }
@@ -1885,9 +1896,10 @@ function nowWinMin(route) {
   return longPlaceHit(route) ? NOW_WIN_OUT : NOW_WIN_IN;
 }
 
-/* 관내/장거리 — 사람이 고른 값(kind)이 있으면 그것을 먼저 믿는다 */
+/* 관내/장거리 — 관내 우선 지명(은광)은 무엇보다 먼저, 그 밖에는 사람이 고른 값(kind)을 먼저 믿는다 */
 function reserveKind(kind, from, to) {
   var k = String(kind == null ? '' : kind).trim();
+  if (inPlaceHit(from) || inPlaceHit(to)) return '관내';
   if (k === '장거리' || k === '관내') return k;
   return (longPlaceHit(from) || longPlaceHit(to)) ? '장거리' : '관내';
 }
@@ -2019,6 +2031,62 @@ function longPlanMap(list, days, todayIso, nowMin) {
     queue.push(picked);
   }
   return out;
+}
+
+/* ═══ 은광학교 요일별 담당 차량 (2026-12-17 지시) ═══
+   월 김팀장 5988 · 화 은광학교 운행 없음 · 수 김주임 3439 · 목 그 주 화요일에 산이·마산(노래교실) 다녀온 차량 · 금 박대리 3329
+   은광 줄은 관내라 장거리 순번(longPlanMap)이 빈 자리로 두므로, 그 자리를 이 규칙으로 채운다(「○○ 예정」).
+   Apps Script 의 eungwangVeh_ 와 같은 규칙 — 한쪽을 고치면 다른 쪽도 같이 고친다. */
+var EUNGWANG_VEH = { 1: '5988', 3: '3439', 5: '3329' };   /* 0=일 … 6=토 */
+var EUNGWANG_ROUTE_RE = /산이|마산|노래교실/;
+
+/* 목요일 은광 — 그 주 화요일 배차에서 산이·마산(노래교실)을 다녀온 차량(없으면 '') */
+function eungwangTueVeh(iso) {
+  var p = dateParts(iso), w = WD.indexOf(p.w);
+  if (w < 0) return '';
+  var tue = addDays(iso, 2 - w), days = M.days || [], i, j, k, d, v, runs, r;
+  for (i = 0; i < days.length; i++) {
+    d = days[i];
+    if (!d || d.id !== tue) continue;
+    for (j = 0; j < (d.vehicles || []).length; j++) {
+      v = d.vehicles[j];
+      runs = (v && v.runs) || [];
+      for (k = 0; k < runs.length; k++) {
+        r = runs[k];
+        if (!r || r.cancel) continue;
+        if (!EUNGWANG_ROUTE_RE.test(String(r.route || ''))) continue;
+        return String((v && v.no) || '');
+      }
+    }
+    return '';
+  }
+  return '';
+}
+
+/* 그 날짜 은광학교 담당 차량 — 월 5988 · 수 3439 · 목(그 주 화요일 산이·마산 다녀온 차) · 금 3329, 화·주말은 '' */
+function eungwangVeh(iso) {
+  var p = dateParts(iso), w = WD.indexOf(p.w);
+  if (w < 0 || w === 0 || w === 2 || w === 6) return '';   /* 일·화·토 — 은광학교 운행 없음 */
+  if (EUNGWANG_VEH[w]) return EUNGWANG_VEH[w];
+  if (w === 4) return eungwangTueVeh(iso);
+  return '';
+}
+
+/* 장거리 순번이 비워 둔 은광 예약 줄에 요일 규칙 차량을 채운다(차량이 아직 없고 1시간 안 지난 줄만) */
+function eungwangPlanFill(plan, all, todayIso, nowMin) {
+  var today = todayIso || M.today || todayISO(), i, r, v;
+  for (i = 0; i < (all || []).length; i++) {
+    r = all[i];
+    if (!r || !r.date || r.date < today) continue;
+    if (!inPlaceHit(r.from) && !inPlaceHit(r.to) && !inPlaceHit(r.name)) continue;
+    if (resDoneAt(r, today, nowMin)) continue;
+    v = String(r.veh == null ? '' : r.veh).trim();
+    if (v && v !== '미정') continue;
+    if (plan[String(r.n)]) continue;
+    v = eungwangVeh(r.date);
+    if (v) plan[String(r.n)] = v;
+  }
+  return plan;
 }
 
 /* '11시', '11시 30분', '오후 3시', '9:05' → 'HH:MM' (못 읽으면 '') */
@@ -7755,8 +7823,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-17 10:18';
-var HN_SW = 'hn-puls-shell-v71';
+var HN_BUILD = '2026-12-17 10:27';
+var HN_SW = 'hn-puls-shell-v72';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -9666,12 +9734,13 @@ function resCard(r, plan, todayIso, nowMin) {
   /* 배지가 이미 알려 주는 '재가' 한 마디는 두 번 쓰지 않는다(시트 예약현황 비고 칸) */
   if (r.memo && !(nmB && /^재가(?:의료|의료급여)?$/.test(String(r.memo).replace(/\s+/g, '')))) sub.push(esc(r.memo));
   if (sub.length) out.push('<div class="rsub">' + sub.join('<i class="rdot">·</i>') + '</div>');
-  /* 차량 담당 연차인 날 — 카드에도 바로 보이게. 장거리면 빨간 "장거리 불가" */
+  /* 차량 담당 연차인 날 — 카드에도 바로 보이게. 장거리면 빨간 "장거리 불가",
+     은광 예정 차량이 연차면 "예정 차량 연차"로 같은 경고 색을 쓴다 */
   var lvTxt = drvLeaveText(r.date);
   if (lvTxt) {
-    var lvHard = (r.kind === '장거리');
+    var lvHard = (r.kind === '장거리') || (!!pv && indexOf(drvLeaveNos(r.date), String(pv)) >= 0);
     out.push('<div class="rleave' + (lvHard ? ' hard' : '') + '">⚠️ ' + esc(lvTxt) +
-      (lvHard ? ' — 장거리 불가' : '') + '</div>');
+      (r.kind === '장거리' ? ' — 장거리 불가' : (lvHard ? ' — 예정 차량 연차' : '')) + '</div>');
   }
   /* 액션 1줄 — 버튼 셋 + (필요할 때만) 상태·차량 */
   out.push('<div class="ract">' +
@@ -9723,8 +9792,9 @@ function renderRes() {
       '<span class="fxdw">이 날짜 요일 것만</span></div><ul class="fxul">' + fhtml.join('') + '</ul></div>');
   }
   var rows = resRows();
-  /* 장거리 순번 예정은 필터와 상관없이 전체 예약으로 계산한다 */
+  /* 장거리 순번 예정은 필터와 상관없이 전체 예약으로 계산한다. 은광학교 줄은 관내라 순번이 비므로 요일 규칙으로 채운다 */
   var plan = longPlanMap(all, M.days, today, nowMin);
+  eungwangPlanFill(plan, all, today, nowMin);
   if (!rows.length) {
     out.push('<div class="empty"><div class="ic">' + ICON.calx + '</div>' +
       (all.length ? '이 조건의 예약이 없습니다.' : (M.loaded ? '예약이 없습니다.<br><span class="hint">오른쪽 위 ＋ 예약으로 추가하세요.</span>' : '예약현황을 불러오는 중…')) +
