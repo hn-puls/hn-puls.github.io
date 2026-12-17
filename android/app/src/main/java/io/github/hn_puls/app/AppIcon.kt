@@ -16,7 +16,7 @@ import androidx.core.content.ContextCompat
  * 예전에는 `setLargeIcon` 을 아예 넣지 않아서, 안드로이드가 작은 아이콘(종)을 회색 원 위에 얹어
  * 보여 주었다. 이제 런처 아이콘을 비트맵으로 만들어 넣는다.
  *
- * - 갈래(`standard` 일반용 / `admin` 관리자용)마다 `app/src/<갈래>/res/mipmap-*/ic_launcher.png` 가
+ * - 갈래(`standard` 일반용 / `admin` 관리자용)마다 `app/src/<갈래>/res/mipmap-<밀도>/ic_launcher.png` 가
  *   따로 있어서, `R.mipmap.ic_launcher` 하나로 **각 앱 자기 아이콘**이 잡힌다(코드에서 갈래를 가르지 않는다).
  * - PNG·벡터·적응형(adaptive, API 26+) 아이콘 모두 `Drawable` 로 받아 캔버스에 그려 비트맵으로 만든다.
  *   적응형은 108dp 중 런처가 보여 주는 가운데 72dp 만 남기고 키운 뒤 둥글게 잘라, 홈 화면 아이콘과 같은 모습으로 만든다.
