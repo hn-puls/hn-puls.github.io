@@ -182,7 +182,23 @@ def main():
     W.check('앱 예약 탭 — 일부만이면 「1/2」 배지', 'fdn part">1/2<' in h2, h2)
 
     w.set("""M.byId['2026-12-18'].vehicles = [{no:'3329', runs:[]}];""")
-    W.check('고정 운행 — 하나도 없으면 배지 없음', '배차됨' not in w.html('fixedListHtml("2026-12-18")'))
+    W.check('고정 운행 — 하나도 없으면 배지 없음', 'class="fdn' not in w.html('fixedListHtml("2026-12-18")'))
+
+    # ── ⑥ 요일 무관 전체 표시(앱) ──────────────────────────
+    w.set("""M.byId['2026-12-18'] = {id:'2026-12-18', w:'금',
+      fixed:['(월,금) 박일수 10시,15:40 화산 월호-우리병원', '(화) 이성근 9시 해남-화산'],
+      vehicles:[{no:'3329', runs:[{time:'10:00', name:'박일수'}, {time:'15:40', name:'박일수'}]}]};""")
+    fx6 = w.val('fixedTodayList("2026-12-18")')
+    W.check('앱 — 요일과 무관하게 두 줄 모두 나온다', len(fx6) == 2, fx6)
+    W.check('앱 — 금요일이 아닌 (화) 줄도 today=false 로 남는다',
+            fx6[1]['name'] == '이성근' and fx6[1]['today'] is False and fx6[1]['dayTag'] == '(화)', fx6[1])
+    W.check('앱 — 오늘 요일(금) 줄만 today=true · done', fx6[0]['today'] is True and fx6[0]['done'] is True, fx6[0])
+    h6 = w.html('fixedListHtml("2026-12-18")')
+    W.check('앱 — 다른 요일 줄에 요일 태그 (화)', 'class="fxd">(화)<' in h6, h6)
+    W.check('앱 — 다른 요일 줄은 흐리게(off) · 배차됨 배지 없음',
+            'class="fxr off"' in h6 and h6.count('class="fdn"') == 1, h6)
+    W.check('앱 — 머리 글이 요일 무관 전체', '요일 무관 전체' in h6, h6[:300])
+    W.check('앱 — 다른 요일 줄도 왕복 1줄', h6.count('<li class="fxr') == 2 and '10:00, 15:40' in h6, h6)
 
     return W.report()
 

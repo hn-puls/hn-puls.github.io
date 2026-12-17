@@ -1022,6 +1022,8 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 .fxr .frt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2);font-size:.72rem}
 .fxr .fdn{flex:0 0 auto;font-size:.62rem;font-weight:800;color:#64748B;background:#EEF2F7;border-radius:.4rem;padding:.08rem .3rem}
 .fxr .fdn.part{color:#9A5B00;background:#FDF1DC}
+.fxr .fxd{flex:0 0 auto;font-size:.62rem;font-weight:800;color:var(--t3);background:var(--fill);border-radius:.4rem;padding:.08rem .28rem}
+.fxr.off{opacity:.72}
 .fxr.done{opacity:.62}
 .fxr.done .fxr .fnm{color:var(--t3)}
 .rsum b{color:var(--t2);font-variant-numeric:tabular-nums}
@@ -2746,19 +2748,25 @@ function fixedMissing(day, dow) {
   return out;
 }
 /* 그 날짜에 해야 하는 요일별 고정 운행 — 예약 탭에 보여 줄 것.
-   왕복 2시각이 적힌 줄은 시트에 적힌 대로 **1건(1줄)** 으로 묶어 준다(times=['10:00','15:40']).
-   안쪽의 `배차됨` 판정은 시각마다 그대로 한다 — 전부 들어 있으면 done, 일부만이면 doneN 으로 알린다. */
+   v80: TV 오른쪽 「고정 운행」 칸과 같게 **요일을 가리지 않고 시트에 적힌 것 전부**를 매일 보여 준다.
+     · 시트에 적힌 1줄 = 화면 1줄 — 왕복 2시각은 times=['10:00','15:40'] 으로 묶는다(구간은 적힌 방향 그대로).
+     · today: 그 날짜 요일에 해당하는 줄인가(다른 요일 줄은 요일 태그를 달고 흐리게).
+     · `배차됨` 판정은 **오늘 요일에 해당하는 줄만** 배차표와 대조한다 — 시각마다 그대로(두 건 매칭).
+       전부 들어 있으면 done, 일부만이면 doneN/part. */
 function fixedTodayList(iso) {
   var tt = M.byId[iso] || null, src = (tt && (tt.fixed || []).length) ? tt : fixSourceDay(iso);
-  var p = dateParts(iso || (M.today || todayISO())), out = [], i, j, k, v, f, fr, hit, runs, times, doneN;
+  var p = dateParts(iso || (M.today || todayISO())), out = [], i, j, k, v, f, fr, hit, runs, times, doneN, isToday, dm, dtag;
   if (!src) return out;
   for (i = 0; i < (src.fixed || []).length; i++) {
     f = parseFixedRun(src.fixed[i]);
-    if (!f || indexOf(f.days, p.dow) < 0) continue;
+    if (!f) continue;
+    isToday = indexOf(f.days, p.dow) >= 0;
+    dm = /^\(([^)]*)\)/.exec(String(src.fixed[i] || ''));
+    dtag = dm ? ('(' + dm[1].replace(/\s+/g, '') + ')') : '';
     times = []; doneN = 0;
     for (j = 0; j < (f.runs || []).length; j++) {
       fr = f.runs[j]; hit = false;
-      for (k = 0; tt && k < (tt.vehicles || []).length && !hit; k++) {
+      for (k = 0; isToday && tt && k < (tt.vehicles || []).length && !hit; k++) {
         runs = tt.vehicles[k].runs || [];
         for (v = 0; v < runs.length; v++) {
           if (String(runs[v].name || '').replace(/\s+/g, '') === String(f.name).replace(/\s+/g, '') &&
@@ -2769,14 +2777,15 @@ function fixedTodayList(iso) {
       times.push(fr.time);
     }
     out.push({ name: f.name, time: times[0] || '', times: times, route: f.route || '',
-      runs: f.runs || [], done: !!times.length && doneN >= times.length, doneN: doneN,
-      part: doneN > 0 && doneN < times.length, raw: f.raw });
+      runs: f.runs || [], today: isToday, dayTag: dtag,
+      done: isToday && !!times.length && doneN >= times.length, doneN: doneN,
+      part: isToday && doneN > 0 && doneN < times.length, raw: f.raw });
   }
   return out;
 }
 
 /* 예약 탭의 「고정 운행」 칸 — 시트에 적힌 1줄을 화면 1줄로(왕복 2시각은 '10:00, 15:40' 한 칸).
-   안쪽 배차됨 판정은 fixedTodayList 가 시각마다 그대로 했고, 여기서는 다 되면 '배차됨', 일부만이면 '1/2'. */
+   다른 요일 줄은 (월,금) 요일 태그 + 흐린 글씨, 오늘 요일 줄은 다 되면 '배차됨', 일부만이면 '1/2'. */
 function fixedListHtml(fixIso) {
   var fixList = (typeof fixedTodayList === 'function') ? fixedTodayList(fixIso) : [];
   if (!fixList.length) return '';
@@ -2785,14 +2794,15 @@ function fixedListHtml(fixIso) {
     fx = fixList[i]; fxTimes = [];
     for (fj = 0; fj < (fx.times || []).length; fj++) fxTimes.push(padTime(fx.times[fj]));
     if (!fxTimes.length) fxTimes.push(padTime(fx.time));
-    fhtml.push('<li class="fxr' + (fx.done ? ' done' : '') + '">' +
+    fhtml.push('<li class="fxr' + (fx.done ? ' done' : '') + (fx.today ? '' : ' off') + '">' +
+      (fx.today ? '' : '<span class="fxd">' + esc(fx.dayTag || '') + '</span>') +
       '<span class="ftm">' + esc(fxTimes.join(', ')) + '</span>' +
       '<b class="fnm">' + esc(fx.name) + '</b>' +
       '<span class="frt">' + esc(String(fx.route || '').replace(/\s*(?:→|->|-|–|~)\s*/g, ' → ')) + '</span>' +
       (fx.done ? '<span class="fdn">배차됨</span>' : (fx.part ? '<span class="fdn part">' + fx.doneN + '/' + fx.times.length + '</span>' : '')) + '</li>');
   }
   return '<div class="fxs"><div class="fxsh">고정 운행<span class="fxsw">' + fdp.m + '/' + fdp.d + ' (' + fdp.w + ')</span>' +
-    '<span class="fxdw">이 날짜 요일 것만</span></div><ul class="fxul">' + fhtml.join('') + '</ul></div>';
+    '<span class="fxdw">요일 무관 전체 · 오늘 요일만 배차됨</span></div><ul class="fxul">' + fhtml.join('') + '</ul></div>';
 }
 
 /* ── 명부 탭 ── */
@@ -8092,8 +8102,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-17 11:05';
-var HN_SW = 'hn-puls-shell-v73';
+var HN_BUILD = '2026-12-17 11:17';
+var HN_SW = 'hn-puls-shell-v74';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
