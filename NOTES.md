@@ -1,3 +1,42 @@
+## v80 (2026-12-17 11:26) — **관리자 「지난 날짜 스케줄표 보기」·과거 검색(차량번호 포함) · 왕복 고정운행 1줄 · 앱 예약 탭 고정운행 요일 무관 전체** (sw v74 · 화면 2026-12-17 11:17 · TV tv261214-20261217T111700-f3b02725cd · Apps Script **버전 35**)
+
+chris(@chrischan) 님 지시(지니 전달) 3건을 한 번에 반영했다. 웹·TV는 GitHub Pages(`main`), 서버는 같은 웹앱 URL·**버전 35**.
+
+### 1) 관리자 「지난 날짜 스케줄표 보기」 (`index.html` + Apps Script `admin_past`)
+- **진입** — 관리자 화면 메뉴 격자에 `지난 날짜 스케줄표 보기`(한 줄 폭 카드, `data-act="aseg" data-v="past"`). 관리자로 로그인했을 때만 그려진다(`renderAdmin` 이 `isAdmin()` 아니면 `pAdmin` 을 비운다 — 일반 직책은 이 화면 자체가 없다).
+- **목록** — 서버 `?action=admin_past`(date 없음)가 오늘 이전 날짜를 최신순으로 준다: 배차 시트의 **날짜 탭(숨김 탭 포함)** + 저장된 스냅샷(`stats.snap.v1.*`, 탭이 지워진 날). 줄마다 `숨김`·`스냅샷` 배지와 건수, 누르면 그 날 일정표. 날짜 직접 이동(`<input type=date max=오늘>` + `이 날 보기`).
+- **하루 배차표** — `?action=admin_past&date=YYYY-MM-DD` 가 그 날짜 탭을 **화면 그대로 CSV** 로 준다(`tabGrid` — 숨긴 탭도 읽는다). 탭이 지워졌으면 스냅샷으로 표를 되살린다(`snapGrid_` — 제목줄+차량 머리줄+이름·시각·구간 칸, `rows` 도 함께). 앱은 배차 탭과 **같은 파서**(`gridFromCsv`→`parseDispatch`)·**같은 줄 모양**(`ul.list`/`li.r`, 오전·오후·시간 없음·취소 칸막이)으로 **읽기 전용**으로 그린다(`pastDayFromCsv`·`pastDayHtml`). 차량 칩(전체·3329·5988·3439), 그 날 탭의 고정 운행·전달사항도 함께 보여 준다. 고치기 단추(상세·전화)는 없다.
+- **권한** — `doGet` 의 `admin_past` 는 `adminOk(p.auth, p.ver)` 를 먼저 본다. 토큰이 없거나 틀리면 `unauthorized`, 일반 직책 토큰이면 `forbidden`. 숨긴 날짜 탭은 `tabNames()` 에 안 나오므로 일반 직책의 앱 목록에는 그대로 보이지 않는다.
+
+### 2) 과거 검색 — 이용자 이름 · 목적지 · **차량번호** (지니 추가 요청)
+- `adminSearch`(기존 `?action=admin_search`)가 이름·구간에 더해 **차량 번호**도 본다(`searchHit_(key, low, name, route, veh)`). Admin.gs 의 두 조건줄을 이 함수로 바꿨다.
+- 지난 날짜 스케줄표 화면 맨 위 검색칸(`past_q`)이 같은 `admin_search` 를 부르고, **결과 줄을 누르면 그 날짜 일정표로 바로** 간다(`data-act="pastopen" data-d=날짜 data-k=배차키`). 고른 줄은 그 날 표에서 강조(`id="psf"`)되고 화면이 그 줄로 스크롤한다. 기존 「과거 검색」 구역의 결과 줄도 눌러서 그 날짜로 갈 수 있게 바꿨다(안내 문구도 함께).
+- 시각 표기가 달라도(시트 `8:30` ↔ 서버 `08:30`) 강조가 맞도록 배차 키를 `padTime()` 으로 맞춘다.
+
+### 3) 왕복 고정운행 **1줄** 통합 (앱·TV)
+- `(월,금) 박일수 10시,15:40 화산 월호-우리병원` 처럼 시각이 2개 적힌 줄은 **시트에 적힌 1줄 = 화면 1줄**로 보여 준다 — 시간 칸에 `10:00, 15:40`, 구간은 적힌 방향 그대로(`화산 월호 → 우리병원`), 방향을 뒤집은 두 번째 줄은 만들지 않는다.
+  - 앱: `fixedTodayList` 가 `times:[…]`·`route`(원문) 로 묶고 `fixedListHtml` 이 한 줄로 그린다.
+  - TV: `reserveModel` 의 `fixed` 가 줄마다 1항목(`times`), `reserveHtml` 이 한 줄로 그린다.
+- **내부 판정은 그대로** — `fixedRunDone`(시각별)·`fixedMissing`(넣을 때 중복 확인)·`fixPlan`(관리자 불러오기)은 지금처럼 **10:00 출발·15:40 복귀 두 건**으로 대조한다. 두 건 다 들어 있으면 `배차됨`, 한 건만이면 `1/2` 로 알린다(정보를 잃지 않게).
+
+### 4) 앱 예약 탭 「고정 운행」 상자 — 요일 무관 전체 표시 (지니 추가 요청)
+- TV 오른쪽 칸과 같게, 앱/웹 예약 탭도 **요일을 가리지 않고 시트에 적힌 고정 운행 전부**를 매일 보여 준다. 다른 요일 줄은 `(월,금)` 요일 태그 + 흐린 글씨(`.fxr.off`), 오늘 요일 줄만 배차표와 대조해 `배차됨`(또는 `1/2`). 머리 글도 `요일 무관 전체 · 오늘 요일만 배차됨`.
+- 내부 계산(`fixedMissing`·`fixPlan`·`fixedTodayList.done`)은 **오늘 요일 해당 줄만** 판정하는 기존 규칙 그대로다.
+
+### 5) 배포·검증
+- 웹 저장소 `main`: `5cdd272`(지난 날짜 스케줄표·검색·고정운행 1줄·sw v73) → `a4b91f2`(라우트 조각) → `bf08419`(요일 무관 전체·sw v74) → `4604608`(확인용 조각) → (이 커밋, NOTES).
+- Apps Script 프로젝트 `19kE6WS7S35IMS3nooiJShgU8aACwXf_xyZQo6Y3YjUI3nxcbxa8cz62K` — **버전 35**(11:21). 배포는 **같은 배포 ID** `AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r` 의 버전만 35로 올렸다(수정 → 버전 35).
+  - 편집기 파일: `Code.gs`(`VERSION='v23'`, `BUILD='v35-2026-12-17a'`, `doGetMain` 에 `admin_past` 라우트), `Admin.gs`(`adminSearch` 두 조건줄 → `searchHit_`), **새 파일 `PastSchedule.gs`**(`adminPast`·`adminPastList_`·`adminPastDay_`·`snapGrid_`·`snapRows_`·`searchHit_` — 저장소 `apps-script.gs` 와 같은 코드, 붙여넣기용 사본 `tools/parts/past_schedule.gs`).
+  - 처음에 「새 배포」로 잘못 만들어 **새 URL 배포**가 하나 생겨 그것을 **보관처리**했다(지금 활성 배포는 기존 URL 하나뿐).
+  - 편집기에서 `adminPast` 를 직접 실행(11:26:08~09) — **실제 시트로 오류 없이 완료**. 라이브 `?action=push_key` 200(키 정상), `?action=admin_past` 무인증 → `{"ok":false,"error":"unauthorized"}` 200 확인.
+- 테스트(신규): `tools/test_past_admin.py` **37항목**(숨김 탭 목록·스냅샷만 남은 날·탭이 지워진 날 CSV 되살리기·날짜 오류·무인증 unauthorized·일반 직책 forbidden·차량번호 검색) · `tools/test_past_web.py` **63항목**(관리자 전용 화면·목록/배지·검색 결과→그 날짜·CSV/스냅샷 파서·읽기 전용 줄·강조·고정운행 1줄·요일 무관 전체) · `tools/test_tv_fixed.py` **22항목**(TV 1줄·`배차됨`/`1/2`·다른 요일 태그·`fixedMissing` 내부 판정) — 모두 0실패. 시험 틀 `tools/webtest.py`(index/tv 인라인 스크립트를 dukpy 로 실행).
+- 기존 회귀: `tools/test_eungwang.py` 25 · `tools/test_eungwang_web.py` 19 · `tmpwork/test_cancel.py` 123 · `test_cancel_btn.py` 48 · `test_reserve_sync.py` 67 · `test_ride_stats.py` 50 · `test_drv_alias.py` · `tvcheck_1730_btn.py` 41 전부 통과(요일 무관 전체·1줄 표시·sw v74 에 맞춰 기대값 갱신). `test_cancel_gs.py` 의 2건(「이름 없이 시간 먼저」)은 **이 작업 전 커밋 `56c6a88` 에서도 같은 실패**인 기존 문제다.
+- 라이브: `build.json` `2026-12-17 11:17`/`hn-puls-shell-v74`, `sw.js` CACHE `hn-puls-shell-v74`, `index.html` HN_BUILD/HN_SW 일치, `tv-ver.json` `tv261214-20261217T111700-f3b02725cd` = `TV_VER`, 새 화면 문구(`지난 날짜 스케줄표 보기`·`요일 무관 전체`) 라이브 반영 확인.
+
+### 남은 확인
+- **관리자 로그인 실기기 확인** — 앱에서 관리자로 들어가 「지난 날짜 스케줄표 보기」 목록·하루 표·검색(차량번호 `3329`)이 실제로 뜨는지. 서버는 관리자 토큰만 받으므로 자동 검증에는 그 토큰이 필요하다(무인증 차단·편집기 실행까지는 확인).
+- 일반 직책 화면에서 숨긴 지난 날짜가 그대로 안 보이는 것은 기존 동작 그대로(탭 목록이 숨김 탭을 빼고 준다).
+
 ## v79 (2026-12-17 10:41) — **은광학교는 관내(장거리 순번 제외) · 요일별 담당 차량 · 예약현황 14행 자동 정정 · ride_stats 전체 배차 기록** (sw v72 · 화면 2026-12-17 10:27 · Apps Script **버전 34**)
 
 chris(@chrischan) 님 지시(지니 전달) 2건을 함께 반영했다.
