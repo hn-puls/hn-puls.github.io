@@ -1,0 +1,3 @@
+    try { longTailDaily_({}); } catch (errT) { /* 알림과 무관 */ }
+    /* 하루 한 번 — 예약현황의 지난 날짜 줄을 숨긴다(04:10 트리거가 놓쳐도 다음 1분 안에) */
+    try { reserveHidePastRows_({}); } catch (errHd) { /* 알림과 무관 */ }

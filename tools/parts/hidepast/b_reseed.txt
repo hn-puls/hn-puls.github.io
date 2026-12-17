@@ -1,0 +1,5 @@
+  if (last > 1) {
+    /* 지난 줄 숨김(reserveHidePastRows_)이 걸려 있으면 먼저 풀어야 새로 심는 줄이 숨은 줄에 들어가지 않는다 */
+    try { sh.showRows(2, last - 1); } catch (errShow) { /* 못 풀어도 심기는 그대로 */ }
+    sh.getRange(2, 1, last - 1, RESERVE_HEAD.length).clearContent();
+  }
