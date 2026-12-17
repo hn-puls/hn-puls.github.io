@@ -397,12 +397,13 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .gh.sun{color:var(--warn);opacity:.85}
 .gh.sat{color:var(--acc);opacity:.85}
 .gd{
-  position:relative;aspect-ratio:1/1;border-radius:.8rem;
-  /* 세 칸(① 날짜 숫자 ② 점 ③ 일정·공휴일 글)이 반드시 들어가는 높이.
-     칸 높이가 내용에 따라 달라지지 않으므로 어느 줄에서나 7열이 같은 격자에 놓인다. */
-  min-height:3.06rem;
-  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
-  gap:.03rem;padding:.18rem .04rem .1rem;min-width:0;overflow:hidden;
+  position:relative;border-radius:.8rem;
+  /* ① 날짜 숫자 → ② 점 → ③ 일정·공휴일 글을 위에서부터 차례대로 쌓는다(상단 기준).
+     아래로 밀어 붙이지 않고, 칸 높이는 이 세 칸이 넉넉히 들어가는 최소 높이로 둔다.
+     일정이 아주 많은 날만 내용만큼 조금 더 커진다. */
+  min-height:4.35rem;
+  display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+  gap:.02rem;padding:.14rem .12rem .14rem;min-width:0;overflow:hidden;
   color:var(--t1);transition:background .15s ease,transform .12s ease;
 }
 /* 내용이 칸을 밀거나 줄어들지 않는다 — 점 개수·날씨 아이콘과 상관없이 세 칸 위치가 고정된다 */
@@ -415,7 +416,7 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .daybox .dt .dh{color:var(--warn);font-weight:600}
 /* 날짜 숫자는 칸 위쪽 같은 자리(고정 높이 1.52rem)에 — 일정·공휴일 글 유무와 상관없이 수평이 맞는다.
    오늘·선택 표시는 칸 전체가 아니라 숫자 자체에 두어 한 줄이 정돈돼 보인다. */
-.gd .n{display:flex;align-items:center;justify-content:center;
+.gd .n{display:flex;align-self:center;align-items:center;justify-content:center;
   min-width:1.52rem;height:1.52rem;padding:0 .16rem;border-radius:.54rem;
   font-size:.84rem;font-weight:650;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.02em}
 .gd.today .n{box-shadow:inset 0 0 0 1.6px var(--acc)}
@@ -428,12 +429,21 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .gd .marks i.s{background:var(--t3);opacity:.45}
 .gd.sel .marks i{background:var(--acc)}
 .gd.sel .marks i.s{background:var(--t3);opacity:.45}
-/* 일정·공휴일 글 — 칸 바닥 고정 슬롯. height 와 line-height 를 같게 두어 글자가 잘리지 않는다 */
-.gd .hol{display:block;width:100%;height:.72rem;line-height:.72rem;margin-top:auto;
-  font-size:.5rem;color:var(--warn);max-width:100%;overflow:hidden;text-overflow:ellipsis;
-  white-space:nowrap;opacity:.9;text-align:center}
-.gd.sel .hol{color:var(--acc)}
-.gd .hol.t3{color:var(--t3)}
+/* 일정·공휴일 글 — 점 아래에서 위에서부터 한 줄에 하나씩 쌓는다.
+   한 줄에서 잘라 쓰지 않고(말줄임 없이) 칸 폭에 맞춰 단어 단위로 줄을 바꾼다(word-break:keep-all).
+   낱말이 칸보다 길면 그때만 글자 사이에서 꺾는다(overflow-wrap:anywhere) — 가로 넘침 방지. */
+.gd .labs{display:flex;flex-direction:column;gap:.05rem;width:100%;min-width:0;margin-top:.06rem;
+  font-size:.48rem;line-height:1.16;letter-spacing:-.03em;text-align:center}
+.gd .labs .lb{display:block;width:100%;font-weight:650;color:var(--t3);
+  word-break:keep-all;overflow-wrap:anywhere;white-space:normal}
+.gd .labs .lb.lv{color:#067647}
+.gd .labs .lb.bs{color:#1D57D0}
+.gd .labs .lb.ev{color:#5B3FD6}
+.gd .labs .lb.hd{color:var(--warn)}
+.gd .labs .lb.more{color:var(--t3);opacity:.8;font-weight:700}
+html[data-theme="dark"] .gd .labs .lb.lv{color:#5CE0A2}
+html[data-theme="dark"] .gd .labs .lb.bs{color:#7FB2FF}
+html[data-theme="dark"] .gd .labs .lb.ev{color:#B9A7FF}
 .daybox{margin:.85rem 0 0;background:var(--card);border:1px solid var(--ln);border-radius:1.15rem;box-shadow:var(--sh);padding:.95rem 1rem 1rem}
 .daybox .dt{font-size:1.02rem;font-weight:700;letter-spacing:-.03em}
 .daybox .dx{font-size:.8rem;color:var(--t2);margin:.22rem 0 .6rem;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
@@ -8102,8 +8112,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-17 11:17';
-var HN_SW = 'hn-puls-shell-v74';
+var HN_BUILD = '2026-12-17 11:38';
+var HN_SW = 'hn-puls-shell-v75';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -10416,11 +10426,12 @@ function renderCal() {
     else if (p.dow === 6) cls += ' sat';
     if (S.sel === iso) cls += ' sel';
     var marks = calMarks(labels, iso);
+    var cellLabs = calCellLabels(labels, hol);
     out.push('<div class="' + cls + '" role="button" data-act="calday" data-d="' + iso + '" data-hol="' + (hol ? '1' : '') + '">' +
       '<span class="n">' + d + '</span>' +
       '<span class="marks">' + marks + '</span>' +
       (wxIcon ? '<span class="wxi">' + wxIcon + '</span>' : '') +
-      (hol ? '<span class="hol">' + esc(holShort(hol)) + '</span>' : (labels.length ? '<span class="hol t3">' + esc(labels[0].slice(0, 5)) + '</span>' : '')) +
+      (cellLabs ? '<span class="labs">' + cellLabs + '</span>' : '') +
       '</div>');
     cellIdx++;
   }
@@ -10462,6 +10473,22 @@ function renderCal() {
   box.innerHTML = out.join('');
 }
 
+/* 달력 칸의 글 — 공휴일 이름 → 일정·연차·행사 이름 차례대로 한 줄에 하나씩.
+   한 줄에서 잘라 쓰지 않는다(예전에는 labels[0] 을 5자로 잘라 '박대리 연', '체육회 송' 만 보였다).
+   칸이 좁아 넘치는 글은 CSS 가 단어 단위로 줄을 바꾼다. 자세한 목록은 날짜를 눌러 아래 상자에서 본다.
+   CAL_CELL_MAX 줄을 넘으면 마지막 줄을 '외 N건' 으로 바꾼다(몇 건이 더 있는지 잃지 않게). */
+var CAL_CELL_MAX = 3;
+function calCellLabels(labels, hol) {
+  var out = [], i, k, n = labels ? labels.length : 0, shown = n, room = CAL_CELL_MAX;
+  if (n > room) shown = room - 1;
+  if (hol) out.push('<span class="lb hd">' + esc(holShort(hol)) + '</span>');
+  for (i = 0; i < shown; i++) {
+    k = calKindOf(labels[i]);
+    out.push('<span class="lb' + (k ? ' ' + k : '') + '">' + esc(labels[i]) + '</span>');
+  }
+  if (n > shown) out.push('<span class="lb more">외 ' + (n - shown) + '건</span>');
+  return out.join('');
+}
 /* 그 날 예약 목록 */
 function resOn(iso) {
   var all = M.reserves || [], out = [], i;

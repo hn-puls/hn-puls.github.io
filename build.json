@@ -1,5 +1,5 @@
 {
-  "build": "2026-12-17 11:17",
-  "sw": "hn-puls-shell-v74",
+  "build": "2026-12-17 11:38",
+  "sw": "hn-puls-shell-v75",
   "note": "화면 판 — index.html 의 HN_BUILD 와 같아야 한다. 새 화면을 올릴 때 index.html(HN_BUILD·HN_SW)·sw.js(CACHE)·이 파일을 함께 바꾼다."
 }

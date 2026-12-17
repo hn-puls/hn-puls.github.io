@@ -1,3 +1,20 @@
+## v81 (2026-12-17 11:38) — **달력 날짜 칸 레이아웃: 숫자 → 점 → 글이 위에서부터 · 하루 여러 건 줄별 표시 · 글자 잘림 없음** (sw v75 · 화면 2026-12-17 11:38 · Apps Script 변경 없음 — 버전 35 그대로)
+
+chris(@chrischan) 님 지시(지니 전달)로 달력 화면 날짜 칸만 고쳤다. 웹만 바뀌었고 TV·APK·서버는 그대로다.
+
+### 고친 것
+- **칸 안 세로 정렬** — `.gd` 를 정사각형(`aspect-ratio:1/1`)·바닥 붙임에서 **위쪽 기준**으로 바꿨다. `justify-content:flex-start` · `align-items:stretch` · `min-height:4.35rem`(세 칸이 넉넉히 들어가는 높이) · 패딩 `.14rem .12rem`. 날짜 숫자(`.n`)는 `align-self:center` 로 가운데 정렬 그대로.
+- **일정 글 슬롯 교체** — 칸 바닥에 붙던 `.hol`(`height:.72rem` · `margin-top:auto` · `white-space:nowrap` · `text-overflow:ellipsis`)을 새 `.labs`/`.lb` 로 바꿨다. 공휴일 이름 → 일정·연차·행사 순으로 **한 줄에 하나씩 위에서부터** 쌓인다.
+- **잘림 제거** — 예전에는 `labels[0].slice(0, 5)` 로 첫 일정만 5자로 잘라 `박대리 연` · `체육회 송` 처럼 끊겼다. 이제 `calCellLabels()` 가 일정 이름을 **그대로** 넣고, 칸이 좁으면 CSS 가 **단어 단위로 줄을 바꾼다**(`word-break:keep-all` · `overflow-wrap:anywhere`). 글자 크기 `.48rem` · 줄간격 `1.16` 으로 360px 에서도 한 일정이 2줄 안에 들어간다.
+- **여러 건** — 하루에 몇 건이든 줄별로 내려온다. 칸에 다 담기지 않을 만큼 많으면 **최대 3줄**(`CAL_CELL_MAX`)까지만 보이고 마지막 줄이 `외 N건` 이 된다(몇 건 더 있는지는 잃지 않는다). 전문은 날짜를 눌러 아래 상자에서 본다.
+- **성격별 색** — 줄마다 연차 초록(`#067647`) · 출장 파랑(`#1D57D0`) · 행사 보라(`#5B3FD6`) · 공휴일 빨강(`--warn`). 다크 테마용 밝은 색을 따로 뒀다(`#5CE0A2` · `#7FB2FF` · `#B9A7FF`).
+
+### 검증
+- **새 테스트** `tools/test_calendar_cell.py` **42항목** — CSS(상단 정렬·min-height·단어 단위 줄바꿈·말줄임/nowrap 없음·옛 `.hol` 슬롯 제거)와 실제 `renderCal()` HTML(숫자→점→글 순서, 일정 3건 줄별·전문 표시, 색 클래스, `외 N건`, 공휴일+일정 동시 표시, 빈 날, `data-act=calday` 유지)을 확인. 0실패.
+- **기존 회귀** — `test_past_admin` 37 · `test_past_web` 63 · `test_tv_fixed` 22 · `test_eungwang` 25 · `test_eungwang_web` 19 · `tmpwork/test_cancel` 123 · `test_cancel_btn` 48 · `test_reserve_sync` 67 · `test_ride_stats` 50 전부 통과.
+- **로컬 브라우저**(Playwright, 외부 요청 차단 + 시험용 12월 달력) 360 · 390 · 데스크톱 1280 — 문서 가로 넘침 **0**, 칸 가로·세로 넘침 **0**, 모든 칸에서 숫자 → 점 → 글 y좌표 순서 정상. 칸 크기 390 기준 `48.1×73`(다건 날 `91`), 데스크톱 `83.8×69.6`. 다크 테마·연락처 줄의 `a.gd`(규칙 되돌림) 영향 없음 확인.
+  - 스크린샷·측정값: `/workspace/tmpwork/hn-puls-calendar-layout-check/` (`cal-390-pcal.png` · `cal-360-pcal.png` · `cal-desk-pcal.png` · `cal-390-dark.png` · `measure.json`)
+
 ## v80 (2026-12-17 11:26) — **관리자 「지난 날짜 스케줄표 보기」·과거 검색(차량번호 포함) · 왕복 고정운행 1줄 · 앱 예약 탭 고정운행 요일 무관 전체** (sw v74 · 화면 2026-12-17 11:17 · TV tv261214-20261217T111700-f3b02725cd · Apps Script **버전 35**)
 
 chris(@chrischan) 님 지시(지니 전달) 3건을 한 번에 반영했다. 웹·TV는 GitHub Pages(`main`), 서버는 같은 웹앱 URL·**버전 35**.
