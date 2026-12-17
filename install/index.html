@@ -151,6 +151,61 @@ b,strong{font-weight:700}
 .share-hint svg{color:var(--acc-d)}
 .share-hint b{color:var(--t1);font-weight:700}
 
+/* ── 아이폰 「홈 화면에 추가」 안내 시트 ── */
+.sheet-wrap{
+  position:fixed;left:0;right:0;top:0;bottom:0;height:100dvh;z-index:80;
+  display:flex;align-items:flex-end;justify-content:center;
+  background:rgba(15,23,42,.44);
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+  -webkit-tap-highlight-color:transparent;
+  animation:fadeIn .16s ease;
+}
+.sheet{
+  position:relative;width:100%;max-width:480px;max-height:calc(100% - 20px);
+  background:#fff;border:1px solid rgba(255,255,255,.7);border-bottom:0;
+  border-radius:22px 22px 0 0;
+  padding:8px 18px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:0 -10px 44px rgba(15,23,42,.22);
+  overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  animation:sheetUp .26s cubic-bezier(.22,.9,.32,1);
+  outline:none;
+}
+.sheet-bar{width:38px;height:4px;border-radius:999px;background:var(--ln2);margin:2px auto 12px}
+.sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.sheet-head h2{font-size:1.05rem;font-weight:750;letter-spacing:-0.028em;line-height:1.35}
+.sheet-head p{margin-top:5px;font-size:.82rem;color:var(--t2);line-height:1.5;word-break:keep-all}
+.sheet-x{
+  flex:none;width:32px;height:32px;border-radius:50%;border:0;background:var(--fill);color:var(--t2);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;
+  -webkit-tap-highlight-color:transparent;
+}
+.sheet-x svg{width:15px;height:15px}
+.sheet-x:active{background:var(--ln)}
+.sheet-warn{
+  margin-top:12px;padding:10px 12px;border-radius:11px;
+  background:var(--amber-bg);border:1px solid var(--amber-ln);
+  color:#7A5312;font-size:.78rem;font-weight:600;line-height:1.5;word-break:keep-all;
+}
+.sheet-warn b{font-weight:700}
+.ios-steps{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column}
+.ios-steps li{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--ln)}
+.ios-steps li:first-child{border-top:0;padding-top:2px}
+.ios-steps .num{
+  width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;
+  background:var(--acc-weak);color:var(--acc-d);font-size:.8rem;font-weight:750;
+  font-variant-numeric:tabular-nums;margin-top:1px;
+}
+.ios-steps h3{font-size:.9rem;font-weight:700;letter-spacing:-0.02em;line-height:1.45}
+.ios-steps p{margin-top:3px;font-size:.81rem;color:var(--t2);line-height:1.55;letter-spacing:-0.012em;word-break:keep-all}
+.ios-steps .kw svg{display:inline-block;width:14px;height:14px;vertical-align:-2.5px}
+.sheet .btns{margin-top:14px}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes sheetUp{from{transform:translateY(26px);opacity:.55}to{transform:none;opacity:1}}
+@media (min-width:600px){
+  .sheet-wrap{align-items:center;padding:20px}
+  .sheet{border-radius:22px;border-bottom:1px solid rgba(255,255,255,.7);max-height:calc(100% - 40px)}
+}
+
 /* ── 비밀번호 안내 ── */
 .card.info{background:#fff}
 .card.info .row{display:flex;gap:11px}
@@ -215,18 +270,18 @@ b,strong{font-weight:700}
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 5.5h2"/></svg>
       아이폰은 홈 화면에 추가해서 쓰세요
     </h2>
-    <p class="carddesc">아이폰은 앱 설치 파일(.apk)을 쓰지 않습니다. <strong>Safari</strong>에서 아래 <strong>[공유] → [홈 화면에 추가]</strong>로 바로 앱처럼 쓸 수 있습니다.</p>
+    <p class="carddesc">아이폰은 앱 설치 파일(.apk)을 쓰지 않습니다. <strong>Safari</strong>에서 <strong>[공유] → [홈 화면에 추가]</strong>만 하면 주소창 없이 앱처럼 열립니다.</p>
     <div class="btns">
-      <a class="btn btn-primary" href="https://hn-puls.github.io/" rel="noopener">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5 15.5 12 8 18.5"/></svg>
-        hn-puls 바로 열기
-      </a>
+      <button class="btn btn-primary" type="button" data-ios>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 5.5h2"/></svg>
+        아이폰 다운하기
+      </button>
     </div>
-    <ol class="steps">
-      <li><span class="num">1</span><div><h3>Safari로 열기</h3><p>카카오톡에서 열었다면 오른쪽 위 <span class="kw">⋯</span> → <span class="kw">Safari로 열기</span>를 눌러 주세요.</p></div></li>
-      <li><span class="num">2</span><div><h3>아래쪽 <span class="kw">[공유]</span> 버튼 누르기</h3><p>Safari 화면 아래 가운데의 네모+화살표 버튼입니다.</p></div></li>
-      <li><span class="num">3</span><div><h3><span class="kw">홈 화면에 추가</span> 선택</h3><p>오른쪽 위 <span class="kw">추가</span>를 누르면 홈 화면에 hn-puls 아이콘이 생깁니다.</p></div></li>
-    </ol>
+    <div class="share-hint">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13.5v5.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.5"/></svg>
+      <span>버튼을 누르면 <b>3단계 안내</b>가 열립니다. Safari 아래 가운데 <b>[공유]</b> → <b>홈 화면에 추가</b> 순서입니다.</span>
+    </div>
+    <p class="btn-note">지금 바로 쓰려면 <a class="inline-link" href="/">앱 화면 열기</a></p>
   </section>
 
   <!-- 안드로이드 다운로드 -->
@@ -244,7 +299,10 @@ b,strong{font-weight:700}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 17.5v1a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1"/></svg>
         안드로이드 앱 다운로드 (.apk)
       </a>
-      <a class="btn btn-ghost" href="https://hn-puls.github.io/" rel="noopener">설치 없이 웹으로 바로 열기</a>
+      <button class="btn btn-ghost" type="button" data-ios>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 5.5h2"/></svg>
+        아이폰 다운하기
+      </button>
     </div>
     <p class="btn-note">다운로드가 시작되지 않으면 <a class="inline-link" href="/app.apk" download="hn-puls.apk">여기를 눌러 주세요</a></p>
     <div class="saved" id="saved" hidden>
@@ -304,6 +362,54 @@ b,strong{font-weight:700}
 
 </div>
 
+<!-- 아이폰 「홈 화면에 추가」 안내 시트 -->
+<div class="sheet-wrap" id="ios-sheet" hidden>
+  <div class="sheet" id="ios-sheet-box" role="dialog" aria-modal="true" aria-labelledby="ios-sheet-t" tabindex="-1">
+    <div class="sheet-bar" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <div>
+        <h2 id="ios-sheet-t">아이폰은 이렇게 설치해요</h2>
+        <p>설치 파일 대신 <b>홈 화면에 추가</b>로 넣습니다. Safari에서 세 단계면 끝나고, 그 뒤로는 주소창 없이 앱처럼 열립니다.</p>
+      </div>
+      <button class="sheet-x" type="button" data-sheet-close aria-label="안내 닫기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="sheet-warn" id="ios-sheet-kakao" hidden>카카오톡 안에서는 홈 화면에 추가가 안 됩니다. 오른쪽 위 <b>⋯</b> → <b>Safari로 열기</b>를 먼저 눌러 주세요.</div>
+    <ol class="ios-steps">
+      <li>
+        <span class="num">1</span>
+        <div>
+          <h3>화면 아래 <span class="kw">공유 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15.5V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M5 13.5v5.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.5"/></svg></span> 누르기</h3>
+          <p>Safari 화면 <b>아래 가운데</b>의 네모+화살표 버튼입니다. 위쪽 주소창 옆이 아니라 <b>아래 막대</b>에 있어요.</p>
+        </div>
+      </li>
+      <li>
+        <span class="num">2</span>
+        <div>
+          <h3><span class="kw">홈 화면에 추가</span> 누르기</h3>
+          <p>공유 목록을 조금 내리면 나옵니다. 오른쪽 위 <span class="kw">추가</span>를 누르면 홈 화면에 <b>hn-puls</b> 아이콘이 생깁니다.</p>
+        </div>
+      </li>
+      <li>
+        <span class="num">3</span>
+        <div>
+          <h3>홈 화면의 <span class="kw">hn-puls</span> 아이콘으로 열기</h3>
+          <p>완료되면 주소창 없이 앱처럼 실행됩니다. 다음부터는 이 아이콘으로 바로 여세요.</p>
+        </div>
+      </li>
+    </ol>
+    <div class="btns">
+      <a class="btn btn-primary" href="/">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5 15.5 12 8 18.5"/></svg>
+        앱 화면 열기
+      </a>
+      <button class="btn btn-ghost" type="button" data-sheet-close>닫기</button>
+    </div>
+    <p class="btn-note">아이폰이 아니거나 지금 바로 쓰려면 <b>앱 화면 열기</b>를 누르세요.</p>
+  </div>
+</div>
+
 <script>
 (function () {
   'use strict';
@@ -353,6 +459,63 @@ b,strong{font-weight:700}
         e.preventDefault();
         location.href = chromeBtn.getAttribute('href');
       }
+    });
+  }
+
+  /* ── 「홈 화면에 추가」 안내 시트 ──
+     아이폰은 OS 팝업을 띄울 수 없어서, 아이폰 다운하기 버튼이 안내 시트를 연다.
+     버튼은 여러 곳(아이폰 카드·안드로이드 카드 아래)에 있고 data-ios 로 한 번에 묶는다. */
+  var sheet = document.getElementById('ios-sheet');
+  if (sheet) {
+    var sheetBox = document.getElementById('ios-sheet-box');
+    var sheetKakao = document.getElementById('ios-sheet-kakao');
+    var lastFocus = null;
+
+    if (kind === 'kakao-ios' && sheetKakao) sheetKakao.hidden = false;
+
+    function sheetFocusables() {
+      var all = sheetBox.querySelectorAll('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])');
+      return Array.prototype.filter.call(all, function (el) { return el.offsetParent !== null; });
+    }
+
+    function openSheet() {
+      if (!sheet.hidden) return;
+      lastFocus = document.activeElement;
+      sheet.hidden = false;
+      document.documentElement.style.overflow = 'hidden';   /* 뒤 화면이 같이 스크롤되지 않게 */
+      sheetBox.scrollTop = 0;
+      var f = sheetFocusables();
+      (f[0] || sheetBox).focus();
+    }
+
+    function closeSheet() {
+      if (sheet.hidden) return;
+      sheet.hidden = true;
+      document.documentElement.style.overflow = '';
+      if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+      lastFocus = null;
+    }
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-ios]'), function (b) {
+      b.addEventListener('click', function (e) { e.preventDefault(); openSheet(); });
+    });
+    Array.prototype.forEach.call(sheet.querySelectorAll('[data-sheet-close]'), function (b) {
+      b.addEventListener('click', function () { closeSheet(); });
+    });
+    sheet.addEventListener('click', function (e) {           /* 바깥 어두운 곳을 누르면 닫기 */
+      if (e.target === sheet) closeSheet();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (sheet.hidden) return;
+      var esc = e.key === 'Escape' || e.key === 'Esc' || e.keyCode === 27;
+      if (esc) { closeSheet(); return; }
+      var tab = e.key === 'Tab' || e.keyCode === 9;
+      if (!tab) return;
+      var f = sheetFocusables();
+      if (!f.length) return;
+      var first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
   }
 })();
