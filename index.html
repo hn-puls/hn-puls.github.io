@@ -650,6 +650,21 @@ html[data-theme="dark"] .acard.on{background:rgba(122,90,248,.14)}
 .srow .stm{flex:0 0 auto;font-variant-numeric:tabular-nums;font-weight:700;font-size:.78rem}
 .srow .snm{flex:0 0 auto;font-weight:700;letter-spacing:-.02em;max-width:5.2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .srow .srt{flex:1 1 auto;min-width:0;font-style:normal;color:var(--t2);font-size:.76rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 지난 날짜 스케줄표 — 목록·검색 줄은 눌러서 그 날짜 일정표로 (srow·shrow 모양 그대로 단추로) */
+.psrow{width:100%;text-align:left;font-family:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.psrow:active{background:var(--fill)}
+.srow.psrow{border-bottom:1px solid var(--ln)}
+.shrow.psrow{border-bottom:1px solid var(--ln)}
+.psrow .cv{flex:0 0 auto;width:.9rem;height:.9rem;stroke:var(--t3);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.strow.pshd{align-items:center;flex-wrap:wrap;row-gap:.35rem;margin-top:.7rem}
+.pstitle{flex:1 1 auto;min-width:0;font-size:.92rem;font-weight:800;letter-spacing:-.02em}
+.strow.pschips{flex-wrap:wrap;row-gap:.3rem;margin-top:.5rem}
+.pschips .chip b{font-variant-numeric:tabular-nums;margin-left:.1rem;font-weight:750}
+.pschips .chip .dot{width:.34rem;height:.34rem;margin-right:.16rem}
+.r.psl{cursor:default}
+.r.psf{box-shadow:0 0 0 2px var(--acc) inset}
+.pnotes .pn{padding:.5rem .7rem;border-bottom:1px solid var(--ln);font-size:.78rem;color:var(--t2);line-height:1.45}
+.pnotes .pn:last-child{border-bottom:0}
 /* 휴지통 */
 .trrow{padding:.56rem .62rem;border-bottom:1px solid var(--ln)}
 .trrow:last-child{border-bottom:0}
@@ -1006,6 +1021,7 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 .fxr .fnm{flex:0 0 auto;font-weight:800;color:var(--t1)}
 .fxr .frt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2);font-size:.72rem}
 .fxr .fdn{flex:0 0 auto;font-size:.62rem;font-weight:800;color:#64748B;background:#EEF2F7;border-radius:.4rem;padding:.08rem .3rem}
+.fxr .fdn.part{color:#9A5B00;background:#FDF1DC}
 .fxr.done{opacity:.62}
 .fxr.done .fxr .fnm{color:var(--t3)}
 .rsum b{color:var(--t2);font-variant-numeric:tabular-nums}
@@ -2729,14 +2745,17 @@ function fixedMissing(day, dow) {
   }
   return out;
 }
-/* 그 날짜에 해야 하는 요일별 고정 운행 — 예약 탭에 보여 줄 것. 이미 배차표에 있으면 done:true */
+/* 그 날짜에 해야 하는 요일별 고정 운행 — 예약 탭에 보여 줄 것.
+   왕복 2시각이 적힌 줄은 시트에 적힌 대로 **1건(1줄)** 으로 묶어 준다(times=['10:00','15:40']).
+   안쪽의 `배차됨` 판정은 시각마다 그대로 한다 — 전부 들어 있으면 done, 일부만이면 doneN 으로 알린다. */
 function fixedTodayList(iso) {
   var tt = M.byId[iso] || null, src = (tt && (tt.fixed || []).length) ? tt : fixSourceDay(iso);
-  var p = dateParts(iso || (M.today || todayISO())), out = [], i, j, k, v, f, fr, hit, runs;
+  var p = dateParts(iso || (M.today || todayISO())), out = [], i, j, k, v, f, fr, hit, runs, times, doneN;
   if (!src) return out;
   for (i = 0; i < (src.fixed || []).length; i++) {
     f = parseFixedRun(src.fixed[i]);
     if (!f || indexOf(f.days, p.dow) < 0) continue;
+    times = []; doneN = 0;
     for (j = 0; j < (f.runs || []).length; j++) {
       fr = f.runs[j]; hit = false;
       for (k = 0; tt && k < (tt.vehicles || []).length && !hit; k++) {
@@ -2746,10 +2765,34 @@ function fixedTodayList(iso) {
               (runMinutes(runs[v].time) === runMinutes(fr.time) || runs[v].cancel)) { hit = true; break; }
         }
       }
-      out.push({ name: f.name, time: fr.time, route: fr.route || '', done: hit, raw: f.raw });
+      if (hit) doneN++;
+      times.push(fr.time);
     }
+    out.push({ name: f.name, time: times[0] || '', times: times, route: f.route || '',
+      runs: f.runs || [], done: !!times.length && doneN >= times.length, doneN: doneN,
+      part: doneN > 0 && doneN < times.length, raw: f.raw });
   }
   return out;
+}
+
+/* 예약 탭의 「고정 운행」 칸 — 시트에 적힌 1줄을 화면 1줄로(왕복 2시각은 '10:00, 15:40' 한 칸).
+   안쪽 배차됨 판정은 fixedTodayList 가 시각마다 그대로 했고, 여기서는 다 되면 '배차됨', 일부만이면 '1/2'. */
+function fixedListHtml(fixIso) {
+  var fixList = (typeof fixedTodayList === 'function') ? fixedTodayList(fixIso) : [];
+  if (!fixList.length) return '';
+  var fdp = dateParts(fixIso), fhtml = [], i, fx, fxTimes, fj;
+  for (i = 0; i < fixList.length; i++) {
+    fx = fixList[i]; fxTimes = [];
+    for (fj = 0; fj < (fx.times || []).length; fj++) fxTimes.push(padTime(fx.times[fj]));
+    if (!fxTimes.length) fxTimes.push(padTime(fx.time));
+    fhtml.push('<li class="fxr' + (fx.done ? ' done' : '') + '">' +
+      '<span class="ftm">' + esc(fxTimes.join(', ')) + '</span>' +
+      '<b class="fnm">' + esc(fx.name) + '</b>' +
+      '<span class="frt">' + esc(String(fx.route || '').replace(/\s*(?:→|->|-|–|~)\s*/g, ' → ')) + '</span>' +
+      (fx.done ? '<span class="fdn">배차됨</span>' : (fx.part ? '<span class="fdn part">' + fx.doneN + '/' + fx.times.length + '</span>' : '')) + '</li>');
+  }
+  return '<div class="fxs"><div class="fxsh">고정 운행<span class="fxsw">' + fdp.m + '/' + fdp.d + ' (' + fdp.w + ')</span>' +
+    '<span class="fxdw">이 날짜 요일 것만</span></div><ul class="fxul">' + fhtml.join('') + '</ul></div>';
 }
 
 /* ── 명부 탭 ── */
@@ -3387,6 +3430,9 @@ var AUD = { month: '', busy: false, msg: '', good: false };                    /
 var VEH = { list: [], ok: false, at: 0, busy: false };                      /* 서버 차량 목록(vehicles.v1) */
 var TR = { items: [], ok: false, busy: false, err: '', at: 0, arm: '' };    /* 관리자 [휴지통] */
 var SRC = { q: '', rows: [], total: 0, busy: false, ok: false, err: '', at: 0 };  /* 관리자 [과거 검색] */
+var PST = { list: [], today: '', ok: false, busy: false, err: '', at: 0,          /* 관리자 [지난 날짜 스케줄표] */
+  date: '', tab: '', hidden: false, source: '', found: false, day: null,
+  busyDay: false, errDay: '', focus: '', fs: 'all' };
 var SHT = { rows: [], today: '', ok: false, busy: false, err: '', at: 0, arm: '', msg: '', good: false, date: '' };  /* 관리자 [날짜 시트] */
 var VADM = { arm: '', busy: false, color: 1, msg: '', good: false };        /* 관리자 [차량 관리] */
 var LK = { busy: false };                                               /* 서버에 비밀번호를 확인하는 중 */
@@ -5362,6 +5408,7 @@ function admSecList() {
     { v: 'stat', t: '통계·보고', s: '월·연·주간', ic: 'chart' },
     { v: 'audit', t: '감사 증빙', s: '한 달 .xlsx', ic: 'doc' },
     { v: 'search', t: '과거 검색', s: '이름·구간', ic: 'search' },
+    { v: 'past', t: '지난 날짜 스케줄표 보기', s: '숨긴 날짜·스냅샷 · 검색', ic: 'cal' },
     { v: 'trash', t: '휴지통', s: '지운 배차 복구', ic: 'trash', n: (TR.items || []).length },
     { v: 'sheets', t: '날짜 시트', s: '만들기·삭제', ic: 'grid' },
     { v: 'cal', t: '달력 시트', s: '규격·다음 달', ic: 'cal' },
@@ -5422,8 +5469,8 @@ function admGridHtml() {
   var list = admSecList(), out = [], i, x;
   for (i = 0; i < list.length; i++) {
     x = list[i];
-    /* 앞의 10종은 5열 슬림 타일 두 줄, '고정 운행 불러오기'·'운영'은 한 줄 전체 폭 */
-    var wideCard = (x.v === 'ops' || x.v === 'fix');
+    /* 앞의 10종은 5열 슬림 타일 두 줄, '고정 운행 불러오기'·'지난 날짜 스케줄표 보기'·'운영'은 한 줄 전체 폭 */
+    var wideCard = (x.v === 'ops' || x.v === 'fix' || x.v === 'past');
     out.push('<button class="admcard' + (wideCard ? ' wide' : '') + (ADM.seg === x.v ? ' on' : '') +
       '" data-act="aseg" data-v="' + x.v + '">' +
       (x.n ? '<span class="cnt">' + x.n + '</span>' : '') +
@@ -5463,6 +5510,7 @@ function admBodyHtml() {
   var out = [], i, rows, a, v;
   var sec = ADM.seg;
   if (sec === 'search') return srcAdmHtml();
+  if (sec === 'past') return pastAdmHtml();
   if (sec === 'trash') return trashAdmHtml();
   if (sec === 'sheets') return sheetsAdmHtml();
   if (sec === 'veh') return vehAdmHtml();
@@ -6302,12 +6350,12 @@ function acctHtml() {
 
 /* ═══ 관리자 [과거 전체 검색] ══════════════════════════════════
    서버(?action=admin_search)가 모든 날짜 스냅샷과 지금 열린 탭에서 이름·구간으로 찾는다. */
-function srcEmpty() { return '<div class="acnone">이름이나 목적지(구간)를 넣고 검색을 누르세요. 예: 김금숙 · 우리병원</div>'; }
+function srcEmpty() { return '<div class="acnone">이용자 이름·목적지(구간)·차량번호를 넣고 검색을 누르세요. 예: 김금숙 · 우리병원 · 3329</div>'; }
 function srcAdmHtml() {
   var out = [], i, x, p;
-  out.push('<div class="admnote">지난 날짜 탭이 숨겨져도 남아 있는 <b>배차 스냅샷</b>까지 찾습니다.</div>');
+  out.push('<div class="admnote">지난 날짜 탭이 숨겨져도 남아 있는 <b>배차 스냅샷</b>까지 찾습니다. 줄을 누르면 그 날짜 일정표가 열립니다.</div>');
   out.push('<div class="stq"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
-    '<input id="src_q" type="search" autocomplete="off" placeholder="이름 · 목적지로 과거 배차 찾기" value="' + esc(SRC.q) + '"></div>');
+    '<input id="src_q" type="search" autocomplete="off" placeholder="이용자 이름 · 목적지 · 차량번호로 과거 배차 찾기" value="' + esc(SRC.q) + '"></div>');
   out.push('<div class="strow"><button class="chip" data-act="srcgo">' + (SRC.busy ? '찾는 중…' : '검색') + '</button>' +
     (SRC.ok && SRC.rows.length ? '<button class="chip" data-act="srccsv">엑셀(CSV) 받기</button>' : '') + '</div>');
   if (SRC.err) out.push('<div class="admnote bad">검색하지 못했습니다 (' + esc(SRC.err) + ')</div>');
@@ -6319,10 +6367,11 @@ function srcAdmHtml() {
   for (i = 0; i < SRC.rows.length; i++) {
     x = SRC.rows[i];
     p = dateParts(x[0]);
-    out.push('<div class="srow"><span class="sd">' + p.m + '/' + p.d + '<i>(' + p.w + ')</i></span>' +
+    out.push('<button class="srow psrow" data-act="pastopen" data-d="' + esc(x[0]) + '" data-k="' + esc(sheetRunKey(x[0], x[1], padTime(x[2]), x[3])) + '">' +
+      '<span class="sd">' + p.m + '/' + p.d + '<i>(' + p.w + ')</i></span>' +
       '<span class="dot v' + vcolor(x[1]) + '"></span><b class="sv">' + esc(x[1]) + '</b>' +
       '<span class="stm">' + esc(x[2]) + '</span><b class="snm">' + esc(x[3] || '(이름 없음)') + '</b>' +
-      '<i class="srt">' + esc(x[4]) + '</i></div>');
+      '<i class="srt">' + esc(x[4]) + '</i></button>');
   }
   out.push('</div>');
   return out.join('');
@@ -6355,6 +6404,224 @@ function srcCsvText() {
     out.push([x[0], x[1], x[2], x[3], x[4]].map(csvCellOf).join(','));
   }
   return out.join('\n');
+}
+
+/* ═══ 관리자 [지난 날짜 스케줄표 보기] ════════════════════════════
+   숨긴 날짜 탭과 저장된 배차 스냅샷까지 다시 보는 화면이다.
+   · 목록: 서버 ?action=admin_past — 오늘 이전 날짜 탭(숨김 포함) + 저장된 스냅샷
+   · 하루: ?action=admin_past&date=YYYY-MM-DD — 그 날 표를 화면 그대로 CSV 로(탭이 지워졌으면 스냅샷으로 되살린다)
+   · 화면은 배차 탭과 같은 파서(parseDispatch)·같은 줄 모양(.list/.r)을 쓰되 **읽기 전용**이다.
+   · 서버가 관리자 토큰만 받으므로 일반 직책은 이 화면도 그 자료도 볼 수 없다. */
+function pastDayFromCsv(iso, tab, csv) {
+  var grid = gridFromCsv(String(csv == null ? '' : csv));
+  var data = parseDispatch(grid), p = dateParts(iso), veh = [], i, j, v;
+  for (i = 0; i < ((data && data.vehicles) || []).length; i++) {
+    v = data.vehicles[i];
+    if (!trimStr(v.no)) continue;
+    for (j = 0; j < (v.runs || []).length; j++) {
+      v.runs[j].key = sheetRunKey(iso, v.no, padTime(v.runs[j].time), v.runs[j].name);
+      v.runs[j].src = 'past';
+    }
+    veh.push(v);
+  }
+  veh.sort(vehCmp);
+  var day = { id: iso, tab: tab || '', w: p.w, month: p.m, day: p.d, vehicles: veh,
+    fixed: (data && data.fixed) || [], notes: (data && data.notes) || [], total: 0, donen: 0, ps: 1 };
+  for (i = 0; i < veh.length; i++) for (j = 0; j < veh[i].runs.length; j++) if (!veh[i].runs[j].cancel) day.total++;
+  return day;
+}
+/* 스냅샷으로 되살린 표(서버 rows) → 같은 모양의 하루 모델 — CSV 해석이 비었을 때만 쓴다 */
+function pastDayFromRows(iso, rows) {
+  var p = dateParts(iso), veh = [], i, j, x, runs, rr, item;
+  for (i = 0; i < (rows || []).length; i++) {
+    x = rows[i];
+    runs = [];
+    rr = (x && x.r) || [];
+    for (j = 0; j < rr.length; j++) {
+      item = { time: String(rr[j][0] == null ? '' : rr[j][0]), name: String(rr[j][1] == null ? '' : rr[j][1]),
+        route: String(rr[j][2] == null ? '' : rr[j][2]), key: '', src: 'past' };
+      item.key = sheetRunKey(iso, x.v, padTime(item.time), item.name);
+      runs.push(item);
+    }
+    veh.push({ no: String(x.v == null ? '' : x.v), runs: runs, memos: [] });
+  }
+  veh.sort(vehCmp);
+  var day = { id: iso, tab: '', w: p.w, month: p.m, day: p.d, vehicles: veh, fixed: [], notes: [], total: 0, donen: 0, ps: 1 };
+  for (i = 0; i < veh.length; i++) day.total += veh[i].runs.length;
+  return day;
+}
+
+function pastAdmHtml() {
+  if (!isAdmin()) return '';                      /* 직원 화면에는 이 구역 자체가 없다(이중 안전장치) */
+  if (PST.date) return pastDayHtml();
+  var out = [], i, r, p;
+  out.push('<div class="admnote">숨긴 지난 날짜 탭과 저장된 <b>배차 스냅샷</b>까지 다시 봅니다. 화면은 배차 탭과 같고 <b>고치는 기능은 없습니다</b>(읽기 전용).</div>');
+  /* 이용자 이름 · 목적지 · 차량 번호로 지난 날짜 전체 검색 */
+  out.push('<div class="stq"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>' +
+    '<input id="past_q" type="search" autocomplete="off" placeholder="이용자 이름 · 목적지 · 차량번호(3329)" value="' + esc(SRC.q) + '"></div>');
+  out.push('<div class="strow"><button class="chip" data-act="pastq">' + (SRC.busy ? '찾는 중…' : '검색') + '</button>' +
+    (SRC.ok && SRC.rows.length ? '<span class="admnote">“' + esc(SRC.q) + '” <b>' + SRC.total + '</b>건' +
+      (SRC.total > SRC.rows.length ? ' · 최근 ' + SRC.rows.length + '건' : '') + ' — 누르면 그 날짜 일정표로 갑니다</span>' : '') + '</div>');
+  if (SRC.err) out.push('<div class="admnote bad">검색하지 못했습니다 (' + esc(SRC.err) + ')</div>');
+  if (SRC.ok) {
+    if (!SRC.rows.length) out.push('<div class="acnone">“' + esc(SRC.q) + '” 로 찾은 배차가 없습니다.</div>');
+    else {
+      out.push('<div class="gcard">');
+      for (i = 0; i < SRC.rows.length; i++) {
+        var x = SRC.rows[i];
+        p = dateParts(x[0]);
+        out.push('<button class="srow psrow" data-act="pastopen" data-d="' + esc(x[0]) + '" data-k="' + esc(sheetRunKey(x[0], x[1], padTime(x[2]), x[3])) + '">' +
+          '<span class="sd">' + p.m + '/' + p.d + '<i>(' + p.w + ')</i></span>' +
+          '<span class="dot v' + vcolor(x[1]) + '"></span><b class="sv">' + esc(x[1]) + '</b>' +
+          '<span class="stm">' + esc(x[2]) + '</span><b class="snm">' + esc(x[3] || '(이름 없음)') + '</b>' +
+          '<i class="srt">' + esc(x[4] || '') + '</i></button>');
+      }
+      out.push('</div>');
+    }
+  }
+  /* 날짜 직접 이동 */
+  out.push('<div class="strow pshd"><b class="pstitle">지난 날짜</b>' +
+    '<input class="dvin" id="past_d" type="date" max="' + esc(PST.today || '') + '" value="' + esc(PST.date || '') + '" aria-label="지난 날짜 스케줄표 날짜">' +
+    '<button class="chip" data-act="pastgo">이 날 보기</button>' +
+    '<button class="chip" data-act="pastref">' + (PST.busy ? '불러오는 중' : '새로고침') + '</button></div>');
+  if (PST.err) out.push('<div class="admnote bad">지난 날짜 목록을 불러오지 못했습니다 (' + esc(PST.err) + ')</div>');
+  if (!PST.ok) {
+    out.push('<div class="acnone">' + (PST.busy ? '불러오는 중…' : '날짜 목록을 불러오는 중입니다. 오른쪽 위 ↻ 를 눌러도 됩니다.') + '</div>');
+    return out.join('');
+  }
+  if (!PST.list.length) { out.push('<div class="acnone">지난 날짜가 없습니다.</div>'); return out.join(''); }
+  var cap = 120;
+  out.push('<div class="admnote"><b>' + PST.list.length + '</b>일' + (PST.list.length > cap ? ' · 최근 ' + cap + '일만 보입니다' : '') + '</div>');
+  out.push('<div class="gcard">');
+  for (i = 0; i < PST.list.length && i < cap; i++) {
+    r = PST.list[i];
+    p = dateParts(r.d);
+    out.push('<button class="shrow psrow" data-act="pastopen" data-d="' + esc(r.d) + '">' +
+      '<b class="shn">' + p.m + '/' + p.d + ' (' + p.w + ')</b>' +
+      '<span class="shd">' + (r.runs ? r.runs + '건' : '') + (r.tab ? ' · ' + esc(r.tab) : '') + '</span>' +
+      (r.hidden ? '<i class="shh">숨김</i>' : '') + (r.source === 'snap' ? '<i class="shp">스냅샷</i>' : '') +
+      '<svg class="cv" viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>');
+  }
+  out.push('</div>');
+  return out.join('');
+}
+
+function pastDayHtml() {
+  var out = [], p = dateParts(PST.date), i, n = 0;
+  out.push('<div class="strow pshd"><button class="chip" data-act="pastback">‹ 날짜 목록</button>' +
+    '<b class="pstitle">' + p.m + '월 ' + p.d + '일 (' + p.w + ')</b>' +
+    '<input class="dvin" id="past_d" type="date" max="' + esc(PST.today || '') + '" value="' + esc(PST.date) + '" aria-label="다른 지난 날짜">' +
+    '<button class="chip" data-act="pastgo">이동</button></div>');
+  if (PST.busyDay) { out.push('<div class="acnone">불러오는 중…</div>'); return out.join(''); }
+  if (PST.errDay) {
+    out.push('<div class="admnote bad">' + (PST.errDay === 'no_data' ? '그 날짜의 배차표가 없습니다(날짜 탭도 저장된 스냅샷도 없음).' :
+      '불러오지 못했습니다 (' + esc(PST.errDay) + ')') + '</div>');
+    return out.join('');
+  }
+  var d = PST.day;
+  if (!d) { out.push('<div class="acnone">불러오는 중…</div>'); return out.join(''); }
+  out.push('<div class="admnote">' + (PST.source === 'snap' ? '탭이 지워져 <b>저장된 배차 스냅샷</b>으로 되살린 표입니다.' :
+    '시트 날짜 탭 <b>' + esc(PST.tab || '') + '</b> 을(를) 그대로 보여 줍니다.') +
+    (PST.hidden ? ' <i class="shh">숨김 탭</i>' : '') + ' · <b>읽기 전용</b> · <b>' + d.total + '</b>건</div>');
+  var c = dayCounts(d);
+  out.push('<div class="strow pschips"><button class="chip' + (PST.fs === 'all' ? ' on' : '') + '" data-act="pastfs" data-v="all">전체 <b>' + c.total + '</b></button>');
+  for (i = 0; i < d.vehicles.length; i++) {
+    var vn = d.vehicles[i].no;
+    out.push('<button class="chip' + (PST.fs === vn ? ' on' : '') + '" data-act="pastfs" data-v="' + esc(vn) + '">' +
+      '<span class="dot v' + vcolor(vn) + '"></span>' + esc(vn) + ' <b>' + (c.by[vn] || 0) + '</b></button>');
+  }
+  out.push('</div>');
+  var rows = listRuns(d, PST.fs, false), html = [], sepAm = false, sepOut = false, sepNone = false, sepCancel = false;
+  for (i = 0; i < rows.length; i++) {
+    var r = rows[i].run, vno = rows[i].veh;
+    var mins = runMinutes(r.time), pm = mins >= 720, noTime = mins < 0, isCancel = !!r.cancel, cxGroup = isCancel && noTime;
+    if (!cxGroup) {
+      if (!pm && !noTime && !sepAm) { html.push('<li class="sep" role="presentation"><span>오전</span></li>'); sepAm = true; }
+      if (pm && !sepOut) { html.push('<li class="sep" role="presentation"><span>오후</span></li>'); sepOut = true; }
+      if (!isCancel && noTime && !sepNone) { html.push('<li class="sep" role="presentation"><span>시간 없음</span></li>'); sepNone = true; }
+    } else if (!sepCancel) { html.push('<li class="sep sep-cancel" role="presentation"><span>취소</span></li>'); sepCancel = true; }
+    var rtxt = String(routeShow(r) || '').replace(/\s*-\s*/g, ' → ');
+    if (r.memo) rtxt = rtxt ? (rtxt + ' · ' + r.memo) : r.memo;
+    var isFocus = !!PST.focus && r.key === PST.focus;
+    html.push('<li class="r psl' + (isCancel ? ' cancel' : '') + (isFocus ? ' psf' : '') + '"' + (isFocus ? ' id="psf"' : '') + '>' +
+      '<b class="t">' + esc(r.time ? padTime(r.time) : '') + '</b>' +
+      nameCell(r, r.name ? runLabel(r) : '(이름 없음)') +
+      (isCancel ? '<span class="cxb">취소</span>' : '') +
+      (rtxt ? '<span class="g">' + esc(rtxt) + '</span>' : '<span class="g"></span>') +
+      (PST.fs === 'all' ? '<span class="v"><span class="dot v' + vcolor(vno) + '"></span>' + esc(vno) + '</span>' : '') +
+      '</li>');
+    n++;
+  }
+  if (!n) out.push('<div class="acnone">' + (PST.fs === 'all' ? '이 날짜에 배차가 없습니다.' : esc(PST.fs) + ' 배차가 없습니다.') + '</div>');
+  else out.push('<ul class="list">' + html.join('') + '</ul>');
+  var nt = [], j;
+  if ((d.fixed || []).length) {
+    nt.push('<div class="admnote">고정 운행</div><div class="gcard pnotes">');
+    for (j = 0; j < d.fixed.length; j++) nt.push('<div class="pn">' + esc(d.fixed[j]) + '</div>');
+    nt.push('</div>');
+  }
+  if ((d.notes || []).length) {
+    nt.push('<div class="admnote">전달사항</div><div class="gcard pnotes">');
+    for (j = 0; j < d.notes.length; j++) nt.push('<div class="pn">' + esc(d.notes[j]) + '</div>');
+    nt.push('</div>');
+  }
+  out.push(nt.join(''));
+  return out.join('');
+}
+
+function loadPastList(force) {
+  if (!isAdmin() || PST.busy) return;
+  if (!force && PST.ok && (Date.now() - PST.at) < 60000) { renderAdmin(); return; }
+  PST.busy = true; PST.err = '';
+  renderAdmin();
+  xhrText(SCRIPT_URL + '?action=admin_past&auth=' + encodeURIComponent(authToken()) + verParam() +
+    '&_=' + (Date.now ? Date.now() : 0), function (text) {
+    PST.busy = false;
+    if (isUnauthorized(text)) { authLost(); return; }
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (j && j.ok) {
+      PST.ok = true; PST.list = j.dates || []; PST.today = j.today || ''; PST.at = Date.now();
+    } else {
+      PST.ok = false; PST.err = (j && j.error) ? String(j.error) : '응답 없음';
+    }
+    if (S.tab === 'admin') renderAdmin();
+  }, 25000);
+}
+
+function pastGo() {
+  var el = byId('past_d'), iso = el ? String(el.value || '') : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) { toast('날짜를 골라 주세요'); return; }
+  openPastDay(iso, '');
+}
+
+function openPastDay(iso, focusKey) {
+  if (!isAdmin()) return;
+  iso = trimStr(iso);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) { toast('날짜를 골라 주세요'); return; }
+  PST.date = iso; PST.focus = trimStr(focusKey); PST.day = null; PST.errDay = ''; PST.busyDay = true;
+  PST.tab = ''; PST.hidden = false; PST.source = ''; PST.found = false; PST.fs = 'all';
+  ADM.seg = 'past';
+  renderAdmin();
+  xhrText(SCRIPT_URL + '?action=admin_past&auth=' + encodeURIComponent(authToken()) + verParam() +
+    '&date=' + encodeURIComponent(iso) + '&_=' + (Date.now ? Date.now() : 0), function (text) {
+    PST.busyDay = false;
+    if (isUnauthorized(text)) { authLost(); return; }
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (j && j.ok && j.found && j.csv) {
+      PST.found = true; PST.tab = j.tab || ''; PST.hidden = !!j.hidden; PST.source = j.source || '';
+      PST.day = pastDayFromCsv(iso, PST.tab, j.csv);
+      if (!PST.day.vehicles.length && j.rows && j.rows.length) PST.day = pastDayFromRows(iso, j.rows);
+    } else if (j && j.ok) {
+      PST.errDay = 'no_data';
+    } else {
+      PST.errDay = (j && j.error) ? String(j.error) : '응답 없음';
+    }
+    if (S.tab === 'admin') renderAdmin();
+    var fe = PST.focus ? byId('psf') : null;
+    if (fe && fe.scrollIntoView) { try { fe.scrollIntoView({ block: 'center' }); } catch (e) {} }
+  }, 25000);
 }
 
 /* ═══ 관리자 [지운 배차 휴지통] ════════════════════════════════ */
@@ -7825,8 +8092,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-17 10:27';
-var HN_SW = 'hn-puls-shell-v72';
+var HN_BUILD = '2026-12-17 11:05';
+var HN_SW = 'hn-puls-shell-v73';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -9777,22 +10044,9 @@ function renderRes() {
     '</div>');
   out.push('<div class="rsum">앞으로 <b>' + future + '</b>건 · 장거리 <span class="out">' + far + '</span>건' +
     (past ? ' · 지난 ' + past + '건' : '') + '</div>');
-  /* 지정 요일 고정 운행(왕복 2건이면 두 번째는 구간 반전) — 시트 배차표에 이미 들어 있으면 '배차됨' */
+  /* 지정 요일 고정 운행(왕복 2시각은 시트처럼 1줄로) — 시트 배차표에 이미 들어 있으면 '배차됨' */
   var fixIso = (typeof S !== 'undefined' && S && S.date && /^\d{4}-\d{2}-\d{2}$/.test(String(S.date))) ? String(S.date) : today;
-  var fixList = (typeof fixedTodayList === 'function') ? fixedTodayList(fixIso) : [];
-  if (fixList.length) {
-    var fdp = dateParts(fixIso), fhtml = [];
-    for (i = 0; i < fixList.length; i++) {
-      var fx = fixList[i];
-      fhtml.push('<li class="fxr' + (fx.done ? ' done' : '') + '">' +
-        '<span class="ftm">' + esc(padTime(fx.time)) + '</span>' +
-        '<b class="fnm">' + esc(fx.name) + '</b>' +
-        '<span class="frt">' + esc(String(fx.route || '').replace(/\s*(?:→|->|-|–|~)\s*/g, ' → ')) + '</span>' +
-        (fx.done ? '<span class="fdn">배차됨</span>' : '') + '</li>');
-    }
-    out.push('<div class="fxs"><div class="fxsh">고정 운행<span class="fxsw">' + fdp.m + '/' + fdp.d + ' (' + fdp.w + ')</span>' +
-      '<span class="fxdw">이 날짜 요일 것만</span></div><ul class="fxul">' + fhtml.join('') + '</ul></div>');
-  }
+  out.push(fixedListHtml(fixIso));
   var rows = resRows();
   /* 장거리 순번 예정은 필터와 상관없이 전체 예약으로 계산한다. 은광학교 줄은 관내라 순번이 비므로 요일 규칙으로 채운다 */
   var plan = longPlanMap(all, M.days, today, nowMin);
@@ -11148,10 +11402,11 @@ function onAction(act, el) {
   else if (act === 'tab') setTab(el.getAttribute('data-t'));
   else if (act === 'aseg') {
     v = el.getAttribute('data-v');
-    ADM.seg = (v === 'acc' || v === 'acct' || v === 'stat' || v === 'cal' || v === 'search' ||
+    ADM.seg = (v === 'acc' || v === 'acct' || v === 'stat' || v === 'cal' || v === 'search' || v === 'past' ||
       v === 'trash' || v === 'sheets' || v === 'veh' || v === 'audit' || v === 'ops' || v === 'fix') ? v : 'log';
     ADM.open = '';
     if (ADM.seg === 'fix') { FXRUN.date = S.date || M.today || todayISO(); FXRUN.msg = ''; }   /* 배차 탭에서 보던 날짜로 시작 */
+    if (ADM.seg === 'past') loadPastList(false);
     if (ADM.seg === 'acct' && !ADM.ok && !ADM.busy) loadAdmin();   /* 계정 목록은 서버가 갖고 있다 */
     if (ADM.seg === 'stat' || ADM.seg === 'audit') {
       if (!ST.ok && !ST.busy) loadStats(false);
@@ -11180,6 +11435,12 @@ function onAction(act, el) {
     renderAdmin();
   }
   else if (act === 'srcgo') loadSearch(byId('src_q') ? byId('src_q').value : '');
+  else if (act === 'pastopen') openPastDay(el.getAttribute('data-d'), el.getAttribute('data-k') || '');
+  else if (act === 'pastgo') pastGo();
+  else if (act === 'pastback') { PST.date = ''; PST.day = null; PST.errDay = ''; PST.focus = ''; PST.tab = ''; PST.source = ''; renderAdmin(); }
+  else if (act === 'pastref') loadPastList(true);
+  else if (act === 'pastq') loadSearch(byId('past_q') ? byId('past_q').value : '');
+  else if (act === 'pastfs') { PST.fs = el.getAttribute('data-v') || 'all'; renderAdmin(); }
   else if (act === 'srccsv') {
     if (!SRC.rows.length) { toast('검색 결과가 없습니다'); return; }
     if (downloadCsv('hn-puls-과거배차-' + trimStr(SRC.q).replace(/[\\/:*?"<>|\s]+/g, '_') + '.csv', srcCsvText()))

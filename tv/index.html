@@ -1568,7 +1568,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261217T101716-59df02a979';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261217T110520-f3b02725cd';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -3013,18 +3013,22 @@ function reserveModel(day) {
   var i, f, t, nd, rs, r, kind, notes = (day && day.notes) || [], leaveOn = false;
 
   /* ① 고정 운행 — 요일(dow)으로 숨기지 않고 시트에 적힌 것 **전부**를 매일 상시 보여 준다.
-     시각마다 한 줄(왕복 2시각이면 두 번째는 구간 반전). 오늘 요일에 해당하는 것만 배차표와 대조해
-     배차됐으면 흐리게(배차됨), 아니면 오늘/그날 표시. 다른 요일 것은 (월,금) 요일 태그를 그대로 단다. */
+     **시트에 적힌 1줄 = 화면 1줄** — 왕복 2시각은 '10:00, 15:40' 으로 한 칸에 묶고 구간은 적힌 방향 그대로.
+     안쪽 판정은 시각마다 그대로 해서(두 건 매칭) 다 들어가면 '배차됨', 일부만이면 '1/2' 를 단다. */
   for (i = 0; i < ((day && day.fixed) || []).length; i++) {
     f = parseFixedRun(day.fixed[i]);
     if (!f) continue;
     var todayFix = indexOf(f.days, dow) >= 0;
     var dm = /^\(([^)]*)\)/.exec(String(day.fixed[i] || ''));
     var dtag = dm ? ('(' + dm[1].replace(/\s+/g, '') + ')') : '';
-    for (var fj = 0; fj < (f.runs || []).length; fj++) {
-      out.fixed.push({ name: f.name, time: f.runs[fj].time, times: [f.runs[fj].time], route: f.runs[fj].route,
-        today: todayFix, dayTag: dtag, done: todayFix && fixedRunDone(day, f.name, f.runs[fj].time) });
+    var times = [], doneN = 0, fj;
+    for (fj = 0; fj < (f.runs || []).length; fj++) {
+      times.push(f.runs[fj].time);
+      if (todayFix && fixedRunDone(day, f.name, f.runs[fj].time)) doneN++;
     }
+    out.fixed.push({ name: f.name, time: times[0] || '', times: times, route: f.route || '',
+      today: todayFix, dayTag: dtag, done: todayFix && !!times.length && doneN >= times.length,
+      doneN: doneN, part: todayFix && doneN > 0 && doneN < times.length });
   }
 
   /* ② 오늘 배차 탭 오른쪽 전달사항 — 이 줄들이 패널의 전부다 */
@@ -3131,9 +3135,9 @@ function reserveHtml(rv) {
       fi = nameInner(f.name);
       out.push('<div class="rrow' + (f.done ? ' dim' : '') + (f.today === false ? ' offday' : '') + '">' +
         '<span class="rd">' + (f.today === false ? esc(f.dayTag || '') : (f.done ? '배차됨' : sheetLabel())) + '</span>' +
-        '<span class="rtm">' + esc(f.time || (f.times || []).join('·')) + '</span>' +
+        '<span class="rtm">' + esc(((f.times && f.times.length) ? f.times : [f.time || '']).join(', ')) + '</span>' +
         '<b class="rn' + (fi.b ? ' hb' : '') + '">' + fi.h + '</b>' +
-        '<span class="rr">' + esc(routeDisp(f.route)) + '</span></div>');
+        '<span class="rr">' + esc(routeDisp(f.route)) + (f.part ? ' <i class="b-pre">' + f.doneN + '/' + f.times.length + '</i>' : '') + '</span></div>');
     }
     out.push('</div>');
   }
