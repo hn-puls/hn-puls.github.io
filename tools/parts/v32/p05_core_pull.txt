@@ -1,0 +1,1 @@
+    if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(subs[at], e.veh) && !(e.K === 'cancel' && subs[at].adm)) continue;   /* 그 차량 담당 직책(취소는 관리자도)에만 */

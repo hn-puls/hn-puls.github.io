@@ -1,0 +1,1 @@
+      if (isCancelText((grid[r] || [])[c + 1])) continue;   /* 취소 건은 운행 기록·통계에 세지 않는다 */
