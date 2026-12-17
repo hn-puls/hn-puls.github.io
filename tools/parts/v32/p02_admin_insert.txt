@@ -1,1 +1,0 @@
-      if (isCancelText(row[c + 1]) || isCancelText(row[c + 2])) continue;    /* 취소된 줄(시간 칸·목적지 칸)은 장거리 운행이 아니다 */

@@ -1,5 +1,0 @@
-/* 배차 취소 이벤트인가 — 시간 칸이 새로 '취소'로 바뀐 기존 배차(당일) */
-function pushIsCancel_(e) {
-  return !!(e && (e.kind === 'cancel' || e.K === 'cancel'));
-}
-

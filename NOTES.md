@@ -50,8 +50,16 @@
 - 앱 `buildRideIndex`: 서버 `history` 를 우선 읽어 5건 제한을 없앴다(보이는 탭의 새 배차는 지금처럼 중복 키로 합산). 연락처 검색 `renderTel` 의 `배차 기록 N` 은 보이는 날짜 탭 기록 + 숨긴 날짜·스냅샷 기록(`M.recent`)을 중복 없이 합쳐 최신순으로 **40건 제한 없이 전부** 표시하고, 목록은 `.gcard.runhist`(최대 높이 `min(52vh,26rem)`·세로 스크롤)로 감싼다. 연락처 상세 `openContact` 도 `최근 배차 5건` → `배차 기록 N건` 으로 전체를 `#c_runs.runhist` 에 보여 준다.
 - 테스트: `test_cancel.py` [H1] (8회 전체 8건 최신순 · 숨긴 12/14·스냅샷 12/10 포함 · 보이는 탭 기록과 중복 없음 · 렌더 8개·최신순 · runhist 스크롤 CSS · 상세 전체 표시), `test_ride_stats.py` 서버 `history` 8건 검증 추가.
 
-### 6) 배포
-- 커밋 `e26c9e1`(1차 — 시간 칸 `취소`) → `(2차 — 목적지 칸 `취소` 확대)` → `(3차 — 요일별 왕복 고정 운행·v69)` → `(4차 — reserveSyncNotes_ 파서·예약현황 정정·연락처 전체 배차 기록·v70)` — `main` 푸시·라이브 확인. Apps Script **버전 32** 배포 결과는 아래에 이어 적음.
+### 6) 배포 (2026-12-17)
+- `hn-puls/hn-puls.github.io` `main` 커밋: `e26c9e1`(1차 시간 칸 취소·sw v67) → `507261d`(2차 목적지 칸 취소 확대·v68) → `0926d3a`(3차 요일별 왕복 고정 운행·v69) → `5bda354`(4차 reserveSyncNotes_ 파서·예약현황 정정·연락처 전체 배차 기록·v70) → `3408dff`·`(정리)`(배포 조각 제거).
+- 라이브 확인(캐시 무시·curl): `https://hn-puls.github.io/` 200(`build.json` build `2026-12-17 09:38` · sw `hn-puls-shell-v70` · HN_BUILD/HN_SW 일치 · 라이브 index.html 이 커밋 blob 과 같은 sha1), `/build.json` 200, `/tv-ver.json` 200 `{"v":"tv261214-20261217T092600-e5d0ec20d7"}`, `/sw.js` 200 `hn-puls-shell-v70`, `/tv.html`·`/tv/` 200 `TV_VER tv261214-20261217T092600-e5d0ec20d7`.
+- Apps Script 프로젝트 `19kE6WS7S35IMS3nooiJShgU8aACwXf_xyZQo6Y3YjUI3nxcbxa8cz62K` — 편집기 7파일(Code·Calendar·Admin·More·PushCrypto·PushCore·PushTrigger)에 붙임 조각(p01~p14)으로 반영·저장, `new Function` 구문 검사 전 파일 통과.
+  - **버전 32** 9:47 배포(같은 배포 ID `AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r`·웹앱 URL 유지). 직후 `reserveSyncNow` 실행에서 `FIXED_RUN_RE_ is not defined`(Admin.gs 에 고정 운행 파서 블록이 빠짐) 발견 → Admin.gs 에 p14(고정 운행 파서 블록) 추가·저장 후 **버전 33**(9:52) 긴급 보완 배포. 웹앱 URL·배포 ID·트리거 그대로.
+  - 트리거 확인: `pushTick`(시간 기반, 최종 9:53:30, 오류율 0%) · `pushOnChange`(스프레드시트 변경 시, 최종 9:21:23, 오류율 0%) 유지. 웹앱 `?action=push_key` HTTP 200 `{ok:true,key:…}` · `?action=ride_stats` 무인증 200 `{ok:false,error:"unauthorized"}`.
+  - `reserveSyncNow` 실행(9:53, 버전 33) → 예약현황 14·16행 **실제 정정 완료**(gviz·xlsx 재확인, 총 16줄 그대로):
+    - 14행 → `2027-01-06 | 장거리 | 8:00 | 은광학교 | 은광학교 | 목포평화광장→해남 | 미정 | 14:00 목포평화광장-해남 | 예약` (목적지에 목포가 있어 구분 장거리로 바뀜, 시간 칸은 시트 서식 h:mm 이라 8:00 로 저장)
+    - 16행 → `2026-12-18 | 관내 | 14:00 | 전예은,김성님 | 은광학교 | 해남우리병원 | 미정 | (비고 없음) | 예약`
+    - 15행(송철섭·차량 3329) 등 정상 줄·차량 값은 그대로.
 
 ## v76 (2026-12-16 22:4x) — **예약 일시 1시간(60분) 지나면 `예약완료` 표시 · 장거리 순번·'앞으로' 카운트에서 제외** (sw v66 · 화면 2026-12-16 22:42)
 사용자 제보(스크린샷 22:37): 오늘(12/16) 밤인데 예약 탭에 `오늘 12/16 (수) 12:30 김정남`(장거리)이 **`3439 예정`**, `13:30 김광준`(관내)이 **`미정`** 으로 남아 있음. 실제로 김정남 건은 5988(김팀장)이 12:00 해남-광주조대병원으로 다녀옴.
