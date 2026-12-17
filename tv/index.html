@@ -102,6 +102,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .cols.n4{grid-template-columns:repeat(4,minmax(0,1fr))}
 /* 차량 3대 + 예약 패널 — 예약 칸이 조금 넓다 */
 .cols.res.n4{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.06fr)}
+/* 차량 4~5대 + 예약 패널 — 차량이 늘어도 칸 수는 실제 차량 수 + 1 그대로다 */
+.cols.res.n5{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.06fr)}
+.cols.res.n6{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(0,1.06fr)}
 .cols.n5{grid-template-columns:repeat(5,1fr)}
 .cols.n6{grid-template-columns:repeat(6,1fr)}
 .vcol{min-height:0;display:flex;flex-direction:column;background:var(--card);border:2px solid var(--sv);border-radius:1rem;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 26px rgba(15,23,42,.05)}
@@ -1495,7 +1498,7 @@ function buildModel(map, order, todayIso) {
 
 function slice(a) { return Array.prototype.slice.call(a || []); }
 
-var VENDOR_ORDER = ['3329', '5988', '3439'];
+var VENDOR_ORDER = ['3329', '5988', '3439', '5330'];
 function vehCmp(a, b) {
   var x = String(a.no != null ? a.no : a), y = String(b.no != null ? b.no : b);
   var ia = indexOf(VENDOR_ORDER, x), ib = indexOf(VENDOR_ORDER, y);
@@ -1568,7 +1571,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261217T111700-f3b02725cd';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261218T085703-f1c83f681f';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2179,7 +2182,8 @@ function drawCols() {
   var order = orderVehs(day, T.vehs);
   var rv = reserveModel(day);
   /* 차량 칸 + **오른쪽 예약·전달 칸**(항상 마지막 칸) */
-  box.className = 'cols n' + Math.min(6, Math.max(1, order.length + 1)) + (order.length === 3 ? ' res' : '');
+  /* 칸 수 = 실제 차량 수 + 오른쪽 예약·전달 칸 **하나** — 차량 대수와 무관하게 늘지 않는다 */
+  box.className = 'cols n' + Math.min(6, Math.max(1, order.length + 1)) + (order.length >= 3 ? ' res' : '');
   var html = [];
   for (i = 0; i < order.length; i++) {
     var no = order[i], runs = day.byVeh[no] || [], k, sk, sl, b;
@@ -3201,6 +3205,7 @@ function drvOf(no) {
   if (n === '3329') return '박대리';
   if (n === '5988') return '김팀장';
   if (n === '3439') return '김주임';
+  if (n === '5330') return '위주임';
   return '';
 }
 function drawFoot() {
@@ -3221,6 +3226,7 @@ function vcol(no) {
   if (n === '3329') return 1;
   if (n === '5988') return 2;
   if (n === '3439') return 3;
+  if (n === '5330') return 4;
   var s = 0;
   for (i = 0; i < n.length; i++) s += n.charCodeAt(i);
   return (s % 3) + 1;

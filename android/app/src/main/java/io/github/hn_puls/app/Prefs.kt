@@ -64,6 +64,7 @@ object Prefs {
         if (r.contains("대리")) out.add("3329")
         if (r.contains("팀장")) out.add("5988")
         if (r.contains("김주임")) out.add("3439")
+        if (r.contains("위주임")) out.add("5330")     /* 2026-12-18 — 서버 PUSH_VEH_RULES 의 5330 위주임 과 같은 규칙 */
         return out.toList()
     }
 

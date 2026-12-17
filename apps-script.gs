@@ -3132,7 +3132,11 @@ function reserveSeed_() {
 function reserveReseed(b) {
   var sh = reserveSheet_();
   var last = sh.getLastRow();
-  if (last > 1) sh.getRange(2, 1, last - 1, RESERVE_HEAD.length).clearContent();
+  if (last > 1) {
+    /* 지난 줄 숨김(reserveHidePastRows_)이 걸려 있으면 먼저 풀어야 새로 심는 줄이 숨은 줄에 들어가지 않는다 */
+    try { sh.showRows(2, last - 1); } catch (errShow) { /* 못 풀어도 심기는 그대로 */ }
+    sh.getRange(2, 1, last - 1, RESERVE_HEAD.length).clearContent();
+  }
   var rows = reserveSeed_(), i;
   if (rows.length) sh.getRange(2, 1, rows.length, RESERVE_HEAD.length).setValues(rows);
   SpreadsheetApp.flush();
@@ -3354,6 +3358,109 @@ function reserveSyncNotes_(opts) {
 /* 관리자·편집기에서 한 번 — 캐시를 무시하고 지금 바로 연동한다 */
 function reserveSyncNow(actor) {
   return reserveSyncNotes_({ force: true, actor: normText(actor) || '관리자' });
+}
+
+/* ═══════════ 예약현황 — 지난 날짜 줄 자동 숨김 (2026-12-18 지시) ═══════════
+   예약현황에서 오늘(KST) 이전 날짜 줄을 **지우지 않고 숨긴다**(sheet.hideRows).
+   · 값은 그대로 남는다 — 숨긴 줄도 getDataRange·getLastRow 에 들어오므로 앱·서버가 읽는 줄 번호와
+     값이 전과 같다. 앱의 「지난 예약 N건 보기」·통계·기록이 그대로 살아 있고, appendRow 는 계속 맨 아래에 붙는다.
+   · 헤더(1행)와 오늘·앞으로 날짜 줄은 건드리지 않는다. 이미 숨긴 줄은 isRowHiddenByUser 로 걸러
+     다시 숨기지 않는다(불필요한 API 호출 방지). 이어지는 줄은 한 덩이로 hideRows.
+   · 매일 04:10 전후 시간 기반 트리거(reserveHideInstallTrigger 가 등록) + pushTick 의 하루 한 번 호출.
+     실제로 훑는 것은 하루 한 번(캐시 reserve.hide.at.v1) — opts.force 로 지금 바로.
+   · 날짜 칸은 '2026-12-18' 같은 글자와 진짜 날짜 값을 모두 읽는다. */
+var RESERVE_HIDE_CACHE = 'reserve.hide.at.v1';
+
+function reserveHidePastRows_(opts) {
+  opts = opts || {};
+  var today = kstToday();
+  var out = { ok: true, today: today, scanned: 0, hidden: 0, already: 0, ranges: [], cached: false };
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (errC) { cache = null; }
+  if (!opts.force && cache) {
+    try { if (cache.get(RESERVE_HIDE_CACHE) === today) { out.cached = true; return out; } } catch (errC2) { /* 그냥 진행 */ }
+  }
+  var sh = reserveSheet_(), last = sh.getLastRow(), i, k, y, iso, hid, start = 0, end = 0, runs = [];
+  if (last < 2) {
+    if (cache) { try { cache.put(RESERVE_HIDE_CACHE, today, 21600); } catch (errP0) { /* 무시 */ } }
+    return out;
+  }
+  var vals = sh.getRange(2, 1, last - 1, 1).getValues();
+  var past = [], row;
+  for (i = 0; i < vals.length; i++) {
+    y = vals[i] ? vals[i][0] : '';
+    iso = '';
+    if (y && Object.prototype.toString.call(y) === '[object Date]') {
+      try { iso = Utilities.formatDate(y, 'Asia/Seoul', 'yyyy-MM-dd'); } catch (errD) { iso = ''; }
+    } else iso = adminDateIso_(y);
+    if (!iso || iso >= today) continue;          /* 날짜가 없거나 오늘·앞으로 — 그대로 둔다 */
+    past.push(i + 2);
+    out.scanned++;
+  }
+  for (k = 0; k < past.length; k++) {
+    row = past[k];
+    hid = false;
+    try { hid = !!sh.isRowHiddenByUser(row); } catch (errH) { hid = false; }
+    if (hid) {                                    /* 이미 숨은 줄 — 건너뛰고 이어지는 덩이를 끊는다 */
+      out.already++;
+      if (end) { runs.push([start, end]); start = 0; end = 0; }
+      continue;
+    }
+    if (end && row === end + 1) { end = row; }
+    else { if (end) runs.push([start, end]); start = row; end = row; }
+  }
+  if (end) runs.push([start, end]);
+  for (k = 0; k < runs.length; k++) {
+    try {
+      sh.hideRows(runs[k][0], runs[k][1] - runs[k][0] + 1);
+      out.hidden += runs[k][1] - runs[k][0] + 1;
+      out.ranges.push(runs[k][0] + (runs[k][1] > runs[k][0] ? '-' + runs[k][1] : ''));
+    } catch (errH2) { /* 한 덩이를 못 숨겨도 나머지는 그대로 */ }
+  }
+  if (out.hidden) {
+    try {
+      SpreadsheetApp.flush();
+      appendLog(SpreadsheetApp.openById(SHEET_ID), normText(opts.actor) || '시스템',
+        '예약현황 지난 줄 숨김', RESERVE_TAB,
+        out.hidden + '줄 숨김(' + out.ranges.join(', ') + ') — 오늘(' + today + ') 이전 날짜');
+    } catch (errL) { /* 기록 때문에 숨김이 실패하지 않게 */ }
+  }
+  if (cache) { try { cache.put(RESERVE_HIDE_CACHE, today, 21600); } catch (errP) { /* 무시 */ } }
+  return out;
+}
+
+/* 트리거가 부르는 함수 — 하루 한 번(캐시) 지난 줄을 숨긴다 */
+function reserveHidePastRows() {
+  return reserveHidePastRows_({ actor: '일일 자동' });
+}
+
+/* 편집기에서 한 번 — 캐시를 무시하고 지금 바로 지난 줄을 숨긴다(설치 직후 확인용) */
+function reserveHideNow() {
+  return reserveHidePastRows_({ force: true, actor: '관리자' });
+}
+
+/* pushTick 안전망 — 04:10 트리거가 놓쳤을 때 한 번 더. 새벽 5시(한국)가 지난 뒤에만 부른다
+   (자정 직후에 지운 줄이 사라지지 않게, 그리고 트리거가 했으면 캐시로 건너뛰게). */
+function reserveHideSafety_() {
+  var k = new Date(Date.now() + 9 * 3600 * 1000);
+  if (k.getUTCHours() < 5) return { ok: true, beforeDawn: true };
+  return reserveHidePastRows_({ actor: '안전망' });
+}
+
+/* 편집기에서 한 번 — 매일 04:10(프로젝트 시간대) 지난 줄 숨김 트리거를 건다.
+   같은 함수 트리거가 이미 있으면 지우고 새로 하나만 남긴다(중복 실행 방지). */
+function reserveHideInstallTrigger() {
+  var name = 'reserveHidePastRows', trs = ScriptApp.getProjectTriggers(), i, removed = 0, others = [];
+  for (i = 0; i < trs.length; i++) {
+    try {
+      if (trs[i].getHandlerFunction && trs[i].getHandlerFunction() === name) { ScriptApp.deleteTrigger(trs[i]); removed++; }
+      else others.push(trs[i].getHandlerFunction());
+    } catch (err) { /* 하나를 못 지워도 나머지는 그대로 */ }
+  }
+  var tz = 'Asia/Seoul';
+  try { tz = Session.getScriptTimeZone() || tz; } catch (errZ) { /* 그대로 */ }
+  ScriptApp.newTrigger(name).timeBased().atHour(4).nearMinute(10).everyDays(1).create();
+  return { ok: true, handler: name, at: '04:10', timeZone: tz, removed: removed, others: others };
 }
 
 function reserveRows_(sh) {
@@ -4840,7 +4947,8 @@ var PUSH_VEH_RULES = [
   { no: '3329', role: '관리자' },
   { no: '3329', role: '대리' },
   { no: '5988', role: '팀장' },
-  { no: '3439', role: '김주임' }
+  { no: '3439', role: '김주임' },
+  { no: '5330', role: '위주임' }
 ];
 
 /* 구독에 적힌 직책·관리자 여부 — 등록할 때 토큰으로 확인해 둔 값이다 */
@@ -5547,6 +5655,8 @@ function pushTick() {
     if ((r && (r.n || r.cancel)) || nn || Number(st.pending)) pushFlush_(false);
     /* 하루 한 번 — 내일 탭의 파란 장거리 3건 표를 맞춘다(하루 안에서는 캐시로 건너뛴다) */
     try { longTailDaily_({}); } catch (errT) { /* 알림과 무관 */ }
+    /* 새벽 5시가 지난 뒤 하루 한 번 — 예약현황의 지난 줄 숨김(04:10 트리거가 놓쳤을 때의 안전망) */
+    try { reserveHideSafety_(); } catch (errHd) { /* 알림과 무관 */ }
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
 }

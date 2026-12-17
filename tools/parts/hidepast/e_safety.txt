@@ -1,0 +1,11 @@
+  return { ok: true, handler: name, at: '04:10', timeZone: tz, removed: removed, others: others };
+}
+
+/* pushTick 안전망 — 04:10 트리거가 놓쳤을 때 한 번 더. 새벽 5시(한국)가 지난 뒤에만 부른다
+   (자정 직후에 지운 줄이 사라지지 않게, 그리고 트리거가 했으면 캐시로 건너뛰게). */
+function reserveHideSafety_() {
+  var k = new Date(Date.now() + 9 * 3600 * 1000);
+  if (k.getUTCHours() < 5) return { ok: true, beforeDawn: true };
+  return reserveHidePastRows_({ actor: '안전망' });
+}
+

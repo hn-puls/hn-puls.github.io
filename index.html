@@ -3554,6 +3554,7 @@ function driverOf(no) {
   if (n === '3329') return '박대리';
   if (n === '5988') return '김팀장';
   if (n === '3439') return '김주임';
+  if (n === '5330') return '위주임';
   return '';
 }
 
@@ -3566,6 +3567,7 @@ function vcolor(no) {
   if (n === '3329') return 1;
   if (n === '5988') return 2;
   if (n === '3439') return 3;
+  if (n === '5330') return 4;
   var sum = 0;
   for (var i2 = 0; i2 < n.length; i2++) sum += n.charCodeAt(i2);
   return (sum % 3) + 1;
@@ -8122,8 +8124,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-17 12:10';
-var HN_SW = 'hn-puls-shell-v78';
+var HN_BUILD = '2026-12-18 08:57';
+var HN_SW = 'hn-puls-shell-v79';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
