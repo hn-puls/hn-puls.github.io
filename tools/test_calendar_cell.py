@@ -262,7 +262,11 @@ W.check('빈 칸은 .gd.out 그대로', '<div class="gd out"></div>' in html, ''
 # ── 8) 글씨 모드를 바꾸면 달력을 바로 다시 그린다 ─────────────
 W.check('글씨 모드 단추가 달력을 다시 그린다', "act === 'fs'" in SRC and 'try { renderCal(); } catch (e) {}' in SRC, '')
 
-# ── 9) 날짜를 누르면 그 날 상자가 열린다(동작 유지) ────────────
+# ── 9) 칸이 다 찼을 때(6건) 알림 문구 ──────────────────────
+W.check('칸이 다 차면 서버 영어 오류를 쉬운 말로 바꾼다',
+        "/cell full/i.test(errTxt)" in SRC and '그 날 칸이 모두 찼어요' in SRC, '')
+
+# ── 10) 날짜를 누르면 그 날 상자가 열린다(동작 유지) ────────────
 html = render({'17': ['3329 박대리 연차']}, sel=17)
 W.check('칸은 여전히 누를 수 있다(data-act=calday)', 'data-act="calday" data-d="2026-12-17"' in html, html[:300])
 
