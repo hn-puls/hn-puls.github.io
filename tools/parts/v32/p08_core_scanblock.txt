@@ -10,9 +10,9 @@ function pushIsNew_(e, prev) {
 }
 /* 기준선에 그 차량·그 이름의 줄이 이미 '취소'로 들어 있나(이미 취소 상태이던 건은 다시 알리지 않는다) */
 function pushWasCancel_(e, prev) {
-  var nm = normKey(e.name), i;
+  var nm = normKey(e.name), tag = pushCancelTag_(e), i;
   for (i = 0; i < prev.length; i++) {
-    if (prev[i].v === e.veh && prev[i].n === nm && prev[i].t === '취소') return true;
+    if (prev[i].v === e.veh && prev[i].n === nm && prev[i].t === tag) return true;
   }
   return false;
 }
@@ -53,10 +53,10 @@ function pushScan_(opt) {
   for (i = 0; i < entries.length; i++) {
     if (seen[entries[i].key]) continue;
     seen[entries[i].key] = 1;
-    keys.push({ v: entries[i].veh, t: entries[i].cancel ? '취소' : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
+    keys.push({ v: entries[i].veh, t: entries[i].cancel ? pushCancelTag_(entries[i]) : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
   }
   if (opt.add && !seen[opt.add.key]) {
-    keys.push({ v: opt.add.veh, t: opt.add.cancel ? '취소' : (opt.add.time || ''), n: normKey(opt.add.name), k: opt.add.key });
+    keys.push({ v: opt.add.veh, t: opt.add.cancel ? pushCancelTag_(opt.add) : (opt.add.time || ''), n: normKey(opt.add.name), k: opt.add.key });
   }
   pushSetObj_(PUSH_SNAP_PROP, { tab: loc.tab, date: iso, at: stampNow(), list: keys });
   if (added.length || canceled.length) pushEmit_(added.concat(canceled));
@@ -73,7 +73,7 @@ function pushBaseline_() {
   for (i = 0; i < entries.length; i++) {
     if (seen[entries[i].key]) continue;
     seen[entries[i].key] = 1;
-    keys.push({ v: entries[i].veh, t: entries[i].cancel ? '취소' : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
+    keys.push({ v: entries[i].veh, t: entries[i].cancel ? pushCancelTag_(entries[i]) : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
   }
   pushSetObj_(PUSH_SNAP_PROP, { tab: loc.tab, date: iso, at: stampNow(), list: keys });
   return { ok: true, tab: loc.tab, n: entries.length };

@@ -1,1 +1,1 @@
-      if (isCancelText((grid[r] || [])[c + 1])) continue;   /* 취소 건은 운행 기록·통계에 세지 않는다 */
+      if (isCancelText((grid[r] || [])[c + 1]) || isCancelText((grid[r] || [])[c + 2])) continue;   /* 취소 건(시간 칸 또는 목적지 칸)은 운행 기록·통계에 세지 않는다 */

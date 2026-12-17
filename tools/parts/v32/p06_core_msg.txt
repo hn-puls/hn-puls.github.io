@@ -5,7 +5,9 @@
     if (pushIsCancel_(evs[j])) cxs.push(evs[j]); else adds.push(evs[j]);
   }
   function cxRoute(x) {
-    var r = normText(x.route || '').replace(/\s+/g, ' ');
+    /* 목적지 칸의 '취소' 표시는 빼고 구간만 — '취소' 한 단어면 빈칸 */
+    var r = normText(x.route || '').replace(/취소(?:됨)?/g, ' ').replace(/\s+/g, ' ');
+    r = r.replace(/^[\-–—~,·\/]+|[\-–—~,·\/]+$/g, '').replace(/^\s+|\s+$/g, '');
     return r ? r.replace(/\s*[-–—~]\s*/g, ' → ') : '';
   }
   function cxTitle(x) {

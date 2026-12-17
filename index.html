@@ -1801,10 +1801,20 @@ var TIME_RE = /^\d{1,2}[:：]\d{2}$/;
    취소 건은 시간이 없는 줄('시간 없음')과 따로 맨 아래 '취소' 묶음에 보이고 건수·통계·알림에서 빠진다. */
 var CANCEL_RE = /취소/;
 function isCancelText(s) { return CANCEL_RE.test(String(s == null ? '' : s).replace(/\s+/g, '')); }
+/* 취소 건의 보여 줄 구간 — 시간·목적지 칸에 적은 '취소' 표시는 배지가 대신하므로 빼고 구간만 깔끔히.
+   목적지 칸이 '취소' 한 단어뿐이면 빈칸(이름 옆 취소 배지만 보인다). 예: '평동 - 복지관 취소' → '평동 - 복지관' */
+function routeShow(r) {
+  if (!r) return '';
+  var s = String(r.route == null ? '' : r.route);
+  if (!r.cancel) return s;
+  var t = s.replace(/취소(?:됨)?/g, ' ').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  t = t.replace(/^[\-–—~,·\/]+|[\-–—~,·\/]+$/g, '');
+  return t.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+}
 function runTimeLabel(r) {
   if (!r) return '시간 없음';
-  if (r.cancel) return '취소';
-  return r.time ? padTime(r.time) : '시간 없음';
+  if (r.time) return padTime(r.time);
+  return r.cancel ? '취소' : '시간 없음';
 }
 var PHONE_RE = /0\d{1,2}-\d{3,4}-\d{4}/;
 var ONLY_PHONE_RE = /^0\d{1,2}-\d{3,4}-\d{4}$/;
@@ -2156,10 +2166,12 @@ function parseDispatch(grid) {
       c = vehCols[vi];
       var name = cellOf(row, c), time = cellOf(row, c + 1), route = cellOf(row, c + 2), memo = cellOf(row, c + 3);
       var isTime = TIME_RE.test(time.replace(/\s+/g, ''));
-      var isCancel = !isTime && isCancelText(time);
+      var isCancelTime = !isTime && isCancelText(time);
+      var isCancelRoute = isCancelText(route);
+      var isCancel = isCancelTime || isCancelRoute;
       if (!(name || time || route || memo)) continue;
-      /* 시간 칸(둘째 열)에 '취소'가 적힌 줄 — 취소 건(item.cancel)이다. 이름 칸이 아니라 시간 칸의
-         글자이므로 동승자 이름으로도, 비고로도 읽지 않는다. */
+      /* 취소 건 — 시간 칸에 '취소'(item.cancel, 시간 없음) 이거나, 목적지(출발·도착) 칸에 '취소'가 들어간 경우
+         (시간은 그대로 두고 취소). 시간 칸의 '취소' 글자는 동승자 이름으로도, 비고로도 읽지 않는다. */
       /* 시간 칸(둘째 열)에 시간 대신 **사람 이름**이 적힌 줄 — 화요일 노래교실의 동승자 표기
          (유미대자 | 김동호). 시간으로 읽지 않고 같은 배차의 동승자로 붙인다. */
       var timeNames = (!isTime && !isCancel && name && !route) ? rideNames(time) : [];
@@ -2169,10 +2181,13 @@ function parseDispatch(grid) {
       var isRun = isTime || (isCancel && (!!name || !!route)) || (!!name && (!!route || !!ride || (!time && !PHONE_RE.test(name))));
       if (isRun) {
         var item = { name: name, time: isTime ? time.replace(/\s+/g, '') : '', route: route };
-        if (isCancel) { item.cancel = true; item.ctime = time.replace(/\s+/g, '') || '취소'; }
+        if (isCancel) {
+          item.cancel = true;
+          if (isCancelTime) item.ctime = time.replace(/\s+/g, '') || '취소';
+        }
         if (ride) { item.ride = ride; item.rides = timeNames.slice(); }
         /* 이름·구간은 있는데 시간 칸이 시간도 이름도 아닌 글자면 잃지 않고 비고로 */
-        if (time && !isTime && !isCancel && !ride) memo = memo ? (time + ' ' + memo) : time;
+        if (time && !isTime && !isCancelTime && !ride) memo = memo ? (time + ' ' + memo) : time;
         if (memo) item.memo = memo;
         if (PHONE_RE.test(name) || PHONE_RE.test(memo)) {
           var mm = PHONE_RE.exec(name) || PHONE_RE.exec(memo);
@@ -3948,11 +3963,16 @@ function connectRun(run, model) {
   if (c && c.ad) { run.ad = c.ad; run.mq = c.mq; if (c.a) run.ar = c.a; }
 }
 function applyVals(run, val) {
-  var t = val.time || '';
-  if (isCancelText(t)) { run.cancel = true; run.ctime = String(t).replace(/\s+/g, ''); run.time = ''; }
-  else { delete run.cancel; delete run.ctime; run.time = t; }
+  var t = val.time || '', rt = val.route || '';
+  var cxT = isCancelText(t), cxR = isCancelText(rt);
+  if (cxT) { run.cancel = true; run.ctime = String(t).replace(/\s+/g, ''); run.time = ''; }
+  else {
+    run.time = t;
+    if (cxR) { run.cancel = true; delete run.ctime; }
+    else { delete run.cancel; delete run.ctime; }
+  }
   run.name = val.name || '';
-  run.route = val.route || '';
+  run.route = rt;
   if (val.memo) run.memo = val.memo; else delete run.memo;
   run.app = 1;
 }
@@ -3987,6 +4007,7 @@ function applyEdits(model) {
       if (hasSameRun(d, rec.veh, rec.val.time || '', rec.val.name || '')) continue;
       run = { time: rec.val.time || '', name: rec.val.name || '', route: rec.val.route || '', key: rec.key, src: 'app' };
       if (isCancelText(run.time)) { run.cancel = true; run.ctime = String(run.time).replace(/\s+/g, ''); run.time = ''; }
+      else if (isCancelText(run.route)) run.cancel = true;
       if (rec.val.memo) run.memo = rec.val.memo;
       connectRun(run, model);
       v.runs.push(run);
@@ -4152,7 +4173,7 @@ function openEdit(key) {
   EDIT.odate = f.day.id; EDIT.oveh = f.veh; EDIT.otime = f.run.time || '';
   EDIT.time = f.run.time || ''; EDIT.name = f.run.name || '';
   EDIT.from = sp.from; EDIT.to = sp.to; EDIT.memo = f.run.memo || '';
-  EDIT.cancelRaw = f.run.cancel ? (f.run.ctime || '취소') : '';
+  EDIT.cancelRaw = (f.run.cancel && !f.run.time) ? (f.run.ctime || '취소') : '';
   FOCUS.fld = 'from';
   EDIT.src = (rec && rec.src) ? { time: rec.src.time || '', name: rec.src.name || '' } : { time: f.run.time || '', name: f.run.name || '' };
   fillEditForm('배차 수정', runTimeLabel(f.run) + ' · ' + f.veh);
@@ -4189,7 +4210,7 @@ function overlapRun(dateISO, veh, time, exceptKey) {
     if (String(v.no) !== String(veh)) continue;
     for (j = 0; j < v.runs.length; j++) {
       var r = v.runs[j], k = runMinutes(r.time);
-      if (k < 0 || r.key === exceptKey) continue;
+      if (r.cancel || k < 0 || r.key === exceptKey) continue;
       if (Math.abs(k - m) <= OV_WINDOW) return { run: r, veh: String(v.no), gap: Math.abs(k - m) };
     }
   }
@@ -7588,8 +7609,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-17 09:06';
-var HN_SW = 'hn-puls-shell-v67';
+var HN_BUILD = '2026-12-17 09:16';
+var HN_SW = 'hn-puls-shell-v68';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -8254,9 +8275,9 @@ function sndTodayItems() {
       r = v.runs[j];
       nm = String(r.name || '').replace(/\s+/g, '');
       if (!nm) continue;
-      out.push({ key: String(v.no || '') + '|' + String(r.time || '') + '|' + nm,
+      out.push({ key: String(v.no || '') + '|' + String(r.time || '') + '|' + nm + (r.cancel ? '|취소' : ''),
         veh: String(v.no || ''), time: String(r.time || ''), name: String(r.name || ''),
-        route: String(r.route || ''), cancel: !!r.cancel });
+        route: routeShow(r), cancel: !!r.cancel });
     }
   }
   return out;
@@ -8370,13 +8391,14 @@ function sndAlertCancel(items) {
   sndNotify(title, body, 'cancel');
   return true;
 }
-/* 그 차량에 같은 이름의 '시간이 있던' 줄이 이전 기준선에 있었나 — 기존 배차의 시간 칸이 새로 '취소'로 바뀐 건인지 가른다 */
-function sndSeenHadTime(seen, it) {
+/* 그 차량에 같은 이름의 '취소가 아닌' 줄이 이전 기준선에 있었나 — 기존 배차가 새로 취소된 건인지 가른다.
+   기준선 키 = 차량|시간|이름 (취소 건은 뒤에 |취소 가 붙는다). */
+function sndSeenHadRun(seen, it) {
   for (var k in seen) {
     if (!seen.hasOwnProperty(k)) continue;
     var p = String(k).split('|');
     if (p.length < 3) continue;
-    if (p[0] === String(it.veh || '') && p[2] === String(it.name || '').replace(/\s+/g, '') && p[1]) return true;
+    if (p[0] === String(it.veh || '') && p[2] === String(it.name || '').replace(/\s+/g, '') && p[3] !== '취소') return true;
   }
   return false;
 }
@@ -8393,8 +8415,8 @@ function sndCheck(reset) {
     var it = items[i];
     if (seen[it.key]) continue;
     if (it.cancel) {
-      /* 기존 배차 줄이 새로 취소된 것만 알린다 — 처음부터 취소였던 줄·이미 취소 상태이던 줄은 울리지 않는다 */
-      if (sndSeenHadTime(seen, it)) cx.push(it);
+      /* 기존 배차가 새로 취소된 것만 알린다(시간 칸·목적지 칸 어느 쪽이든) — 처음부터 취소였던 줄·이미 취소 상태이던 줄은 울리지 않는다 */
+      if (sndSeenHadRun(seen, it)) cx.push(it);
     } else fresh.push(it);
   }
   SND_SEEN = now;
@@ -9121,15 +9143,15 @@ function pmFirstOn(dayId) {
 function listRuns(d, filter, pmFirst) {
   var arr = runsOf(d, filter), i;
   if (filter !== 'all' && !pmFirst) {
-    /* 차량 하나·오전에는 시트 순서 그대로 — 다만 취소 줄은 맨 아래 '취소' 묶음으로 내린다 */
+    /* 차량 하나·오전에는 시트 순서 그대로 — 다만 시간 없이 시간 칸이 '취소'인 줄은 맨 아래 '취소' 묶음으로 내린다 */
     var live = [], cx = [];
-    for (i = 0; i < arr.length; i++) (arr[i].run.cancel ? cx : live).push(arr[i]);
+    for (i = 0; i < arr.length; i++) ((arr[i].run.cancel && runMinutes(arr[i].run.time) < 0) ? cx : live).push(arr[i]);
     return cx.length ? live.concat(cx) : arr;
   }
   var wrap = [];
   for (i = 0; i < arr.length; i++) {
     var k = runMinutes(arr[i].run.time);
-    wrap.push({ x: arr[i], k: k, i: i, g: arr[i].run.cancel ? 3 : runGroup(k, pmFirst) });
+    wrap.push({ x: arr[i], k: k, i: i, g: (arr[i].run.cancel && k < 0) ? 3 : runGroup(k, pmFirst) });
   }
   wrap.sort(function (a, b) {
     if (a.g !== b.g) return a.g - b.g;
@@ -9175,6 +9197,7 @@ function nowKeys(day, nowMin) {
   for (i = 0; i < day.vehicles.length; i++) {
     var runs = day.vehicles[i].runs || [];
     for (j = 0; j < runs.length; j++) {
+      if (runs[j].cancel) continue;                /* 취소 건은 '지금'·미리 알림에서 뺀다 */
       m = runMinutes(runs[j].time);
       if (m < 0) continue;                        /* 시간 없는 줄(노래교실)은 지금이 아니다 */
       win = nowWinMin(runs[j].route);             /* 관내 ±15분 · 관외·장거리 ±60분 */
@@ -9233,8 +9256,10 @@ function renderBus() {
        오전(< 12:00) · 오후(>= 12:00) · 시간 없음(노래교실처럼 이름만 적은 줄 — 시트 순서대로 맨 아래).
        시간 없는 줄을 '오후'로 묶으면 이름만 적은 노래교실 명단이 오후 배차처럼 보인다.
        pmFirst(오늘 오후)면 줄 순서가 오후 → 오전 → 시간 없음이라 칸막이도 그 순서로 나온다. */
-    var mins = runMinutes(r.time), pm = mins >= 720, noTime = mins < 0, isCancel = !!r.cancel;
-    if (!isCancel) {
+    var mins = runMinutes(r.time), pm = mins >= 720, noTime = mins < 0, isCancel = !!r.cancel, cxGroup = isCancel && noTime;
+    /* 시간 값이 있는 취소 건(목적지 칸에 '취소')은 그 시간의 오전/오후 자리에 취소선+배지로,
+       시간 칸이 '취소'인 건은 맨 아래 '취소' 묶음에 따로 둔다. */
+    if (!cxGroup) {
       if (!pm && !noTime && !sepAm) {
         out.push('<li class="sep" role="presentation"><span>오전</span></li>');
         sepAm = true;
@@ -9243,7 +9268,7 @@ function renderBus() {
         out.push('<li class="sep" role="presentation"><span>오후</span></li>');
         sepOut = true;
       }
-      if (noTime && !sepNone) {
+      if (!isCancel && noTime && !sepNone) {
         out.push('<li class="sep" role="presentation"><span>시간 없음</span></li>');
         sepNone = true;
       }
@@ -9251,13 +9276,14 @@ function renderBus() {
       out.push('<li class="sep sep-cancel" role="presentation"><span>취소</span></li>');
       sepCancel = true;
     }
+    var rtxt = routeShow(r);
     out.push('<li class="r' + (isNow ? ' now' : '') + (isCancel ? ' cancel' : '') + '" role="button" data-act="open" data-key="' + esc(r.key) + '"' +
       (isNow ? ' aria-current="true"' : '') + '>' +
-      '<b class="t">' + esc(isCancel ? '' : (r.time ? padTime(r.time) : '')) + '</b>' +
+      '<b class="t">' + esc(r.time ? padTime(r.time) : '') + '</b>' +
       (isNow ? '<span class="nw">지금</span>' : '') +
       nameCell(r, r.name ? runLabel(r) : '(이름 없음)') +
       (isCancel ? '<span class="cxb">취소</span>' : '') +
-      (r.route ? '<span class="g">' + esc(String(r.route).replace(/\s*-\s*/g, ' → ')) + '</span>' : '<span class="g"></span>') +
+      (rtxt ? '<span class="g">' + esc(String(rtxt).replace(/\s*-\s*/g, ' → ')) + '</span>' : '<span class="g"></span>') +
       (S.veh === 'all' ? '<span class="v"><span class="dot v' + vcolor(vno) + '"></span>' + esc(vno) + '</span>' : '') +
       '<button class="ck' + (ph ? '' : ' no') + '" data-act="callask" data-key="' + esc(r.key) + '" aria-label="' +
       (ph ? esc(r.name || '') + '님께 전화' : '전화번호 없음') + '">' + ICON.tel + '</button>' +
@@ -10063,7 +10089,8 @@ function openRun(key) {
     dn.textContent = r.name ? runLabel(r) : '(이름 없음)';
     try { dn.style.textDecoration = r.cancel ? 'line-through' : ''; dn.style.textDecorationColor = r.cancel ? '#D9534F' : ''; } catch (e0) {}
   }
-  byId('d_route').textContent = r.route ? String(r.route).replace(/\s*-\s*/g, ' → ') : '';
+  var dtx = routeShow(r);
+  byId('d_route').textContent = dtx ? String(dtx).replace(/\s*-\s*/g, ' → ') : '';
   /* 수급자 요금 안내 — 하루 한 번 무료, 두 번째부터 유료(재가는 무료라 표시 없음) */
   fareMarks(f.day.vehicles, function (nm) { return nameTags(nm); });
   var fareEl = byId('d_fare'), fareTx = fareText(r.fare);

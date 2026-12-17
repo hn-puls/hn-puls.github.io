@@ -1846,7 +1846,7 @@ function longTailTripsOf_(sh) {
     if (!/^\d{4}$/.test(no) || seen[no]) continue;
     for (r = hv.row + 1; r < grid.length; r++) {
       row = grid[r] || [];
-      if (isCancelText(row[c + 1])) continue;    /* 취소된 줄은 장거리 운행이 아니다 */
+      if (isCancelText(row[c + 1]) || isCancelText(row[c + 2])) continue;    /* 취소된 줄(시간 칸·목적지 칸)은 장거리 운행이 아니다 */
       time = normTime(row[c + 1]);
       route = normText(row[c + 2]);
       if (!time || !route) continue;             /* 시간 없는 줄은 전달사항 메모다 */
@@ -3469,7 +3469,7 @@ function statSnapFromGrid(tabName, grid) {
     runs = [];
     for (r = hv.row + 1; r < grid.length; r++) {
       name = clipText((grid[r] || [])[c], 24);
-      if (isCancelText((grid[r] || [])[c + 1])) continue;   /* 취소 건은 운행 기록·통계에 세지 않는다 */
+      if (isCancelText((grid[r] || [])[c + 1]) || isCancelText((grid[r] || [])[c + 2])) continue;   /* 취소 건(시간 칸 또는 목적지 칸)은 운행 기록·통계에 세지 않는다 */
       time = normTime((grid[r] || [])[c + 1]);
       route = clipText((grid[r] || [])[c + 2], 60);
       if (!name && !time && !route) continue;
@@ -4829,7 +4829,9 @@ function pushMessage_(evs) {
     if (pushIsCancel_(evs[j])) cxs.push(evs[j]); else adds.push(evs[j]);
   }
   function cxRoute(x) {
-    var r = normText(x.route || '').replace(/\s+/g, ' ');
+    /* 목적지 칸의 '취소' 표시는 빼고 구간만 — '취소' 한 단어면 빈칸 */
+    var r = normText(x.route || '').replace(/취소(?:됨)?/g, ' ').replace(/\s+/g, ' ');
+    r = r.replace(/^[\-–—~,·\/]+|[\-–—~,·\/]+$/g, '').replace(/^\s+|\s+$/g, '');
     return r ? r.replace(/\s*[-–—~]\s*/g, ' → ') : '';
   }
   function cxTitle(x) {
@@ -4873,13 +4875,16 @@ function pushTodayTab_(iso) {
 }
 
 function pushKeyOf_(e) {
-  return [e.veh || '', e.cancel ? '취소' : (e.time || ''), normKey(e.name), normKey(e.route)].join('|');
+  return [e.veh || '', e.cancel ? pushCancelTag_(e) : (e.time || ''), normKey(e.name), normKey(e.route)].join('|');
 }
+/* 취소 표시 — 시간 칸이 '취소'면 '취소', 목적지 칸에 '취소'면 시간을 살려 '취소@09:05' (같은 이름 여러 줄 구분) */
+function pushCancelTag_(e) { return '취소' + (e && e.time ? '@' + e.time : ''); }
 
 /* 차량 칸마다 (이름이 있는) 배차 줄을 뽑는다. 이름 없는 줄은 구분선·메모다.
-   시간 칸에 '취소'가 적힌 줄은 cancel:true · time:'' 로 남긴다(동승자 이름·메모로 읽지 않는다). */
+   취소 줄은 cancel:true 로 남긴다 — 시간 칸이 '취소'면 time:'', 목적지 칸에 '취소'가 들어갔으면 시간은 그대로 둔다.
+   취소 글자를 동승자 이름·메모로 읽지 않는다. */
 function pushEntriesFromGrid_(grid, tab) {
-  var hv = gridVehHeader(grid), out = [], i, r, c, no, name, rawTime, time, route, e, cancel;
+  var hv = gridVehHeader(grid), out = [], i, r, c, no, name, rawTime, time, rawRoute, route, e, cxTime, cancel;
   if (!hv) return out;
   for (i = 0; i < hv.cols.length; i++) {
     c = hv.cols[i];
@@ -4889,11 +4894,13 @@ function pushEntriesFromGrid_(grid, tab) {
       name = normText((grid[r] || [])[c]);
       if (!name) continue;
       rawTime = (grid[r] || [])[c + 1];
-      cancel = isCancelText(rawTime);
-      time = cancel ? '' : normTime(rawTime);
-      route = normText((grid[r] || [])[c + 2]);
+      rawRoute = (grid[r] || [])[c + 2];
+      cxTime = isCancelText(rawTime);
+      cancel = cxTime || isCancelText(rawRoute);
+      time = cxTime ? '' : normTime(rawTime);
+      route = normText(rawRoute);
       e = { tab: tab, veh: no, time: time, name: name, route: route, cancel: cancel };
-      if (cancel) e.ctime = normKey(rawTime);
+      if (cxTime) e.ctime = normKey(rawTime);
       e.key = pushKeyOf_(e);
       out.push(e);
     }
@@ -4913,9 +4920,9 @@ function pushIsNew_(e, prev) {
 }
 /* 기준선에 그 차량·그 이름의 줄이 이미 '취소'로 들어 있나(이미 취소 상태이던 건은 다시 알리지 않는다) */
 function pushWasCancel_(e, prev) {
-  var nm = normKey(e.name), i;
+  var nm = normKey(e.name), tag = pushCancelTag_(e), i;
   for (i = 0; i < prev.length; i++) {
-    if (prev[i].v === e.veh && prev[i].n === nm && prev[i].t === '취소') return true;
+    if (prev[i].v === e.veh && prev[i].n === nm && prev[i].t === tag) return true;
   }
   return false;
 }
@@ -4956,10 +4963,10 @@ function pushScan_(opt) {
   for (i = 0; i < entries.length; i++) {
     if (seen[entries[i].key]) continue;
     seen[entries[i].key] = 1;
-    keys.push({ v: entries[i].veh, t: entries[i].cancel ? '취소' : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
+    keys.push({ v: entries[i].veh, t: entries[i].cancel ? pushCancelTag_(entries[i]) : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
   }
   if (opt.add && !seen[opt.add.key]) {
-    keys.push({ v: opt.add.veh, t: opt.add.cancel ? '취소' : (opt.add.time || ''), n: normKey(opt.add.name), k: opt.add.key });
+    keys.push({ v: opt.add.veh, t: opt.add.cancel ? pushCancelTag_(opt.add) : (opt.add.time || ''), n: normKey(opt.add.name), k: opt.add.key });
   }
   pushSetObj_(PUSH_SNAP_PROP, { tab: loc.tab, date: iso, at: stampNow(), list: keys });
   if (added.length || canceled.length) pushEmit_(added.concat(canceled));
@@ -4976,7 +4983,7 @@ function pushBaseline_() {
   for (i = 0; i < entries.length; i++) {
     if (seen[entries[i].key]) continue;
     seen[entries[i].key] = 1;
-    keys.push({ v: entries[i].veh, t: entries[i].cancel ? '취소' : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
+    keys.push({ v: entries[i].veh, t: entries[i].cancel ? pushCancelTag_(entries[i]) : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
   }
   pushSetObj_(PUSH_SNAP_PROP, { tab: loc.tab, date: iso, at: stampNow(), list: keys });
   return { ok: true, tab: loc.tab, n: entries.length };

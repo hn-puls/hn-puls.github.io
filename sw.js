@@ -1,5 +1,5 @@
 /* hn-puls — 오프라인 껍데기 캐시 (같은 주소의 파일만, 시트 요청은 건드리지 않는다) */
-var CACHE = 'hn-puls-shell-v67';
+var CACHE = 'hn-puls-shell-v68';
 
 /* 당일 배차 알림(Web Push) — 앱을 꺼 둬도 이 서비스워커가 깨어나 알림을 띄운다.
    서버(Apps Script)는 빈 페이로드 푸시만 보내고(VAPID 서명), 내용은 여기서 받아 온다.
@@ -127,7 +127,9 @@ function pushText(o) {
       .replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
   }
   function cxBody(x) {
-    var r = String(x.route || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    /* 목적지 칸의 '취소' 표시는 빼고 구간만 — '취소' 한 단어면 빈칸 */
+    var r = String(x.route || '').replace(/취소(?:됨)?/g, ' ').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    r = r.replace(/^[\-–—~,·\/]+|[\-–—~,·\/]+$/g, '').replace(/^\s+|\s+$/g, '');
     r = r ? r.replace(/\s*[-–—~]\s*/g, ' → ') : '';
     return (r ? r + ' ' : '') + '배차가 취소되었습니다';
   }

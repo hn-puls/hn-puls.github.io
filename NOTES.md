@@ -1,33 +1,35 @@
-## v77 (2026-12-17 09:0x) — **시간 칸 `취소` 건 — 취소선·`취소` 배지·맨 아래 `취소` 묶음, 건수·통계·장거리·알림 제외 + 당일 취소 변동 알림** (sw v67 · 화면 2026-12-17 09:06 · TV tv261214-20261217T090600-8b9e77cc85 · Apps Script 버전 32)
-지니(chris @chrischan의 비서) 제보: **오늘(`12/17`) 시트 `3329`호 4~5행(실제 3329 4행 · 3439 17행)에 `박찬영 | 취소 | 평동 - 복지관` 처럼 시간 칸에 `취소`가 입력**됐는데 시간 파싱이 안 돼 앱에서 `시간 없음` 그룹 아래 시간 빈칸으로 `박찬영 평동 → 복지관`으로만 보임. 추가 요청으로 **당일 배차가 새로 `취소`로 바뀌면 웹 앱 배너·소리·알림창과 서버 푸시(해당 차량 담당·관리자, 09:00~18:00)도 발송**.
+## v77 (2026-12-17 09:1x) — **`취소` 건(시간 칸 `취소` 또는 목적지 칸에 `취소`) — 취소선·`취소` 배지·묶음, 건수·통계·장거리·알림 제외 + 당일 취소 변동 알림** (sw v68 · 화면 2026-12-17 09:16 · TV tv261214-20261217T091600-18b495591c · Apps Script 버전 32)
+지니(chris @chrischan의 비서) 제보: **오늘(`12/17`) 시트 `3329`호 4~5행(실제 3329 4행 · 3439 17행)에 `박찬영 | 취소 | 평동 - 복지관` 처럼 시간 칸에 `취소`가 입력**됐는데 시간 파싱이 안 돼 앱에서 `시간 없음` 그룹 아래 시간 빈칸으로 `박찬영 평동 → 복지관`으로만 보임. 추가 요청으로 **① 당일 배차가 새로 `취소`로 바뀌면 웹 앱 배너·소리·알림창과 서버 푸시(해당 차량 담당·관리자, 09:00~18:00)도 발송**, 이어서 chris 님 결정으로 **② 취소 입력 방식이 '시간은 그대로 두고 목적지(출발·도착) 칸에 `취소` 입력'도 포함**(예: `09:00 | 평동 - 복지관 취소`, `09:00 | 취소`)으로 넓혀짐.
 
 ### 1) 취소 판정 — 앱·TV 같은 규칙 (`index.html` · `tv/index.html`= `tv.html`)
-- `isCancelText(s)` — 시간 칸 글자에서 공백을 뺀 뒤 `취소`가 들어가면 취소 건(`취소` · `취소됨` · `취소(사정)` 등). `parseDispatch` 가 `item.cancel = true` · `item.time = ''` · `item.ctime` 으로 읽고, 취소 글자를 동승자 이름(`ride`)이나 비고로도 읽지 않는다.
+- `isCancelText(s)` — 글자에서 공백을 뺀 뒤 `취소`가 들어가면 취소(`취소` · `취소됨` · `취소(사정)` 등).
+- `parseDispatch` — **시간 칸**이 `취소`(`isCancelTime`)면 `item.cancel = true` · `item.time = ''` · `item.ctime`, **목적지(출발/도착) 칸**에 `취소`가 들어가면(`isCancelRoute`) `item.cancel = true` 이되 **시간은 그대로 둔다**(예 `09:05`). 취소 글자를 동승자 이름(`ride`)이나 비고로도 읽지 않는다.
+- `routeShow(r)` — 취소 건의 보여 줄 구간: 목적지 칸의 `취소` 표시는 배지가 대신하므로 빼고 구간만 (`평동 - 복지관 취소` → `평동 - 복지관`, `복지관 취소 - 평동` → `복지관 - 평동`, `취소` 한 단어 → 빈칸). 원문 `r.route` 는 시트 수정·매칭용으로 그대로 둔다. `runTimeLabel(r)` — 시간이 있으면 시간(`09:05`), 없으면 취소 건은 `취소`, 아니면 `시간 없음`.
 - `sortRuns` — 취소 줄은 그 차량에서 맨 뒤.
 
 ### 2) 표시 — 이름 취소선 + `취소` 배지 + 맨 아래 `취소` 묶음
-- 앱 `renderBus`/`listRuns`: 오전 → 오후 → 시간 없음 → **취소**(pmFirst 오후 우선일 때도 맨 아래). `취소` 칸막이(`.sep.sep-cancel`) 아래 줄은 `class="r cancel"` — 이름 가운데 줄(`text-decoration:line-through`, 빨간 취소선)과 이름 옆 빨간/주황 `취소` 배지(`.cxb`). 시간 칸은 비운다.
+- 앱 `renderBus`/`listRuns`: **시간 값이 있는 취소 건(목적지 칸 `취소`)은 오전/오후 그 시간 자리**에 시간(`09:05`) 그대로 + `class="r cancel"`(이름 가운데 줄 빨간 취소선 + 이름 옆 빨간/주황 `취소` 배지 `.cxb`, 구간은 `routeShow`), 시간 칸이 `취소`인 건은 오전 → 오후 → 시간 없음 → **취소**(pmFirst 오후 우선일 때도 맨 아래) `취소` 칸막이(`.sep.sep-cancel`) 아래에 시간 빈칸으로. 두 경우 모두 배지 옆에 `취소` 글자가 중복되지 않게 구간에서 뺀다.
 - 차량 하나를 고른 아침 시트 순서에서도 취소 줄만 맨 아래 `취소` 묶음으로 내린다. 하루가 취소 건뿐이어도 '배차 없음'이 아니라 `취소` 묶음을 그린다(`dayCancelCount`).
-- TV `drawCols`/`runHtml`: 차량 칸 맨 아래 `.sec.cancel[data-sec="cx"]`(취소) 머리글 아래 `class="run cancel"` — 이름 취소선(`.nn`) + `취소` 배지(`.cxb`). `run.old` 접기/숨김과 무관하게 취소 줄은 그대로 둔다.
+- TV `drawCols`/`runHtml`: 시간 값이 있는 취소 건은 그 시간의 오전/오후 자리에 `class="run cancel"`(시간 그대로 · 이름 취소선 `.nn` · `취소` 배지 `.cxb` · 구간 `routeShow`) — `지금`·`다음` 강조와 다음 배차 기준(`upAll`)에서는 뺀다. 시간 칸이 `취소`인 건은 차량 칸 맨 아래 `.sec.cancel[data-sec="cx"]`(취소) 머리글 아래 `class="run cancel"`(시간 빈칸). 차량 머리·요약 pill 건수도 취소 건 제외.
 
 ### 3) 집계·통계·알림에서 제외
 - 앱: `dayCounts`(전체/차량별 세그먼트 건수) · `d.total`(빌드/편집 반영) · `admNumsHtml`(오늘 요약·남은 건수) · `vehSummary` — 취소 건 빼고 센다. `nowKeys`('지금') · `longRunHit`/`longQueue`(장거리 순번) · `fareMarks`(수급자 회차) · `buildRideIndex`(이용 횟수) · `favPlaces` · `fixPlan`(고정 운행 보충에서 취소 줄은 이미 처리된 줄로) 도 취소 건 제외.
-- 앱 상세/전화/수정 창: 시간 자리에 `취소` 로 표시(`runTimeLabel`), 상세 이름 취소선. **취소 건을 고쳐 저장해도 시트 시간 칸의 `취소`를 지우지 않는다**(`EDIT.cancelRaw`, `applyVals` 가 `취소` 글자를 다시 취소 건으로 읽음 — 서버 `applyDispatch` 도 `time:'취소'` 를 그대로 씀).
-- 서버: `isCancelText` — `statSnapFromGrid`(스냅샷·`adminMonth/Year/Stats`·`rideStats_`·`adminSearch`) · `longTailTripsOf_`(장거리 3건) · `gridRunCount_` 에서 취소 줄 제외. `pushEntriesFromGrid_` 는 취소 줄을 `cancel:true` · `time:''` 로 뽑는다(취소 줄이 '새 배차'로 잡히지 않게).
+- 앱 상세/전화/수정 창: 시간 자리에 `runTimeLabel`(시간 있는 취소는 시간, 시간 칸 취소는 `취소`), 상세 이름 취소선·구간은 `routeShow`. **취소 건을 고쳐 저장해도 시트의 취소 표시를 지우지 않는다**(시간 칸 취소는 `EDIT.cancelRaw` 로 `취소` 유지, 목적지 칸 취소는 원문 구간이 그대로 저장됨 — `applyVals` 도 시간 칸·목적지 칸의 `취소` 를 다시 취소 건으로 읽음). `overlapRun`(시간 겹침 경고)에서도 취소 건 제외.
+- 서버: `isCancelText` — `statSnapFromGrid`(스냅샷·`adminMonth/Year/Stats`·`rideStats_`·`adminSearch`) · `longTailTripsOf_`(장거리 3건) · `gridRunCount_` 에서 **시간 칸 또는 목적지 칸이 취소인 줄**을 제외. `pushEntriesFromGrid_` 는 취소 줄을 `cancel:true` 로 뽑고(시간 칸 취소면 `time:''`, 목적지 칸 취소면 `time` 유지), 키·기준선의 시간 표시는 `취소`(시간 칸) / `취소@09:05`(목적지 칸, `pushCancelTag_`) — 같은 이름 여러 줄도 그 시간만 취소 이벤트가 된다. `cxRoute`/sw `cxBody` 는 목적지 칸의 `취소` 글자를 빼고 구간만 보여 준다.
 
 ### 4) 당일 취소 변동 알림
 - **앱** (`sndCheck`): 오늘 배차 지문(`차량|시간|이름`) 기준선과 비교해 **기존 배차 줄의 시간 칸이 새로 `취소`로 바뀐 것만** 취소 알림. 이미 `취소` 상태이던 줄·처음부터 취소였던 줄·앱을 열 때는 울리지 않는다. 단건 제목 `[3329] 박찬영 취소` · 본문 `평동 → 복지관 배차가 취소되었습니다`(여러 건이면 `배차 N건 취소` 묶음). 새 배차 알림과 같은 방식으로 소리(`sndPlay`) + 맨 위 배너(`sndBanner`) + 알림창 기록(`sndNotify(..., 'cancel')`, tag `hn-puls-cancel-`), 09:00~18:00 만. 네이티브 앱에서는 배너만(소리·알림창은 백그라운드 서비스 몫).
-- **서버** (`apps-script.gs` · 편집기 `PushCore.gs`/`PushTrigger.gs`): `push.snap.v1` 기준선(`list:[{v,t,n,k}]`, 취소 줄은 `t:'취소'`)과 비교해 `pushScan_` 이 **새로 취소된 기존 배차만** `kind:'cancel'` 이벤트로 큐에 넣는다(`cancel` 건수 반환). `pushOnChange`·`pushTick` 이 `r.cancel` 도 보고 `pushFlush_`. 대상은 그 차량 담당 직책 + `adm` 구독(관리자) — `pushPullFor_`/`pushPendingFor_` 에 취소는 관리자도 허용. `pushMessage_`/`sw.js pushText` 문구 `[3329] 박찬영 취소` · `평동 → 복지관 배차가 취소되었습니다`, sw 알림 tag `hn-puls-cancel-`. 이미 취소였던 건은 기준선에 `t:'취소'` 로 남아 다시 울리지 않는다.
-- `sw.js` CACHE `hn-puls-shell-v67` · `build.json` build `2026-12-17 09:06` · `index.html` HN_BUILD/HN_SW · TV_VER/tv-ver.json 갱신. `tools/part5.gs` · `tools/parts/push_*.gs` 도 새 `apps-script.gs` 와 맞춤.
+- **서버** (`apps-script.gs` · 편집기 `PushCore.gs`/`PushTrigger.gs`): `push.snap.v1` 기준선(`list:[{v,t,n,k}]`, 취소 줄은 `t:'취소'`/`'취소@HH:MM'`)과 비교해 `pushScan_` 이 **시간 칸 또는 목적지 칸이 새로 취소된 기존 배차만** `kind:'cancel'` 이벤트로 큐에 넣는다(`cancel` 건수 반환). `pushOnChange`·`pushTick` 이 `r.cancel` 도 보고 `pushFlush_`. 대상은 그 차량 담당 직책 + `adm` 구독(관리자) — `pushPullFor_`/`pushPendingFor_` 에 취소는 관리자도 허용. `pushMessage_`/`sw.js pushText` 문구 `[3329] 박찬영 취소` · `평동 → 복지관 배차가 취소되었습니다`, sw 알림 tag `hn-puls-cancel-`. 이미 취소였던 건은 기준선에 `t:'취소'` 로 남아 다시 울리지 않는다.
+- `sw.js` CACHE `hn-puls-shell-v68` · `build.json` build `2026-12-17 09:16` · `index.html` HN_BUILD/HN_SW · TV_VER/tv-ver.json `tv261214-20261217T091600-18b495591c` 갱신. `tools/part5.gs` · `tools/parts/push_*.gs` 도 새 `apps-script.gs` 와 맞춤.
 
 ### 5) 검증
-- `python3 tmpwork/test_cancel.py` **67항목 통과 0실패** — 실제 12/17 시트(3329 4행 · 3439 17행 취소)로 파싱(`취소`/`취소됨`/`취소(사정)`/`취소선` · `9:05`·동승자 `김동호` 아님), 정렬·`취소` 묶음·배지·취소선 CSS·시간 빈칸, `d.total=5`(7줄 중 취소 2 제외)·차량별 2/1/2, `dayCounts`·`dayCancelCount`, 취소뿐인 날, `fareMarks`·`longRunHit`·`longQueue`·`buildRideIndex` 제외, 취소 알림 단건/묶음/중복 없음/기준선/09~18시 밖/일반 새 배차 회귀 없음, 편집 창 `cancelRaw`, TV `dayRuns`·요약 pill·`drawCols` 취소 구역·`run cancel` 2개·`cxb`·머리 건수, `sw.js pushText` 취소 문구.
-- `python3 tmpwork/test_cancel_gs.py` **31항목 통과 0실패** — `isCancelText`, `pushEntriesFromGrid_`(3329/3439 박찬영 취소, key `3329|취소|박찬영|평동-복지관`), `statSnapFromGrid`(취소 2줄 빼고 5줄 · `취소 9:05` 도 제외), `longTailTripsOf_`·`rideStatsFromGrid_` 제외, `pushScan_`/`pushOnChange` 취소 2건 감지·재스캔 중복 없음·큐 `K:'cancel'`, 구독별 대상(대리 3329만 · 김주임 3439만 · 팀장 5988 없음 · 관리자 둘 다), `pushPullFor_` 제목/본문, 처음부터 취소인 새 줄 무알림, 일반 새 배차 추가 회귀 없음, 추가된 줄이 나중에 취소로 바뀌면 취소 1건, `pushTick` 감지+발송, `applyDispatch edit` 시간 칸 `취소` 유지.
+- `python3 tmpwork/test_cancel.py` **93항목 통과 0실패** — 실제 12/17 시트(3329 4행 · 3439 17행 취소)로 파싱(`취소`/`취소됨`/`취소(사정)`/`취소선` · `9:05`·동승자 `김동호` 아님), 정렬·`취소` 묶음·배지·취소선 CSS·시간 빈칸, `d.total=5`·차량별 2/1/2, `dayCounts`·`dayCancelCount`, 취소뿐인 날, `fareMarks`·`longRunHit`·`longQueue`·`buildRideIndex` 제외, 취소 알림 단건/묶음/중복 없음/기준선/09~18시 밖/일반 새 배차 회귀 없음, 편집 창 `cancelRaw`, TV `dayRuns`·요약 pill·`drawCols` 취소 구역·`run cancel`·`cxb`·머리 건수, `sw.js pushText` 취소 문구 + **목적지 칸 `취소`**(평동 - 복지관 취소 → 시간 09:05 유지·구간 평동 → 복지관, `취소` 한 단어 → 배지·구간 빈칸, 변형 `취소됨`/`복지관 취소 - 평동`, 목적지 취소 2건도 d.total·dayCounts·지금·회차·장거리 제외, 오전/오후 제자리 표시·시간 있는 취소 1개 + 시간 칸 취소 1개 혼합 날 TV, `applyVals` 목적지 취소 → cancel·되돌리면 해제, 목적지 칸만 바뀐 취소 변동 알림·중복 없음·구간 없는 본문).
+- `python3 tmpwork/test_cancel_gs.py` **45항목 통과 0실패** — `isCancelText`, `pushEntriesFromGrid_`(시간 칸 취소 `3329|취소|…`, 목적지 칸 취소 `3329|취소@09:05|…` · 시간 유지), `statSnapFromGrid`(취소 2줄 빼고 5줄 · `취소 9:05` · 목적지 취소 둘 다 제외), `longTailTripsOf_`(목적지 취소 장거리 줄 제외)·`rideStatsFromGrid_` 제외, `pushScan_`/`pushOnChange` 취소 2건 감지·재스캔 중복 없음·큐 `K:'cancel'`, 구독별 대상(대리 3329만 · 김주임 3439만 · 팀장 5988 없음 · 관리자 둘 다), `pushPullFor_` 제목/본문, 처음부터 취소인 새 줄 무알림, 일반 새 배차 추가 회귀 없음, 추가된 줄이 나중에 취소로 바뀌면 취소 1건, `pushTick` 감지+발송, `applyDispatch edit` 시간 칸 `취소` 유지, **목적지 칸만 취소로 바뀐 변동 1건·기준선 `취소@13:05`·되돌림/재취소·같은 이름 두 줄 중 한 줄만 취소 시 그 시간만 이벤트·구간에서 취소 글자 뺀 본문**.
 - 기존 회귀: `test_res_done.py` 64/64 · `test_reserve_sync.py` 67/67 · `test_drv_alias.py` 전부 통과 · TV `tvcheck_1730.py` 41/41 통과(버전 해시 포함).
 - 참고: `test_long_queue.py`·`test_snd_delivery.py` 는 어제 이후 바뀐 코드(resDoneAt·mp3 재생)를 아직 모르는 옛 테스트라 origin/main 에서도 같은 곳에서 실패한다. 저장소 `tools/gstest.py` 는 `tools/fixtures/*.csv` 가 저장소에 없어 돌지 않는다(같은 사정).
 
 ### 6) 배포
-- 커밋 `(아래)` — `main` 푸시·라이브 확인, Apps Script **버전 32** 배포 결과는 아래에 이어 적음.
+- 커밋 `e26c9e1`(1차 — 시간 칸 `취소`) → `(2차 — 목적지 칸 `취소` 확대·v68)` — `main` 푸시·라이브 확인. Apps Script **버전 32** 배포 결과는 아래에 이어 적음.
 
 ## v76 (2026-12-16 22:4x) — **예약 일시 1시간(60분) 지나면 `예약완료` 표시 · 장거리 순번·'앞으로' 카운트에서 제외** (sw v66 · 화면 2026-12-16 22:42)
 사용자 제보(스크린샷 22:37): 오늘(12/16) 밤인데 예약 탭에 `오늘 12/16 (수) 12:30 김정남`(장거리)이 **`3439 예정`**, `13:30 김광준`(관내)이 **`미정`** 으로 남아 있음. 실제로 김정남 건은 5988(김팀장)이 12:00 해남-광주조대병원으로 다녀옴.
