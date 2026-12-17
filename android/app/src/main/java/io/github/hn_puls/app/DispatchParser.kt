@@ -2,9 +2,11 @@ package io.github.hn_puls.app
 
 import java.time.LocalDate
 
-/** 배차 한 줄 — 웹앱 sndTodayItems·sndLine 과 같은 키·문구 모양 */
-data class RunItem(val veh: String, val time: String, val name: String, val route: String, val memo: String = "") {
-    val key: String get() = "$veh|$time|${name.replace(Regex("\\s+"), "")}"
+/** 배차 한 줄 — 웹앱 sndTodayItems·sndLine 과 같은 키·문구 모양
+ *  cancel=true 는 취소 건 — 시간 칸이 '취소'면 time 이 비고, 목적지 칸에 '취소'가 들어가면 시간은 그대로 둔다.
+ *  키 뒤에 |취소 가 붙어 같은 이름의 취소 전 줄과 구별된다(웹 sndTodayItems 키와 같은 모양). */
+data class RunItem(val veh: String, val time: String, val name: String, val route: String, val memo: String = "", val cancel: Boolean = false) {
+    val key: String get() = "$veh|$time|${name.replace(Regex("\\s+"), "")}" + (if (cancel) "|취소" else "")
 
     fun line(): String {
         val t = StringBuilder("[$veh" + "호 추가] ")
@@ -23,6 +25,9 @@ object DispatchParser {
     private val VEH_RE = Regex("^(\\d{4})(?!\\d)([가-힣]*)$")
     private val PERSON_RE = Regex("^[가-힣]{2,5}$")
     private val BAD_NAME_RE = Regex("[※\\n\\r\\d()\\[\\]/·,]")
+
+    /** 공백을 뺀 글자에 '취소'가 들어가면 취소 건 — 웹·Apps Script isCancelText 와 같은 규칙(취소 · 취소됨 · 취소 …) */
+    fun isCancelText(s: String?): Boolean = (s ?: "").replace(Regex("\\s+"), "").contains("취소")
 
     fun parseCsv(text: String): List<List<String>> {
         var t = text
@@ -81,7 +86,7 @@ object DispatchParser {
         return v
     }
 
-    /** 이 탭에서 내 차량들(vehs)에 해당하는 배차만 뽑는다 */
+    /** 이 탭에서 내 차량들(vehs)에 해당하는 배차만 뽑는다 — 취소 건도 cancel=true 로 포함한다 */
     fun runsForVehicles(grid: List<List<String>>, vehs: List<String>): List<RunItem> {
         if (vehs.isEmpty() || grid.isEmpty()) return emptyList()
         var headerRow = -1
@@ -110,13 +115,19 @@ object DispatchParser {
                 if (name.isEmpty() && timeRaw.isEmpty() && route.isEmpty() && memo.isEmpty()) continue
                 val timeNorm = timeRaw.replace(Regex("\\s+"), "")
                 val isTime = TIME_RE.matches(timeNorm)
-                val ride = if (!isTime && name.isNotEmpty() && route.isEmpty()) personName(timeRaw) else ""
-                val isRun = isTime || (name.isNotEmpty() && (route.isNotEmpty() || ride.isNotEmpty() ||
-                    (timeRaw.isEmpty() && !PHONE_RE.containsMatchIn(name))))
+                /* 취소 건 — 시간 칸에 '취소'(시간 없음) 이거나, 목적지(출발·도착) 칸에 '취소'가 들어간 경우
+                   (시간은 그대로 두고 취소). 시간 칸의 '취소' 글자는 동승자 이름으로도 읽지 않는다. */
+                val cancelTime = !isTime && isCancelText(timeRaw)
+                val cancelRoute = isCancelText(route)
+                val cancel = cancelTime || cancelRoute
+                val ride = if (!isTime && !cancel && name.isNotEmpty() && route.isEmpty()) personName(timeRaw) else ""
+                val isRun = isTime || (cancel && (name.isNotEmpty() || route.isNotEmpty())) ||
+                    (name.isNotEmpty() && (route.isNotEmpty() || ride.isNotEmpty() ||
+                        (timeRaw.isEmpty() && !PHONE_RE.containsMatchIn(name))))
                 if (!isRun) continue
                 if (name.isEmpty()) continue
                 val itemTime = if (isTime) timeNorm else ""
-                out.add(RunItem(no, itemTime, name, route, memo))
+                out.add(RunItem(no, itemTime, name, route, memo, cancel))
             }
         }
         return out.distinctBy { it.key }

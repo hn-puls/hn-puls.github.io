@@ -157,6 +157,33 @@ object Notifier {
         nm?.notify(id, n)
     }
 
+    /** 🔔 배차 취소 변동 — 「[3329] 박찬영 취소」 / 「09:00 평동 → 복지관 배차가 취소되었습니다」 (v2.1.9)
+     *  새 배차와 같은 채널·진동(0.7초 × 3회)·헤드업을 쓰고 건별 고유 ID 로 알림창에 따로 남는다. */
+    fun postCancel(ctx: Context, title: String, body: String) {
+        ensureChannels(ctx)
+        val id = nextId(ctx)
+        val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setColor(ContextCompat.getColor(ctx, R.color.brand))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(VIBE_PATTERN)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setAutoCancel(true)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(false)
+            .setContentIntent(contentIntent(ctx, id))
+            .build()
+        n.flags = n.flags or Notification.FLAG_SHOW_LIGHTS
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm?.notify(id, n)
+    }
+
     fun postNotice(ctx: Context, text: String) {
         ensureChannels(ctx)
         val id = nextId(ctx)

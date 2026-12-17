@@ -96,6 +96,24 @@ object VoiceText {
         }
     }
 
+    /** 🔔 배차 취소 변동 — 스타일별 문장 (v2.1.9) */
+    fun cancelled(item: RunItem, soundId: Int = 21): String {
+        val v = vehOf(item)
+        val t = spokenTime(item.time)
+        val n = nameOf(item)
+        return when (soundId) {
+            22 -> "$v 배차 취소"
+            23 -> {
+                val tail = spokenRoute(CancelAlertRule.route(item))
+                val head = listOf(v, t, n).filter { it.isNotEmpty() }.joinToString(" ")
+                if (tail.isEmpty()) "$head 배차가 취소되었습니다" else "$head, $tail 배차가 취소되었습니다"
+            }
+            24 -> listOf("안녕하세요,", v, n, "배차가 취소되었습니다")
+                .filter { it.isNotEmpty() }.joinToString(" ")
+            else -> listOf(v, t, n).filter { it.isNotEmpty() }.joinToString(" ") + " 배차가 취소되었습니다"
+        }
+    }
+
     /** 공지사항 — 스타일별 문장. 너무 길면 200자까지만 읽는다 */
     fun notice(text: String, soundId: Int = 21): String {
         val t = text.replace(Regex("\\s+"), " ").trim()

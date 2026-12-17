@@ -19,6 +19,8 @@ import java.util.concurrent.Executors
  *  - 30초마다 Apps Script GET API를 읽는다 — 한국 시간 09:00~18:00 에는 tabs · read · notice,
  *    그 밖에는 복귀 출발(vret)만 읽는다(복귀 알림은 18시 이후에도 오므로 시간 제한 없음, v2.1.5).
  *  - 오늘 배차에 내 직책 차량의 새 줄이 생기면 정식 안드로이드 알림(헤드업·잠금화면·고유 ID)으로 알린다.
+ *  - 🔔 당일 배차가 취소로 바뀌면(시간 칸 또는 목적지 칸에 '취소') 「[3329] 박찬영 취소」 / 「09:00 평동 → 복지관 배차가 취소되었습니다」
+ *    알림을 울린다(v2.1.9 — 웹 sndCheck·Apps Script pushScan_ 과 같은 규칙, 09:00~18:00, 같은 취소 건 반복 알림 없음).
  *  - ⏰ 구간별 출발 미리 알림(v2.1.0): 배차 시각 몇 분 전(읍내 10 · 면 20 · 장거리 15 · 목포·영암 50 · 광주 90)
  *    에 한 번 더 헤드업 알림을 띄운다. 알림 시각에서 GRACE_MIN(15분)이 지난 건은 늦게 켜도 울리지 않는다.
  *  - 공지사항이 새로 등록·변경되면 직책과 무관하게 모든 계정에 알린다.
@@ -280,23 +282,32 @@ class DispatchMonitorService : Service() {
             p.edit().putString(Prefs.KEY_SNAP_DATE, date).putString(Prefs.KEY_SNAP_KEYS, arr.toString()).apply()
             return
         }
-        val old = HashSet<String>()
+        val old = ArrayList<String>()
         try {
             val ja = JSONArray(savedKeys)
             for (i in 0 until ja.length()) old.add(ja.optString(i, ""))
         } catch (e: Exception) {}
-        val fresh = distinct.filter { it.key !in old }
+        // 새 줄(추가)과 기존 배차의 새 취소만 고른다 — 이미 취소였거나 처음부터 취소인 줄은 울리지 않는다
+        val fresh = DispatchDeltaRule.fresh(distinct, old)
         p.edit().putString(Prefs.KEY_SNAP_DATE, date).putString(Prefs.KEY_SNAP_KEYS, arr.toString()).apply()
         if (fresh.isEmpty()) return
         if (!Prefs.inAlertWindow()) return
 
-        for (item in fresh) {
+        val added = fresh.filter { !it.cancel }
+        val canceled = fresh.filter { it.cancel }
+        for (item in added) {
             Notifier.postDispatch(applicationContext, item.line(), "오늘 배차에 추가되었습니다")
+        }
+        for (item in canceled) {
+            Notifier.postCancel(applicationContext, CancelAlertRule.title(item), CancelAlertRule.body(item))
         }
         val sid = Prefs.soundId(this)
         SoundAlert.alert(
             applicationContext, sid,
-            if (VoiceAlert.isVoice(sid)) VoiceText.newRuns(fresh, sid) else ""
+            if (VoiceAlert.isVoice(sid)) {
+                if (added.isNotEmpty()) VoiceText.newRuns(added, sid)
+                else VoiceText.cancelled(canceled.first(), sid)
+            } else ""
         )
     }
 
@@ -312,6 +323,7 @@ class DispatchMonitorService : Service() {
         var first: RunItem? = null
         var firstLead = 0
         for (item in items.distinctBy { it.key }) {
+            if (item.cancel) continue                 // 취소 건은 출발 미리 알림에서 뺀다
             val depart = ReminderRule.timeMinutes(item.time) ?: continue
             val lead = ReminderRule.minutesBefore(item.route, item.memo)
             val alertAt = depart - lead
