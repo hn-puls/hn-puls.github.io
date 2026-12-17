@@ -1,5 +1,5 @@
 /* hn-puls — 오프라인 껍데기 캐시 (같은 주소의 파일만, 시트 요청은 건드리지 않는다) */
-var CACHE = 'hn-puls-shell-v66';
+var CACHE = 'hn-puls-shell-v67';
 
 /* 당일 배차 알림(Web Push) — 앱을 꺼 둬도 이 서비스워커가 깨어나 알림을 띄운다.
    서버(Apps Script)는 빈 페이로드 푸시만 보내고(VAPID 서명), 내용은 여기서 받아 온다.
@@ -104,13 +104,14 @@ function pushHandle() {
   }, function () { return fallback(); });
 }
 
-/* 알림 글자 — 서버가 준 events 로 만든다(공지가 있으면 공지, 한 건이면 「차량 시간 이름」 + 구간, 여러 건이면 묶어서) */
+/* 알림 글자 — 서버가 준 events 로 만든다(공지가 있으면 공지, 취소·추가가 있으면 그 내용, 한 건이면 「차량 시간 이름」 + 구간, 여러 건이면 묶어서) */
 function pushText(o) {
-  var evs = (o && o.events) || [], real = [], notice = null, i, e;
+  var evs = (o && o.events) || [], real = [], cx = [], notice = null, i, e;
   for (i = 0; i < evs.length; i++) {
     e = evs[i];
     if (!e) continue;
     if (e.kind === 'notice' || e.K === 'notice' || e.all || e.A) notice = e;
+    else if (e.kind === 'cancel' || e.K === 'cancel') cx.push(e);
     else if (!e.test) real.push(e);
   }
   if (notice) {
@@ -120,6 +121,24 @@ function pushText(o) {
   function line(x) {
     var t = (x.veh || '') + ' ' + (x.time ? x.time + ' ' : '') + (x.name || '');
     return t.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  }
+  function cxTitle(x) {
+    return ('[' + String(x.veh || '').replace(/\s+/g, '') + '] ' + String(x.name || '').replace(/\s+/g, ' ') + ' 취소')
+      .replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  }
+  function cxBody(x) {
+    var r = String(x.route || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+    r = r ? r.replace(/\s*[-–—~]\s*/g, ' → ') : '';
+    return (r ? r + ' ' : '') + '배차가 취소되었습니다';
+  }
+  if (cx.length && !real.length) {
+    if (cx.length === 1) return { title: cxTitle(cx[0]), body: cxBody(cx[0]), kind: 'cancel' };
+    return { title: '배차 ' + cx.length + '건 취소',
+      body: cxTitle(cx[0]) + ' 외 ' + (cx.length - 1) + '건', kind: 'cancel' };
+  }
+  if (cx.length && real.length) {
+    return { title: '배차 ' + cx.length + '건 취소 · ' + real.length + '건 추가',
+      body: cxTitle(cx[0]) + ' 외 ' + (cx.length + real.length - 1) + '건', kind: 'cancel' };
   }
   if (!real.length) {
     if (!o || !o.title) return null;
@@ -150,6 +169,7 @@ function pushShow(m) {
     data: { url: './' }
   };
   if (m.kind === 'notice') opt.tag = 'hn-puls-notice-' + Date.now() + '-' + pushSeq;
+  if (m.kind === 'cancel') opt.tag = 'hn-puls-cancel-' + Date.now() + '-' + pushSeq;
   return self.registration.showNotification(m.title || '배차 일정', opt);
 }
 

@@ -297,6 +297,19 @@ html[data-theme="dark"] .r .ck{border-color:rgba(255,255,255,.22)}
 .sep{display:flex;align-items:center;gap:.5rem;padding:.42rem .18rem .1rem;list-style:none}
 .sep:before,.sep:after{content:"";flex:1 1 auto;height:1px;background:var(--ln2)}
 .sep span{flex:0 0 auto;font-size:.66rem;font-weight:700;color:var(--t3);letter-spacing:.05em;font-variant-numeric:tabular-nums}
+/* 취소 배차 — 이름 가운데 줄(취소선) + '취소' 배지, 맨 아래 '취소' 묶음 (v77) */
+.r.cancel{background:var(--fill);border-style:dashed}
+.r.cancel .n{color:var(--t3)}
+.r.cancel .n>.nn,.r.cancel .n:not(.hb){text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:#D9534F}
+.r.cancel .g{color:var(--t3)}
+.r .cxb{flex:0 0 auto;display:inline-flex;align-items:center;height:1.1rem;padding:0 .38rem;border-radius:.45rem;
+  background:rgba(224,82,78,.12);color:#C6362F;border:1px solid rgba(224,82,78,.32);
+  font-size:.6rem;font-weight:850;letter-spacing:-.01em;line-height:1;white-space:nowrap}
+html[data-theme="dark"] .r.cancel{background:rgba(255,255,255,.03)}
+html[data-theme="dark"] .r.cancel .n{color:#9AA3B2}
+html[data-theme="dark"] .r .cxb{background:rgba(255,107,115,.16);color:#FFB4B8;border-color:rgba(255,107,115,.36)}
+.sep.sep-cancel span{color:#C6362F}
+html[data-theme="dark"] .sep.sep-cancel span{color:#FFB4B8}
 
 /* ── 빈 화면 ── */
 .empty{padding:3rem 1rem 3.4rem;text-align:center;color:var(--t3);font-size:.92rem;line-height:1.7;letter-spacing:-.01em}
@@ -1784,6 +1797,15 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
 var TITLE_RE = /(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*\(\s*([일월화수목금토])\s*\)/;
 var VEH_RE = /^\d{4}$/;
 var TIME_RE = /^\d{1,2}[:：]\d{2}$/;
+/* 시간 칸이 '취소'인가 — 공백을 뺀 글자에 '취소'가 들어가면 취소 건(취소 · 취소됨 · 취소 …).
+   취소 건은 시간이 없는 줄('시간 없음')과 따로 맨 아래 '취소' 묶음에 보이고 건수·통계·알림에서 빠진다. */
+var CANCEL_RE = /취소/;
+function isCancelText(s) { return CANCEL_RE.test(String(s == null ? '' : s).replace(/\s+/g, '')); }
+function runTimeLabel(r) {
+  if (!r) return '시간 없음';
+  if (r.cancel) return '취소';
+  return r.time ? padTime(r.time) : '시간 없음';
+}
 var PHONE_RE = /0\d{1,2}-\d{3,4}-\d{4}/;
 var ONLY_PHONE_RE = /^0\d{1,2}-\d{3,4}-\d{4}$/;
 var FIXED_RE = /^\(\s*(?:[월화수목금토일]\s*[,·]?\s*)+\)|^\(\s*매일\s*\)|^\(\s*월\s*[~-]/;
@@ -1830,6 +1852,7 @@ var LONG_CYCLE = ['3439', '5988', '3329'];
 /* 그 배차 줄이 '실제 장거리 운행'인가 — 관외 지명이 있고, 매일 도는 은광학교 통학(영암 은광)은 뺀다 */
 function longRunHit(run) {
   if (!run) return false;
+  if (run.cancel) return false;              /* 취소된 줄은 실제 장거리 운행이 아니다 */
   var route = String(run.route || '');
   if (!longPlaceHit(route)) return false;
   if (route.indexOf('은광') >= 0) return false;
@@ -2133,19 +2156,23 @@ function parseDispatch(grid) {
       c = vehCols[vi];
       var name = cellOf(row, c), time = cellOf(row, c + 1), route = cellOf(row, c + 2), memo = cellOf(row, c + 3);
       var isTime = TIME_RE.test(time.replace(/\s+/g, ''));
+      var isCancel = !isTime && isCancelText(time);
       if (!(name || time || route || memo)) continue;
+      /* 시간 칸(둘째 열)에 '취소'가 적힌 줄 — 취소 건(item.cancel)이다. 이름 칸이 아니라 시간 칸의
+         글자이므로 동승자 이름으로도, 비고로도 읽지 않는다. */
       /* 시간 칸(둘째 열)에 시간 대신 **사람 이름**이 적힌 줄 — 화요일 노래교실의 동승자 표기
          (유미대자 | 김동호). 시간으로 읽지 않고 같은 배차의 동승자로 붙인다. */
-      var timeNames = (!isTime && name && !route) ? rideNames(time) : [];
+      var timeNames = (!isTime && !isCancel && name && !route) ? rideNames(time) : [];
       var ride = timeNames.join(' · ');
       /* 이름만 적힌 줄(시간·구간·비고 없음)도 배차 한 건이다 — 노래교실은 이름만 적는다.
          전화번호만 있는 칸은 배차가 아니라 앞 배차의 번호이므로 예전대로 아래에서 붙인다. */
-      var isRun = isTime || (!!name && (!!route || !!ride || (!time && !PHONE_RE.test(name))));
+      var isRun = isTime || (isCancel && (!!name || !!route)) || (!!name && (!!route || !!ride || (!time && !PHONE_RE.test(name))));
       if (isRun) {
         var item = { name: name, time: isTime ? time.replace(/\s+/g, '') : '', route: route };
+        if (isCancel) { item.cancel = true; item.ctime = time.replace(/\s+/g, '') || '취소'; }
         if (ride) { item.ride = ride; item.rides = timeNames.slice(); }
         /* 이름·구간은 있는데 시간 칸이 시간도 이름도 아닌 글자면 잃지 않고 비고로 */
-        if (time && !isTime && !ride) memo = memo ? (time + ' ' + memo) : time;
+        if (time && !isTime && !isCancel && !ride) memo = memo ? (time + ' ' + memo) : time;
         if (memo) item.memo = memo;
         if (PHONE_RE.test(name) || PHONE_RE.test(memo)) {
           var mm = PHONE_RE.exec(name) || PHONE_RE.exec(memo);
@@ -2313,7 +2340,7 @@ function gridDefect(kind, grid, prevKind) {
 
 function sortRuns(runs) {
   var i, arr = [];
-  for (i = 0; i < runs.length; i++) arr.push({ r: runs[i], k: runMinutes(runs[i].time), i: i });
+  for (i = 0; i < runs.length; i++) arr.push({ r: runs[i], k: runs[i].cancel ? 2e6 : runMinutes(runs[i].time), i: i });
   arr.sort(function (a, b) {
     var ka = a.k < 0 ? 1e6 : a.k, kb = b.k < 0 ? 1e6 : b.k;
     return ka === kb ? a.i - b.i : ka - kb;
@@ -2720,6 +2747,7 @@ function fareMarks(vehicles, tagOf) {
   for (i = 0; i < (vehicles || []).length; i++) {
     var runs = (vehicles[i] && vehicles[i].runs) || [], m;
     for (j = 0; j < runs.length; j++) {
+      if (runs[j].cancel) { runs[j].fare = 0; continue; }   /* 취소 건은 회차에서 뺀다 */
       m = runMinutes(runs[j].time);
       arr.push({ r: runs[j], k: m < 0 ? 1e6 : m, i: arr.length });   /* 시간 없는 줄은 맨 뒤 */
     }
@@ -2970,7 +2998,9 @@ function buildModel(map, order, todayIso) {
     kept.sort(vehCmp);
     d.vehicles = kept;
     d.total = 0; d.donen = 0;
-    for (j = 0; j < kept.length; j++) d.total += kept[j].runs.length;
+    for (j = 0; j < kept.length; j++) {
+      for (k = 0; k < kept[j].runs.length; k++) if (!kept[j].runs[k].cancel) d.total++;   /* 취소 건은 건수에서 뺀다 */
+    }
   }
 
   var vlist = [];
@@ -3153,7 +3183,7 @@ var LD = { busy: false, failed: false, names: [], map: {}, at: 0 };
 var LAST_LOAD = 0;
 var EDITS = { items: [] };
 var SCRIPT_URL = '';
-var EDIT = { mode: 'add', key: '', date: '', veh: '', time: '', name: '', from: '', to: '', memo: '', src: null };
+var EDIT = { mode: 'add', key: '', date: '', veh: '', time: '', name: '', from: '', to: '', memo: '', src: null, cancelRaw: '' };
 var DELARM = { key: '', btn: '' };
 var CLRARM = false;
 var STARTED = false;
@@ -3776,6 +3806,7 @@ function buildRideIndex() {
       v = d.vehicles[j];
       for (k = 0; k < (v.runs || []).length; k++) {
         r = v.runs[k];
+        if (r.cancel) continue;                           /* 취소 건은 이용 횟수에 세지 않는다 */
         nm = rideNameKey(r.name);
         if (!nm) continue;
         key = rideKeyOf(d.id, v.no, r.time, r.name);
@@ -3917,7 +3948,9 @@ function connectRun(run, model) {
   if (c && c.ad) { run.ad = c.ad; run.mq = c.mq; if (c.a) run.ar = c.a; }
 }
 function applyVals(run, val) {
-  run.time = val.time || '';
+  var t = val.time || '';
+  if (isCancelText(t)) { run.cancel = true; run.ctime = String(t).replace(/\s+/g, ''); run.time = ''; }
+  else { delete run.cancel; delete run.ctime; run.time = t; }
   run.name = val.name || '';
   run.route = val.route || '';
   if (val.memo) run.memo = val.memo; else delete run.memo;
@@ -3953,6 +3986,7 @@ function applyEdits(model) {
       if (!v) continue;
       if (hasSameRun(d, rec.veh, rec.val.time || '', rec.val.name || '')) continue;
       run = { time: rec.val.time || '', name: rec.val.name || '', route: rec.val.route || '', key: rec.key, src: 'app' };
+      if (isCancelText(run.time)) { run.cancel = true; run.ctime = String(run.time).replace(/\s+/g, ''); run.time = ''; }
       if (rec.val.memo) run.memo = rec.val.memo;
       connectRun(run, model);
       v.runs.push(run);
@@ -3987,7 +4021,9 @@ function applyEdits(model) {
     for (j = 0; j < d.vehicles.length; j++) sortRuns(d.vehicles[j].runs);
     d.vehicles.sort(vehCmp);
     d.total = 0;
-    for (j = 0; j < d.vehicles.length; j++) d.total += d.vehicles[j].runs.length;
+    for (j = 0; j < d.vehicles.length; j++) {
+      for (var q = 0; q < d.vehicles[j].runs.length; q++) if (!d.vehicles[j].runs[q].cancel) d.total++;
+    }
   }
   var vl = model.vehicles.slice();
   for (i = 0; i < model.days.length; i++) {
@@ -4029,7 +4065,7 @@ function favPlaces(limit) {
       v = d.vehicles[j];
       for (k = 0; k < v.runs.length; k++) {
         r = v.runs[k];
-        if (!r.route) continue;
+        if (r.cancel || !r.route) continue;
         s = splitRoute(r.route);
         parts = s.to ? [s.from, s.to] : [s.from];
         for (p = 0; p < parts.length; p++) {
@@ -4095,7 +4131,7 @@ function fillEditForm(title, eb) {
 }
 function openAdd() {
   if (isReadonly()) { toast('읽기 전용 직책입니다 · 배차를 넣을 수 없어요'); return; }
-  EDIT.mode = 'add'; EDIT.key = ''; EDIT.src = null;
+  EDIT.mode = 'add'; EDIT.key = ''; EDIT.src = null; EDIT.cancelRaw = '';
   EDIT.date = S.date || (M.today || todayISO());
   EDIT.veh = (S.veh !== 'all') ? S.veh : ((M.vehicles && M.vehicles.length) ? M.vehicles[0] : '3329');
   EDIT.time = nextSlot(); EDIT.name = ''; EDIT.from = ''; EDIT.to = ''; EDIT.memo = '';
@@ -4116,9 +4152,10 @@ function openEdit(key) {
   EDIT.odate = f.day.id; EDIT.oveh = f.veh; EDIT.otime = f.run.time || '';
   EDIT.time = f.run.time || ''; EDIT.name = f.run.name || '';
   EDIT.from = sp.from; EDIT.to = sp.to; EDIT.memo = f.run.memo || '';
+  EDIT.cancelRaw = f.run.cancel ? (f.run.ctime || '취소') : '';
   FOCUS.fld = 'from';
   EDIT.src = (rec && rec.src) ? { time: rec.src.time || '', name: rec.src.name || '' } : { time: f.run.time || '', name: f.run.name || '' };
-  fillEditForm('배차 수정', (f.run.time ? padTime(f.run.time) : '시간 없음') + ' · ' + f.veh);
+  fillEditForm('배차 수정', runTimeLabel(f.run) + ' · ' + f.veh);
   OPEN.kind = 'edit';
   openSheet('eSheet');
   presenceTick();
@@ -4130,7 +4167,7 @@ function openRound(key) {
   if (!f) return;
   if (isReadonly()) { toast('읽기 전용 직책입니다 · 배차를 넣을 수 없어요'); return; }
   var sp = splitRoute(f.run.route || '');
-  EDIT.mode = 'add'; EDIT.key = ''; EDIT.src = null;
+  EDIT.mode = 'add'; EDIT.key = ''; EDIT.src = null; EDIT.cancelRaw = '';
   EDIT.date = f.day.id; EDIT.veh = f.veh;
   EDIT.time = nextSlot(); EDIT.name = f.run.name || '';
   EDIT.from = sp.to; EDIT.to = sp.from; EDIT.memo = f.run.memo || '';
@@ -4183,6 +4220,8 @@ function saveEdit() {
   /* 모바일 웹뷰가 time 칸 값을 비워 돌려주면(이미 골라 둔 시간) 그 시간으로 저장한다 */
   if (!time) time = timeVal(EDIT.time);
   if (!time && tEl && tEl.getAttribute) time = timeVal(tEl.getAttribute('value'));
+  /* 취소 건을 고칠 때 시간을 새로 고르지 않았으면 시간 칸의 '취소'를 그대로 둔다(시트의 취소 표시를 지우지 않게) */
+  if (!time && EDIT.mode === 'edit' && EDIT.cancelRaw) time = EDIT.cancelRaw;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = String(EDIT.date || '');
   var name = trimStr((byId('e_name') || {}).value);
   var route = joinRoute((byId('e_from') || {}).value, (byId('e_to') || {}).value);
@@ -5109,7 +5148,9 @@ function admNumsHtml() {
   var today = M.byId[realToday] ? realToday : defaultDate(), d = M.byId[today], dc = dayCounts(d), out = [];
   var vehTxt = [], i, n = 0;
   for (i = 0; i < (d ? d.vehicles.length : 0); i++) {
-    if (d.vehicles[i].runs.length) { vehTxt.push(d.vehicles[i].no + ' ' + d.vehicles[i].runs.length); n++; }
+    var vrs = d.vehicles[i].runs || [], vn = 0, vj;
+    for (vj = 0; vj < vrs.length; vj++) if (!vrs[vj].cancel) vn++;
+    if (vn) { vehTxt.push(d.vehicles[i].no + ' ' + vn); n++; }
   }
   var now = runMinutes(nowHM()), left = 0;
   var ahead = d && String(d.id || '') > realToday;      /* 오늘 이후 날짜면 아직 안 지난 배차다 */
@@ -5117,6 +5158,7 @@ function admNumsHtml() {
     for (i = 0; i < d.vehicles.length; i++) {
       var runs = d.vehicles[i].runs || [];
       for (var j = 0; j < runs.length; j++) {
+        if (runs[j].cancel) continue;
         var m = runMinutes(runs[j].time);
         if (ahead || m < 0 || m >= now) left++;
       }
@@ -5299,8 +5341,8 @@ function fixPlan(iso) {
       for (k = 0; target && k < (target.vehicles || []).length && !hit; k++) {
         runs = target.vehicles[k].runs || [];
         for (v = 0; v < runs.length; v++) {
-          if (runMinutes(runs[v].time) === runMinutes(time) &&
-              String(runs[v].name || '').replace(/\s+/g, '') === String(name).replace(/\s+/g, '')) {
+          if (String(runs[v].name || '').replace(/\s+/g, '') === String(name).replace(/\s+/g, '') &&
+              (runMinutes(runs[v].time) === runMinutes(time) || runs[v].cancel)) {
             hit = String(target.vehicles[k].no); break;
           }
         }
@@ -7546,8 +7588,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-16 22:42';
-var HN_SW = 'hn-puls-shell-v66';
+var HN_BUILD = '2026-12-17 09:06';
+var HN_SW = 'hn-puls-shell-v67';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -8214,7 +8256,7 @@ function sndTodayItems() {
       if (!nm) continue;
       out.push({ key: String(v.no || '') + '|' + String(r.time || '') + '|' + nm,
         veh: String(v.no || ''), time: String(r.time || ''), name: String(r.name || ''),
-        route: String(r.route || '') });
+        route: String(r.route || ''), cancel: !!r.cancel });
     }
   }
   return out;
@@ -8253,7 +8295,7 @@ function sndNotify(title, body, kind) {
   if (typeof Notification === 'undefined' || !Notification || Notification.permission !== 'granted') return false;
   var now = (Date.now ? Date.now() : 0);
   SND_SEQ++;
-  var head = (kind === 'notice') ? 'hn-puls-notice-' : 'hn-puls-add-';
+  var head = (kind === 'notice') ? 'hn-puls-notice-' : (kind === 'cancel' ? 'hn-puls-cancel-' : 'hn-puls-add-');
   var opt = { body: body || '', icon: 'icon-192.png', badge: 'icon-192.png', lang: 'ko',
     tag: head + now + '-' + SND_SEQ, renotify: true, vibrate: [0, 700, 300, 700, 300, 700], silent: false };
   try {
@@ -8294,18 +8336,72 @@ function sndAlert(items) {
   sndNotify(title, body);
   return true;
 }
+/* 배차 취소 한 줄 — 「[3329] 박찬영 취소」 / 「평동 → 복지관 배차가 취소되었습니다」 */
+function sndCancelRoute(r) {
+  var s = String(r == null ? '' : r).replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  return s ? s.replace(/\s*[-–—~]\s*/g, ' → ') : '';
+}
+function sndCancelLine(x) {
+  return ('[' + String(x.veh || '').replace(/\s+/g, '') + '] ' + String(x.name || '').replace(/\s+/g, ' ') + ' 취소')
+    .replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+}
+/* 배차 취소 — 소리 + 화면 배너 + 알림창 기록 (새 배차 알림과 같은 시간대 09:00~18:00) */
+function sndAlertCancel(items) {
+  if (!items || !items.length) return false;
+  if (!sndAlertOk()) return false;
+  var title, body, rt;
+  if (items.length === 1) {
+    title = sndCancelLine(items[0]);
+    rt = sndCancelRoute(items[0].route);
+    body = (rt ? rt + ' ' : '') + '배차가 취소되었습니다';
+  } else {
+    title = '배차 ' + items.length + '건 취소';
+    body = sndCancelLine(items[0]) + ' 외 ' + (items.length - 1) + '건';
+  }
+  if (isNativeApp()) {
+    /* 네이티브 앱: 소리·알림창은 백그라운드 상시 서비스가 맡는다 — 겹치지 않게 화면 맨 위 배너만 */
+    sndBanner(title, body);
+    return true;
+  }
+  var sid = sndId();
+  sndVibeLong_();
+  sndPlay(sid, '');
+  sndBanner(title, body);
+  sndNotify(title, body, 'cancel');
+  return true;
+}
+/* 그 차량에 같은 이름의 '시간이 있던' 줄이 이전 기준선에 있었나 — 기존 배차의 시간 칸이 새로 '취소'로 바뀐 건인지 가른다 */
+function sndSeenHadTime(seen, it) {
+  for (var k in seen) {
+    if (!seen.hasOwnProperty(k)) continue;
+    var p = String(k).split('|');
+    if (p.length < 3) continue;
+    if (p[0] === String(it.veh || '') && p[2] === String(it.name || '').replace(/\s+/g, '') && p[1]) return true;
+  }
+  return false;
+}
 /* reset=true 면 '지금 상태를 기준선으로' 만 잡는다(앱을 열거나 새로고침할 때는 울리지 않는다).
-   폴링·저장 뒤에는 reset=false — 오늘 배차에 새 줄이 생겼을 때만 고른 소리를 낸다. */
+   폴링·저장 뒤에는 reset=false — 오늘 배차에 새 줄이 생겼거나 기존 줄의 시간 칸이 '취소'로 바뀌었을 때만 알린다.
+   이미 '취소'로 기준선에 들어 있는 줄은 다시 울리지 않는다(상태 diff). */
 function sndCheck(reset) {
-  var items = sndTodayItems(), now = [], seen = {}, fresh = [], i;
+  var items = sndTodayItems(), now = [], seen = {}, fresh = [], cx = [], i;
   for (i = 0; i < items.length; i++) now.push(items[i].key);
   now.sort();
   if (reset || SND_SEEN === null) { SND_SEEN = now; return 0; }
   for (i = 0; i < SND_SEEN.length; i++) seen[SND_SEEN[i]] = 1;
-  for (i = 0; i < items.length; i++) if (!seen[items[i].key]) fresh.push(items[i]);
+  for (i = 0; i < items.length; i++) {
+    var it = items[i];
+    if (seen[it.key]) continue;
+    if (it.cancel) {
+      /* 기존 배차 줄이 새로 취소된 것만 알린다 — 처음부터 취소였던 줄·이미 취소 상태이던 줄은 울리지 않는다 */
+      if (sndSeenHadTime(seen, it)) cx.push(it);
+    } else fresh.push(it);
+  }
   SND_SEEN = now;
-  if (fresh.length && sndAlert(fresh)) return fresh.length;
-  return 0;
+  var n = 0;
+  if (fresh.length && sndAlert(fresh)) n += fresh.length;
+  if (cx.length && sndAlertCancel(cx)) n += cx.length;
+  return n;
 }
 
 /* 설정 ⚙ — 지금 로그인한 직책 표시 · 로그아웃(다른 번호로 전환). 자유 닉네임 변경은 없다 */
@@ -8955,15 +9051,27 @@ function dayIndex(iso) {
 /* 그 날짜의 차량별 배차 건수 — 세그먼트(3329 7)에 쓴다. 모델(EDITS 반영본)에서 세므로
    추가·수정·삭제·시트 반영이 renderAll → renderSeg 로 바로 따라온다. */
 function dayCounts(d) {
-  var by = {}, total = 0, i;
+  var by = {}, total = 0, i, j;
   if (d) {
     for (i = 0; i < d.vehicles.length; i++) {
-      var v = d.vehicles[i], n = (v.runs || []).length;
+      var v = d.vehicles[i], runs = v.runs || [], n = 0;
+      for (j = 0; j < runs.length; j++) if (!runs[j].cancel) n++;   /* 취소 건은 건수에서 뺀다 */
       by[v.no] = (by[v.no] || 0) + n;
       total += n;
     }
   }
   return { by: by, total: total };
+}
+/* 그 날 취소 건수 — 하루가 취소 건으로만 차 있어도 '배차 없음'으로 보지 않는다 */
+function dayCancelCount(d) {
+  var n = 0, i, j;
+  if (d) {
+    for (i = 0; i < d.vehicles.length; i++) {
+      var runs = d.vehicles[i].runs || [];
+      for (j = 0; j < runs.length; j++) if (runs[j].cancel) n++;
+    }
+  }
+  return n;
 }
 function cntHTML(n) {
   return '<span class="vc">' + n + '</span>';
@@ -9012,11 +9120,16 @@ function pmFirstOn(dayId) {
    pmFirst 면 오후 묶음이 먼저 — 묶음 안 순서는 위 규칙 그대로(전체=시간순, 차량 하나=시트 순서). */
 function listRuns(d, filter, pmFirst) {
   var arr = runsOf(d, filter), i;
-  if (filter !== 'all' && !pmFirst) return arr;
+  if (filter !== 'all' && !pmFirst) {
+    /* 차량 하나·오전에는 시트 순서 그대로 — 다만 취소 줄은 맨 아래 '취소' 묶음으로 내린다 */
+    var live = [], cx = [];
+    for (i = 0; i < arr.length; i++) (arr[i].run.cancel ? cx : live).push(arr[i]);
+    return cx.length ? live.concat(cx) : arr;
+  }
   var wrap = [];
   for (i = 0; i < arr.length; i++) {
     var k = runMinutes(arr[i].run.time);
-    wrap.push({ x: arr[i], k: k, i: i, g: runGroup(k, pmFirst) });
+    wrap.push({ x: arr[i], k: k, i: i, g: arr[i].run.cancel ? 3 : runGroup(k, pmFirst) });
   }
   wrap.sort(function (a, b) {
     if (a.g !== b.g) return a.g - b.g;
@@ -9104,11 +9217,11 @@ function renderBus() {
     return;
   }
   var pre = busExtras(d);
-  if (!d.total) {
+  if (!d.total && !dayCancelCount(d)) {
     el.innerHTML = pre + '<div class="empty"><div class="ic">' + ICON.calx + '</div>' + esc(korDay(d.id) + ' (' + d.w + ')') + ' — 배차가 없습니다.</div>';
     return;
   }
-  var out = [], i, n = 0, sepAm = false, sepOut = false, sepNone = false;
+  var out = [], i, n = 0, sepAm = false, sepOut = false, sepNone = false, sepCancel = false;
   /* v42: 오늘 오후(12:00~)에는 오후 배차가 위, 오전 배차가 아래. 다른 날짜·오전에는 예전 그대로. */
   var pmFirst = pmFirstOn(d.id);
   fareMarks(d.vehicles, function (nm) { return nameTags(nm); });   /* 수급자 2회차 유료 — 시간순 */
@@ -9120,24 +9233,30 @@ function renderBus() {
        오전(< 12:00) · 오후(>= 12:00) · 시간 없음(노래교실처럼 이름만 적은 줄 — 시트 순서대로 맨 아래).
        시간 없는 줄을 '오후'로 묶으면 이름만 적은 노래교실 명단이 오후 배차처럼 보인다.
        pmFirst(오늘 오후)면 줄 순서가 오후 → 오전 → 시간 없음이라 칸막이도 그 순서로 나온다. */
-    var mins = runMinutes(r.time), pm = mins >= 720, noTime = mins < 0;
-    if (!pm && !noTime && !sepAm) {
-      out.push('<li class="sep" role="presentation"><span>오전</span></li>');
-      sepAm = true;
+    var mins = runMinutes(r.time), pm = mins >= 720, noTime = mins < 0, isCancel = !!r.cancel;
+    if (!isCancel) {
+      if (!pm && !noTime && !sepAm) {
+        out.push('<li class="sep" role="presentation"><span>오전</span></li>');
+        sepAm = true;
+      }
+      if (pm && !sepOut) {
+        out.push('<li class="sep" role="presentation"><span>오후</span></li>');
+        sepOut = true;
+      }
+      if (noTime && !sepNone) {
+        out.push('<li class="sep" role="presentation"><span>시간 없음</span></li>');
+        sepNone = true;
+      }
+    } else if (!sepCancel) {
+      out.push('<li class="sep sep-cancel" role="presentation"><span>취소</span></li>');
+      sepCancel = true;
     }
-    if (pm && !sepOut) {
-      out.push('<li class="sep" role="presentation"><span>오후</span></li>');
-      sepOut = true;
-    }
-    if (noTime && !sepNone) {
-      out.push('<li class="sep" role="presentation"><span>시간 없음</span></li>');
-      sepNone = true;
-    }
-    out.push('<li class="r' + (isNow ? ' now' : '') + '" role="button" data-act="open" data-key="' + esc(r.key) + '"' +
+    out.push('<li class="r' + (isNow ? ' now' : '') + (isCancel ? ' cancel' : '') + '" role="button" data-act="open" data-key="' + esc(r.key) + '"' +
       (isNow ? ' aria-current="true"' : '') + '>' +
-      '<b class="t">' + esc(r.time ? padTime(r.time) : '') + '</b>' +
+      '<b class="t">' + esc(isCancel ? '' : (r.time ? padTime(r.time) : '')) + '</b>' +
       (isNow ? '<span class="nw">지금</span>' : '') +
       nameCell(r, r.name ? runLabel(r) : '(이름 없음)') +
+      (isCancel ? '<span class="cxb">취소</span>' : '') +
       (r.route ? '<span class="g">' + esc(String(r.route).replace(/\s*-\s*/g, ' → ')) + '</span>' : '<span class="g"></span>') +
       (S.veh === 'all' ? '<span class="v"><span class="dot v' + vcolor(vno) + '"></span>' + esc(vno) + '</span>' : '') +
       '<button class="ck' + (ph ? '' : ' no') + '" data-act="callask" data-key="' + esc(r.key) + '" aria-label="' +
@@ -9866,7 +9985,11 @@ function drvLeaveNos(iso) {
 
 function vehSummary(d) {
   var out = [];
-  for (var i = 0; i < d.vehicles.length; i++) if (d.vehicles[i].runs.length) out.push(d.vehicles[i].no + ' ' + d.vehicles[i].runs.length);
+  for (var i = 0; i < d.vehicles.length; i++) {
+    var runs = d.vehicles[i].runs || [], n = 0, j;
+    for (j = 0; j < runs.length; j++) if (!runs[j].cancel) n++;
+    if (n) out.push(d.vehicles[i].no + ' ' + n);
+  }
   return out.join(' · ');
 }
 
@@ -9934,8 +10057,12 @@ function openRun(key) {
     ph = phoneOf({ name: rides[i] });
     if (ph && !c) c = M.byName[rides[i]] || c;
   }
-  byId('d_eb').textContent = (r.time ? padTime(r.time) : '시간 없음') + ' · ' + f.veh;
-  byId('d_name').textContent = r.name ? runLabel(r) : '(이름 없음)';
+  byId('d_eb').textContent = runTimeLabel(r) + ' · ' + f.veh;
+  var dn = byId('d_name');
+  if (dn) {
+    dn.textContent = r.name ? runLabel(r) : '(이름 없음)';
+    try { dn.style.textDecoration = r.cancel ? 'line-through' : ''; dn.style.textDecorationColor = r.cancel ? '#D9534F' : ''; } catch (e0) {}
+  }
   byId('d_route').textContent = r.route ? String(r.route).replace(/\s*-\s*/g, ' → ') : '';
   /* 수급자 요금 안내 — 하루 한 번 무료, 두 번째부터 유료(재가는 무료라 표시 없음) */
   fareMarks(f.day.vehicles, function (nm) { return nameTags(nm); });
@@ -10284,7 +10411,7 @@ function openCall(key) {
   CALL.key = key;
   var r = f.run, ph = phoneOf(r), nm = r.name || '(이름 없음)';
   OPEN.kind = 'call';
-  byId('call_eb').textContent = (r.time ? padTime(r.time) : '시간 없음') + ' · ' + f.veh;
+  byId('call_eb').textContent = runTimeLabel(r) + ' · ' + f.veh;
   byId('call_name').textContent = nm + '님께 전화를 걸까요?';
   byId('call_ph').textContent = ph || '';
   show(byId('call_ph'), !!ph);

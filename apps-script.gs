@@ -1055,6 +1055,10 @@ function normTime(v) {
   return (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi;
 }
 
+/* 시간 칸이 '취소'인가 — 공백을 뺀 글자에 '취소'가 들어가면 취소 건(취소 · 취소됨 · 취소 …).
+   취소 건은 운행 기록·통계·배차 건수에 세지 않고, 시간 칸이 '취소'로 바뀌면 취소 푸시를 보낸다. */
+function isCancelText(v) { return /취소/.test(normKey(v)); }
+
 function findSheet(ss, tabName) {
   var name = normText(tabName);
   if (name) {
@@ -1842,6 +1846,7 @@ function longTailTripsOf_(sh) {
     if (!/^\d{4}$/.test(no) || seen[no]) continue;
     for (r = hv.row + 1; r < grid.length; r++) {
       row = grid[r] || [];
+      if (isCancelText(row[c + 1])) continue;    /* 취소된 줄은 장거리 운행이 아니다 */
       time = normTime(row[c + 1]);
       route = normText(row[c + 2]);
       if (!time || !route) continue;             /* 시간 없는 줄은 전달사항 메모다 */
@@ -3464,6 +3469,7 @@ function statSnapFromGrid(tabName, grid) {
     runs = [];
     for (r = hv.row + 1; r < grid.length; r++) {
       name = clipText((grid[r] || [])[c], 24);
+      if (isCancelText((grid[r] || [])[c + 1])) continue;   /* 취소 건은 운행 기록·통계에 세지 않는다 */
       time = normTime((grid[r] || [])[c + 1]);
       route = clipText((grid[r] || [])[c + 2], 60);
       if (!name && !time && !route) continue;
@@ -4744,6 +4750,11 @@ function pushIsNotice_(e) {
   return !!(e && (e.kind === 'notice' || e.K === 'notice' || e.all || e.A));
 }
 
+/* 배차 취소 이벤트인가 — 시간 칸이 새로 '취소'로 바뀐 기존 배차(당일) */
+function pushIsCancel_(e) {
+  return !!(e && (e.kind === 'cancel' || e.K === 'cancel'));
+}
+
 /* 새 공지·바뀐 공지 이벤트를 큐에 넣는다(한 번 알린 공지는 지문으로 거른다).
    force=false 이고 아직 공지를 알린 적이 없으면 기준만 잡고 울리지 않는다. */
 function pushNoticeEmit_(n, force) {
@@ -4772,7 +4783,7 @@ function pushPullFor_(who) {
     e = list[j];
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
-    if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(subs[at], e.veh)) continue;   /* 그 차량 담당 직책에만 */
+    if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(subs[at], e.veh) && !(e.K === 'cancel' && subs[at].adm)) continue;   /* 그 차량 담당 직책(취소는 관리자도)에만 */
     if (pushIsVret_(e) && e.R && subs[at].role === e.R) continue;   /* 내가 누른 복귀 — 내 기기에는 안 보낸다 */
     out.push({ veh: e.veh, time: e.time, name: e.name, route: e.route, tab: e.tab, test: !!e.T,
       kind: e.K || '', all: !!e.A });
@@ -4811,6 +4822,31 @@ function pushMessage_(evs) {
     if (x.route) t += ' · ' + x.route;
     return normText(t);
   }
+  /* 배차 취소 — 「[3329] 박찬영 취소」 / 「평동 → 복지관 배차가 취소되었습니다」 */
+  var cxs = [], adds = [], j;
+  for (j = 0; j < evs.length; j++) {
+    if (!evs[j] || evs[j].test) continue;
+    if (pushIsCancel_(evs[j])) cxs.push(evs[j]); else adds.push(evs[j]);
+  }
+  function cxRoute(x) {
+    var r = normText(x.route || '').replace(/\s+/g, ' ');
+    return r ? r.replace(/\s*[-–—~]\s*/g, ' → ') : '';
+  }
+  function cxTitle(x) {
+    return normText('[' + String(x.veh || '').replace(/\s+/g, '') + '] ' + String(x.name || '').replace(/\s+/g, ' ') + ' 취소').replace(/\s+/g, ' ');
+  }
+  function cxBody(x) {
+    var r = cxRoute(x);
+    return normText((r ? r + ' ' : '') + '배차가 취소되었습니다');
+  }
+  if (cxs.length && !adds.length) {
+    if (cxs.length === 1) return { title: cxTitle(cxs[0]), body: cxBody(cxs[0]) };
+    return { title: '오늘 배차 ' + cxs.length + '건 취소', body: normText(cxTitle(cxs[0]) + ' 외 ' + (cxs.length - 1) + '건').slice(0, 120) };
+  }
+  if (cxs.length && adds.length) {
+    return { title: '오늘 배차 ' + cxs.length + '건 취소 · ' + adds.length + '건 추가',
+      body: normText(cxTitle(cxs[0]) + ' 외 ' + (cxs.length + adds.length - 1) + '건').slice(0, 120) };
+  }
   if (evs.length === 1) {
     e = evs[0];
     return { title: normText(line(e)).slice(0, 60), body: '오늘 배차에 추가되었습니다' };
@@ -4837,12 +4873,13 @@ function pushTodayTab_(iso) {
 }
 
 function pushKeyOf_(e) {
-  return [e.veh || '', e.time || '', normKey(e.name), normKey(e.route)].join('|');
+  return [e.veh || '', e.cancel ? '취소' : (e.time || ''), normKey(e.name), normKey(e.route)].join('|');
 }
 
-/* 차량 칸마다 (이름이 있는) 배차 줄을 뽑는다. 이름 없는 줄은 구분선·메모다. */
+/* 차량 칸마다 (이름이 있는) 배차 줄을 뽑는다. 이름 없는 줄은 구분선·메모다.
+   시간 칸에 '취소'가 적힌 줄은 cancel:true · time:'' 로 남긴다(동승자 이름·메모로 읽지 않는다). */
 function pushEntriesFromGrid_(grid, tab) {
-  var hv = gridVehHeader(grid), out = [], i, r, c, no, name, time, route, e;
+  var hv = gridVehHeader(grid), out = [], i, r, c, no, name, rawTime, time, route, e, cancel;
   if (!hv) return out;
   for (i = 0; i < hv.cols.length; i++) {
     c = hv.cols[i];
@@ -4851,9 +4888,12 @@ function pushEntriesFromGrid_(grid, tab) {
     for (r = hv.row + 1; r < grid.length; r++) {
       name = normText((grid[r] || [])[c]);
       if (!name) continue;
-      time = normTime((grid[r] || [])[c + 1]);
+      rawTime = (grid[r] || [])[c + 1];
+      cancel = isCancelText(rawTime);
+      time = cancel ? '' : normTime(rawTime);
       route = normText((grid[r] || [])[c + 2]);
-      e = { tab: tab, veh: no, time: time, name: name, route: route };
+      e = { tab: tab, veh: no, time: time, name: name, route: route, cancel: cancel };
+      if (cancel) e.ctime = normKey(rawTime);
       e.key = pushKeyOf_(e);
       out.push(e);
     }
@@ -4871,8 +4911,24 @@ function pushIsNew_(e, prev) {
   }
   return true;
 }
+/* 기준선에 그 차량·그 이름의 줄이 이미 '취소'로 들어 있나(이미 취소 상태이던 건은 다시 알리지 않는다) */
+function pushWasCancel_(e, prev) {
+  var nm = normKey(e.name), i;
+  for (i = 0; i < prev.length; i++) {
+    if (prev[i].v === e.veh && prev[i].n === nm && prev[i].t === '취소') return true;
+  }
+  return false;
+}
+/* 기준선에 그 차량·그 이름의 줄이 (시간이 있든 없든) 있었나 — 기존 배차의 시간 칸이 '취소'로 바뀐 건인지 가른다 */
+function pushHadRun_(e, prev) {
+  var nm = normKey(e.name), i;
+  for (i = 0; i < prev.length; i++) {
+    if (prev[i].v === e.veh && prev[i].n === nm) return true;
+  }
+  return false;
+}
 
-/* 오늘 탭을 읽어 지난 스냅샷과 비교 → 새 줄만 큐에 넣는다.
+/* 오늘 탭을 읽어 지난 스냅샷과 비교 → 새 줄·새로 취소된 줄만 큐에 넣는다.
    opt.add 가 있으면(앱이 방금 넣은 줄) 오늘 첫 스캔에서도 그 줄은 알린다. */
 function pushScan_(opt) {
   opt = opt || {};
@@ -4885,23 +4941,29 @@ function pushScan_(opt) {
   var entries = pushEntriesFromGrid_(grid, loc.tab);
   var snap = pushGetObj_(PUSH_SNAP_PROP, null);
   var base = (snap && snap.tab === loc.tab && snap.date === iso && snap.list) ? snap.list : null;
-  var added = [], i, seen = {}, keys = [];
+  var added = [], canceled = [], i, seen = {}, keys = [], en;
   if (base) {
-    for (i = 0; i < entries.length; i++) if (pushIsNew_(entries[i], base)) added.push(entries[i]);
-  } else if (opt.add) {
+    for (i = 0; i < entries.length; i++) {
+      en = entries[i];
+      if (en.cancel) {
+        /* 시간 칸이 새로 '취소'로 바뀐 기존 배차만 — 이미 취소였거나 처음부터 취소인 줄은 보내지 않는다 */
+        if (!pushWasCancel_(en, base) && pushHadRun_(en, base)) { en.kind = 'cancel'; canceled.push(en); }
+      } else if (pushIsNew_(en, base)) added.push(en);
+    }
+  } else if (opt.add && !opt.add.cancel) {
     added.push(opt.add);
   }
   for (i = 0; i < entries.length; i++) {
     if (seen[entries[i].key]) continue;
     seen[entries[i].key] = 1;
-    keys.push({ v: entries[i].veh, t: entries[i].time || '', n: normKey(entries[i].name), k: entries[i].key });
+    keys.push({ v: entries[i].veh, t: entries[i].cancel ? '취소' : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
   }
   if (opt.add && !seen[opt.add.key]) {
-    keys.push({ v: opt.add.veh, t: opt.add.time || '', n: normKey(opt.add.name), k: opt.add.key });
+    keys.push({ v: opt.add.veh, t: opt.add.cancel ? '취소' : (opt.add.time || ''), n: normKey(opt.add.name), k: opt.add.key });
   }
   pushSetObj_(PUSH_SNAP_PROP, { tab: loc.tab, date: iso, at: stampNow(), list: keys });
-  if (added.length) pushEmit_(added);
-  return { ok: true, tab: loc.tab, n: added.length, total: entries.length, base: !!base };
+  if (added.length || canceled.length) pushEmit_(added.concat(canceled));
+  return { ok: true, tab: loc.tab, n: added.length, cancel: canceled.length, total: entries.length, base: !!base };
 }
 
 /* 오늘 탭의 지금 상태를 '기준'으로만 저장한다(알리지 않는다) — 설정할 때 한 번 */
@@ -4914,7 +4976,7 @@ function pushBaseline_() {
   for (i = 0; i < entries.length; i++) {
     if (seen[entries[i].key]) continue;
     seen[entries[i].key] = 1;
-    keys.push({ v: entries[i].veh, t: entries[i].time || '', n: normKey(entries[i].name), k: entries[i].key });
+    keys.push({ v: entries[i].veh, t: entries[i].cancel ? '취소' : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
   }
   pushSetObj_(PUSH_SNAP_PROP, { tab: loc.tab, date: iso, at: stampNow(), list: keys });
   return { ok: true, tab: loc.tab, n: entries.length };
@@ -4969,7 +5031,7 @@ function pushPendingFor_(sub, onlyTest) {
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
     if (onlyTest && !e.T && !pushIsVret_(e)) continue;      /* 시간 밖에도 차량 복귀는 보낸다 */
-    if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(sub, e.veh)) continue;
+    if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(sub, e.veh) && !(e.K === 'cancel' && sub.adm)) continue;
     if (pushIsVret_(e) && e.R && sub.role === e.R) continue;   /* 내가 누른 복귀 — 내 기기에는 안 보낸다 */
     out.push(e);
   }
@@ -5061,7 +5123,7 @@ function pushEnsureTriggers_() {
 function pushOnChange(e) {
   try {
     var r = pushScan_({});
-    if (r && r.n) pushFlush_(false);
+    if (r && (r.n || r.cancel)) pushFlush_(false);
     /* 날짜 탭 전달사항에 예약을 새로 적으면 바로 예약현황으로 — 시트를 고치는 그 순간 옮긴다 */
     try { reserveSyncNotes_({ force: true, actor: '시트 편집' }); } catch (errR) { /* 연동 실패는 알림과 무관 */ }
     return r;
@@ -5085,7 +5147,7 @@ function pushTick() {
     var nn = 0;
     try { if (typeof noticeLoad === 'function') nn = pushNoticeEmit_(noticeLoad(), false); } catch (errN) { nn = 0; }
     var st = pushGetObj_(PUSH_STATE_PROP, { at: 0, pending: 0 });
-    if ((r && r.n) || nn || Number(st.pending)) pushFlush_(false);
+    if ((r && (r.n || r.cancel)) || nn || Number(st.pending)) pushFlush_(false);
     /* 하루 한 번 — 내일 탭의 파란 장거리 3건 표를 맞춘다(하루 안에서는 캐시로 건너뛴다) */
     try { longTailDaily_({}); } catch (errT) { /* 알림과 무관 */ }
     return r;

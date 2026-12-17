@@ -34,7 +34,7 @@ function pushPendingFor_(sub, onlyTest) {
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
     if (onlyTest && !e.T && !pushIsVret_(e)) continue;      /* 시간 밖에도 차량 복귀는 보낸다 */
-    if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(sub, e.veh)) continue;
+    if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(sub, e.veh) && !(e.K === 'cancel' && sub.adm)) continue;
     if (pushIsVret_(e) && e.R && sub.role === e.R) continue;   /* 내가 누른 복귀 — 내 기기에는 안 보낸다 */
     out.push(e);
   }
@@ -126,7 +126,9 @@ function pushEnsureTriggers_() {
 function pushOnChange(e) {
   try {
     var r = pushScan_({});
-    if (r && r.n) pushFlush_(false);
+    if (r && (r.n || r.cancel)) pushFlush_(false);
+    /* 날짜 탭 전달사항에 예약을 새로 적으면 바로 예약현황으로 — 시트를 고치는 그 순간 옮긴다 */
+    try { reserveSyncNotes_({ force: true, actor: '시트 편집' }); } catch (errR) { /* 연동 실패는 알림과 무관 */ }
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
 }
@@ -148,7 +150,9 @@ function pushTick() {
     var nn = 0;
     try { if (typeof noticeLoad === 'function') nn = pushNoticeEmit_(noticeLoad(), false); } catch (errN) { nn = 0; }
     var st = pushGetObj_(PUSH_STATE_PROP, { at: 0, pending: 0 });
-    if ((r && r.n) || nn || Number(st.pending)) pushFlush_(false);
+    if ((r && (r.n || r.cancel)) || nn || Number(st.pending)) pushFlush_(false);
+    /* 하루 한 번 — 내일 탭의 파란 장거리 3건 표를 맞춘다(하루 안에서는 캐시로 건너뛴다) */
+    try { longTailDaily_({}); } catch (errT) { /* 알림과 무관 */ }
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
 }
