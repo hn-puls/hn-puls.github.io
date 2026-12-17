@@ -2072,17 +2072,19 @@ function eungwangVeh(iso) {
   return '';
 }
 
-/* 장거리 순번이 비워 둔 은광 예약 줄에 요일 규칙 차량을 채운다(차량이 아직 없고 1시간 안 지난 줄만) */
+/* 장거리 순번이 비워 둔 은광 예약 줄에 요일 규칙 차량을 채운다(차량이 아직 없고 1시간 안 지난 줄만).
+   서버가 예약현황을 읽으며 붙여 준 r.eplan(같은 규칙)이 있으면 그것을 먼저 쓴다. */
 function eungwangPlanFill(plan, all, todayIso, nowMin) {
   var today = todayIso || M.today || todayISO(), i, r, v;
   for (i = 0; i < (all || []).length; i++) {
     r = all[i];
     if (!r || !r.date || r.date < today) continue;
-    if (!inPlaceHit(r.from) && !inPlaceHit(r.to) && !inPlaceHit(r.name)) continue;
     if (resDoneAt(r, today, nowMin)) continue;
     v = String(r.veh == null ? '' : r.veh).trim();
     if (v && v !== '미정') continue;
     if (plan[String(r.n)]) continue;
+    if (r.eplan) { plan[String(r.n)] = String(r.eplan); continue; }
+    if (!inPlaceHit(r.from) && !inPlaceHit(r.to) && !inPlaceHit(r.name)) continue;
     v = eungwangVeh(r.date);
     if (v) plan[String(r.n)] = v;
   }

@@ -1,3 +1,33 @@
+## v79 (2026-12-17 10:41) — **은광학교는 관내(장거리 순번 제외) · 요일별 담당 차량 · 예약현황 14행 자동 정정 · ride_stats 전체 배차 기록** (sw v72 · 화면 2026-12-17 10:27 · Apps Script **버전 34**)
+
+chris(@chrischan) 님 지시(지니 전달) 2건을 함께 반영했다.
+
+### 1) 은광학교 = 관내 (2026-12-17 정정 지시)
+- **분류** — `IN_PLACES = ['은광']`(관내 우선 지명). 구간에 `은광`/`은광학교`가 있으면 목포·광주 같은 관외 지명이 함께 적혀 있어도 **관내**다.
+  - `longPlaceHit_` 가 `inPlaceHit_` 를 먼저 보고 관외 판정을 하지 않는다 → 관내/장거리 집계·`nowWinMin`(지금 창) 도 같은 규칙.
+  - `reserveKind_` 는 사람이 고른 값·관외 지명보다 `inPlaceHit_` 를 먼저 본다.
+- **시트 정정** — `reserveKindFixRows_` 가 예약현황을 읽을 때마다(=`reserveRows_`) 구간에 은광이 있는데 구분이 관내가 아닌 줄을 관내로 고친다. `reserveSyncNow` 실행으로 **14행 `2027-01-06 은광학교` 장거리 → 관내** 확인(gviz 재조회). 16행 `2026-12-18 전예은,김성님` 은 원래 관내 그대로.
+- **장거리 순번** — 은광 줄이 관내라 `longPlanMap`(장거리 미정 줄에 순번 차량)에서 빠진다. O~R열 장거리 3건(`longTailTripsOf_`)도 예전부터 은광 통학을 뺀다.
+- 앱(`index.html`)도 같은 표(`IN_PLACES`)·같은 `reserveKind` 규칙을 쓴다.
+
+### 2) 은광학교 요일별 담당 차량
+- **월 5988(김팀장) · 화 운행 없음 · 수 3439(김주임) · 목 그 주 화요일에 산이·마산(노래교실) 다녀온 차량 · 금 3329(박대리)** — `EUNGWANG_VEH`·`eungwangVeh_`(서버) / `eungwangVeh`(앱).
+- 목요일은 그 주 화요일 날짜 탭에서 `산이|마산|노래교실` 구간을 다녀온 차량 번호를 찾는다(`eungwangTueVeh_`). 그 탭이 없으면 빈 값.
+- 예약현황 줄에 `eplan`(예정 차량)을 실어 앱 예약 탭이 **「○○ 예정」**으로 보여 준다(`eungwangPlanFill` — 서버 `eplan` 우선, 없으면 앱이 같은 규칙으로 계산). 차량이 이미 정해진 줄·지난 줄·1시간 지난 줄은 건드리지 않는다.
+- **연차 배지 경고는 그대로** — `drvLeaves`/`drvLeaveText` 는 구분과 무관하게 표시. 예정 차량이 연차면 카드 경고를 붉게(`— 예정 차량 연차`).
+
+### 3) ride_stats 전체 배차 기록 (지니 요청)
+- `More.gs` `rideStats_` 가 `p.history = rides`(전체, 최신순)를 함께 돌려준다. `recent` 는 예전 화면 호환용 5건 그대로.
+  - 배포 전 라이브(v33) 응답에 `history` 키가 없던 원인은 **옛 배포본**(버전 34 이전 코드)이었고, 이 경로에는 CacheService 캐시가 없다(스냅샷은 `PropertiesService` `stats.snap.v1.*`·`stats.index.v1`). 그래서 캐시 키를 올리는 대신 코드를 올려 배포했다.
+
+### 4) 배포·검증
+- `hn-puls/hn-puls.github.io` `main` 커밋 `c4db655`(은광 규칙·요일 담당·sw v72) → `(이 커밋)`(NOTES).
+- Apps Script 프로젝트 `19kE6WS7S35IMS3nooiJShgU8aACwXf_xyZQo6Y3YjUI3nxcbxa8cz62K` — **버전 34** 10:40 배포(같은 배포 ID `AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r`·웹앱 URL 유지).
+  - 편집기 파일 경계가 저장소 4등분과 달라서, **Admin.gs 끝에 은광 블록을 덧붙였다**(`IN_PLACES`·`inPlaceHit_` 는 원래 자리에, 나머지는 끝에서 `longPlaceHit_`·`reserveKind_`·`reserveRows_` 를 감싸는 형태). 동작은 저장소 `apps-script.gs` 의 같은 이름 함수와 같다.
+  - `More.gs` 에 `p.history = rides;` 추가.
+  - `reserveSyncNow` 실행(10:41:13~10:41:18) **오류 없이 완료** → 예약현황 14행 관내 확인.
+- 테스트: `tools/test_eungwang.py` 25항목(서버 — 관내 분류·요일 규칙·14행 정정·줄 수 유지·앱 추가 시 관내) · `tools/test_eungwang_web.py` 19항목(앱 — longPlaceHit·reserveKind·eungwangVeh·eungwangPlanFill) 통과.
+
 ## v78 (2026-12-17 10:18) — **배차 상세 `배차 취소` / `취소 해제` 버튼 + 공지 팝업 반복 알림 수정 + TV 고정 운행 상시 표시** (sw v71 · 화면 2026-12-17 10:18 · TV tv261214-20261217T101716-59df02a979)
 
 chris(@chrischan) 님 요청·지니(chris 님 비서) 전달 3건을 함께 반영했다.

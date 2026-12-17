@@ -2754,21 +2754,6 @@ function eungwangVeh_(iso) {
   return '';
 }
 
-/* 예약현황 은광 줄의 '예정 차량' — { '줄번호': '3329', … }. 차량 칸이 비어 있는 관내 은광 줄만 */
-function reserveEungwangPlan_(rows) {
-  var out = {}, i, r, v;
-  for (i = 0; i < rows.length; i++) {
-    r = rows[i];
-    if (!r || r.kind !== '관내') continue;
-    if (!inPlaceHit_(normText(r.from) + ' ' + normText(r.to))) continue;
-    v = normText(r.veh);
-    if (v && v !== '미정') continue;
-    v = eungwangVeh_(r.date);
-    if (v) out[String(r.row)] = v;
-  }
-  return out;
-}
-
 /* '11시', '11시 30분', '9:05', '오후 3시' → 'HH:MM' */
 function reserveTime_(s) {
   var t = normText(s);
@@ -3255,6 +3240,10 @@ function reserveRows_(sh) {
       veh: normText(row[6]) || '미정', memo: normText(row[7]), status: normText(row[8]) || '예약'
     };
     if (!o.date && !o.name) continue;
+    if (o.kind === '관내' && (inPlaceHit_(o.from) || inPlaceHit_(o.to))) {
+      var ev = eungwangVeh_(o.date);
+      if (ev && (!o.veh || o.veh === '미정')) o.eplan = ev;   /* 은광학교 요일 담당 — 앱이 '○○ 예정'으로 보여 준다 */
+    }
     out.push(o);
   }
   return out;
@@ -3277,7 +3266,7 @@ function reserveLoad() {
   var sh = reserveSheet_();
   var rows = reserveRows_(sh);
   try { SpreadsheetApp.flush(); } catch (err) { /* 그대로 */ }
-  return { ok: true, tab: RESERVE_TAB, rows: rows, eplan: reserveEungwangPlan_(rows) };
+  return { ok: true, tab: RESERVE_TAB, rows: rows };
 }
 
 /* 예약 줄 찾기 — row(1부터)가 있으면 그 줄, 없으면 (날짜·시간·이용자)로 */
