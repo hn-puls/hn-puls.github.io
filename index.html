@@ -1374,6 +1374,7 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
       <button class="ghost danger" id="d_del" data-act="delrun">삭제</button>
     </div>
     <button class="ghost wide" id="d_round" data-act="roundtrip">왕복 추가</button>
+    <button class="ghost wide" id="d_cancel" data-act="cancelrun">배차 취소</button>
     <button class="btn wide" data-act="close">닫기</button>
   </div>
 </section>
@@ -1823,6 +1824,35 @@ function routeShow(r) {
   var t = s.replace(/취소(?:됨)?/g, ' ').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
   t = t.replace(/^[\-–—~,·\/]+|[\-–—~,·\/]+$/g, '');
   return t.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+}
+/* 배차 상세의 [배차 취소 / 취소 해제] 버튼 — 시간은 그대로 두고 목적지(구간) 칸 글자만 바꾼다.
+   취소: '평동 - 복지관' → '평동 - 복지관 취소', 구간이 비어 있으면 '취소'.
+   해제: 구간에서 '취소'(취소됨 · (취소) 포함) 글자를 빼고 구간만('평동 - 복지관 취소' → '평동 - 복지관', '취소' → ''). */
+function cancelRouteOn(route) {
+  var s = String(route == null ? '' : route).replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  if (isCancelText(s)) return s;
+  return s ? (s + ' 취소') : '취소';
+}
+function cancelRouteOff(route) {
+  var s = String(route == null ? '' : route);
+  s = s.replace(/\(\s*취소(?:됨)?\s*\)/g, ' ');
+  s = s.replace(/취소(?:됨)?/g, ' ');
+  s = s.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  s = s.replace(/^[\-–—~,·\/]+|[\-–—~,·\/]+$/g, '');
+  return s.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+}
+/* 버튼 라벨 — 일반 배차는 '배차 취소', 이미 취소된 배차는 '취소 해제' */
+function cancelBtnLabel(r) { return (r && r.cancel) ? '취소 해제' : '배차 취소'; }
+/* 시간 칸 자체가 '취소'인 줄은 원래 시간을 알 수 없어 앱에서 해제할 수 없다 — 수정에서 시간을 새로 넣게 안내 */
+function cancelTimeCellOnly(r) { return !!(r && r.cancel && !r.time && r.ctime); }
+/* 버튼을 눌렀을 때 저장할 새 값 — 해제할 수 없는 줄(시간 칸 취소)이면 null. 시간은 그대로 둔다. */
+function cancelNextVal(r) {
+  if (!r) return null;
+  if (r.cancel) {
+    if (cancelTimeCellOnly(r)) return null;
+    return { time: r.time || '', name: r.name || '', route: cancelRouteOff(r.route), memo: r.memo || '' };
+  }
+  return { time: r.time || '', name: r.name || '', route: cancelRouteOn(r.route), memo: r.memo || '' };
 }
 function runTimeLabel(r) {
   if (!r) return '시간 없음';
@@ -4378,6 +4408,74 @@ function armDelete(btnId, key) {
     if (window.__delTimer) clearTimeout(window.__delTimer);
     window.__delTimer = setTimeout(function () { disarmDelete(); }, 3500);
   } catch (e) {}
+}
+/* ═══ 배차 상세 [배차 취소 / 취소 해제] ═══════════════════════════════
+   두 번 눌러 확인(3.5초 뒤 풀림) — 목적지(구간) 칸에 '취소'를 넣거나 뺀다. 시간 칸은 건드리지 않는다.
+   기존 수정 저장 경로(syncOut 'edit' → Apps Script dispatch edit)로 시트에 쓰고, 시트가 바뀌면
+   pushOnChange 트리거가 당일 취소 변동 알림(앱·TV·푸시)으로 이어 준다. */
+var CXLARM = { key: '', btn: '' };
+function syncCancelBtn(r) {
+  CXLARM.key = ''; CXLARM.btn = '';
+  var b = byId('d_cancel');
+  if (!b) return;
+  b.textContent = cancelBtnLabel(r);
+  b.className = 'ghost wide';
+}
+function armCancel(btnId, key) {
+  if (!key) return;
+  var f = findRun(key);
+  if (!f) return;
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 배차를 고칠 수 없어요'); return; }
+  if (cancelTimeCellOnly(f.run)) {
+    toast('시간 칸이 취소로 되어 있어요 · 수정에서 시간을 다시 넣으면 취소가 풀려요');
+    return;
+  }
+  if (CXLARM.key === key && CXLARM.btn === btnId) { doCancelToggle(key); return; }
+  CXLARM.key = key; CXLARM.btn = btnId;
+  var btn = byId(btnId);
+  if (btn) {
+    btn.className = 'ghost danger on';
+    btn.textContent = (f.run.cancel ? '한 번 더 누르면 취소 해제' : '한 번 더 누르면 취소');
+  }
+  toast(f.run.cancel ? '한 번 더 누르면 취소가 풀립니다' : '한 번 더 누르면 취소됩니다');
+  try {
+    if (window.__cxlTimer) clearTimeout(window.__cxlTimer);
+    window.__cxlTimer = setTimeout(function () { disarmCancel(); }, 3500);
+  } catch (e) {}
+}
+function disarmCancel() {
+  CXLARM.key = ''; CXLARM.btn = '';
+  var b = byId('d_cancel');
+  if (!b) return;
+  b.className = 'ghost wide';
+  var f = OPEN.key ? findRun(OPEN.key) : null;
+  if (f) b.textContent = cancelBtnLabel(f.run);
+}
+function doCancelToggle(key) {
+  disarmCancel();
+  if (isReadonly()) { toast('읽기 전용 직책입니다 · 배차를 고칠 수 없어요'); return; }
+  var f = findRun(key);
+  if (!f) return;
+  var r = f.run, day = f.day, vno = (typeof f.veh === 'string' ? f.veh : (f.veh && f.veh.no)) || '';
+  if (cancelTimeCellOnly(r)) { toast('시간 칸이 취소로 되어 있어요 · 수정에서 시간을 다시 넣으면 취소가 풀려요'); return; }
+  var nv = cancelNextVal(r);
+  if (!nv) return;
+  var val = { time: nv.time, name: nv.name, route: nv.route, memo: nv.memo };
+  var snap = JSON.stringify(EDITS.items);     /* 저장 전 상태 — 시트에 못 들어가면 이리로 되돌린다 */
+  var rec = recFor(key);
+  if (rec) {
+    rec.val = val;
+    /* rec.src 는 그대로 — 시트에서 찾을 원래 시간·이름이다 */
+  } else {
+    rec = { id: newId(), op: 'edit', date: day.id, from: day.id, tab: day.tab || '', veh: vno, key: key,
+      src: { time: r.time || '', name: r.name || '' }, val: val };
+    EDITS.items.push(rec);
+  }
+  saveEdits();
+  closeSheets();
+  rebuild();
+  renderAll();
+  syncOut('edit', rec, day, snap);
 }
 function disarmDelete() {
   DELARM.key = ''; DELARM.btn = '';
@@ -7657,8 +7755,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-17 09:38';
-var HN_SW = 'hn-puls-shell-v70';
+var HN_BUILD = '2026-12-17 10:18';
+var HN_SW = 'hn-puls-shell-v71';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -8663,6 +8761,7 @@ function renderNotice() {
    소리·폰 알림창에도 남긴다. 「확인」을 누르면 그 공지는 다시 뜨지 않는다(기기에 기록).
    긴급 공지는 헤더 아래 한 줄 배너로도 계속 보이고, 배너를 누르면 다시 열린다. */
 var LS_NTCS = 'ds.ntc.v1';          /* 확인한 공지 지문(올린 시각|내용) — 기기에 남긴다 */
+var ntcRangKey = '';                /* 메모리 가드 — 같은 공지 지문에 소리·진동·OS 알림(loud)을 이미 울렸다. [확인] 전 5초 폴링마다 반복 재생 방지 */
 function ntcKey() {
   return String(NOTICE.at || '') + '|' + String(NOTICE.text || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '').slice(0, 300);
 }
@@ -8677,6 +8776,7 @@ function ntcPopup(loud) {
   var t = String(NOTICE.text || '').replace(/^\s+|\s+$/g, '');
   var box = byId('ntcpop');
   if (!box || !t) return false;
+  if (loud && ntcRangKey === ntcKey()) loud = false;       /* 이 공지로 이미 한 번 울렸으면 다시 울리지 않는다 */
   var m = byId('ntcpop_m');
   if (m) m.textContent = t;
   var b = byId('ntcpop_b');
@@ -8684,6 +8784,7 @@ function ntcPopup(loud) {
   box.hidden = false;
   box.className = 'ntcpop on';
   if (loud) {
+    ntcRangKey = ntcKey();               /* [확인] 전까지 같은 공지는 loud 를 한 번만 */
     if (isNativeApp()) {
       /* 네이티브 앱: 소리·알림창은 상시 서비스가 정식 알림으로 띄운다 */
     } else {
@@ -8698,13 +8799,16 @@ function ntcPopup(loud) {
 function ntcCheck() {
   var t = String(NOTICE.text || '').replace(/^\s+|\s+$/g, '');
   if (!t) return 0;
-  if (ntcSeen() === ntcKey()) return 0;
+  var k = ntcKey();
+  if (ntcSeen() === k) return 0;
   if (!sndAlertOk()) return 0;                 /* 09:00~18:00 밖에는 팝업·소리·OS 알림을 내지 않는다(확인 처리도 미룬다) */
+  if (ntcRangKey === k) return 0;             /* 이미 이 공지로 팝업·소리·진동·OS 알림을 울렸다 — [확인] 전에는 다시 울리지 않는다 */
   return ntcPopup(true) ? 1 : 0;
 }
 /* 「확인」 — 이 공지는 이 기기에서 다시 뜨지 않는다 */
 function ntcOk() {
   ntcMark();
+  if (ntcRangKey === ntcKey()) ntcRangKey = '';
   var box = byId('ntcpop');
   if (box) { box.className = 'ntcpop'; box.hidden = true; }
 }
@@ -10253,9 +10357,11 @@ function openRun(key) {
   if (r.memo) { show(byId('d_memoBlk'), true); byId('d_memo').textContent = r.memo; }
   else show(byId('d_memoBlk'), false);
 
-  /* 읽기 전용 직책에는 수정·삭제·왕복 추가를 보여 주지 않는다 */
+  /* 읽기 전용 직책에는 수정·삭제·왕복 추가·배차 취소를 보여 주지 않는다 */
   show(byId('d_actrow'), !isReadonly());
   show(byId('d_round'), !isReadonly());
+  show(byId('d_cancel'), !isReadonly());
+  syncCancelBtn(r);
   openSheet('dSheet');
 }
 
@@ -10952,6 +11058,7 @@ function onAction(act, el) {
   else if (act === 'eveh') { EDIT.veh = el.getAttribute('data-v'); renderEditVeh(); hideOverlapWarn(); }
   else if (act === 'askdel') armDelete('e_del', EDIT.key);
   else if (act === 'delrun') armDelete('d_del', OPEN.key);
+  else if (act === 'cancelrun') armCancel('d_cancel', OPEN.key);
   else if (act === 'savescript') saveScriptUrl();
   else if (act === 'selfpw') selfPwTap();
   else if (act === 'notihome') notiHomeTap();
