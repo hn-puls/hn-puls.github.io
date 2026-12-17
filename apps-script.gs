@@ -2700,12 +2700,84 @@ function reserveSheet_() {
   return sh;
 }
 
+/* ═══════════ 요일별 고정 운행 줄 — 앱·TV parseFixedRun 과 같은 규칙 ═══════════
+   시트 전달사항(O~R)의 '(월,금) 박일수 10시,15:40 화산 월호-우리병원' 같은 줄.
+   · 요일: (월,금) (월,수,금) (화,목) (매일) (월~금) → 매주 그 요일만
+   · 시각: '10시' · '15:40' · '오후 13:05' · 여러 개(쉼표) — 2개(왕복)면 두 번째 시각은 구간 출발↔도착 반전
+     → 10:00 화산 월호 → 우리병원 / 15:40 우리병원 → 화산 월호
+   · 구간 표기 A-B · A→B 모두 읽는다.
+   새 날짜 시트를 만들 때(sheetAdd)는 원본 탭을 그대로 복사하므로 O~R열 고정 운행 줄도 따라가고,
+   예약현황 자동 연동(reserveNoteParse_)은 이 줄을 예약으로 옮기지 않는다. */
+var FIXED_RUN_RE_ = /^\(\s*(?:[월화수목금토일]\s*[,·]?\s*)+\)|^\(\s*매일\s*\)|^\(\s*[월화수목금토일]\s*[~-]/;
+var FIXED_DAY_CHARS_ = '일월화수목금토';
+function fixedReverseRoute_(rt) {
+  var s = String(rt == null ? '' : rt).replace(/^\s+|\s+$/g, '');
+  if (!s) return '';
+  var m = /\s*(?:→|->|–|—|-|~)\s*/.exec(s);
+  if (!m) return s;
+  var a = s.slice(0, m.index).replace(/^\s+|\s+$/g, ''), b = s.slice(m.index + m[0].length).replace(/^\s+|\s+$/g, '');
+  return (a && b) ? (b + ' - ' + a) : s;
+}
+function fixedRunParse_(text) {
+  var s = normText(text);
+  if (!s || s.charAt(0) !== '(') return null;
+  var m = /^\(([^)]*)\)\s*(.*)$/.exec(s), mm;
+  if (!m) return null;
+  var spec = m[1].replace(/\s+/g, ''), rest = m[2], days = [], i;
+  if (spec.indexOf('매일') >= 0) { for (i = 0; i < 7; i++) days.push(i); }
+  else if (/[~-]/.test(spec)) {
+    var pp = spec.split(/[~-]/), a = FIXED_DAY_CHARS_.indexOf(pp[0]), b = FIXED_DAY_CHARS_.indexOf(pp[1] || pp[0]);
+    if (a >= 0 && b >= 0) { for (i = a; ; i = (i + 1) % 7) { days.push(i); if (i === b) break; } }
+  } else {
+    for (i = 0; i < spec.length; i++) { var d = FIXED_DAY_CHARS_.indexOf(spec.charAt(i)); if (d >= 0 && days.indexOf(d) < 0) days.push(d); }
+  }
+  if (!days.length) return null;
+  var times = [], re = /(오전|오후)?\s*(\d{1,2})\s*(?::\s*(\d{1,2})|시(?:\s*(\d{1,2})\s*분)?)/g, tm, first = -1, lastEnd = -1;
+  while ((tm = re.exec(rest))) {
+    var h = parseInt(tm[2], 10), mi = parseInt(tm[3] || tm[4] || '0', 10);
+    if (!(h >= 0 && h <= 23) || !(mi >= 0 && mi <= 59)) continue;
+    if (tm[1] === '오후' && h < 12) h += 12;
+    if (tm[1] === '오전' && h === 12) h = 0;
+    times.push((h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi);
+    if (first < 0) first = tm.index;
+    lastEnd = tm.index + tm[0].length;
+  }
+  if (!times.length) return null;
+  var namePart = String(rest.slice(0, first)).replace(/^\s+|\s+$/g, '').replace(/[,·]+$/, '');
+  var route = String(rest.slice(lastEnd)).replace(/^\s+|\s+$/g, '').replace(/^[,·\s]+/, '');
+  var name = namePart.split(/\s+/)[0] || '';
+  if (!name) return null;
+  var runs = [], rev = times.length === 2 ? fixedReverseRoute_(route) : '';
+  for (i = 0; i < times.length; i++) runs.push({ time: times[i], route: (times.length === 2 && i === 1) ? rev : route });
+  return { days: days, name: name, times: times, runs: runs, route: route, raw: s };
+}
+/* 그 날 요일(dow)에 하는 고정 운행들 — [{name,time,route,raw}] (왕복 2시각은 반전 구간까지) */
+function fixedRunEntries_(text, dow) {
+  var f = fixedRunParse_(text), out = [], i;
+  if (!f) return out;
+  if (dow != null && f.days.indexOf(dow) < 0) return out;
+  for (i = 0; i < f.runs.length; i++) out.push({ name: f.name, time: f.runs[i].time, route: f.runs[i].route, raw: f.raw });
+  return out;
+}
+/* 그 탭 O~R열에서 고정 운행 줄만 모은다 */
+function fixedLinesFromGrid_(grid) {
+  var out = [], r, c, v;
+  for (r = 0; r < grid.length; r++) {
+    for (c = 14; c < Math.min(18, (grid[r] || []).length); c++) {
+      v = normText((grid[r] || [])[c]);
+      if (v && FIXED_RUN_RE_.test(v)) out.push(v);
+    }
+  }
+  return out;
+}
+
 /* 전달사항 한 줄을 예약으로 — '12/16(수) 김광준 13:30 15:30 북일 - 해남 터미널' 같은 모양.
    날짜·요일·시간을 떼고, 앞의 2~5글자 이름과 '-'(또는 →)로 나뉜 출발·도착을 읽는다.
-   예약이 아닌 줄(차량 배정 메모·연차사항·'까지' 기한·'X' 취소)은 null. */
+   예약이 아닌 줄(차량 배정 메모·연차사항·'까지' 기한·'X' 취소·요일별 고정 운행)은 null. */
 function reserveNoteParse_(v) {
   var s = normText(v);
   if (!s) return null;
+  if (FIXED_RUN_RE_.test(s)) return null;                      /* (월,금) 박일수 … 요일별 고정 운행 줄 — 예약이 아니다 */
   if (/연차|까지|방학|이용\s*X|예약\s*X|사항/.test(s)) return null;
   var m = /^(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*(?:\(\s*[일월화수목금토]\s*\))?\s*(.*)$/.exec(s);
   if (!m) return null;

@@ -995,6 +995,18 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
   background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;font-size:.78rem;font-weight:750;box-shadow:0 4px 10px rgba(37,99,235,.24)}
 .resbar .addres svg{width:.86rem;height:.86rem;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round}
 .rsum{display:flex;align-items:center;gap:.35rem;margin:.44rem .2rem 0;font-size:.73rem;font-weight:650;color:var(--t3);flex-wrap:wrap}
+.fxs{margin:.55rem 0 0;padding:.5rem .55rem .45rem;border:1px solid #E2E8F0;border-radius:.8rem;background:#F8FAFC}
+.fxsh{display:flex;align-items:center;gap:.35rem;font-size:.73rem;font-weight:800;color:#334155}
+.fxsw{font-weight:700;color:#64748B}
+.fxdw{margin-left:auto;font-size:.64rem;font-weight:650;color:#94A3B8}
+.fxul{list-style:none;margin:.32rem 0 0;padding:0;display:flex;flex-direction:column;gap:.22rem}
+.fxr{display:flex;align-items:center;gap:.4rem;padding:.32rem .45rem;border-radius:.55rem;background:#fff;border:1px solid #E7ECF3;font-size:.78rem;min-width:0}
+.fxr .ftm{flex:0 0 auto;font-variant-numeric:tabular-nums;font-weight:800;color:#1D4ED8;font-size:.74rem}
+.fxr .fnm{flex:0 0 auto;font-weight:800;color:var(--t1)}
+.fxr .frt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--t2);font-size:.72rem}
+.fxr .fdn{flex:0 0 auto;font-size:.62rem;font-weight:800;color:#64748B;background:#EEF2F7;border-radius:.4rem;padding:.08rem .3rem}
+.fxr.done{opacity:.62}
+.fxr.done .fxr .fnm{color:var(--t3)}
 .rsum b{color:var(--t2);font-variant-numeric:tabular-nums}
 .rsum .out{color:#B54708}
 /* v45: 한 화면에 6건 — 카드마다 1줄(날짜·시간·이름·배지) + 있을 때만 2줄(구간·비고) + 액션 1줄 */
@@ -2578,7 +2590,20 @@ function parseFixedRun(text) {
   var route = String(rest.slice(lastEnd)).replace(/^\s+|\s+$/g, '').replace(/^[,·\s]+/, '');
   var name = namePart.split(/\s+/)[0] || '';
   if (!name) return null;
-  return { days: days, name: name, times: times, route: route, raw: s };
+  /* 시각이 2개(왕복)면 두 번째 시각은 출발↔도착을 바꾼 구간 — 예: (월,금) 박일수 10시,15:40 화산 월호-우리병원
+     → 10:00 화산 월호 → 우리병원 / 15:40 우리병원 → 화산 월호 */
+  var runs = [], rev = times.length === 2 ? fixedReverseRoute(route) : '';
+  for (i = 0; i < times.length; i++) runs.push({ time: times[i], route: (times.length === 2 && i === 1) ? rev : route });
+  return { days: days, name: name, times: times, runs: runs, route: route, raw: s };
+}
+/* 구간 문구 출발↔도착 반전 — 'A - B' · 'A-B' · 'A→B' · 'A~B' → 'B - A' (구분자가 없으면 그대로) */
+function fixedReverseRoute(rt) {
+  var s = String(rt == null ? '' : rt).replace(/^\s+|\s+$/g, '');
+  if (!s) return '';
+  var m = /\s*(?:→|->|–|—|-|~)\s*/.exec(s);
+  if (!m) return s;
+  var a = s.slice(0, m.index).replace(/^\s+|\s+$/g, ''), b = s.slice(m.index + m[0].length).replace(/^\s+|\s+$/g, '');
+  return (a && b) ? (b + ' - ' + a) : s;
 }
 
 /* 그 날(요일 dow)에 해야 하는 고정 운행 중 오늘 배차표에 없는 것 — [{name,time,route,raw}] */
@@ -2588,16 +2613,39 @@ function fixedMissing(day, dow) {
   for (i = 0; i < (day.fixed || []).length; i++) {
     var f = parseFixedRun(day.fixed[i]);
     if (!f || indexOf(f.days, dow) < 0) continue;
-    for (j = 0; j < f.times.length; j++) {
+    for (j = 0; j < (f.runs || []).length; j++) {
+      var fr = f.runs[j], ft = fr.time;
       var hit = false;
       for (k = 0; k < (day.vehicles || []).length && !hit; k++) {
         var runs = day.vehicles[k].runs || [];
         for (v = 0; v < runs.length; v++) {
-          if (runMinutes(runs[v].time) === runMinutes(f.times[j]) &&
+          if (runMinutes(runs[v].time) === runMinutes(ft) &&
               String(runs[v].name || '').replace(/\s+/g, '') === f.name.replace(/\s+/g, '')) { hit = true; break; }
         }
       }
-      if (!hit) out.push({ name: f.name, time: f.times[j], route: f.route, raw: f.raw });
+      if (!hit) out.push({ name: f.name, time: ft, route: fr.route || '', raw: f.raw });
+    }
+  }
+  return out;
+}
+/* 그 날짜에 해야 하는 요일별 고정 운행 — 예약 탭에 보여 줄 것. 이미 배차표에 있으면 done:true */
+function fixedTodayList(iso) {
+  var tt = M.byId[iso] || null, src = (tt && (tt.fixed || []).length) ? tt : fixSourceDay(iso);
+  var p = dateParts(iso || (M.today || todayISO())), out = [], i, j, k, v, f, fr, hit, runs;
+  if (!src) return out;
+  for (i = 0; i < (src.fixed || []).length; i++) {
+    f = parseFixedRun(src.fixed[i]);
+    if (!f || indexOf(f.days, p.dow) < 0) continue;
+    for (j = 0; j < (f.runs || []).length; j++) {
+      fr = f.runs[j]; hit = false;
+      for (k = 0; tt && k < (tt.vehicles || []).length && !hit; k++) {
+        runs = tt.vehicles[k].runs || [];
+        for (v = 0; v < runs.length; v++) {
+          if (String(runs[v].name || '').replace(/\s+/g, '') === String(f.name).replace(/\s+/g, '') &&
+              (runMinutes(runs[v].time) === runMinutes(fr.time) || runs[v].cancel)) { hit = true; break; }
+        }
+      }
+      out.push({ name: f.name, time: fr.time, route: fr.route || '', done: hit, raw: f.raw });
     }
   }
   return out;
@@ -5354,8 +5402,8 @@ function fixPlan(iso) {
   for (i = 0; i < (src.fixed || []).length; i++) {
     f = parseFixedRun(src.fixed[i]);
     if (!f || indexOf(f.days, p.dow) < 0) continue;
-    for (j = 0; j < f.times.length; j++) {
-      name = f.name; time = f.times[j]; key = fixKey(name, time);
+    for (j = 0; j < (f.runs || []).length; j++) {
+      name = f.name; time = f.runs[j].time; key = fixKey(name, time);
       if (seen[key]) continue;
       seen[key] = 1;
       hit = '';
@@ -5368,7 +5416,7 @@ function fixPlan(iso) {
           }
         }
       }
-      item = { key: key, name: name, time: time, route: f.route || '', raw: f.raw };
+      item = { key: key, name: name, time: time, route: f.runs[j].route || '', raw: f.raw };
       if (hit) { item.veh = hit; out.skip.push(item); } else out.add.push(item);
     }
   }
@@ -7609,8 +7657,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-17 09:16';
-var HN_SW = 'hn-puls-shell-v68';
+var HN_BUILD = '2026-12-17 09:26';
+var HN_SW = 'hn-puls-shell-v69';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -9529,6 +9577,22 @@ function renderRes() {
     '</div>');
   out.push('<div class="rsum">앞으로 <b>' + future + '</b>건 · 장거리 <span class="out">' + far + '</span>건' +
     (past ? ' · 지난 ' + past + '건' : '') + '</div>');
+  /* 지정 요일 고정 운행(왕복 2건이면 두 번째는 구간 반전) — 시트 배차표에 이미 들어 있으면 '배차됨' */
+  var fixIso = (typeof S !== 'undefined' && S && S.date && /^\d{4}-\d{2}-\d{2}$/.test(String(S.date))) ? String(S.date) : today;
+  var fixList = (typeof fixedTodayList === 'function') ? fixedTodayList(fixIso) : [];
+  if (fixList.length) {
+    var fdp = dateParts(fixIso), fhtml = [];
+    for (i = 0; i < fixList.length; i++) {
+      var fx = fixList[i];
+      fhtml.push('<li class="fxr' + (fx.done ? ' done' : '') + '">' +
+        '<span class="ftm">' + esc(padTime(fx.time)) + '</span>' +
+        '<b class="fnm">' + esc(fx.name) + '</b>' +
+        '<span class="frt">' + esc(String(fx.route || '').replace(/\s*(?:→|->|-|–|~)\s*/g, ' → ')) + '</span>' +
+        (fx.done ? '<span class="fdn">배차됨</span>' : '') + '</li>');
+    }
+    out.push('<div class="fxs"><div class="fxsh">고정 운행<span class="fxsw">' + fdp.m + '/' + fdp.d + ' (' + fdp.w + ')</span>' +
+      '<span class="fxdw">이 날짜 요일 것만</span></div><ul class="fxul">' + fhtml.join('') + '</ul></div>');
+  }
   var rows = resRows();
   /* 장거리 순번 예정은 필터와 상관없이 전체 예약으로 계산한다 */
   var plan = longPlanMap(all, M.days, today, nowMin);
