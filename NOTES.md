@@ -1,3 +1,25 @@
+## v90 (2026-12-18 14:38) — **TV 예약·전달 — 오늘 예약은 접지(숨기지) 않고 전부 표시** (커밋 `cb040b7` · tv-ver `tv261214-20261218T143808-11f1bc26fe`)
+
+지니(@chrischan 님 개인비서) 요청. TV 오른쪽 `예약 · 전달` 패널에서 `오늘` 예약이 `fitPanel` 공간 부족으로 접히며 `오늘 1/2`·`12/13건`으로 숨겨지던 증상 수정.
+
+### 원인
+- `reserveModel()` 이 오늘 이미 끝난(배차됨·종료·지난 시각) 예약 줄에 `r.hide`(분)을 매기고, `resRowHtml()` 이 그 값을 `data-hide` 로 붙였다. `fitPanel()` 1단계가 `panelHideOrder()` 로 `data-hide` 줄을 오래된 순부터 하나씩 `display:none` 해 공간을 만들었다 — 그래서 12/18 오늘 예약 2건(09:30 김일호·09:50 송철섭, 둘 다 배차됨) 중 1건이 가려지고 머리글이 `1/2`, 패널 건수는 `12/13건`이 됐다.
+
+### 수정 (`tv.html` · `tv/index.html` 동일)
+- `resRowHtml()` — **오늘(`cls === 'today'`) 예약 줄에는 `data-hide` 를 붙이지 않는다**. 다른 구역 줄의 `data-hide` 는 그대로(미래에 숨김 대상이 생겨도 동작).
+- `panelHideOrder()` — **`.rrow.today` 줄은 `data-hide` 가 있어도 건너뛴다**(2차 안전장치). 오늘 예약은 시간이 지나거나 배차돼도 TV 화면에서 절대 가려지지 않는다.
+- `fitPanel()` — 오늘 줄을 가릴 수 없으므로, 넘치면 글씨·여백 배율(`--k`)을 `K_FLOOR` 까지 이분 탐색해 **오늘 예약 전체가 잘리지 않고 보이게** 맞춘다(기존 2단계 그대로). 머리글 숫자·패널 건수(`panelCounts`)는 가린 줄이 없으면 전체 그대로(`오늘 2`·`13건`).
+- `TV_VER` → `tv261214-20261218T143808-11f1bc26fe` (`TV_VER` 자리를 `@@TVVER@@` 로 바꾼 내용 sha256 앞10 = `11f1bc26fe`), `tv-ver.json` 같은 값, `tv/index.html` 은 `tv.html` 과 바이트까지 동일. 웹(`index.html`·`sw.js`·`build.json`) 변경 없음.
+
+### 시험·배포·검증
+- `tools/test_tv_fixed.py` **38/38** (기존 29 + 오늘 예약 비숨김 9) — 오늘 2건 모두 모델·`reserveHtml` 에 남고 `data-hide` 없음, `오늘` 머리글 `2`·패널 `3건`, `panelHideOrder` 가 `today` 줄을 건너뛰고 다른 구역 `data-hide` 줄만 고름, `resRowHtml(today)` 는 `data-hide` 미출력(다른 구역은 유지).
+- 전체 파이썬 시험 15개 통과: test_tv_fixed 38 · test_now_win 37 · test_vret_admin 27 · test_v39_web 61 · test_calendar_cell 114 · test_eungwang 25 · test_eungwang_web 19 · test_notifier_icon 336 · test_past_admin 37 · test_past_archive 29 · test_past_web 69 · test_push_rules 25 · test_read_cache 12 · test_tv_5330 18 · test_year_rollover 38.
+- **라이브**: `main` 푸시 `cb040b7` → `tv.html`·`tv/index.html`·`tv-ver.json` 모두 HTTP 200. 라이브 `TV_VER`=`tv-ver.json`=`tv261214-20261218T143808-11f1bc26fe`(해시 규칙 일치), `/tv/` 내용 `tv.html` 과 동일.
+- Playwright(라이브 페이지 + 시트·API 응답만 12/18 스냅샷 목, 로그인 없음) `tmpwork/tv-today-keep-check/final_verify.py` **FAILS 0**:
+  - 1920×1080: `--k=0.994`(글씨 17.89px), 오늘 2건(김일호·송철섭) 모두 표시·body 안 잘림 없음·`data-hide` 없음, `오늘 2`·`13건`, 가로 넘침·JS 오류 0.
+  - 1280×720: `--k=0.853`(글씨 10.26px), 오늘 2건 모두 표시·잘림 없음, `오늘 2`·`13건`, 가로 넘침·JS 오류 0. `/tv/` 도 동일.
+  - 스크린샷: `tmpwork/tv-today-keep-check/live-tv-today-1920.png`(패널 `live-tv-rescol-1920.png`) · `live-tv-today-1280.png`(`live-tv-rescol-1280.png`).
+
 ## v89 (2026-12-18 14:29) — **관리자 복귀 버튼 4대 390px 한 줄 배치 · '지금' 강조 창 nowWinMin 5단계(웹·TV)** (커밋 `6aca03d` · sw v86 · 화면 2026-12-18 14:29 · tv-ver `tv261214-20261218T142943-e4bcd9cf7a`)
 
 지니(@chrischan 님 개인비서) 요청 2건.
