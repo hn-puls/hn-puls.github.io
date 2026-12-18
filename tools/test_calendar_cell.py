@@ -158,7 +158,7 @@ W.check('크게 모드 글자 크기가 따로 있다', rem(lg_fs) is not None, 
 # 한 줄 글자 수(8·7·5)가 360px 폰 칸(안쪽 41.6·40.2·37.4px)에 들어가는 크기인지
 # 글자당 폭은 Pretendard 실측 ≈ 글자크기 × 0.91 (한글 + letter-spacing -0.03em)
 CAL_ADV = 0.91
-for mode, fs_decl, chars, inner in (('sm', sm_fs, 8, 41.64), ('md', md_fs, 7, 40.16), ('lg', lg_fs, 5, 37.44)):
+for mode, fs_decl, chars, inner in (('sm', sm_fs, 8, 42.0), ('md', md_fs, 7, 41.0), ('lg', lg_fs, 7, 39.0)):
     root_px = {'sm': 14, 'md': 16, 'lg': 19}[mode]
     px = rem(fs_decl) * root_px
     W.check('%s 모드 %d자가 360px 칸 한 줄에 들어간다(글자 %.2fpx · 폭 %.1f ≤ %.1f)' % (
@@ -166,25 +166,27 @@ for mode, fs_decl, chars, inner in (('sm', sm_fs, 8, 41.64), ('md', md_fs, 7, 40
 W.check('좁은 폰(≤340px)용으로 한 단계 더 줄인다',
         rem(media_rule(340, 'html[data-fs="sm"] .gd .labs')) is not None, media_rule(340, 'html[data-fs="sm"] .gd .labs'))
 W.check('좁은 폰 보정은 8자(작게 모드)까지 들어간다',
-        rem(media_rule(340, 'html[data-fs="sm"] .gd .labs')) * 14 * CAL_ADV * 8 <= 35.64,
+        rem(media_rule(340, 'html[data-fs="sm"] .gd .labs')) * 14 * CAL_ADV * 8 <= 39.0,
         rem(media_rule(340, 'html[data-fs="sm"] .gd .labs')))
 W.check('좁은 폰 보정은 7자(중간 모드)까지 들어간다',
-        rem(media_rule(340, 'html[data-fs="md"] .gd .labs')) * 16 * CAL_ADV * 7 <= 34.16,
+        rem(media_rule(340, 'html[data-fs="md"] .gd .labs')) * 16 * CAL_ADV * 7 <= 38.0,
         rem(media_rule(340, 'html[data-fs="md"] .gd .labs')))
-W.check('좁은 폰 보정은 5자(크게 모드)까지 들어간다',
-        rem(media_rule(340, 'html[data-fs="lg"] .gd .labs')) * 19 * CAL_ADV * 5 <= 32.44,
+W.check('좁은 폰 보정은 7자(크게 모드)까지 들어간다',
+        rem(media_rule(340, 'html[data-fs="lg"] .gd .labs')) * 19 * CAL_ADV * 7 <= 36.0,
         rem(media_rule(340, 'html[data-fs="lg"] .gd .labs')))
+W.check('큰글씨(lg) 라벨 글씨는 중간(md)과 같은 px 수준 — 7자가 칸에 들어가는 크기(.31rem=5.89px vs md .39rem=6.24px)',
+        abs(rem(lg_fs) * 19 - 5.89) <= 0.01 and rem(lg_fs) * 19 <= 6.24, [rem(lg_fs), rem(md_fs)])
 gd = rule('.gd')
 W.check('.gd 는 위에서부터 쌓는다(justify-content:flex-start)', 'justify-content:flex-start' in gd, gd)
 W.check('.gd 에서 아래로 밀어 붙이지 않는다(margin-top:auto 없음)', 'margin-top:auto' not in gd, gd)
 W.check('.gd 는 칸 밖으로 넘치지 않는다(min-width:0)', 'min-width:0' in gd, gd)
 W.check('7열은 minmax(0,1fr) 로 칸 폭을 넘지 않는다', 'minmax(0,1fr)' in rule('.grid7'), rule('.grid7'))
 
-# ── 2) 글자 수 제한 — 모드별 8 · 7 · 5, 말줄임표 없음 ───────────
-W.check('소스에 모드별 글자 수표가 있다(8·7·5)',
-        re.search(r'CAL_LAB_CHARS\s*=\s*\{\s*sm:\s*8,\s*md:\s*7,\s*lg:\s*5\s*\}', SRC) is not None, '')
+# ── 2) 글자 수 제한 — 모드별 8 · 7 · 7, 말줄임표 없음 ───────────
+W.check('소스에 모드별 글자 수표가 있다(8·7·7 — 큰글씨도 7자)',
+        re.search(r'CAL_LAB_CHARS\s*=\s*\{\s*sm:\s*8,\s*md:\s*7,\s*lg:\s*7\s*\}', SRC) is not None, '')
 long_text = '체육회송년의밤행사'
-for fs, n, want in (('sm', 8, '체육회송년의밤행'), ('md', 7, '체육회송년의밤'), ('lg', 5, '체육회송년')):
+for fs, n, want in (('sm', 8, '체육회송년의밤행'), ('md', 7, '체육회송년의밤'), ('lg', 7, '체육회송년의밤')):
     got = cut(long_text, fs)
     W.check('%s 모드 — 최대 %d자로 말줄임표 없이 자른다(%s)' % (fs, n, got), got == want and len(got) <= n and '…' not in got, got)
 short_text = '송년회'          # 3자 — 자를 필요 없음
@@ -198,7 +200,7 @@ W.check('칸 글 어디에도 말줄임표(…)를 붙이지 않는다',
 
 # ── 3) 칸 — 최대 3건 + 외 N건, 모드별로 잘린 글 ───────────────
 days3 = {'17': ['3329 박대리 연차', '체육회 송년의 밤', '관광협회 출장']}
-for fs, n in (('sm', 8), ('md', 7), ('lg', 5)):
+for fs, n in (('sm', 8), ('md', 7), ('lg', 7)):
     html = render({'17': days3['17']}, fs=fs)
     c17 = cell_of(html, 17)
     texts = re.findall(r'class="lb[^"]*">([^<]*)<', c17)
@@ -224,9 +226,9 @@ c25 = cell_of(html, 25)
 W.check('공휴일 이름이 첫 줄', 'class="lb hol"' in c25 and c25.find('lb hol') < c25.find('lb ev'), c25)
 W.check('공휴일 줄은 헤더(.hd) 클래스를 쓰지 않는다 — 앱 헤더 서식(회색 상자·아래 선)이 따라오지 않게',
         'lb hd' not in c25 and '.gd .labs .lb.hd{' not in CSS and '.gd .labs .lb.hol{' in CSS, '')
-W.check('공휴일 이름도 5자로 자른다(크게 모드)', '>기독탄신일<' in c25, c25)
+W.check('공휴일 이름도 7자 제한을 받는다(크게 모드 — holShort 뒤 5자 그대로 기독탄신일)', '>기독탄신일<' in c25 and len('기독탄신일') <= 7, c25)
 html = render({'25': []}, holidays={'2026-12-25': '현충일 기념식 및 추모'}, fs='lg')
-W.check('긴 공휴일 이름도 5자 이하로 자른다(말줄임표 없음)', '>현충일 기<' in html and '>현충일…<' not in html, html[html.find('class="lb hol"') - 40:])
+W.check('긴 공휴일 이름도 7자 이하로 자른다(말줄임표 없음)', '>현충일 기념식<' in html and '>현충일…<' not in html, html[html.find('class="lb hol"') - 40:])
 W.check('공휴일 칸은 빨간 숫자 클래스를 유지한다', 'hday' in c25, c25)
 
 # ── 5) 하루 6건 — 시트 그리드에서 6건을 모두 읽는다 ──────────────
@@ -336,9 +338,9 @@ c11 = cell_of(html, 11, '2027-01')
 W.check('일정 3 + 장거리 3 = 6건이면 3줄 + 외 3건',
         lb_texts(c11) == ['연차', '행사', '출장', '외 3건'], lb_texts(c11))
 
-# 글씨 크기 모드별 1줄 글자 수 제한(작게 8 · 중간 7 · 크게 5)이 장거리 예약에도 적용된다
+# 글씨 크기 모드별 1줄 글자 수 제한(작게 8 · 중간 7 · 크게 7)이 장거리 예약에도 적용된다
 long_name = '광주전대병원환자'
-for fs, n, want in (('sm', 8, '광주전대병원환자'), ('md', 7, '광주전대병원환'), ('lg', 5, '광주전대병')):
+for fs, n, want in (('sm', 8, '광주전대병원환자'), ('md', 7, '광주전대병원환'), ('lg', 7, '광주전대병원환')):
     html = render({'20': []}, reserves=[resv('2027-01-20', long_name)], fs=fs, year=2027, month=1)
     c20 = cell_of(html, 20, '2027-01')
     t = lb_texts(c20)
@@ -392,12 +394,12 @@ W.check('공휴일 첫 줄 유지 + 그 뒤 연차 → 회사일정 → 장거�
         lb_texts(c25p) == ['크리스마스', '박대리 연차', '체육회 송년의', '김석'], lb_texts(c25p))
 
 # 글씨 크기 모드(작게·중간·크게)에서도 우선순위 유지, 각 줄은 모드별 글자 수 이하
-for fs, n, sched_want in (('sm', 8, '체육회송년의밤행'), ('md', 7, '체육회송년의밤'), ('lg', 5, '체육회송년')):
+for fs, n, sched_want in (('sm', 8, '체육회송년의밤행'), ('md', 7, '체육회송년의밤'), ('lg', 7, '체육회송년의밤')):
     html = render({'18': ['체육회송년의밤행사', '박대리 연차']}, fs=fs,
                   reserves=[resv('2026-12-18', '김석', '09:00')])
     tt = lb_texts(cell_of(html, 18))
     W.check('%s 모드 — 연차 → 회사일정 → 장거리 순서 유지 · %d자 이하' % (fs, n),
-            tt == [('박대리 연' if fs == 'lg' else '박대리 연차'), sched_want, '김석'] and all(len(x) <= n for x in tt), tt)
+            tt == ['박대리 연차', sched_want, '김석'] and all(len(x) <= n for x in tt), tt)
 
 # 2027년 1월 11일 — 시트에 행사가 연차보다 먼저 적혀 있어도 연차 → 행사 → 장거리(시간순)
 html = render({'11': ['행사', '박대리 연차']}, reserves=jan_res11, year=2027, month=1)
@@ -417,7 +419,15 @@ W.check('모든 주 행 높이를 grid-auto-rows:3.3rem 로 고정(5주·6주·�
         'grid-auto-rows:3.3rem' in rule('.grid7') and 'grid-template-rows:auto' in rule('.grid7'), rule('.grid7'))
 W.check('.gd 칸은 min-height:0 — 행 높이를 그대로 채운다(내용 줄 수로 주가 벌어지지 않음)',
         'min-height:0' in rule('.gd'), rule('.gd'))
-W.check('날짜 숫자 배지 높이 1.26rem(칸 축소에 맞춤)', 'height:1.26rem' in rule('.gd .n'), rule('.gd .n'))
+W.check('날짜 숫자 배지 높이 1.2rem(칸 축소·동그라미 간격 확보에 맞춤)', 'height:1.2rem' in rule('.gd .n'), rule('.gd .n'))
+# 색깔 동그라미(.marks) 아래 라벨 간격 확대(2026-12-18 지시) — 3.3rem 칸을 지키려고 다른 여백에서 덜어냈다
+W.check('색깔 동그라미 아래 라벨 간격을 넓혔다(.gd .labs margin-top:.14rem)',
+        'margin-top:.14rem' in rule('.gd .labs'), rule('.gd .labs'))
+W.check('칸 자체 gap 은 0 · 위아래 여백을 줄여 간격 확보분을 마련',
+        'gap:0' in rule('.gd') and 'padding:.03rem .12rem .01rem' in rule('.gd'), rule('.gd'))
+W.check('라벨 줄높이·줄내 간격을 조금 줄여 4줄(3건+외 N건)도 3.3rem 안에 들어간다',
+        'line-height:1;' in rule('.gd .labs') and 'gap:.01rem' in rule('.gd .labs'), rule('.gd .labs'))
+W.check('행 높이는 그대로 3.3rem 유지', 'grid-auto-rows:3.3rem' in rule('.grid7'), rule('.grid7'))
 W.check('하단 상세 카드(.daybox) 여백도 줄였다', 'margin:.4rem 0 0' in rule('.daybox'), rule('.daybox'))
 W.check('추가/고치기 버튼(.daybox .btn)을 슬림하게(높이 2.38rem)',
         'height:2.38rem' in rule('.daybox .btn'), rule('.daybox .btn'))
