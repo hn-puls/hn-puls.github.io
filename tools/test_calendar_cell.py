@@ -106,14 +106,15 @@ def grid_to_csv(grid):
     return '\n'.join(','.join(cell(v) for v in row) for row in grid)
 
 
-def render(days, holidays=None, sel=None, fs='md', reserves=None, year=2026, month=12):
+def render(days, holidays=None, sel=None, fs='md', reserves=None, year=2026, month=12, wxf=None):
     w = W.Web('index.html')
     w.set('M.today="2026-12-17"; S.calY=%d; S.calM=%d; S.sel=%s; M.reserves=%s; M.holidays=%s;'
-          'M.cals=[{tab:"%d월",year:%d,month:%d,days:%s,boards:[]}]; WXF.days={}; S.fs="%s";'
+          'M.cals=[{tab:"%d월",year:%d,month:%d,days:%s,boards:[]}]; WXF.days=%s; S.fs="%s";'
           % (year, month, ('null' if not sel else '"%d-%02d-%02d"' % (year, month, sel)),
              json.dumps(reserves or [], ensure_ascii=False),
              json.dumps(holidays or {}, ensure_ascii=False),
-             month, year, month, json.dumps(days, ensure_ascii=False), fs))
+             month, year, month, json.dumps(days, ensure_ascii=False),
+             json.dumps(wxf or {}, ensure_ascii=False), fs))
     w.set('renderCal()')
     return w.raw('byId("pCal").innerHTML')
 
@@ -416,5 +417,45 @@ W.check('달력 칸 최소 높이를 3.55rem 이하로 줄였다(6주 달력이 
         gd_height is not None and float(gd_height.group(1)) <= 3.55, gd_height.group(0) if gd_height else '')
 W.check('날짜 숫자 배지 높이 1.4rem(칸 축소에 맞춤)', 'height:1.4rem' in rule('.gd .n'), rule('.gd .n'))
 W.check('하단 상세 카드(.daybox) 여백도 줄였다', 'margin:.5rem 0 0' in rule('.daybox'), rule('.daybox'))
+
+# 상세 카드 — '일정 · 연차 N' / '장거리 예약 N' 소제목 줄을 날짜 헤더 한 줄로 합쳤다(2026-12-18 지시)
+html = render({'17': six}, sel=17, reserves=[resv('2026-12-17', '김석', '09:00')])
+box = html.split('class="daybox"')[-1]
+W.check('상세 카드에 소제목 줄(.sect)을 따로 두지 않는다', 'class="sect"' not in box, box[:500])
+W.check('날짜 헤더 한 줄에 건수 요약(일정 · 연차 6 · 장거리 예약 1)',
+        '<span class="dsum">일정 · 연차 6 · 장거리 예약 1</span>' in box, box[:500])
+W.check('요약은 날짜(.dtl) 오른쪽에 함께 온다', box.find('class="dtl"') < box.find('class="dsum"') < box.find('class="notes"'), box[:500])
+W.check('소제목 없이 항목 줄이 바로 이어진다(6건 + 장거리 1건)',
+        box.count('<li>') == 7 and all(t in box for t in six) and '김석' in box, box.count('<li>'))
+# 장거리 예약만 있는 날 — 요약에도 장거리만, 일정·연차 없음 안내는 그대로
+html = render({'20': []}, reserves=[resv('2027-01-20', '김석', '09:00')], sel=20, year=2027, month=1)
+box20 = html.split('class="daybox"')[-1]
+W.check('장거리만 있는 날 요약은 장거리 예약 1만 표시',
+        '<span class="dsum">장거리 예약 1</span>' in box20 and '일정 · 연차' not in box20.split('class="dsum"')[1].split('</span>')[0], box20[:400])
+W.check('일정 없는 안내(.dx)와 장거리 목록은 그대로', '적힌 일정·연차가 없습니다.' in box20 and '장거리 예약 1' in box20, box20[:400])
+# CSS — 헤더 한 줄 정렬·컴팩트 목록
+W.check('.daybox .dt 는 날짜와 요약을 좌우로 놓는 flex 한 줄',
+        'display:flex' in rule('.daybox .dt') and 'justify-content:space-between' in rule('.daybox .dt'), rule('.daybox .dt'))
+W.check('.daybox .dsum 요약 글씨 규칙이 있다', 'font-size:.72rem' in rule('.daybox .dsum'), rule('.daybox .dsum'))
+W.check('상세 목록은 들여쓰기·점 없이 촘촘히(line-height 1.45 이하)',
+        'list-style:none' in rule('.daybox ul.notes') and 'line-height:1.45' in rule('.daybox ul.notes'), rule('.daybox ul.notes'))
+
+# 상세 카드 오른쪽 위 — 선택한 날의 날씨 이모티콘을 크게(2026-12-18 지시)
+html = render({'23': ['김재성연차']}, sel=23, reserves=[resv('2026-12-23', '강현수', '09:00')], wxf={'2026-12-23': 'rain'})
+box = html.split('class="daybox"')[-1]
+W.check('예보 있는 날은 상세 카드에 큰 날씨 이모티콘(🌧️)을 넣는다',
+        '<span class="dwxi" aria-label="날씨">🌧️</span>' in box and 'class="daybox has-wx"' in html, box[:300])
+html2 = render({'23': ['김재성연차']}, sel=23, wxf={})
+box2 = html2.split('class="daybox"')[-1]
+W.check('예보 없는 날은 날씨 이모티콘 자리를 비워 두지 않는다(has-wx 없음)',
+        'dwxi' not in box2 and 'has-wx' not in box2, box2[:200])
+wx_css = rule('.daybox .dwxi')
+W.check('.daybox 는 날씨 절대 배치의 기준(position:relative)', 'position:relative' in rule('.daybox'), rule('.daybox'))
+W.check('.dwxi 는 오른쪽 위 절대 배치(position:absolute · right · top)',
+        'position:absolute' in wx_css and 'right:' in wx_css and 'top:' in wx_css, wx_css)
+wfs = re.search(r'font-size:\s*([\d.]+)rem', wx_css)
+W.check('.dwxi 는 큰 글씨(1.8rem 이상)', wfs is not None and float(wfs.group(1)) >= 1.8, wx_css)
+W.check('날씨가 있을 때만 날짜 헤더 오른쪽에 자리를 비운다(.daybox.has-wx .dt padding-right)',
+        'padding-right' in rule('.daybox.has-wx .dt'), rule('.daybox.has-wx .dt'))
 
 sys.exit(W.report())

@@ -458,16 +458,21 @@ html[data-theme="dark"] .gd .labs .lb.lv{color:#5CE0A2}
 html[data-theme="dark"] .gd .labs .lb.bs{color:#7FB2FF}
 html[data-theme="dark"] .gd .labs .lb.ev{color:#B9A7FF}
 html[data-theme="dark"] .gd .labs .lb.rv{color:#FFC46B}
-.daybox{margin:.5rem 0 0;background:var(--card);border:1px solid var(--ln);border-radius:1.15rem;box-shadow:var(--sh);padding:.7rem .95rem .78rem}
-.daybox .dt{font-size:1.02rem;font-weight:700;letter-spacing:-.03em}
+.daybox{position:relative;margin:.5rem 0 0;background:var(--card);border:1px solid var(--ln);border-radius:1.15rem;box-shadow:var(--sh);padding:.7rem .95rem .78rem}
+.daybox .dt{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;flex-wrap:wrap;font-size:1.02rem;font-weight:700;letter-spacing:-.03em}
+.daybox .dsum{font-size:.72rem;font-weight:700;color:var(--t3);letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 선택한 날의 날씨 이모티콘 — 상세 카드 오른쪽 위에 크게(세로 높이는 늘리지 않게 절대 배치) */
+.daybox .dwxi{position:absolute;right:.75rem;top:.32rem;font-size:2.1rem;line-height:1;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(15,23,42,.10))}
+.daybox.has-wx .dt{padding-right:2.15rem}
 .daybox .dx{font-size:.8rem;color:var(--t2);margin:.22rem 0 .6rem;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .daybox .dr{display:flex;gap:.6rem;font-size:.86rem;padding:.3rem 0;color:var(--t2);border-top:1px solid var(--ln);letter-spacing:-.01em}
 .daybox .dr:first-of-type{border-top:0}
 .daybox .dr b{color:var(--t1);font-weight:700;font-variant-numeric:tabular-nums;flex:0 0 3rem;letter-spacing:-.02em}
-.daybox ul.notes{margin:.45rem 0 0;padding-left:1rem;font-size:.8rem;color:var(--t2);line-height:1.55}
-.daybox .sect{padding:.5rem 0 .1rem}
+.daybox ul.notes{margin:.4rem 0 0;padding-left:0;list-style:none;font-size:.8rem;color:var(--t2);line-height:1.45}
+.daybox ul.notes.notes-rv{margin-top:.2rem}
+.daybox ul.notes li{flex-wrap:wrap;row-gap:.04rem}
 .daybox .dx:last-of-type{margin-bottom:.2rem}
-.daybox .btn{margin-top:.6rem}
+.daybox .btn{margin-top:.55rem}
 
 /* ── 바텀시트 ── */
 .veil{position:fixed;inset:0;background:rgba(9,14,26,.38);z-index:40;opacity:0;transition:opacity .24s ease}
@@ -8851,8 +8856,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 17:14';
-var HN_SW = 'hn-puls-shell-v94';
+var HN_BUILD = '2026-12-18 17:21';
+var HN_SW = 'hn-puls-shell-v95';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -11288,11 +11293,22 @@ function renderCal() {
     var sp = dateParts(sel), cal2 = calOf(sp.y, sp.m);
     var labels2 = (cal2 && cal2.days && cal2.days[String(sp.d)]) ? cal2.days[String(sp.d)] : [];
     var holSel = M.holidays[sel] || '';
+    /* 그 날 장거리 예약 — 연차를 짤 때 장거리 있는 날을 피할 수 있게 함께 보여 준다 */
+    var rsel = resOn(sel), rlong = [], ri;
+    for (ri = 0; ri < rsel.length; ri++) if (rsel[ri].kind === '장거리') rlong.push(rsel[ri]);
+    /* v95: '일정 · 연차 N' / '장거리 예약 N' 소제목을 따로 줄로 두지 않고 날짜 옆 한 줄에 요약한다
+       — 소제목 두 줄이 차지하던 세로 공간만큼 항목을 더 보여 준다(2026-12-18 사용자 지시). */
+    var dsum = [];
+    if (labels2.length) dsum.push('일정 · 연차 ' + labels2.length);
+    if (rlong.length) dsum.push('장거리 예약 ' + rlong.length);
+    var dwx = wxfIcon(sel);
     /* 이 날짜 칸에는 그 날의 일정·연차만 — 배차 건수·목록은 여기에 두지 않는다 */
-    out.push('<div class="daybox"><div class="dt">' + esc(korDay(sel)) + ' (' + sp.w + ')' +
-      (holSel ? ' <span class="dh">· ' + esc(holSel) + '</span>' : '') + '</div>');
+    out.push('<div class="daybox' + (dwx ? ' has-wx' : '') + '">' +
+      (dwx ? '<span class="dwxi" aria-label="날씨">' + dwx + '</span>' : '') +
+      '<div class="dt"><span class="dtl">' + esc(korDay(sel)) + ' (' + sp.w + ')' +
+      (holSel ? ' <span class="dh">· ' + esc(holSel) + '</span>' : '') + '</span>' +
+      (dsum.length ? '<span class="dsum">' + dsum.join(' · ') + '</span>' : '') + '</div>');
     if (labels2.length) {
-      out.push('<div class="sect">일정 · 연차 ' + labels2.length + '</div>');
       out.push('<ul class="notes">');
       /* 날짜를 고르면 그 날 읽어 온 일정을 빠짐없이 그린다 — 칸에 보이는 3건 뒤의 일정도 여기서 전부 본다 */
       for (i = 0; i < labels2.length; i++) out.push('<li>' + calBadge(labels2[i]) + esc(labels2[i]) + '</li>');
@@ -11300,12 +11316,8 @@ function renderCal() {
     } else {
       out.push('<div class="dx">' + (cal2 ? '적힌 일정·연차가 없습니다.' : '이 달 달력 탭이 없습니다.') + '</div>');
     }
-    /* 그 날 장거리 예약 — 연차를 짤 때 장거리 있는 날을 피할 수 있게 함께 보여 준다 */
-    var rsel = resOn(sel), rlong = [], ri;
-    for (ri = 0; ri < rsel.length; ri++) if (rsel[ri].kind === '장거리') rlong.push(rsel[ri]);
     if (rlong.length) {
-      out.push('<div class="sect">장거리 예약 ' + rlong.length + '</div>');
-      out.push('<ul class="notes">');
+      out.push('<ul class="notes notes-rv">');
       for (ri = 0; ri < rlong.length; ri++) {
         var rl = rlong[ri], rft = [rl.from, rl.to].filter(function (x) { return !!x; }).join(' → ');
         out.push('<li><span class="cbadge rv">장거리</span>' + (rl.time ? esc(padTime(rl.time)) + ' ' : '') + esc(rl.name) +
