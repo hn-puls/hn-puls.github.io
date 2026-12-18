@@ -1,3 +1,48 @@
+## v104 (2026-12-18 19:50) — **3329 기상 알람음 선택 + 10초 뒤 테스트 · 대리 전용 메인 ⏰ 알람/📉 증시 버튼과 확인창 · Apps Script `?action=market`(90초 캐시)** (앱 v2.1.16 · 웹 sw v101→**v102** · 화면 2026-12-18 19:50 · Apps Script v45→**v46** `BUILD v46-2026-12-18a` · APK v2.1.16 빌드 대기)
+
+사용자 지시(추가): "대리 앱에만 주식 코스피 코스닥 확인창도 버튼으로 눌러서 확인하게해라 / 알람도 버튼이 있게해라".
+기존 브리프: 3329 기상 알람의 알람음 선택 + 실기기 「10초 뒤 테스트」.
+
+### 1) 웹 — 대리 전용 버튼·시트 (`index.html`, v102)
+- **메인 배차 상단 액션 줄(`#vbar`, 차량 메모·복귀 옆)**: `roleNow() === '대리'` 일 때만 **`⏰ 알람`(#bMorning)** · **`📉 증시`(#bMarket)** 버튼이 보인다. 다른 직책(관리자·김주임·위주임·팀장·관제용 등)에서는 두 버튼 모두 `hidden`(직접 호출도 `roleNow()` 검사로 무시). 390px에서 차량 메모·복귀·문서·＋와 겹침 0·가로 스크롤 0.
+- **⏰ 알람 시트(`#morningSheet`)**: 다음 알람 예정(`06:20`/`07:20`/꺼짐 사유·다음 알람), ON/OFF(#ms_on), 기상 알람음 선택(#ms_snd_sel), 미리듣기, **`10초 뒤 테스트`(#ms_test)**.
+- **설정 시트 `#set_morning`(대리 전용, v2.1.15 줄 확장)**: 이제 `<div id="set_morning" hidden>` 안에 세 줄 —
+  ① 3329 기상 알람 ON/OFF · ② **기상 알람음**(`#set_morning_snd_sel`, `ds.morning.snd.v1`, 기본 `'0'` = `0. 폰 기본 알람음` + SND_LIST 1~30 모두 31개 · 미리듣기) · ③ **알람 시험**(`#set_morning_test` = 「10초 뒤 테스트」, `#set_morning_test_st` 안내).
+- **알람음 저장/동기화**: `morningSndId()`/`morningSndSet()` — `ds.morning.snd.v1`('0' 또는 1~30, 잘못된 값은 0). `hnNativeMorningSync` 가 `syncMorningAlarm` 뒤 **`HnNative.syncMorningSound(String(sndId))`** 도 호출. `10초 뒤 테스트` → 앱은 **`HnNative.testMorningAlarm(10, sndId)`**, 웹 브라우저는 선택한 소리 미리듣기 + **"10초 뒤에 기상 알람이 울립니다"** 문구/토스트.
+- **📉 증시 시트(`#marketSheet`)**: `?action=market`(아래 v46) 응답으로 **코스피·코스닥·S&P500·나스닥** 현재 지수·전일 종가·등락률(%)·세션 날짜·최근 조회 시각(+캐시 표시)·알림 기준(`-1% / -2% / -3% 하락 시 대리 앱으로 알림` · 한국장 09:00~15:40 · 미국장 매일 08:00)·**새로고침**(`fresh=1`). 하락 카드 파랑·상승 카드 빨강(한국식), -1/-2/-3% 도달 지수는 `-N% 기준 도달` 표시. 직책이 대리일 때만 열리고 `forbidden` 응답은 안내 문구.
+- `SHEET_IDS` 에 `morningSheet`·`marketSheet` 추가(15→17개). `sw.js` CACHE · `HN_SW` · `build.json` `sw` = `hn-puls-shell-v102`, `HN_BUILD`/`build.json` `build` = `2026-12-18 19:50`.
+
+### 2) Android 네이티브 (`android/app`, **v2.1.16 / versionCode 20** — 지니 `publishApks` 빌드 대기)
+- `build.gradle.kts` `versionName = "2.1.16"`, `versionCode = 20`. **app.apk·admin.apk 실물은 아직 v2.1.15** — 지니가 `gradle publishApks` 로 두 APK를 함께 빌드해야 한다.
+  · 빌드 후 `build.json` `apk` 를 `v2.1.16` 으로, `install.html`·`install/index.html` 의 `[data-apk-ver]` 도 `v2.1.16` 으로 올린다. 그 전까지 `test_install_ver.py` 는 build.json apk·설치 표시 = 지난 배포본(v2.1.15), gradle 은 한 패치 앞(v2.1.16)인 '빌드 대기'를 허용한다.
+- **Prefs.kt**: `KEY_MORNING_SND="morning_snd"`(기본 0, 0~30), `morningSoundId()` · `KEY_MORNING_TEST`.
+- **NativeBridge.kt**: `@JavascriptInterface syncMorningSound(sndId: String?)` · **`@JavascriptInterface testMorningAlarm(delaySec: Int, soundId: Int)`** (선택 알람음 저장 → `MorningAlarmManager.scheduleTest(ctx, sec)`).
+- **MorningAlarmManager.kt**: `ACTION_TEST` · `REQ_TEST=7205`(정규 REQ_ALARM=7201 과 분리 — 정규 예약을 덮어쓰지 않음) · **`scheduleTest(ctx, delaySec=10)`** — `System.currentTimeMillis()+delaySec*1000` 에 예약, 정확 알람 권한 없으면 `setExactAndAllowWhileIdle → setAndAllowWhileIdle` 폴백(기존 `arm()` 공통부).
+- **MorningAlarmReceiver.kt**: `ACTION_TEST` 는 알람 ON/OFF 와 무관하게 `MorningAlarmService.start(context, isTest=true)`(정규 재예약 없음). 정규 알람은 이전과 같음.
+- **MorningAlarmService.kt**: `Prefs.morningSoundId()` 에 따라 —
+  · `0` → 기존처럼 `RingtoneManager.getDefaultUri(TYPE_ALARM)`(없으면 `TYPE_NOTIFICATION` → `TYPE_RINGTONE`) MediaPlayer 반복.
+  · `1~9·11~20` → `SoundSynth.render` 로 같은 합성음 PCM → **`SoundSynth.playLoop(..., USAGE_ALARM)`** 로 반복(AudioTrack 반복 쓰기, `PcmLoop.stop()`).
+  · `10` → 진동만(소리 없음). · `21~30` → 내장 `res/raw/v21~v30.mp3` MediaPlayer `USAGE_ALARM` `isLooping=true` 반복.
+  · 진동 반복(`createWaveform(pattern, 0)`) · 전체화면 `MorningAlarmActivity` · 「알람 해제」 · 최대 60분(`MAX_RING_MS`) 모두 그대로. 테스트 알람은 알림 제목 `⏰ 3329 기상 알람 테스트`, 전체화면 사유 `10초 테스트`.
+- **MorningAlarmRule.kt**: 순수 규칙 `soundIdOf(v)`(0 또는 1~30 보정) · `testDelaySec(v)`(0 이하면 10초, 최대 3600초) + `MorningAlarmRuleTest` 케이스 추가.
+- **성공 판정 X**: 이 환경에는 Android SDK/Gradle 이 없어 실제 APK 빌드·실기기 확인은 못 했다(JDK17+kotlinc+스텁으로 컴파일·단위 시험만). 지니가 빌드해야 실기기에서 알람음·10초 테스트가 동작한다.
+
+### 3) Apps Script v46 (`apps-script.gs` · 편집기 Code.gs·PushTrigger.gs 갱신 후 배포 완료)
+- **`?action=market`** — 대리 앱 「📉 증시」 확인창용. `authOk` 필요 · 계정 직책이 정확히 `대리` 가 아니면 `forbidden`(서비스 토큰은 통과). 응답:
+  `{ok:true, at, atIso(+09:00), cached, ttlMs:90000, liveCount, indices:[{key,name,sym,ok,price,prevClose,pct,level,sessionDay,err}…]}`
+  (순서 `ks` 코스피 · `kq` 코스닥 · `sp` S&P500 · `nd` 나스닥 — 기존 `mktFetchQuote_` 재사용).
+- **90초 캐시** 스크립트 속성 `mkt.quote.v1` — 두 번째 호출은 Yahoo 재호출 0(`cached:true`). `fresh=1`(새로고침)은 캐시를 건너뛰되 10초 안에는 재호출하지 않음. 실패한 지수는 직전 캐시 값으로 대신(`stale:true`, `err`), 캐시도 없으면 그 지수만 `ok:false`.
+- 편집기용 `marketApiProbe()` 추가 · **`BUILD = v46-2026-12-18a`**. 편집기에서 `marketApiProbe` 실행(19:37) — 실 Yahoo 4지수 성공: 코스피 `5150.48 -0.06%`, 코스닥 `746.92 +0.47%`, S&P500 `7196.60 +3.19%`, 나스닥 `24420.18 +4.14%`.
+- **배포 v46(2026-12-18 19:38)** — 기존 배포 ID·웹앱 URL 그대로. 라이브 `push_key` → `build:"v46-2026-12-18a"` 확인, `?action=market` 무토큰 → `unauthorized`. 트리거 3종 그대로(`pushTick`·`pushOnChange`·`reserveHidePastRows`).
+
+### 4) 검증
+- **Kotlin**: 전체 main(스텁 제외 3파일) + 단위 시험 10클래스 컴파일 성공 · **61 tests OK** (기존 60 + `morningSoundIdAndTestDelayRules`) — `/workspace/tmpwork/alarmcheck/`.
+- **Python 전체 스위트 30개 파일 0 실패**: 신규 `test_market_api.py` 25 · `test_market_sheet.py` 26 · `test_morning_alarm.py` 116(v2.1.16 케이스 추가) · `test_install_ver.py` 8(빌드 대기 허용) · 나머지 전부 통과.
+- **Playwright 라이브(390px) 30 통과 / 0 실패** (`/workspace/tmpwork/alarmcheck/verify_v102.py`): 대리 메인 ⏰ 알람·📉 증시 버튼 보임·기존 버튼과 겹침 0·가로 스크롤 0, 설정 `#set_morning` 알람음 31개(0. 폰 기본 알람음 기본값)·10초 테스트 버튼·22번 선택 저장, 알람 시트·증시 시트 4지수/등락률/최근 조회/알림 기준/새로고침(fresh=1), 관리자·김주임·위주임·팀장·관제용 두 버튼 완전 hidden.
+- **라이브 일치**: `https://hn-puls.github.io/index.html`·`sw.js`·`build.json` SHA-256 로컬과 MATCH.
+- **스크린샷 `/workspace/downloads/`**: `v102-morning-sound-test-390.png`(설정 #set_morning) · `v102-daeri-main-buttons-390.png`(대리 메인 버튼) · `v102-market-sheet-390.png`(📉 증시 확인창) · `v102-morning-sheet-390.png`(⏰ 알람 시트) · `v102-admin-main-buttons-hidden-390.png`(관리자 숨김 확인).
+- **남은 것**: ① 지니가 `gradle publishApks` 로 v2.1.16 APK(일반·관리자)를 빌드해 커밋 → 그다음 `build.json apk`·설치 페이지 `data-apk-ver` 를 `v2.1.16` 으로. ② 실기기에서 알람음 반복·10초 테스트 확인.
+
 ## 설치 안내 (2026-12-18 19:10) — **APK 최신 버전 v2.1.15 표시** (설치 페이지 `install/index.html`·`install.html` · `build.json` apk 필드 · 웹 화면 sw·build 변경 없음)
 
 - **상단**: 히어로 배지줄 `.hero-badges` 에 `최신 버전 v2.1.15`(흰 배경·파란 테두리, 숫자 파란 굵게) 추가 — 기존 차량 배지와 나란히(340px까지 한 줄, 넘침 0).
