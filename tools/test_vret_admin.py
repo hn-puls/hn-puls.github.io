@@ -51,9 +51,13 @@ def main():
     bar = w.html('vretBarHtml()')
     W.check('관리자 — 전 차량에 복귀 버튼(4개)', bar_vehs(bar) == ['3329', '5988', '3439', '5330'], bar)
     W.check('관리자 — 여러 대는 번호를 붙인 칩(「3329 복귀」)', '3329 복귀' in bar and '5988 복귀' in bar
-            and '3439 <b>13:40</b> 복귀중' in bar and '5330 복귀' in bar, bar)
+            and '3439 복귀' in bar and '5330 복귀' in bar, bar)
+    W.check('관리자 — 복귀중 칩도 「3439 복귀」 그대로(길게 늘리지 않음 · 14:30 복귀중 문구 없음)',
+            '</span>3439 복귀</button>' in bar and '복귀중</button>' not in bar and '<b>' not in bar, bar)
     W.check('관리자 — 여러 칩은 multi 클래스(모바일 한 줄 컴팩트 CSS 적용)', 'class="vretbar multi"' in bar, bar)
     W.check('관리자 — 복귀중 칩은 해제 버튼(data-act=vret, on)', 'class="vretb on" data-act="vret" data-v="3439"' in bar, bar)
+    W.check('관리자 — 복귀중 칩 aria-label·data-ret 에 시각·복귀중 유지(화면 밖 접근성)',
+            'aria-label="3439 13:40 복귀중 · 해제"' in bar and 'data-ret="13:40"' in bar, bar)
 
     # 관리자 — 차량 목록이 비어도 시트·배차표 차량은 모두 보인다
     w.set("""
@@ -80,6 +84,66 @@ def main():
     bar3 = w.html('vretBarHtml()')
     W.check('직원 — 버튼 1개(「복귀」 두 글자, 번호 없음)', bar_vehs(bar3) == ['3329']
             and '>복귀</button>' in bar3 and 'multi' not in bar3, bar3)
+
+    # ── ②-2 복귀중 배너 — 황금빛 카드(「● 3329 14:38 복귀중」), 관리자·직원 모두 ──
+    w = fresh('관리자')
+    w.set("""
+      VEH.list = [{no:'3329'},{no:'5988'},{no:'3439'},{no:'5330'}];
+      M.vehicles = ['3329','5988','3439','5330']; M.cals = [];
+      M.byId = {'2026-12-18': {id:'2026-12-18', vehicles:[{no:'3329',runs:[]},{no:'5988',runs:[]},{no:'3439',runs:[]},{no:'5330',runs:[]}]}};
+      S.date = '2026-12-18'; S.veh = 'all';
+      RET.map = {'3439': {date:'2026-12-18', time:'14:30', at:1, by:'김주임'},
+                 '5988': {date:'2026-12-18', time:'14:38', at:1, by:'김팀장'}};
+    """)
+    bb = w.html('vretBannerHtml()')
+    W.check('배너 — 전체 보기에서 복귀중인 차량 모두(2대)', bb.count('class="vretbn"') == 2, bb)
+    W.check('배너 — 형식 ● 번호 시각 복귀중 (금빛 점 + 번호 + 시각 + 복귀중)',
+            'vretbn-ic' in bb and '<span class="vretbn-no">3439</span>' in bb and
+            '<span class="vretbn-t">14:30</span>' in bb and '<span class="vretbn-w">복귀중</span>' in bb and
+            'aria-label="3439 14:30 복귀중"' in bb, bb)
+    W.check('배너 — 차량 순서(3329·5988·3439·5330)대로 5988 다음 3439',
+            bb.find('data-v="5988"') >= 0 and bb.find('data-v="5988"') < bb.find('data-v="3439"'), bb)
+    w.set("S.veh = '5988';")
+    b1 = w.html('vretBannerHtml()')
+    W.check('배너 — 차량 탭(5988)에서는 그 차량 배너만',
+            b1.count('class="vretbn"') == 1 and 'data-v="5988"' in b1 and 'data-v="3439"' not in b1, b1)
+    w.set("S.veh = '3329';")
+    W.check('배너 — 복귀중 아닌 차량 탭(3329)에서는 배너 없음', w.html('vretBannerHtml()') == '', w.html('vretBannerHtml()'))
+    w.set("S.veh = 'all'; S.date = '2026-12-19';")
+    W.check('배너 — 다른 날짜 배차표에서는 오늘 복귀중 배너를 띄우지 않는다', w.html('vretBannerHtml()') == '', w.html('vretBannerHtml()'))
+    w.set("S.date = '2026-12-18'; RET.map = {'5988': {date:'2026-12-17', time:'14:38', at:1}};")
+    W.check('배너 — 어제 날짜의 복귀 값은 무시', w.html('vretBannerHtml()') == '', w.html('vretBannerHtml()'))
+    w.set("RET.map = {'5988': {date:'2026-12-18', time:'14:38', at:1, by:'김팀장'}};")
+    bx = w.html("busExtras(M.byId['2026-12-18'])")
+    W.check('배너 — busExtras(배차 목록 맨 위)에 포함된다',
+            bx.startswith('<div class="vretbns"') and '5988</span>' in bx, bx)
+
+    # 직원 화면 — 일반 직원에게도 복귀중 배너가 보인다
+    w = fresh('대리')
+    w.set("""
+      VEH.list = [{no:'3329',driver:'박대리'},{no:'5988',driver:'김팀장'},{no:'3439',driver:'김주임'},{no:'5330',driver:''}];
+      M.vehicles = ['3329','5988','3439','5330']; M.cals = [];
+      M.byId = {'2026-12-18': {id:'2026-12-18', vehicles:[{no:'3329',runs:[]},{no:'5988',runs:[]}]}};
+      S.date = '2026-12-18'; S.veh = 'all';
+      __LS['ds.ret.veh.v1'] = '3329';
+      RET.map = {'3329': {date:'2026-12-18', time:'14:38', at:1, by:'박대리'},
+                 '5988': {date:'2026-12-18', time:'14:30', at:1, by:'김팀장'}};
+    """)
+    eb = w.html('vretBannerHtml()')
+    W.check('직원(대리) — 전체 보기에서 복귀중인 다른 차량(5988)까지 황금빛 배너로 보인다',
+            eb.count('class="vretbn"') == 2 and 'data-v="3329"' in eb and 'data-v="5988"' in eb, eb)
+    w.set("S.veh = '5988';")
+    eb2 = w.html('vretBannerHtml()')
+    W.check('직원(대리) — 차량 탭(5988)에서도 그 차량 복귀중 배너 표시',
+            eb2.count('class="vretbn"') == 1 and 'data-v="5988"' in eb2, eb2)
+    w.set("S.veh = 'all';")
+    eb3 = w.html("busExtras(M.byId['2026-12-18'])")
+    W.check('직원(대리) — 배차 목록 맨 위(busExtras)에도 배너 포함',
+            eb3.startswith('<div class="vretbns"') and '3329</span>' in eb3 and '5988</span>' in eb3, eb3)
+    eb4 = w.html('vretBarHtml()')
+    W.check('직원(대리) — 상단 칩은 담당 차량 하나 「복귀」(복귀중이어도 금빛 활성 + 짧은 글자)',
+            eb4.count('data-act="vret"') == 1 and 'class="vretb on"' in eb4 and '복귀중</button>' not in eb4
+            and '>복귀</button>' in eb4, eb4)
 
     # ── ③ 누르기 — 관리자 전 차량 동작 / 직원 제한 ────────────
     w = fresh('관리자')
@@ -163,6 +227,26 @@ def main():
     W.check('CSS — 369px 이하(360px 폰까지) 더 좁힌 규칙 존재(글자 9.8px 상한·패딩 2px)',
             len(small) == 1 and 'min(.6rem,9.8px)' in small[0] and 'padding:0 2px' in small[0],
             small and small[0][:300])
+
+    # ── ④-3 복귀중 배너 CSS — TV 황금빛 카드와 같은 스타일 ──
+    b3 = re.search(r'\.vretbn\{([^}]*)\}', src)
+    blk_b = b3.group(1) if b3 else ''
+    W.check('CSS — .vretbn 황금빛 카드(아이보리 그라디언트·2px 황금 테두리 #D4A42A·둥근 모서리·골드 그림자)',
+            'linear-gradient(180deg,#FFFDF6 0%,#FFF9E8 100%)' in blk_b and 'border:2px solid #D4A42A' in blk_b
+            and 'border-radius' in blk_b and 'rgba(212,164,42' in blk_b and '#5C3D00' in blk_b, blk_b)
+    ic = re.search(r'\.vretbn-ic\{([^}]*)\}', src)
+    W.check('CSS — 왼쪽 골드 도트(.vretbn-ic, 방사형 골드 그라디언트 원)',
+            ic is not None and 'border-radius:50%' in ic.group(1) and 'radial-gradient' in ic.group(1),
+            ic and ic.group(1))
+    wd = re.search(r'\.vretbn-w\{[^}]*border-left[^}]*\}', src)
+    W.check('CSS — 시각과 「복귀중」 사이 골드 세로 구분선(.vretbn-w border-left)',
+            wd is not None and 'border-left:2px solid rgba(212,164,42,.55)' in wd.group(0), wd and wd.group(0))
+    W.check('CSS — 배너 은은한 금빛 맥박(vretPulse) + 동작 줄이기 존중 + 다크 테마',
+            '@keyframes vretPulse' in src and 'prefers-reduced-motion:reduce){.vretbn{animation:none}}' in src and
+            'html[data-theme="dark"] .vretbn{' in src, '')
+    W.check('JS — busExtras 가 맨 앞에 vretBannerHtml() 를 붙인다', 'var html = vretBannerHtml();' in src, '')
+    W.check('JS — 복귀 저장 성공 뒤 배차 탭을 다시 그려 배너를 바로 맞춘다',
+            'applyVRet(res.returns);' in src and "if (S.tab === 'bus' && !SHEET_OPEN) renderBus();" in src, '')
 
     # ── ⑤ 서버 권한 ─────────────────────────────────────────
     can = re.search(r'function vehReturnCan_\(a, no\)\s*\{(.*?)\n\}', GS, re.S)
