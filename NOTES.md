@@ -1,3 +1,35 @@
+## v89 (2026-12-18 14:29) — **관리자 복귀 버튼 4대 390px 한 줄 배치 · '지금' 강조 창 nowWinMin 5단계(웹·TV)** (커밋 `6aca03d` · sw v86 · 화면 2026-12-18 14:29 · tv-ver `tv261214-20261218T142943-e4bcd9cf7a`)
+
+지니(@chrischan 님 개인비서) 요청 2건.
+
+### 1) 관리자 배차 탭 — 차량 복귀 4대 + 차량 메모 + 문서·＋ 390px 한 줄 배치 (`index.html` CSS)
+- **원인**: 390px에서 `차량 메모` 칩(88px) 옆 `.vretbar.multi` 칩 4개(각 77~79px + gap 4.8px)가 한 줄에 안 들어가 `.vbar`(flex-wrap:wrap)가 복귀 칩 줄을 아래로 내리고, 그 안에서도 `5330 복귀`만 둘째 줄로 접혔다(둘째 줄 높이 103px).
+- **수정 — 좁은 폰 컴팩트 CSS**: `@media (max-width:430px)` · `@media (max-width:369px)` 블록 추가(기본 데스크톱 스타일 유지).
+  - `.hdrow.hdact2` 좌우 패딩 12→6px(369px 이하 4px)·gap 3px·`flex-wrap:nowrap`, 오른쪽 `.hact2` 아이콘 23/24px(문서·＋), `gap:2px`.
+  - `.vbar{flex-wrap:nowrap}` — 차량 메모는 한 줄 유지, `.vretbar{flex-wrap:wrap}` 만 자기 안에서 접힘. `.vretb{flex:0 0 auto}` 로 찌그러짐 없음.
+  - `.vretbar.multi .vretb` 패딩 3px(369px 이하 2px)·gap 2px·높이 28px·글자 `min(.64rem,10.2px)`(369px 이하 `min(.6rem,9.8px)`) — 글씨 크기 설정(크게)에서도 px 상한이라 줄이 넘치지 않는다(작게는 rem 대로 더 작아짐). 점(`.vri`) 3px, 차량 메모 칩 높이 28px·패딩 3px·아이콘 11px.
+- **결과(Playwright 라이브 390/375/360 · 크게 글씨 390)**: 복귀 4개 + 차량 메모 + 문서/＋ 모두 같은 세로 중심선 한 줄(행 높이 40px, lg 47.5px), 가로 넘침·겹침·글자 잘림 0, 칩 높이 28px.
+- **복귀중 상태**(5988 누름 → `5988 14:30 복귀중`): 긴 칩은 글자 자르지 않고 `.vretbar` 안에서 `5330 복귀`만 둘째 줄로 접힘(행 60.5px) — 4개 모두 터치 가능·겹침/잘림/가로 넘침 0, 오른쪽 문서/＋ 는 같은 자리. 320px 에서도 3+1 로만 접히고 넘침 없음.
+- **시험**: `tools/test_vret_admin.py` **27/27** (기존 20 + CSS 7: 430px 블록·nowrap·컴팩트 칩·높이/점/아이콘·369px 블록·flex:0 0 auto 등).
+
+### 2) '지금' 강조 시간 창 `nowWinMin(route)` 5단계 — 웹/앱·TV 동일 (`index.html`, `tv.html`, `tv/index.html`)
+- 2026-12-18 지시로 기존 「관내 ±15 · 관외 ±60」 2단계를 5단계로 세분화(최대 ±90 — 서울 등 타 시도는 운행하지 않아 ±120 단계 없음).
+  - ① **해남 읍내(기본) ±15**  ② **해남 면단위 ±20** — `삼산·화산·현산·송지·북평·북일·옥천·계곡·마산·황산·산이·문내·화원` 또는 `~면`
+  - ③ **영암(은광학교·영암 포함)·강진·완도·진도·장흥 ±50**  ④ **목포·무안·신안·나주·함평 ±60**
+  - ⑤ **광주·화순(전대·조대·보훈·밝은안과·보라안과·시립요양원 등)·순천·여수 등 전남 중장거리, 그 밖의 `LONG_PLACES` 장거리 기본 ±90**
+  - 여러 곳이 섞인 구간은 더 넓은 창(`현산 - 목포치과` 60 · `문내 - 광주보훈병원` 90 · `영암 - 광주` 90 · `은광학교 - 목포평화광장→해남` 60). 구현은 `NOW_WIN_IN/MYEON/NEAR/MOKPO/FAR` 상수 + `NOW_MYEON_PLACES·NOW_NEAR_PLACES·NOW_MOKPO_PLACES·NOW_FAR_PLACES` 목록(앱·TV 글자 그대로 동일, `LONG_PLACES` 직접 대조로 `longPlaceHit` 의 은광 우선 규칙과 결과 차이 없음).
+  - `longRunHit` 의 은광학교 제외는 그대로 유지(`longPlaceHit`·`inPlaceHit` 미변경).
+- `tv-ver.json`·`TV_VER` 를 `build_tv.py` 해시 규칙(`TV_VER` → `@@TVVER@@` 내용 sha256 앞10)으로 갱신: `tv261214-20261218T142943-e4bcd9cf7a`, `tv/index.html` 은 `tv.html` 과 같은 내용.
+- **시험**: `tools/test_now_win.py` **37/37** 신규 — 상수 5단계·±120 없음, 5단계 구간 70여 건(실데이터 구간 포함), index·tv 결과 일치, `nowKeys()` 경계값(15/16·20/21·50/51·60/61·90/91), `longRunHit` 은광 제외·`longQueue` 은광 이력 제외 유지, 사용처 확인, `tv/index.html` 동일성.
+
+### 시험·배포·검증
+- 전체 파이썬 시험 15개 통과: test_now_win 37 · test_vret_admin 27 · test_v39_web 61(v86) · test_calendar_cell 114 · test_eungwang 25 · test_eungwang_web 19 · test_notifier_icon 336 · test_past_admin 37 · test_past_archive 29 · test_past_web 69 · test_push_rules 25 · test_read_cache 12 · test_tv_5330 18 · test_tv_fixed 29 · test_year_rollover 38.
+- **라이브**: `main` 푸시 `6aca03d` → `index.html`·`sw.js`·`build.json`·`tv.html`·`tv/index.html`·`tv-ver.json` 모두 HTTP 200. 라이브 `HN_SW=hn-puls-shell-v86`·`HN_BUILD=2026-12-18 14:29`·`CACHE=hn-puls-shell-v86`·`TV_VER`=`tv-ver.json`=`tv261214-20261218T142943-e4bcd9cf7a`(해시 규칙 일치).
+- Playwright(라이브 페이지 + 시트·API 응답만 픽스처 목, 로그인 없음) `tmpwork/vret-oneline-check/final_verify.py` **FAILS 0**:
+  - 웹 390(md·lg)·375·360: 복귀 4버튼 한 줄(top 87.0 / lg 105.6 / 360 96.8 — 모두 한 값), 행 높이 40px(lg 47.5), 차량 메모·문서·＋ 세로 중심 같은 선, 겹침·잘림·가로 넘침 0, 5988 누름 → `5988 14:30 복귀중` set 요청·복귀중 상태 겹침/잘림 0 → 두 번 눌러 clear·원복, 오류 0.
+  - 웹·TV 라이브에서 `nowWinMin` 5단계 70여 건과 `nowKeys` 경계값 모두 기대대로, TV 오류 0, `/tv/` TV_VER 일치.
+  - 스크린샷: `tmpwork/vret-oneline-check/live-admin-vret-one-line-390.png`(전체 `live-admin-vret-one-line-full-390.png`) · `live-admin-vret-reteung-390.png`(전체 `live-admin-vret-reteung-full-390.png`) · `live-admin-vret-one-line-360.png`.
+
 ## v88 (2026-12-18 14:2x) — **고정 운행 요일 태그 항상 표시(웹·TV·관리자) · 달력 칸 순서 연차→회사일정→장거리·중간 7자·말줄임표 제거 · 관리자 차량 복귀 전 차량 버튼** (커밋 `0a91279`·`ed34fc0`·`c7a72bc` · sw v85 · 화면 2026-12-18 14:14 · tv-ver `tv261214-20261218T140948-ca8dff9486`)
 
 지니(@chrischan 님 개인비서) 요청 3건.
