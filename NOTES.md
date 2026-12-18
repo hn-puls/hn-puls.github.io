@@ -1,3 +1,42 @@
+## v101 (2026-12-18 18:15) — **관리자 5·6·8번 — 자주 가는 구간 자동완성 · 출발 전 알림(6단계·해당 차량 담당 직책만·ON/OFF) · 월간 운행 통계 엑셀(.xlsx 5장) · 큰글씨(lg) 차량 탭 겹침 수정** (커밋 `7767d37` · Apps Script v44→**v45** `BUILD v45-2026-12-18a` · 웹 sw v98→**v99** · 화면 2026-12-18 18:03 · v44 증시 알림 코드 유지)
+
+사용자 직접 지시: "5번 6번 8번 관리자모드로 / 568은 실행" · "6번 관내 15분전 알림 보내" · "장거리는 1시간전이다" · "해당차량만 알림 보내라" · "목포 1시간 광주 1시간30분전 / 하지만 출발지가 해남이면 15분준" · "영암은 50분전 알림" · "면단위 20분 읍내 15분전 알림" · "큰글씨버전 차량번호랑 예약 건수랑 색상동그라미 안겹치게해"
+
+### 1) 5번 — 이용자 자주 가는 구간 자동 완성 (관리자 모드 · `index.html`)
+- **데이터**: `favRoutesFor(name, 3)` — `M.recent[이름키]`(서버 `ride_stats` 전체 기록 + `M.days` 를 합친 `buildRideIndex` 결과)에서 취소 아닌 줄의 `splitRoute()` 출발·도착이 다 있는 구간을 `출발|도착` 으로 세어 **상위 3개**(많은 순, 같으면 최근 날짜 순). 이름은 `rideNameKey`(공백·보이지 않는 문자 제거)로 비교해 "김 금 숙"도 같은 사람.
+- **UI**: 배차 추가·수정 시트(`eSheet`) 이름 칸 아래 `#e_routes`, 예약 추가·수정 시트(`rSheet`)에 `#r_routes` — `isAdmin()` 일 때만 `renderFavRoutes()` 가 칩을 그린다(직원에게는 빈칸, `efavr`/`rfavr` 동작도 무시).
+- 칩 문구 `출발 → 도착 · N회`(`.frchip`, `data-f`·`data-t`). 탭하면(`efavr`) 배차 `e_from`/`e_to` + `EDIT.from/to` 를 채우고, 예약(`rfavr`)은 `r_from`/`r_to` 를 채운 뒤 `RES.kindManual=false` + `resKindPaint()` 로 **구분(관내/장거리)까지 자동 재분류**.
+- `e_name`/`r_name` 의 `input`·`focusin`·시트 열기(`fillEditForm`·`openResAdd`·`openResEdit`) 때 갱신.
+
+### 2) 6번 — 출발 전 알림 (서버 `pushTick` → 웹푸시 · 관리자 ON/OFF · `apps-script.gs`·`sw.js`·`index.html`)
+- **규칙 `farRemindRule_(route)`** — 앱 `nowWinMin` 의 지역 표(광주권·목포권·영암권·면 단위)와 같은 6단계, **출발지(`from`)에 '해남' 이 있으면 언제나 15분 우선**:
+  - 출발지 해남(해남읍·해남평동·해남내사리…) → 15분 「⏰ 15분 뒤 출발」 (`rem15h`)
+  - 그 밖의 출발 → 광주·화순·순천·여수 등 **광주권/중장거리 90분** 「⏰ 1시간 30분 뒤 광주권 장거리 출발」 (`rem90`)
+  - → 목포·무안·신안·나주·함평 등 **목포권·기타 장거리 60분** 「⏰ 1시간 뒤 목포권/장거리 출발」 (`rem60`)
+  - → 영암·은광·강진·완도·진도·장흥 **영암권 50분** 「⏰ 50분 뒤 영암권 출발」 (`rem50`)
+  - → 면 단위 관내(화산·현산·문내·산이 등 13개 면) **20분** 「⏰ 20분 뒤 면단위 출발」 (`rem20`)
+  - → 읍내 관내 **15분** 「⏰ 15분 뒤 관내 출발」 (`rem15i`)
+- **`farRemindTick_()`**: 1분 `pushTick` 안에서 오늘 날짜 탭의 **취소 아닌(`cancel` 제외) 배차**를 읽어 `출발 - 지금` 이 규칙 N분 **±5분 창**에 든 줄을 큐(`pushEmit_`)에 넣는다. 보낸 배차는 `far.remind.sent.v1`(`{d, k}`)로 남겨 **당일·배차당 1회**만(시간·이름·규칙이 바뀌면 새 배차 키). `pushTick` 은 `fr` 도 `pushFlush_` 조건에 넣는다.
+- **받는 대상 `farRemindAllows_(sub, veh)`**: `pushVehRules_()` 의 그 차량 규칙에서 `관리자`·`관제용` 을 뺀 **담당 직책만**(`sub.adm` 도 제외) — 3329→**대리**(관리자 아님!) · 5988→**팀장** · 3439→**김주임** · 5330→**위주임**. `pushPullFor_`·`pushPendingFor_` 둘 다 증시(v44 `market`) 분기와 나란히 이 필터를 적용해 다른 차·직책·관리자에게는 가지 않는다.
+- **09~18시 밖(아침 이른 출발)에도 보낸다** — `pushPendingFor_` 의 출발 전 알림 분기는 `onlyTest`(조용한 시간)를 무시하고, `sw.js pushHandle` 도 `m.kind==='remind'` 면 `pushTimeOk_` 밖에도 `pushShow`(전용 tag `hn-puls-remind-`). `sw.js pushText` 는 `REM_TITLE` 표로 같은 제목을 만들고 여러 건이면 「… 외 N건」. 서버 `pushMessage_` 도 같은 제목·본문(`3329 10:00 김금숙 · 현산 - 광주보훈병원`).
+- **관리자 ON/OFF**: 설정은 스크립트 속성 `far.remind.v1`(**없으면 켜짐**). GET `?action=far_remind`(관리자만) → `{on, at, by, rules, win}` · POST `admin` op `far_remind_set`(`on`, `actor`, 활동기록 '알림 설정' 한 줄). 관리자 화면에 새 타일 **「출발 전 알림」**(시계 아이콘) → 상태 배지 켜짐/꺼짐, `알림 끄기/알림 켜기` 버튼, 6단계 안내.
+- ⚠ 현재 라이브 웹푸시 구독은 **관제용 1대뿐**(diag45 확인) — 담당 직책 폰이 웹 알림을 켜야(구독) 이 서버 푸시를 받는다. 네이티브 APK 는 자체 `ReminderRule`(v2.1.0·옛 기준: 읍내 10·목포·영암 50·광주 90·장거리 15분)으로 별도 알림 — 서버 새 기준(6단계)과 다르므로 APK 반영은 후속.
+
+### 3) 8번 — 월간 운행 통계 엑셀 (관리자 모드 · `index.html`)
+- `mstatSheets(RP.data)` → 진짜 `.xlsx` 5장: **요약 · 차량별통계(관내/장거리/날짜 수) · 이용자별통계(차량별 열) · 날짜별통계(날짜×차량·관내/장거리 합계) · 상세내역(날짜·요일·차량·시간·이용자·구간·구분)**. 기존 감사 증빙의 `xlsxBytes()`·`downloadBytes()`(외부 라이브러리 없이 ZIP+OOXML) 재사용.
+- 관리자 새 타일 **「월간 통계 엑셀」** — `admin_month` 월 이동(`rpm`)·`⤓ 월간 운행 통계 .xlsx 내려받기`(`mstatdl`)·시트 5장 미리보기. 파일 이름 `hn-puls-월간통계-YYYYMM.xlsx`.
+
+### 4) 큰글씨(lg) 차량 탭 겹침 수정 (2026-12-18 지시 · `index.html`)
+- 원인: `html[data-fs="lg"]`(루트 19px)에서 `.seg button{flex:1 1 0;min-width:0}` 이 5개 탭을 67.8px 로 줄여 내용(76px)이 버튼 밖으로 넘쳐 다음 차량의 색깔 동그라미와 겹침(390px −5.4px, 360px −11.4px).
+- 수정: `html[data-fs="lg"] .seg:not(.admseg)` 에서 gap .1rem·padding .18rem, 버튼 font-size .72rem·gap .1rem·padding 0 .08rem, `.vc` .56rem, `.dot` .28rem — 5개가 한 줄에 들어가고 겹침 0(실측 내용 간격 390px ≥15.3px, 360px 도 통과·가로 스크롤 없음).
+
+### 5) 시험·배포·검증
+- **전체 24개 스위트 통과 / 실패 0** — 신규 `tools/test_v45_features.py` **97항목**(규칙 12케이스·창 경계 85/95·취소 제외·중복 0·직책별 수신/비수신·관리자 ON/OFF·직원 forbidden·웹 폼/칩·5장 xlsx ZIP 검증·sw.js·lg CSS), `test_market_alert.py` 는 v45 합병에 맞춰 2개 단언 갱신(97 통과), `test_v39_web.py` 버전 v98→v99.
+- **커밋** `7767d37`(v44 `77590a1`·TV 커밋 위로 rebase; `apps-script.gs` pushPullFor_/pushPendingFor_/pushMessage_/pushTick 과 `sw.js` pushText/pushShow 충돌은 v44 증시 분기와 v45 출발 전 알림 분기를 둘 다 남겨 해결). 라이브 GitHub Pages SHA-256 로컬 일치: `index.html 6d055bf8…`, `sw.js f86faa22…`, `build.json c5ea61d3…`(sw `hn-puls-shell-v99`, 빌드 `2026-12-18 18:03`).
+- **Apps Script v45(18:15)** — 같은 웹앱 URL·배포 ID(`AKfycbz…KOTK1r`)·버전 45. 편집기 파일 **Code.gs·Calendar.gs·PushCore.gs·PushTrigger.gs** 갱신(v44 위에), Admin.gs·More.gs·PushCrypto.gs 그대로. 임시 `diag45.gs` 실행 확인 후 삭제 — `BUILD v45-2026-12-18a`, 기본 `on:true`, 규칙 샘플 7개 정확, 수신 판정 `{3329_daeri:true, 3329_admin:false, 3329_team:false, 5988_team:true, 3439_joo:true, 5330_wi:true, gwanje:false, center:false}`, 비밀 누출 없음. 라이브 `push_key` 응답 `build=v45-2026-12-18a`. 트리거 3종 유지(`pushTick` 18:16:30 0% · `reserveHidePastRows` · `pushOnChange` 0%).
+- **라이브 Playwright 390px(관리자) 20 통과 / 0 실패**(`tmpwork/v45deploy/verify_v45_ui.py`): 타일·출발 전 알림 켜짐→끄기(POST `far_remind_set`)→켜기, 월간 통계 실제 내려받기(ZIP/OOXML 5장 확인), 배차·예약 폼 자주 가는 구간 칩 탭→출발·도착 채움. **lg 탭 겹침 10 통과 / 0 실패**(`tmpwork/v45deploy/check_lg_vtabs.py`, 390·360px `getBoundingClientRect` 겹침 0·넘침 0·가로 스크롤 없음).
+- 스크린샷(`/workspace/downloads/`): **`v45-admin-features-568-390.png`**(⑤⑥⑧ 합성), `v45-admin-remind-390.png`, `v45-admin-mstat-390.png`, `v45-favroutes-390.png`, **`v45-lg-vtabs-390.png`**.
+
 ## v100 (2026-12-18 18:09) — **증시 하락(-1/-2/-3%) 알림 「대리」 직책 전용 (Apps Script v44)** (커밋 `77590a1` · Apps Script v43→**v44** · sw.js 증시 알림 시간 제한 해제(캐시 이름 v98 유지) · 웹 sw 버전은 이후 v45 커밋에서 v99)
 
 사용자 직접 지시: "코스피 코스닥 snp 나스닥 1프로 2프로 3프로 빠질때 박대리앱에만 알림설정 해줄수있냐?" · "아니 미국장은 아침 8시에"
