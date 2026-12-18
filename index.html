@@ -83,7 +83,8 @@ svg{display:block}
 }
 .hdrow{display:flex;align-items:center;gap:.4rem;height:3.15rem;padding:0 .75rem}
 /* 둘째 줄 액션 바 — 왼쪽 차량 메모, 오른쪽 전달사항·추가. 좌우 끝선을 헤더와 똑같이 맞춘다. */
-.hdrow.hdact2{height:2.5rem;padding-top:0;padding-bottom:.05rem;gap:.5rem}
+/* 관리자 복귀 칩이 여러 줄로 접힐 수 있어 둘째 줄은 최소 높이만 잡고 늘어나게 둔다(직원 한 줄은 예전 그대로 2.5rem) */
+.hdrow.hdact2{height:auto;min-height:2.5rem;padding-top:.06rem;padding-bottom:.1rem;gap:.5rem;align-items:center}
 .hact2{flex:0 0 auto;display:flex;align-items:center;gap:.14rem;margin-left:auto}
 /* 맨 위 접속 중 닉네임 — 초록 점 + '접속 중 N' + 닉네임 칩(가로로 넘치면 칩만 옆으로 스크롤) */
 .topbar{display:flex;align-items:center;gap:.5rem;padding:.14rem .75rem .2rem;min-width:0}
@@ -938,7 +939,7 @@ html[data-theme="dark"] .notice .ni{color:#FFC078}
 html[data-theme="dark"] .notibar>button{box-shadow:0 2px 8px rgba(0,0,0,.34)}
 
 /* ── 차량 메모 칩 · 복귀 칩 (헤더 둘째 줄 왼쪽) ── */
-.vbar{display:flex;align-items:center;gap:.3rem;min-width:0;overflow:hidden}
+.vbar{display:flex;align-items:center;gap:.3rem;min-width:0;flex:1 1 auto;flex-wrap:wrap}
 .vchip{display:inline-flex;align-items:center;gap:.3rem;height:1.9rem;padding:0 .62rem;border-radius:.62rem;background:var(--card);border:1px solid var(--ln);color:var(--t2);font-size:.78rem;font-weight:650;letter-spacing:-.02em;box-shadow:0 1px 1px rgba(15,23,42,.03);flex:0 0 auto}
 .vchip:active{background:var(--fill)}
 .vchip svg{width:.95rem;height:.95rem;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -946,7 +947,9 @@ html[data-theme="dark"] .notibar>button{box-shadow:0 2px 8px rgba(0,0,0,.34)}
 .vchip .vd{width:.32rem;height:.32rem;border-radius:50%;background:var(--warn);margin-left:.1rem}
 /* 2026-12-16 지시: 복귀 버튼은 차량 메모 옆에 «복귀» 두 글자로 심플하게, 내 담당 차량 것 하나만.
    누르면 그 시각이 서버(veh.return.v1)에 저장되고 관제 TV 그 차량 칸에 「18:12 복귀중」이 뜼다. */
-.vretbar{display:flex;align-items:center;gap:.3rem;min-width:0;flex:0 0 auto}
+.vretbar{display:flex;align-items:center;gap:.3rem;min-width:0;flex:0 1 auto;flex-wrap:wrap}
+/* 관리자처럼 여러 차량 복귀 칩이 한 줄에 다 안 들어가면 다음 줄로 내려가 모두 보이게 한다 */
+.vretbar.multi .vretb{padding:0 .5rem;font-size:.73rem;gap:.22rem}
 .vretb{display:inline-flex;align-items:center;gap:.3rem;height:1.9rem;padding:0 .66rem;border-radius:.62rem;
   background:var(--card);border:1px solid var(--ln);color:var(--t2);
   font-size:.78rem;font-weight:750;letter-spacing:-.02em;box-shadow:0 1px 1px rgba(15,23,42,.03);white-space:nowrap}
@@ -8419,8 +8422,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 14:09';
-var HN_SW = 'hn-puls-shell-v84';
+var HN_BUILD = '2026-12-18 14:14';
+var HN_SW = 'hn-puls-shell-v85';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -9743,11 +9746,33 @@ function vretOf(no) {
   if (!e || e.date !== todayISO()) return null;
   return e;
 }
+/* 복귀 버튼을 그릴 차량 목록.
+   · 직원: 서버(push_key.ret)가 알려 준 내 담당 차량만.
+   · 관리자(isAdmin): 담당 제한을 풀고 차량 목록(VEH.list)·배차표(M.vehicles·지금 날짜 차량)·서버 목록·복귀중인 차량을
+     모두 합쳐 **전 차량**에 버튼을 보여 준다. 서버 ret 이 비거나 일부만 와도(옛 서버·캐시) 빠지지 않게 한다. */
+function vretList() {
+  var mine = retVehs(), out = [], i, k, d, add = function (no) {
+    no = String(no == null ? '' : no).replace(/\s+/g, '');
+    if (/^\d{4}$/.test(no) && indexOf(out, no) < 0) out.push(no);
+  };
+  if (isAdmin()) {
+    for (i = 0; i < ((typeof VEH !== 'undefined' && VEH && VEH.list) || []).length; i++) add(VEH.list[i] && VEH.list[i].no);
+    for (i = 0; i < ((M && M.vehicles) || []).length; i++) add(M.vehicles[i]);
+    d = (M && M.byId && S && S.date) ? M.byId[S.date] : null;
+    if (d && d.vehicles) for (i = 0; i < d.vehicles.length; i++) add(d.vehicles[i] && d.vehicles[i].no);
+    for (i = 0; i < mine.length; i++) add(mine[i]);
+    for (k in RET.map) if (RET.map.hasOwnProperty(k)) add(k);
+    if (!out.length) out = ['3329', '5988', '3439'];
+    return out;
+  }
+  for (i = 0; i < mine.length; i++) add(mine[i]);
+  return out;
+}
 function vretBarHtml() {
-  /* 차량 메모 오른쪽 — 내가 누를 수 있는 차량(서버 push_key.ret)마다 하나.
+  /* 차량 메모 오른쪽 — 내가 누를 수 있는 차량(vretList: 직원은 서버 push_key.ret, 관리자는 전 차량)마다 하나.
      한 대면 「복귀」 두 글자, 관리자처럼 여러 대면 어느 차인지 알아보게 번호를 붙인다(「3329 복귀」).
      날짜와 상관없이 늘 보인다 — 장거리 여부·배차표 날짜를 보지 않는다(2026-12-16 "그냥 누르게 나둬"). */
-  var mine = retVehs(), out = [], i, no, e, multi = mine.length > 1;
+  var mine = vretList(), out = [], i, no, e, multi = mine.length > 1;
   if (!mine.length) return '';
   for (i = 0; i < mine.length; i++) {
     no = mine[i];
@@ -9765,11 +9790,11 @@ function vretBarHtml() {
         '<span class="vri" aria-hidden="true"></span>' + (multi ? esc(no) + ' 복귀' : '복귀') + '</button>');
     }
   }
-  return '<div class="vretbar" aria-label="차량 복귀">' + out.join('') + '</div>';
+  return '<div class="vretbar' + (multi ? ' multi' : '') + '" aria-label="차량 복귀">' + out.join('') + '</div>';
 }
 function vretTap(no) {
   var v = String(no || '').replace(/\s+/g, '');
-  if (!v || retVehs().indexOf(v) < 0) { toast('이 차량의 복귀 버튼을 누를 수 없습니다'); return; }
+  if (!v || vretList().indexOf(v) < 0) { toast('이 차량의 복귀 버튼을 누를 수 없습니다'); return; }
   if (RET.busy) return;
   if (isReadonly()) { toast('읽기 전용 직책입니다 · 복귀 상태를 바꿀 수 없어요'); return; }
   var cur = vretOf(v), op = cur ? 'clear' : 'set';
