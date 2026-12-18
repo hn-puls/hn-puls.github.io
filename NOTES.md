@@ -1,3 +1,30 @@
+## v95 (2026-12-18 16:55) — **관제용 초기비번 오표시 수정(전 계정 해시 1회 재검증·초기비번 8669+숫자4자리로 일치) · 복귀중(vret) 2시간(120분) 자동 해제** (커밋 `3ebcf10` · Apps Script **v43** `BUILD v43-2026-12-18a` · 웹 sw v91→v92 · 화면 2026-12-18 16:45 · TV `tv261214-20261218T164500-bd36ee16b6`)
+
+지니(@chrischan 님 개인비서) 요청: ① `관제용`이 개인 비번으로 바꿨는데도 관리자 화면에 `초기비번(8669)`로 표시 ② `복귀중`(`vret`) 2시간 경과 자동 해제(자정 해제와 먼저 오는 쪽).
+
+### 1) 원인 — 관제용 `default` 오표시 (비번 원문·해시 비노출)
+- 16:40·16:51 편집기 진단(`diag43` → `build v43-2026-12-18a`, 해시 누출 없음): `accounts.v1` 전 계정 `pwState` 와 실제 해시(`86690000~86699999` 대조)는 **100% 일치**했다(관리자·대리·김주임·관제용 `changed` / 센터장·국장·팀장·위주임 `default`).
+- 경위: **16:14:32** 관리자 화면에서 관제용 비번을 바꿨는데, 앱의 `pwIsDefault_` 가 **'8669 로 시작하면 초기 비번'** 으로만 판정해 새 개인 비번이 8669 로 시작하자 `pwdef=1` 을 보냈고 서버가 `default` 로 저장했다. **16:38:17** 관제용이 앱으로 로그인(접속기록)하며 또 `default`·`pwDefaultSeenAt`, **16:38:30** 본인 비번을 8669 로 시작하지 않는 비번으로 바꿔(`self_password`, v41 두 칸 창) `changed` 가 됐다. v42 `pwBackfill_` 은 unknown 만 판정해 잘못된 `default` 를 다시 보지 않았다.
+- **근본 수정**: ① 웹 `pwIsDefault_` 를 `/^8669\d{4}$/`(초기 비번 86690000~86699999)로 좁혀 서버 해시 대조·자동 대조와 같은 기준으로 맞췄다(개인 비번이 우연히 8669 로 시작해도 초기 비번 아님). ② 서버 `pwBackfill_` 에 **1회 전수 재검증** — 세대 표시 `pw.verify.v1`(값 `v43-2026-12-18`)이 없으면 default/changed 계정까지 전부 해시와 다시 대조해 불일치를 바로잡고(잘못된 default → changed) 표시를 남긴다. 그 뒤로는 unknown 계정만 본다(매번 10,000회 연산 없음 — 16:51 실측: 재검증 후 호출 37~38ms, 변경 0건).
+
+### 2) `복귀중`(vret) 2시간(120분) 자동 해제 — 서버·웹·TV 공통
+- **서버 `apps-script.gs`**: `VRET_TTL_MS = 120*60*1000`, `vretAlive_(e, today, now)`(오늘 KST 것이고 `at` 으로부터 2시간 미만이면 살아 있음; `at` 은 13자리 epoch ms 만 시각으로 봄). `vretPrune_`·`vehReturnToday_`·`vehReturnApply`(저장 시 정리)·`pushTick` 안전망이 자정 경과와 2시간 경과 중 먼저 오는 쪽에서 해제·저장소 삭제. 살아있는 기준: `now - at < 2h`(정확히 2시간이면 해제).
+- **웹 `index.html`**: `VRET_TTL_MS`·`vretExpired_` — `vretMap`·`vretOf` 가 2시간 지난 복귀중을 무시, `vretDayTick`(5초 presenceTick·pollTick)이 같은 날이라도 2시간 지난 항목을 RET.map 에서 지우고 칩·배너를 다시 그림.
+- **TV `tv.html`·`tv/index.html`**(바이트 동일): `tvVretExpired`·`tvVretExpire` — `vretOf` 가 2시간 지난 값을 null 로 보고, 1초 `drawClock` 틱이 같은 날에도 2시간 지난 T.vret 을 지우고 다시 그림.
+
+### 3) 시험 (전체 20개 스위트 **1191항목 통과 / 실패 0**)
+- `test_pw_backfill.py` 23 (+4): 전수 재검증이 unknown 3 + 잘못 default(관제용) 1을 바로잡아 4건 변경, 맞게 바뀐 대리·팀장은 유지, 세대 표시 뒤 재호출 0건, 새 unknown 1건만 판정.
+- `test_pw_default.py` 113 (+5): `pwIsDefault_('8669')`·`'8669abc'`·`'8669000'`·`'866900000'` false, `86690005`·`86699999` 등 true.
+- `test_vret_midnight.py` 60 (+21): 서버 — 2시간 직전 유지·정확히 2시간/3시간 해제·vret 조회/presence/tabs/veh_return 저장 시 정리, 앱 — vretMap·vretOf·vretDayTick 같은 날 2시간 해제·applyVRet, TV — vretOf·drawClock 같은 날 2시간 해제.
+- `test_v39_web.py` 61: 웹 v92·`hn-puls-shell-v92` 반영.
+
+### 4) 배포·라이브 검증
+- **Apps Script v43(16:52)** — 같은 웹앱 URL·배포 ID(`AKfycbz…KOTK1r`) 그대로, 버전 43 배포. 편집기 파일 Code.gs·Calendar.gs·Admin.gs 갱신(More.gs·Push*.gs 변경 없음), 임시 진단 파일(`diag43.gs`) 삭제. 트리거 3종 유지(`pushTick` 16:52:30 0% · `pushOnChange` 0% · `reserveHidePastRows`).
+- **라이브 `admin_devices` 응답**(v43 코드, 편집기에서 `doGet` 경유 호출): accounts 8개 — 관리자 `changed`·센터장 `default`·국장 `default`·팀장 `default`·대리 `changed`·김주임 `changed`·위주임 `default`·**관제용 `changed`(16:38:30 변경)**; devices 5대(SM-G986N 관제용 2.1.13 noti 1 · 앱 관리자 2.1.13 noti 0 · 앱 김주임 2.1.10 noti 없음 · 앱 관리자 2.1.11 noti 없음 · 웹푸시 관제용 noti 1); 응답에 해시·토큰 없음. `vret` 저장소 비어 있음(활성 복귀중 0대), `VRET_TTL_MS 7200000`.
+- **GitHub Pages**(`3ebcf10`): `index.html`·`sw.js`·`build.json`·`tv.html`·`tv/index.html`·`tv-ver.json` 라이브 SHA-256 = 로컬. `HN_BUILD 2026-12-18 16:45`·`hn-puls-shell-v92`·TV_VER 일치.
+- **Playwright 라이브 검증 26 OK / 0 FAIL**(`tmpwork/v43deploy/verify_v43_ui.py`): 관리자 390px — 직책 8행·`미확인` 0, **관제용 `비번 바뀜 완료`(16:38 변경)+`구독중`, `초기비번` 아님**, 관리자 16:05 변경·알림 꺼짐, 대리 16:04 변경, 김주임 개인 비번 변경됨+구독중, 센터장·국장·팀장·위주임 초기비번(8669)+기록 없음, SM-G986N 관제용 카드 온라인+구독중; TV 1920×1080 자동 로그인·로그아웃 버튼 회귀 정상.
+- **스크린샷(`/workspace/downloads/`)**: `v43-admin-devices-gwanzeyong-390.png`(관제용 행), `v43-admin-devices-full-390.png`, `v43-admin-pwsum-390.png`, `v43-admin-pwsum-top-390.png`, `v43-tv-*.png`.
+
 ## v94 (2026-12-18 16:35) — **전체 직책 비번 상태 서버 대조(unknown 즉시 판정) · 구버전 APK 구독 표시 보완 · TV 관제용 자동 로그인(12/18 하루) + 로그아웃 버튼** (커밋 `9b9db97` · Apps Script **v42** `BUILD v42-2026-12-18a` · 웹 sw v90→v91 · 화면 2026-12-18 16:21 · TV `tv261214-20261218T162126-1d9951b330`)
 
 지니(@chrischan 님 개인비서) 긴급 요청(김주임 등이 `미확인`·`기록 없음`으로 뜸) + 추가 지시(TV 관제용 자동 로그인 · 12/18 하루 제한 · 기존 세션 유지 · 로그아웃 버튼).
