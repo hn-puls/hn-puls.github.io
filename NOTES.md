@@ -1,3 +1,30 @@
+## v87 (2026-12-18 13:5x) — **달력 칸 장거리 예약 라벨 표시 · 메뉴 하단 버전 정보(웹 v83 · 설치 APK v)** (커밋 `da68abe` · sw v83 · 화면 2026-12-18 13:45 · 앱 v2.1.14)
+
+지니(@chrischan 님 개인비서) 요청 2건. 달력 날짜 칸에 `예약현황` 장거리 예약이 주황 점만 보이고 글씨가 없던 버그와, 메뉴(설정) 맨 아래 현재 버전 표시.
+
+### 1) 달력 칸 장거리 예약 라벨 (`index.html`)
+- **원인**: `renderCal()` 이 `calCellLabels(labels, hol)` 로 달력 시트(`M.cals[].days`)의 일정·연차 라벨만 읽었고, `M.reserves` 의 장거리 예약은 `calMarks()` 의 주황 점(`i.rv`)에만 쓰였다. 그래서 장거리 예약만 있는 날(4·6·14·18·19·20일)은 점만 보였다.
+- **수정**: `calLongLabels(iso)` — 그 날 `예약현황` 의 `kind === '장거리'` 줄 이름을 시간순으로 뽑는다(관내 제외·빈 이름 제외). `calCellLabels(labels, hol, far)` 가 **일정·연차 라벨 뒤에 장거리 예약 이름 라벨**을 합쳐 그린다.
+  - 라벨은 이용자 이름(예: `김석`·`양기호`), `span.lb.rv` 주황색 계열(`#B54708`, 다크 `#FFC46B` — `.cbadge.rv` 와 같은 색). 시간·구간은 날짜를 누르면 아래 상자의 장거리 예약 목록에 그대로 전문(예: `09:00 김석 해남평동 → 광주전대병원`).
+  - 기존 규칙 유지: 글씨 크기별 1줄 글자 수(작게 8 · 중간 6 · 크게 5, `calCut`)로 자르고, 공휴일 이름 다음에 일정·연차 + 장거리 예약을 **합쳐 최대 3줄**, 4건부터 마지막 줄 `외 N건`. 한 줄 고정(nowrap/ellipsis)·칸 밖 넘침 없음.
+  - 주황 점(`i.rv`)은 그대로. 장거리 예약이 있는 11일은 연차 라벨(lv 초록) + 장거리 라벨 2줄(rv 주황) = 3줄(양기호 8:30 → 홍영묘 9:10).
+- `sw.js` `hn-puls-shell-v83`, `build.json` `2026-12-18 13:45`/v83, `index.html` `HN_BUILD`/`HN_SW` 맞춤.
+
+### 2) 메뉴(설정) 맨 아래 버전 정보 (`index.html` + `android/`)
+- 설정 시트(`#setSheet`) 맨 아래 회사 안내 밑에 **버전 정보** 줄(`#set_verrow`) 추가.
+  - 웹 브라우저: `웹 v83 · 빌드 2026-12-18 13:45` 한 줄(`#set_ver`). APK 버전 줄(`#set_ver_app`)은 숨김 — 오류 없이 웹 버전만.
+  - 안드로이드 앱(WebView): `HnNative.appVersion()` 을 읽어 `앱 v2.1.13` 처럼 설치된 APK 버전을 위에 한 줄 더 표시(`hnAppVersion_()` — 이미 `v` 로 시작하거나 공백이 있어도 정리, 값이 비거나 브리지 오류면 조용히 숨김). `startApp()` 과 설정을 열 때마다 `hnVerPaint_()` 로 다시 그린다. 새 화면 준비 문구(`→ … 준비됨`)도 기존처럼 웹 줄 뒤에 붙는다.
+- **Android**: `NativeBridge.appVersion()` — 기존 `BuildConfig.VERSION_NAME` 반환에 더해 값이 비면 `PackageManager.getPackageInfo().versionName` 으로 한 번 더 읽는다(Android 13+ `PackageInfoFlags` 분기). dev 하트비트(`appv=`)·알림음 판정이 쓰는 값이라 `v` 없이 숫자(`2.1.14`)만 돌려준다.
+  - `android/app/build.gradle.kts` **versionCode 18 · versionName "2.1.14"**(다음 APK 빌드용 — 저장소 루트 `app.apk`/`admin.apk` 바이너리는 이 환경에서 다시 빌드하지 않았다. 지니/빌드 쪽에서 `gradle publishApks`). `tools/test_notifier_icon.py` 의 versionCode/versionName 기대값도 18/2.1.14 로 갱신.
+
+### 시험·배포·검증
+- `tools/test_calendar_cell.py` **102/102** — 장거리 라벨 신규 38항목(2027-01 4·6·14·18·19·20일 단독, 11일 연차+장거리 시간순, 관내 제외, 일정2+장거리2 / 일정3+장거리3 3줄 초과 `외 1건`·`외 3건`, sm/md/lg 8·6·5자 제한 및 잘림, 상자 전문 유지, CSS `.lb.rv` 색·다크 색).
+- `tools/test_v39_web.py` **61/61** — 메뉴 하단 버전 정보 신규 14항목(웹 전용·APK 줄 숨김, `HnNative.appVersion` 2.1.14→`앱 v2.1.14`, `v`/공백 정리, 빈 값·브리지 오류 fallback, 준비 문구, sw.js/build.json/HN_SW/HN_BUILD 일치).
+- 기존 파이썬 시험 13개 모두 통과(`test_notifier_icon.py` 336항목 포함). `NativeBridge.kt` 는 kotlinc 2.0.21 + 스텁으로 컴파일·`appVersion()` 실행 확인(`2.1.14`).
+- **라이브 배포**: `hn-puls.github.io` `main` 푸시 `da68abe` → `index.html`·`sw.js`·`build.json` HTTP 200, 라이브 `HN_SW=hn-puls-shell-v83`, `HN_BUILD=2026-12-18 13:45`.
+- Playwright(390×844, dpr2, 모바일, 라이브 페이지 + 시트 응답만 공개 시트 스냅샷으로 대체 — 로그인 없이 확인): 2027년 1월 `4·6·14·18·19·20` 칸 이름 라벨·주황 점, `11` 칸 `박대리 연차`+`양기호`+`홍영묘` 3줄, 모든 라벨 `scrollWidth <= clientWidth`(잘림 0)·칸 안, 가로 넘침 없음, 콘솔·페이지 오류 0. 메뉴 하단 브라우저 `웹 v83 · 빌드 …` / 앱(WebView) `앱 v2.1.13`+`웹 v83` 확인.
+  - 스크린샷: `tmpwork/cal-long-check/cal-2027-01-390.png` · `cal-2027-01-pcal-390.png` · `menu-version-browser-390.png` · `menu-version-app-390.png`
+
 ## v86 (2026-12-18 11:48) — **5대 개선: 지난스케줄(앱연동) 분리·자동 이관 · 달력 공휴일 중복 제거 · 연결 끊김 경고 · 평일 09:00~18:00 외 절전 · 관리자 폰별 알림 현황** (앱 v2.1.13 · versionCode 17 · Apps Script 버전 39 · 커밋 `f7f009c`)
 
 지니(@chrischan 님 개인비서) 요청 5건. 유지 항목(`3329` vs `5330` 규칙 · 예약현황 2행 `김석` · `5330` 차량 메모 · TV 4대 동시 운행)은 건드리지 않았다.
