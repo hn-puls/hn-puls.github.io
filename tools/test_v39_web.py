@@ -198,13 +198,13 @@ LD.map = {}; loadAll(true);""")
     # 일반 웹 브라우저 — HnNative 없음: 웹 버전만, 오류 없이
     w.set("window.HnNative = undefined; hnVerPaint_();")
     vweb = w.val("byId('set_ver').textContent")
-    check('웹 브라우저 — 웹 버전 표시(웹 v92 · 빌드)',
-          vweb.startswith('웹 v92') and '빌드' in vweb and '준비됨' not in vweb, vweb)
+    check('웹 브라우저 — 웹 버전 표시(웹 v93 · 빌드)',
+          vweb.startswith('웹 v93') and '빌드' in vweb and '준비됨' not in vweb, vweb)
     check('웹 브라우저 — APK 버전 줄은 숨김',
           w.val("byId('set_ver_app').hidden") is True and w.val("byId('set_ver_app').textContent") == '',
           w.val("byId('set_ver_app').textContent"))
     check('웹 버전은 HN_SW·HN_BUILD 와 같다',
-          w.val("HN_SW") == 'hn-puls-shell-v92' and w.val("HN_BUILD") in vweb, vweb)
+          w.val("HN_SW") == 'hn-puls-shell-v93' and w.val("HN_BUILD") in vweb, vweb)
 
     # 안드로이드 앱(WebView) — HnNative.appVersion() 이 있으면 앱 버전도 함께
     w.set("window.HnNative = { isNativeApp: function(){ return true; }, appVersion: function(){ return '2.1.14'; } }; hnVerPaint_();")
@@ -212,7 +212,7 @@ LD.map = {}; loadAll(true);""")
           w.val("byId('set_ver_app').textContent") == '앱 v2.1.14' and w.val("byId('set_ver_app').hidden") is False,
           w.val("byId('set_ver_app').textContent"))
     check('앱(WebView) — 웹 버전도 함께 표시',
-          w.val("byId('set_ver').textContent").startswith('웹 v92') and '빌드' in w.val("byId('set_ver').textContent"),
+          w.val("byId('set_ver').textContent").startswith('웹 v93') and '빌드' in w.val("byId('set_ver').textContent"),
           w.val("byId('set_ver').textContent"))
     w.set("window.HnNative = { isNativeApp: function(){ return true; }, appVersion: function(){ return ' v2.1.13 '; } }; hnVerPaint_();")
     check('앱 버전이 이미 v 로 시작하거나 공백이 있어도 깔끔하게(앱 v2.1.13)',
@@ -221,7 +221,7 @@ LD.map = {}; loadAll(true);""")
     check('앱 버전이 비어 있으면 APK 줄을 숨긴다', w.val("byId('set_ver_app').hidden") is True)
     w.set("window.HnNative = { isNativeApp: function(){ return true; }, appVersion: function(){ throw new Error('x'); } }; hnVerPaint_();")
     check('브리지가 오류를 내도 웹 버전은 그대로 보인다',
-          w.val("byId('set_ver_app').hidden") is True and w.val("byId('set_ver').textContent").startswith('웹 v92'))
+          w.val("byId('set_ver_app').hidden") is True and w.val("byId('set_ver').textContent").startswith('웹 v93'))
     # 새 화면 준비 문구는 그대로
     w.set("window.HnNative = undefined; hnPendingBuild_ = '2026-12-19 09:00'; hnVerPaint_();")
     check('새 화면이 준비되면 웹 버전 줄에 이어서 안내',
@@ -231,8 +231,65 @@ LD.map = {}; loadAll(true);""")
     # 스크립트·빌드 파일 버전과 화면 상수 일치
     swjs = open(os.path.join(os.path.dirname(HERE), 'sw.js'), encoding='utf-8').read()
     bjson = json.load(open(os.path.join(os.path.dirname(HERE), 'build.json'), encoding='utf-8'))
-    check('sw.js 캐시 이름 = HN_SW', "'hn-puls-shell-v92'" in swjs and bjson.get('sw') == 'hn-puls-shell-v92', bjson)
+    check('sw.js 캐시 이름 = HN_SW', "'hn-puls-shell-v93'" in swjs and bjson.get('sw') == 'hn-puls-shell-v93', bjson)
     check('build.json 빌드 = HN_BUILD', bjson.get('build') == w.val("HN_BUILD"), bjson)
+
+    # ── 7. 관리자 모드에서는 첫 화면 「배차 알림 켜기」 단추를 그리지 않는다 (2026-12-18 지시) ──
+    check('첫 화면 「배차 알림 켜기」 단추(#noti_bar) 마크업은 직원 화면용으로 그대로 있다',
+          'id="noti_bar"' in src_line and 'id="noti_bar_btn"' in src_line and 'data-act="notihome"' in src_line)
+    hs = src_line[src_line.find('function notiHomeShow'):src_line.find('function notiHomeBusy')]
+    sy = src_line[src_line.find('function notiHomeSync'):src_line.find('function notiHomeTap')]
+    check('notiHomeShow 가 관리자 모드에서는 단추를 그리지 않는다', 'isAdmin()' in hs, hs[:200])
+    check('notiHomeSync 가 관리자 모드에서는 바로 숨김 상태로 끝난다', 'if (isAdmin()) return;' in sy, sy[:300])
+
+    # 네이티브 앱(APK) 경로 — 관리자는 권한 상태와 무관하게 숨김, 직원은 기존대로 표시
+    wa = W.Web('index.html')
+    wa.set("window.HnNative = { isNativeApp: function(){ return true; }, notifStatus: function(){ return 'default'; } }; STARTED = true;")
+    wa.login('관리자')
+    wa.set("notiHomeSync();")
+    check('관리자(앱) — 알림 미허용이어도 배차 알림 켜기 단추 숨김', wa.val("__ELS['noti_bar'].hidden") is True,
+          wa.val("__ELS['noti_bar'].hidden"))
+    wa.set("notiHomeShow(true);")
+    check('관리자(앱) — 직접 켜더라도 배차 알림 켜기 단추는 숨김', wa.val("__ELS['noti_bar'].hidden") is True)
+    wa.set("window.HnNative.notifStatus = function(){ return 'granted'; }; notiHomeSync();")
+    check('관리자(앱) — 알림 허용 상태여도 단추 숨김', wa.val("__ELS['noti_bar'].hidden") is True)
+    for role in ('대리', '김주임', '위주임', '팀장'):
+        wa.login(role)
+        wa.set("window.HnNative.notifStatus = function(){ return 'default'; }; notiHomeSync();")
+        check(role + '(앱) — 배차 알림 켜기 단추 그대로 표시', wa.val("__ELS['noti_bar'].hidden") is False)
+    wa.set("window.HnNative.notifStatus = function(){ return 'granted'; }; notiHomeSync();")
+    check('대리(앱) — 앱 알림이 이미 허용이면 단추 숨김(기존과 동일)', wa.val("__ELS['noti_bar'].hidden") is True)
+    wa.set("notiHomeShow(false);")
+    check('대리(앱) — notiHomeShow(false) 는 숨김', wa.val("__ELS['noti_bar'].hidden") is True)
+
+    # 웹 브라우저 경로 — 알림 미구독 상태에서 관리자는 숨김, 직원은 표시
+    wb = W.Web('index.html')
+    wb.set("""Notification = { permission: 'granted' };
+navigator.serviceWorker = { getRegistration: function(){ return Promise.resolve({ pushManager: { getSubscription: function(){ return Promise.resolve(null); } } }); } };
+window.PushManager = function(){};
+__LS['ds.push.cap.v1'] = '1';
+STARTED = true;""")
+    wb.login('관리자')
+    wb.set("notiHomeSync();")
+    check('관리자(웹) — 알림 미구독 상태여도 배차 알림 켜기 단추 숨김', wb.val("__ELS['noti_bar'].hidden") is True,
+          wb.val("__ELS['noti_bar'].hidden"))
+    wb.login('대리')
+    wb.set("notiHomeShow(false); notiHomeSync();")
+    check('대리(웹) — 알림 미구독이면 배차 알림 켜기 단추 표시', wb.val("__ELS['noti_bar'].hidden") is False,
+          wb.val("__ELS['noti_bar'].hidden"))
+    wb.set("""navigator.serviceWorker = { getRegistration: function(){ return Promise.resolve({ pushManager: { getSubscription: function(){ return Promise.resolve({ endpoint: 'https://push.example/abc' }); } } }); } };
+notiHomeSync();""")
+    check('대리(웹) — 이미 구독 중이면 단추 숨김(기존과 동일)', wb.val("__ELS['noti_bar'].hidden") is True)
+
+    # 관리자 탭 폰별 알림 연결 현황(관리자 · 알림 꺼짐)은 그대로 유지
+    wb.login('관리자')
+    wb.set("""DEV.ok = true; DEV.at = 1;
+DEV.list = [{id:'ad1', kind:'apk', label:'앱 관리자', role:'관리자', adm:true, vehicles:[], appv:'2.1.13', noti:0,
+  lastMs: Date.parse('2026-12-18T16:05:00+09:00'), at: Date.parse('2026-12-18T16:05:00+09:00'), online:false}];
+DEV.accounts = [{role:'관리자', isAdmin:true, pwState:'changed', pwChangedAt: Date.parse('2026-12-18T16:05:00+09:00')}];""")
+    dh = wb.html("devicesAdmHtml()")
+    check('관리자 탭 폰별 현황 — 관리자 기기 「알림 꺼짐」 표시는 그대로',
+          '앱 관리자' in dh and '알림 꺼짐' in dh and '관리자 (관리자)' in dh, dh[:240])
 
     return W.report()
 

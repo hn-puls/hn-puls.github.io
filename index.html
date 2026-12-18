@@ -8707,6 +8707,7 @@ function notiCap(cb) {
    설정(⚙️)까지 들어가지 않아도, 로그인하고 처음 보는 화면에서 단추 하나로
    권한 요청 → pushManager.subscribe → 서버 등록까지 한 번에 끝낸다.
      · 이 기기가 이미 구독 중이면 단추를 그리지 않는다(화면을 차지하지 않게 사라진다).
+     · 관리자 모드(isAdmin())에서는 그리지 않는다(2026-12-18 지시 — 직원 화면에만 보인다).
      · 서버 푸시가 아직 준비되지 않았거나(?action=push_key 실패) · /tv 관제판 ·
        알림을 지원하지 않는 폰 · 알림을 거절한 폰이면 그리지 않는다.
      · 설정에서 직접 끈 기기(ds.push.off.v1)는 다시 권하지 않는다 — 켜고 싶을 때 설정에서 켜면 된다.
@@ -8717,6 +8718,7 @@ var NOTI_HOME_TX = '배차 알림 켜기';
 function notiHomeShow(on) {
   var bar = byId('noti_bar');
   if (!bar) return;
+  if (isAdmin()) on = false;           /* 관리자 모드 — 「배차 알림 켜기」 단추를 그리지 않는다(2026-12-18 지시) */
   bar.hidden = !on;
 }
 function notiHomeBusy(on) {
@@ -8728,6 +8730,7 @@ function notiHomeBusy(on) {
 function notiHomeSync() {
   notiHomeShow(false);
   notiHomeBusy(false);
+  if (isAdmin()) return;               /* 관리자 모드 — 「배차 알림 켜기」 단추 없음(2026-12-18 지시) */
   if (isNativeApp()) {
     if (!STARTED) return;
     notiHomeShow(nativeNotifStatus() !== 'granted');
@@ -8848,8 +8851,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 16:45';
-var HN_SW = 'hn-puls-shell-v92';
+var HN_BUILD = '2026-12-18 17:05';
+var HN_SW = 'hn-puls-shell-v93';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
