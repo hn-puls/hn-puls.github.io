@@ -99,6 +99,14 @@ def main():
     W.check('⑤ 색 — 5330 보라(4)', w.raw("vcol('5330')") == 4, w.raw("vcol('5330')"))
     w.set('T.vehs = [{no:"5330", driver:"위주임", color:2}];')
     W.check('⑤ 차량 목록(vehicles.v1) 값이 이긴다', w.raw("vcol('5330')") == 2, w.raw("vcol('5330')"))
+    # 실제 vehicles.v1 모양 — 5330 이 목록에 있지만 담당 칸이 비어 있다
+    w.set('T.vehs = [{no:"3329", driver:"박대리", color:1}, {no:"5988", driver:"김팀장", color:2}, {no:"3439", driver:"김주임", color:3}, {no:"5330", driver:"", color:1}];')
+    W.check('⑤ 목록의 담당이 비어도 5330 → 위주임', w.raw("drvOf('5330')") == '위주임', w.raw("drvOf('5330')"))
+    W.check('⑤ 목록의 담당이 있으면 그 이름', w.raw("drvOf('5988')") == '김팀장', w.raw("drvOf('5988')"))
+    w.set('T.grid = %s;' % json.dumps(GRID, ensure_ascii=False))
+    w.set('drawCols();')
+    h2 = w.raw("document.getElementById('cols').innerHTML")
+    W.check('⑤ 실제 목록 모양에서도 5330 헤더에 위주임', '5330' in h2 and '위주임' in h2, h2[:200])
 
     return W.report()
 

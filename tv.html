@@ -1571,7 +1571,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261218T091038-7d92aeb40b';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261218T091721-a0185b8a94';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -3223,7 +3223,14 @@ function runHtml(r, cls, sec) {
 /* 차량 담당(vehicles.v1 의 driver) — 3329 박대리 · 5988 김팀장 · 3439 김주임 */
 function drvOf(no) {
   var n = String(no || ''), i;
-  for (i = 0; i < (T.vehs || []).length; i++) if (String(T.vehs[i].no) === n) return String(T.vehs[i].driver || '');
+  /* 서버 차량 목록(vehicles.v1)의 담당 이름이 **비어 있으면** 아래 기본값으로 넘어간다
+     (5330 처럼 목록에 번호만 있고 담당이 빈 차량도 이름이 붙게 — 2026-12-18) */
+  for (i = 0; i < (T.vehs || []).length; i++) {
+    if (String(T.vehs[i].no) !== n) continue;
+    var d = String(T.vehs[i].driver || '');
+    if (d) return d;
+    break;
+  }
   if (n === '3329') return '박대리';
   if (n === '5988') return '김팀장';
   if (n === '3439') return '김주임';
