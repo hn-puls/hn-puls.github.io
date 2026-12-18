@@ -137,7 +137,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v36-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v38-2026-12-18b';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -573,6 +573,45 @@ function resetAccounts() {
 /* 편집기 전용 — 지금 계정 목록(해시·토큰 없이) */
 function checkAccounts() { return accountsPublic(); }
 
+/* ═══════════ 읽기 응답 단기 캐시 (v38, 2026-12-18) ═══════════
+   왜 필요한가 — 앱·TV 는 탭 하나를 5~30초마다 읽고, 웹앱은 화면을 열 때마다 **모든 탭**을 한 번씩
+   읽는다(탭 1개 = doGet 1회). 그래서 같은 탭을 몇 초 사이에 여러 번 읽는다.
+   자주 바뀌지 않는 탭(달력·입력셀·공휴일)은 60~120초, 지난 날짜 탭은 20초,
+   오늘 날짜 탭은 3초, 예약현황은 5초만 담아 두었다가 그대로 돌려준다.
+   ── 무효화 ──  시트를 고치는 요청(doPost)이 성공하면 바뀐 세대(read.gen)를 새로 적는다.
+   읽기 키에 세대가 들어 있으므로 그 순간 모든 옛 캐시가 통째로 무효가 된다(지운 키를 따로 찾지 않는다).
+   ⇒ 적은 즉시 다음 읽기에 보이고, 적은 사람이 없으면 같은 탭을 다시 세지 않는다.
+   Tab 값은 CSV 그대로(보통 수십 KB) — CacheService 한도(100KB)를 넘으면 담지 않고 그냥 계산한다. */
+var READ_CACHE_PREFIX = 'read.v1.';
+var READ_GEN_KEY = 'read.gen';
+var TABS_CACHE_PREFIX = 'tabs.v1.';
+
+function readGen_() {
+  try {
+    var c = CacheService.getScriptCache(), g = c.get(READ_GEN_KEY);
+    return g ? g : '0';
+  } catch (err) { return '0'; }
+}
+
+/* 시트를 고친 뒤 한 번 — 읽기 캐시 세대를 바꿔 옛 캐시를 통째로 무효로 만든다 */
+function readCacheBust_() {
+  try { CacheService.getScriptCache().put(READ_GEN_KEY, String(Date.now()), 21600); } catch (err) { /* 무시 */ }
+  return true;
+}
+
+/* 이 탭을 몇 초 담아 둘까 — 이름으로 종류를 알아 짧게/길게 나눈다 */
+function readCacheSec_(tabName) {
+  var nm = normText(tabName);
+  if (!nm) return 0;
+  if (nm === RESERVE_TAB) return 5;                       /* 예약현황 — 앱이 자주 본다 */
+  if (nm === LOG_TAB) return 30;                          /* 활동기록 — 관리자만, 천천히 */
+  if (nm.indexOf('입력셀') >= 0 || nm === HOLIDAY_TAB) return 120;   /* 연락처·공휴일 — 거의 안 바뀐다 */
+  if (nm.indexOf('달력') >= 0 || /\d{2,4}\s*년\s*\d{1,2}\s*월/.test(nm)) return 60;   /* 달력 탭 */
+  var d = dateFromTabName(nm);
+  if (d) return (d === kstToday()) ? 3 : 20;              /* 오늘 탭은 아주 짧게, 지난·미래 탭은 20초 */
+  return 20;
+}
+
 /* ═══════════ 읽기 (앱이 시트를 바로 읽어 간다) ═══════════ */
 
 function doGetMain(e) {
@@ -586,19 +625,42 @@ function doGetMain(e) {
       return out(calEnsure({ year: p.year, month: p.month }));
     }
     if (p.action === 'tabs') {
+      /* 탭 목록은 15초 담아 둔다 — 앱·TV 여러 기기가 같은 목록을 30초마다 읽어도 시트를 한 번만 연다.
+         탭이 생기거나 숨겨지는 쪽(sheet_add/sheet_del/hide_past)은 readCacheBust_ 로 이 세대를 바꾼다. */
+      var __gen = readGen_(), __ck = TABS_CACHE_PREFIX + __gen;
+      try {
+        var __hit = CacheService.getScriptCache().get(__ck);
+        if (__hit) {
+          var __o = JSON.parse(__hit);
+          if (__o && __o.tabs) return out({ ok: true, tabs: __o.tabs, vret: vehReturnToday_(), cached: true });
+        }
+      } catch (errTC) { /* 캐시가 없거나 깨졌으면 아래에서 새로 센다 */ }
       calAutoEnsure_();
       try { reserveEnsureOnce_(); } catch (errR) { /* 예약현황을 못 만들어도 목록은 준다 */ }
       try { longTailDaily_({}); } catch (errL) { /* 장거리 3건 표를 못 고쳐도 목록은 준다 */ }
       try { hidePastDateTabs_(false); } catch (errT) { /* 숨김 실패해도 목록은 준다 */ }
-      return out({ ok: true, tabs: tabNames(), vret: vehReturnToday_() });
+      var __names = tabNames();
+      try { CacheService.getScriptCache().put(__ck, JSON.stringify({ tabs: __names, at: Date.now() }), 15); } catch (errTP) { /* 무시 */ }
+      return out({ ok: true, tabs: __names, vret: vehReturnToday_() });
     }
     if (p.action === 'vret') return out({ ok: true, date: kstToday(), returns: vehReturnToday_() });
     if (p.action === 'vehicles') return out({ ok: true, vehicles: vehiclesLoad() });
     if (p.action === 'read') {
+      var __ttl = readCacheSec_(p.tab), __k = '', __c = null;
+      if (__ttl > 0) {
+        try {
+          var __cc = CacheService.getScriptCache(), __g = readGen_();
+          __k = READ_CACHE_PREFIX + __g + '.' + p.tab;
+          __c = __cc.get(__k);
+          if (__c != null) return ContentService.createTextOutput(__c).setMimeType(ContentService.MimeType.CSV);
+        } catch (errC) { __c = null; }
+      }
       var grid = tabGrid(p.tab);
       if (grid === null) return out({ ok: false, error: 'tab not found: ' + p.tab });
       statMaybeSave(p.tab, grid);            /* 읽을 때마다 그 날짜 스냅샷을 최신으로 (지워진 탭 대비) */
-      return ContentService.createTextOutput(csvFromGrid(grid)).setMimeType(ContentService.MimeType.CSV);
+      var __csv = csvFromGrid(grid);
+      if (__ttl > 0 && __k) { try { CacheService.getScriptCache().put(__k, __csv, __ttl); } catch (errPut) { /* 100KB 초과 등 — 담지 않고 그냥 돌려준다 */ } }
+      return ContentService.createTextOutput(__csv).setMimeType(ContentService.MimeType.CSV);
     }
     if (p.action === 'presence') return out(presencePing(p.nick, p.auth, p.ver, p.editing));
     if (p.action === 'access') return out(accessPing(p.role, p.auth));
@@ -1009,17 +1071,21 @@ function doPost(e) {
     if (body.action === 'self_password') return out(selfPassword(body));
     /* 읽기 전용 계정은 시트를 쓰지 않는다 — 열기도 전에 거절한다 */
     if (readonlyTok(body.auth)) return out({ ok: false, error: 'readonly' });
-    if (body.action === 'dispatch') return out(applyDispatch(body));
-    if (body.action === 'calendar' && body.op === 'ensure') {
+    var res = null;
+    if (body.action === 'dispatch') res = applyDispatch(body);
+    else if (body.action === 'calendar' && body.op === 'ensure') {
       if (!adminOk(body.auth, body.ver) && !isServiceTok_(body.auth)) return out({ ok: false, error: 'forbidden' });
-      return out(calEnsure(body));
+      res = calEnsure(body);
     }
-    if (body.action === 'calendar') return out(applyCalendar(body));
-    if (body.action === 'vehicle') return out(vehicleNoteSet(body));
-    if (body.action === 'veh_return') return out(vehReturnApply(body));
-    if (body.action === 'reserve') return out(reserveApply(body));
-    if (body.action === 'contact') return out(contactApply(body));
-    return out({ ok: false, error: 'action' });
+    else if (body.action === 'calendar') res = applyCalendar(body);
+    else if (body.action === 'vehicle') res = vehicleNoteSet(body);
+    else if (body.action === 'veh_return') res = vehReturnApply(body);
+    else if (body.action === 'reserve') res = reserveApply(body);
+    else if (body.action === 'contact') res = contactApply(body);
+    else return out({ ok: false, error: 'action' });
+    /* 시트를 건드렸으면 읽기 캐시를 비운다 — 적은 즉시 다음 ?action=read 에 보인다 */
+    try { readCacheBust_(); } catch (errBust) { /* 캐시를 못 비워도 쓰기는 끝났다(수명이 짧다) */ }
+    return out(res);
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -1113,7 +1179,6 @@ function logText(v) {
   }
   return s;
 }
-
 function appendLog(ss, actor, kind, where, detail) {
   try {
     var sh = activityTab();
@@ -1567,6 +1632,9 @@ function hidePastDateTabs_(force) {
     var d = dateFromTabName(nm);
     if (!d) continue;
     if (d >= out.today) { if (!hid) out.kept.push(nm); continue; }
+    /* 이미 숨은 탭은 그리드를 읽지 않는다 — 숨긴 지난 탭이 쌓일수록 이 훑기가 무거워지기 때문이다.
+       (2026-12-18 v38 — doGet 타임아웃 줄이기) */
+    if (hid) { out.skipped.push([nm, 'already_hidden']); continue; }
     var grid = null;
     try { grid = sh.getDataRange().getDisplayValues(); } catch (err4) { continue; }
     if (!gridVehHeader(grid)) { out.skipped.push([nm, 'not_dispatch']); continue; }
@@ -1577,12 +1645,12 @@ function hidePastDateTabs_(force) {
     }
     /* 스냅샷을 못 남겼는데 배차가 있으면 숨기지 않는다(기록을 잃지 않게) */
     if (!hasSnap && gridRunCount_(grid) > 0) { out.skipped.push([nm, 'snapshot_failed']); continue; }
-    if (hid) { out.skipped.push([nm, 'already_hidden']); continue; }
     try {
       sh.hideSheet();
       out.hidden.push(nm);
     } catch (err6) { out.skipped.push([nm, 'hide_failed']); }
   }
+  if (out.hidden.length) { try { readCacheBust_(); } catch (errHB) { /* 목록 캐시는 15초짜리라 곧 맞는다 */ } }
   if (cache) { try { cache.put(HIDE_CACHE, String(Date.now()), HIDE_EVERY_SEC); } catch (err7) { /* 무시 */ } }
   return out;
 }
@@ -2465,7 +2533,6 @@ function applyCalendar(b) {
 /* ═══════════ 긴급 한 줄 공지 (notice.v1) ═══════════
    관리자가 계정 화면에서 등록·수정·삭제한다(빈 글자 = 삭제). 모든 직원 앱은 5초마다 부르는
    presence 응답에 함께 실려 오는 이 값으로 헤더 아래 배너를 그린다. 시트는 건드리지 않는다. */
-
 function clipText(v, n) {
   var s = normText(v);
   return s.length > n ? s.slice(0, n) : s;
@@ -2563,6 +2630,8 @@ function vehiclesSave(list) {
   try {
     PropertiesService.getScriptProperties().setProperty(VEH_PROP,
       JSON.stringify({ v: 1, list: list, updatedAt: stampNow() }));
+    /* 차량 목록이 바뀌면 알림 규칙도 바로 다시 만든다(추가·번호 변경·삭제·담당 변경이 즉시 반영) */
+    try { pushRulesBust_(); } catch (errB) { /* 규칙 캐시를 못 지워도 목록은 저장됐다 */ }
     return true;
   } catch (err) { return false; }
 }
@@ -2584,6 +2653,8 @@ function vehicleAdmin(b) {
     if (list.length >= 8) return { ok: false, error: 'vehicle_limit' };
     list.push({ no: no, color: vehColor_(b.color), driver: vehDriver_(b.driver) });
     if (!vehiclesSave(list)) return { ok: false, error: 'save_failed' };
+    /* 예전에 지웠던 번호를 다시 넣으면 알림도 살아난다(지운 목록에서 뺀다) */
+    vehUnretire_(no);
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '차량 추가', no, '차량 목록에 추가');
     return { ok: true, op: op, vehicles: list, no: no };
   }
@@ -2599,6 +2670,17 @@ function vehicleAdmin(b) {
     list[idx] = { no: nn, color: vehColor_(b.color != null ? b.color : list[idx].color),
       driver: (b.driver != null) ? vehDriver_(b.driver) : vehDriver_(list[idx].driver) };
     if (!vehiclesSave(list)) return { ok: false, error: 'save_failed' };
+    /* 번호가 바뀌면 알림 규칙도 따라간다 — 옛 번호는 지우고(알림 중지), 새 번호는 옛 번호의 직책을 물려받는다.
+       2026-12-18 (v38) — 앱을 다시 깔지 않아도 새 번호 폰이 그대로 받는다. */
+    if (nn !== old) {
+      var carry = pushRulesOfNo_(old).concat(vehExtraLoad_()[old] || []);
+      var ex = vehExtraLoad_();
+      for (j = 0; j < carry.length; j++) if (carry.indexOf(carry[j]) !== j) carry.splice(j--, 1);
+      if (carry.length) ex[nn] = carry; else delete ex[nn];
+      vehExtraSave_(ex);
+      vehRetire_(old);
+      vehUnretire_(nn);
+    }
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '차량 변경', old, (nn !== old ? (old + ' → ' + nn) : '색 변경'));
     return { ok: true, op: op, vehicles: list, no: nn, was: old };
   }
@@ -2618,6 +2700,10 @@ function vehicleAdmin(b) {
     if (list.length <= 1) return { ok: false, error: 'vehicle_last' };
     list.splice(k, 1);
     if (!vehiclesSave(list)) return { ok: false, error: 'save_failed' };
+    /* 지운 차는 알림도 멈춘다(기본 표에 있던 번호라도) — 다시 넣으면 살아난다 */
+    vehRetire_(del);
+    var exd = vehExtraLoad_();
+    if (exd[del]) { delete exd[del]; vehExtraSave_(exd); }
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '차량 삭제', del, '차량 목록에서 삭제');
     return { ok: true, op: op, vehicles: list, no: del };
   }
@@ -3220,10 +3306,14 @@ function reserveNoteScan_(today) {
     if (sheetProtected_(nm)) continue;            /* 달력·입력셀·예약현황·로그 */
     d = dateFromTabName(nm);
     if (!d || d < from) continue;                 /* 날짜 탭이 아니거나 너무 지난 탭 */
-    try { grid = sh.getDataRange().getDisplayValues(); } catch (err) { continue; }
+    /* O~R열만 읽는다 — 탭 전체(배차 표·서식)를 읽지 않아 느린 탭에서도 가볍다(2026-12-18 v38) */
+    var __last = 0;
+    try { __last = sh.getLastRow(); } catch (errLR) { __last = 0; }
+    if (__last < 1) continue;
+    try { grid = sh.getRange(1, RESERVE_NOTE_COL0, __last, RESERVE_NOTE_COLS).getDisplayValues(); } catch (err) { continue; }
     for (j = 0; j < grid.length; j++) {
       row = grid[j] || [];
-      for (k = RESERVE_NOTE_COL0 - 1; k < RESERVE_NOTE_COL0 - 1 + RESERVE_NOTE_COLS && k < row.length; k++) {
+      for (k = 0; k < RESERVE_NOTE_COLS && k < row.length; k++) {
         v = normText(row[k]);
         if (!v || v.length > 80) continue;
         p = reserveNoteParse_(v);
@@ -3589,7 +3679,6 @@ function reserveDriverLeaves_(iso) {
   }
   return out;
 }
-
 function reserveApply(b) {
   var op = normText(b && b.op), sh, rows, hit, actor = normText(b && b.actor);
   if (op === 'add') {
@@ -4575,10 +4664,13 @@ function calHolidayMap_() {
   return map;
 }
 
-/* 그 달 달력 탭의 이름 — 올해는 '12월달력', 다른 해는 '27년 02월' (지금 쓰는 규칙 그대로) */
+/* 그 달 달력 탭의 이름 — 2026년(앱 시작 해)은 '12월달력', 2027년부터는 '27년 02월'.
+   2026-12-18 (v38) 연도 전환 점검 — 예전에는 '올해'를 이름에 해를 쓰지 않았는데,
+   해가 바뀌면 2027년 1월이 '1월달력' 이 되어 2028년 1월과 이름이 겹친다(그때 '(2028)' 을 붙이게 된다).
+   그래서 2027년부터는 해를 이름에 박아 둔다 — 이미 쓰고 있는 '27년 01월'·'27년 02월' 과도 같은 규칙이다.
+   (2026년 탭은 이미 만들어진 이름 그대로 두고, 다시 만들 때도 '12월달력' 으로 만든다) */
 function calTabName_(year, month) {
-  var t = kstToday(), curY = parseInt(t.slice(0, 4), 10);
-  if (year === curY) return month + '월달력';
+  if (year <= 2026) return month + '월달력';
   var yy = String(year).slice(2);
   return yy + '년 ' + (month < 10 ? '0' + month : String(month)) + '월';
 }
@@ -4898,7 +4990,6 @@ function removeCalendarTrigger() {
 }
 
 function calDailyEnsure() { return calEnsure({}); }
-
 /* @PART push — 이 줄부터 끝까지는 편집기에서 Push.gs 파일 하나로 붙인다 */
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -4937,12 +5028,16 @@ var PUSH_KEEP_MS = 20 * 60 * 1000;   /* 이보다 오래된 알림은 폰에 띄
 var PUSH_GAP_MS = 12000;       /* 연달아 넣을 때 알림이 도배되지 않게 두 번 사이 간격 */
 var PUSH_CURVE = null;         /* P-256 곡선 상수(BigInt) — 처음 쓸 때 만든다 */
 
-/* ── 차량별 알림 대상 (직책) ──────────────────────────────────────────────
+/* ── 차량별 알림 대상 (직책) — 기본 표 ─────────────────────────────────
    예약·배차 알림은 그 차량을 맡은 계정에만 간다 — 다른 직책 폰은 울리지 않는다.
      3329 → 관리자(ADMIN_ROLE) 또는 대리
      5988 → 김팀장(직책에 '팀장' 이 들어가는 계정)
      3439 → 김주임(직책에 '김주임' 이 들어가는 계정)
-   여기 없는 차량은 아무에게도 알리지 않는다(새 차량이 생기면 이 표에 한 줄 더한다). */
+     5330 → 위주임(직책에 '위주임' 이 들어가는 계정)
+   이 표는 **기본값**이다. 실제로 쓰는 표는 pushVehRules_() 가 만든다 —
+   차량 관리(vehicles.v1)에 담당이 적힌 차량은 담당 이름에서 직책을 뽑아 자동으로 잇는다.
+   그래서 관리자가 [차량 관리]에서 차량을 새로 넣거나 담당을 고치면 앱을 다시 깔지 않아도
+   그 차의 알림이 담당 폰으로 간다. 차량 목록에서 지운 차는 알림도 함께 멈춘다. */
 var PUSH_VEH_RULES = [
   { no: '3329', role: '관리자' },
   { no: '3329', role: '대리' },
@@ -4951,29 +5046,211 @@ var PUSH_VEH_RULES = [
   { no: '5330', role: '위주임' }
 ];
 
+/* 실제 알림 규칙 — {no, roles:[직책패턴,…]} 목록. 한 실행에서는 한 번만 계산하고(memo),
+   실행이 바뀌어도 60초는 스크립트 캐시에서 꺼내 쓴다(구독 × 차량마다 다시 계산하지 않게).
+   차량 관리자가 차를 넣고·고치고·지우면 pushRulesBust_() 가 캐시를 지워 즉시 반영한다. */
+var PUSH_RULES_CACHE = 'push.rules.v1';
+var PUSH_RULES_MEMO = null;
+var PUSH_RULES_TTL = 60;          /* 초 — 캐시에 담아 두는 시간(관리자 수정은 bust 로 즉시) */
+
+function pushRulesBust_() {
+  PUSH_RULES_MEMO = null;
+  try { CacheService.getScriptCache().remove(PUSH_RULES_CACHE); } catch (err) { /* 캐시가 없어도 그냥 계산 */ }
+  return true;
+}
+
+/* 담당 이름 → 직책 패턴. 계정 직책 목록에 있는 이름을 먼저 찾고('박대리' → '대리', '위주임' → '위주임'),
+   맞는 직책이 없으면 이름 그대로 둔다(그 이름을 직책에 넣은 계정만 받는다). */
+function pushDriverRoles_(no, drv) {
+  var out = [], d = normText(drv).replace(/\s+/g, ''), rs, i, r;
+  if (!d) return out;
+  try { rs = roleNames(); } catch (err) { rs = []; }
+  for (i = 0; i < rs.length; i++) {
+    r = normText(rs[i]).replace(/\s+/g, '');
+    if (r && d.indexOf(r) >= 0 && out.indexOf(r) < 0) out.push(r);
+  }
+  /* 3439 담당의 다른 이름(김재성)도 직책표에 있으면 함께 본다 */
+  var alias = DRV_ALIAS[String(no == null ? '' : no)] || [];
+  for (i = 0; i < alias.length; i++) {
+    r = normText(alias[i]).replace(/\s+/g, '');
+    if (r && d.indexOf(r) >= 0 && out.indexOf(r) < 0) out.push(r);
+  }
+  if (!out.length) out.push(d);
+  return out;
+}
+
+/* ── 차량 알림 규칙의 보조 저장소 (차량 관리 화면과 함께 움직인다) ───────
+   veh.rules.v1   { '3333': ['관리자','대리'], … }   번호를 바꿔 온 차가 물려받은 직책
+   veh.retired.v1 ['3439', …]                        차량 목록에서 지운 번호(기본 표에 있어도 알리지 않는다)
+   차량 목록(vehicles.v1)은 앱·TV 가 그대로 읽으므로 건드리지 않고 따로 둔다. */
+var VEH_EXTRA_PROP = 'veh.rules.v1';
+var VEH_RETIRED_PROP = 'veh.retired.v1';
+
+function vehExtraLoad_() {
+  var out = {};
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(VEH_EXTRA_PROP);
+    if (!raw) return out;
+    var o = JSON.parse(raw), k, i, arr, list;
+    for (k in o) {
+      if (!o.hasOwnProperty(k) || !/^\d{4}$/.test(k)) continue;
+      arr = (Object.prototype.toString.call(o[k]) === '[object Array]') ? o[k] : [];
+      list = [];
+      for (i = 0; i < arr.length; i++) {
+        var r = normText(arr[i]).replace(/\s+/g, '');
+        if (r && list.indexOf(r) < 0) list.push(r);
+      }
+      if (list.length) out[k] = list;
+    }
+  } catch (err) { /* 없으면 빈 표 */ }
+  return out;
+}
+
+function vehExtraSave_(o) {
+  try { PropertiesService.getScriptProperties().setProperty(VEH_EXTRA_PROP, JSON.stringify(o || {})); } catch (err) { /* 무시 */ }
+  try { pushRulesBust_(); } catch (err2) { /* 무시 */ }
+}
+
+function vehRetiredLoad_() {
+  var out = [];
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(VEH_RETIRED_PROP);
+    if (raw) {
+      var o = JSON.parse(raw), i;
+      if (Object.prototype.toString.call(o) === '[object Array]') {
+        for (i = 0; i < o.length; i++) if (/^\d{4}$/.test(normText(o[i]))) out.push(normText(o[i]));
+      }
+    }
+  } catch (err) { /* 없으면 빈 목록 */ }
+  return out;
+}
+
+function vehRetiredSave_(list) {
+  try { PropertiesService.getScriptProperties().setProperty(VEH_RETIRED_PROP, JSON.stringify(list || [])); } catch (err) { /* 무시 */ }
+  try { pushRulesBust_(); } catch (err2) { /* 무시 */ }
+}
+
+/* 차량 목록에서 지운 번호 — 알림 규칙에서 뺀다(지운 차의 폰이 계속 울리지 않게) */
+function vehRetire_(no) {
+  no = vehNo_(no);
+  if (!no) return false;
+  var list = vehRetiredLoad_();
+  if (list.indexOf(no) < 0) { list.push(no); vehRetiredSave_(list); }
+  return true;
+}
+
+/* 다시 넣은 번호 — 지운 목록에서 빼 알림을 살린다 */
+function vehUnretire_(no) {
+  no = vehNo_(no);
+  if (!no) return false;
+  var list = vehRetiredLoad_(), out = [], i, ch = false;
+  for (i = 0; i < list.length; i++) {
+    if (list[i] === no) { ch = true; continue; }
+    out.push(list[i]);
+  }
+  if (ch) vehRetiredSave_(out);
+  return ch;
+}
+
+/* 번호 하나의 기본 표 규칙(관리자·대리 등) */
+function pushRulesOfNo_(no) {
+  var out = [], i, x;
+  for (i = 0; i < PUSH_VEH_RULES.length; i++) {
+    x = PUSH_VEH_RULES[i];
+    if (x.no === no && out.indexOf(x.role) < 0) out.push(x.role);
+  }
+  return out;
+}
+
+/* 지금 쓰는 알림 규칙 — 세 가지를 합친다.
+   ① 기본 표(PUSH_VEH_RULES)의 번호별 직책
+   ② 차량 목록(vehicles.v1)의 담당 이름에서 뽑은 직책('박대리' → '대리')
+   ③ 번호를 바꿔 온 차가 물려받은 직책(veh.rules.v1)  ← 번호만 바뀌고 담당·관리자 알림은 이어진다
+   · 차량 목록에서 지운 번호(veh.retired.v1)는 ①·③ 을 모두 거부한다 — 지운 차는 알림도 멈춘다.
+   · 목록에 없고 지운 적도 없는 기본 표 번호(예: 5330)는 그대로 살려 둔다 — 알림이 통째로 빠지지 않게
+   · 목록을 못 읽었을 때(빈 목록)는 기본 표를 그대로 쓴다. */
+function pushVehRules_() {
+  if (PUSH_RULES_MEMO) return PUSH_RULES_MEMO;
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (err) { cache = null; }
+  if (cache) {
+    try {
+      var raw = cache.get(PUSH_RULES_CACHE);
+      if (raw) {
+        var got = JSON.parse(raw);
+        if (got && got.list && got.list.length) { PUSH_RULES_MEMO = got.list; return PUSH_RULES_MEMO; }
+      }
+    } catch (err2) { /* 깨진 캐시는 무시하고 다시 만든다 */ }
+  }
+  var list = [], extra = {}, retired = [], i, j, x, pats;
+  try { list = vehiclesLoad(); } catch (err3) { list = []; }
+  try { extra = vehExtraLoad_(); } catch (err4) { extra = {}; }
+  try { retired = vehRetiredLoad_(); } catch (err5) { retired = []; }
+  var out = [], seen = {};
+  function addRule(no, roles) {
+    var k = 0, o = null;
+    for (k = 0; k < out.length; k++) if (out[k].no === no) o = out[k];
+    if (!o) { o = { no: no, roles: [] }; out.push(o); }
+    for (k = 0; k < roles.length; k++) if (roles[k] && o.roles.indexOf(roles[k]) < 0) o.roles.push(roles[k]);
+  }
+  for (i = 0; i < list.length; i++) {
+    var no = vehNo_(list[i] && list[i].no);
+    if (!no || seen[no]) continue;
+    seen[no] = 1;
+    if (retired.indexOf(no) >= 0) continue;      /* 지운 차 — 목록에 다시 생겼을 때만 산다 */
+    addRule(no, pushRulesOfNo_(no));
+    addRule(no, extra[no] || []);
+    pats = pushDriverRoles_(no, list[i] && list[i].driver);
+    addRule(no, pats);
+  }
+  /* 목록에 아직 없는 기본 표 번호 — 지운 적이 없으면 계속 알린다 */
+  for (j = 0; j < PUSH_VEH_RULES.length; j++) {
+    x = PUSH_VEH_RULES[j];
+    if (seen[x.no] || retired.indexOf(x.no) >= 0) continue;
+    seen[x.no] = 1;
+    addRule(x.no, pushRulesOfNo_(x.no));
+  }
+  if (!out.length) {                     /* 차량 목록도 기본 표도 못 읽었다 — 그래도 알림이 살아 있게 */
+    for (j = 0; j < PUSH_VEH_RULES.length; j++) addRule(PUSH_VEH_RULES[j].no, pushRulesOfNo_(PUSH_VEH_RULES[j].no));
+  }
+  PUSH_RULES_MEMO = out;
+  if (cache) { try { cache.put(PUSH_RULES_CACHE, JSON.stringify({ list: out, at: Date.now() }), PUSH_RULES_TTL); } catch (err6) { /* 무시 */ } }
+  return out;
+}
+
+/* 앱에 내려줄 모양(push_key · push_rules) — 목록은 그대로, 계산 도중 예외는 빈 배열 */
+function pushRulesOut_() {
+  try { return pushVehRules_(); } catch (err) { return []; }
+}
+
 /* 구독에 적힌 직책·관리자 여부 — 등록할 때 토큰으로 확인해 둔 값이다 */
 function pushSubRole_(sub) { return normText(sub && sub.role).replace(/\s+/g, ''); }
 
-/* 이 기기가 그 차량 알림을 받는가 */
+/* 이 기기가 그 차량 알림을 받는가 — 지금 쓰는 규칙(pushVehRules_)으로 본다 */
 function pushAllows_(sub, veh) {
-  var no = normText(veh).replace(/\s+/g, ''), r = pushSubRole_(sub), adm = !!(sub && sub.adm), i, x;
+  var no = normText(veh).replace(/\s+/g, ''), r = pushSubRole_(sub), adm = !!(sub && sub.adm), i, j, x, p, rules;
   if (!no || (!r && !adm)) return false;
-  for (i = 0; i < PUSH_VEH_RULES.length; i++) {
-    x = PUSH_VEH_RULES[i];
+  try { rules = pushVehRules_(); } catch (err) { rules = PUSH_VEH_RULES; }
+  for (i = 0; i < rules.length; i++) {
+    x = rules[i];
     if (x.no !== no) continue;
-    if (x.role === ADMIN_ROLE && adm) return true;
-    if (r && r.indexOf(x.role) >= 0) return true;
+    var rr = x.roles || (x.role ? [x.role] : []);
+    for (j = 0; j < rr.length; j++) {
+      p = rr[j];
+      if (p === ADMIN_ROLE && adm) return true;
+      if (r && r.indexOf(p) >= 0) return true;
+    }
   }
   return false;
 }
 
 /* 이 기기가 받는 차량 번호들 — 설정 화면 안내·진단에 쓴다 */
 function pushVehiclesFor_(sub) {
-  var out = [], seen = {}, i, no;
-  for (i = 0; i < PUSH_VEH_RULES.length; i++) {
-    no = PUSH_VEH_RULES[i].no;
-    if (seen[no]) continue;
-    if (pushAllows_(sub, no)) { seen[no] = 1; out.push(no); }
+  var out = [], seen = {}, i, rules;
+  try { rules = pushVehRules_(); } catch (err) { rules = PUSH_VEH_RULES; }
+  for (i = 0; i < rules.length; i++) {
+    if (seen[rules[i].no]) continue;
+    if (pushAllows_(sub, rules[i].no)) { seen[rules[i].no] = 1; out.push(rules[i].no); }
   }
   return out;
 }
@@ -5679,6 +5956,7 @@ function pushDiag() {
   var out = [], i;
   for (i = 0; i < subs.length; i++) out.push({ label: subs[i].label, role: subs[i].role, adm: !!subs[i].adm, veh: pushVehiclesFor_(subs[i]).join('·'), at: subs[i].at, seen: subs[i].seen, end: String(subs[i].end).slice(-18) });
   return { ok: true, subs: out, state: st, queue: { seq: q.seq, n: (q.list || []).length },
+    rules: pushRulesOut_(), vehicles: vehiclesLoad(),
     snap: (function () { var s = pushGetObj_(PUSH_SNAP_PROP, null); return s ? { tab: s.tab, date: s.date, n: (s.list || []).length, at: s.at } : null; })(),
     triggers: (function () { var t = ScriptApp.getProjectTriggers(), o = [], j; for (j = 0; j < t.length; j++) o.push(t[j].getHandlerFunction()); return o; })(),
     ttl: PUSH_TTL, gap: PUSH_GAP_MS, today: kstToday(), ver: VERSION, build: BUILD };
@@ -5708,7 +5986,14 @@ function pushMe_(auth, ver) {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   try {
-    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver) });
+    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver),
+      rules: (authOk(p.auth, p.ver) ? pushRulesOut_() : null), rulesAt: Date.now() });
+    /* 앱이 차량–직책 알림 규칙만 가볍게 받아 가는 문 (v2.1.12) — 앱을 다시 깔지 않아도
+       새 차량·번호 변경·삭제가 그대로 반영된다. 응답은 push_key 의 rules·veh 와 같은 모양 */
+    if (p.action === 'push_rules') {
+      if (!authOk(p.auth, p.ver)) return unauthorized();
+      return out({ ok: true, rules: pushRulesOut_(), veh: pushMe_(p.auth, p.ver), at: Date.now() });
+    }
     if (p.action === 'push_pull') return out(pushPullFor_(p.end || p.k));
     if (p.action === 'push_sub') {
       if (!authOk(p.auth, p.ver)) return unauthorized();

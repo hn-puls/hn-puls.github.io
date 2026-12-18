@@ -35,6 +35,17 @@ object Prefs {
     /** ⏰ 미리 알림 기록 — 'reminded_2026-12-16_3329|9:10|김금숙' = true (하루에 한 번만 울린다) */
     const val PREFIX_REMINDED = "reminded_"
 
+    /** 🚗 차량–직책 알림 규칙 (v2.1.12) — 서버가 내려준 표를 담아 둔다.
+     *  앱에 박아 둔 표를 쓰지 않으므로 차량 추가·번호 변경·삭제 때 앱을 다시 깔 필요가 없다. */
+    const val KEY_VEH_RULES = "veh_rules"          // "3329=관리자|대리;5988=팀장;3439=김주임;5330=위주임"
+    const val KEY_VEH_RULES_AT = "veh_rules_at"    // 마지막으로 서버에서 **받은** 시각(ms)
+    const val KEY_VEH_RULES_TRY = "veh_rules_try"  // 마지막으로 **시도한** 시각(ms) — 실패해도 이 값은 남긴다
+
+    /** 규칙을 새로 받는 간격 — 5분. 그 사이에도 앱을 열거나(syncAuth) 새 차량이 탭에 보이면 바로 받는다 */
+    const val RULES_EVERY_MS = 5 * 60 * 1000L
+    /** 서버에 닿지 못했을 때 다시 시도하는 간격 — 1분(30초 폴링마다 매번 두드리지 않게) */
+    const val RULES_RETRY_MS = 60 * 1000L
+
     val KST: ZoneId = ZoneId.of("Asia/Seoul")
 
     fun get(ctx: Context): SharedPreferences =
@@ -55,17 +66,41 @@ object Prefs {
         return m in 540..1080
     }
 
-    /** 서버 push 모듈(PUSH_VEH_RULES)과 같은 규칙 — 내 직책이 담당하는 차량 */
-    fun allowedVehicles(role: String): List<String> {
-        val r = role.replace(Regex("\\s+"), "")
-        if (r.isEmpty()) return emptyList()
-        val out = LinkedHashSet<String>()
-        if (r == "관리자") out.add("3329")
-        if (r.contains("대리")) out.add("3329")
-        if (r.contains("팀장")) out.add("5988")
-        if (r.contains("김주임")) out.add("3439")
-        if (r.contains("위주임")) out.add("5330")     /* 2026-12-18 — 서버 PUSH_VEH_RULES 의 5330 위주임 과 같은 규칙 */
-        return out.toList()
+    /** 내 직책이 받는 차량 — **서버가 내려준 규칙**으로 본다. 규칙이 없으면 앱 기본 표(VehRules.DEFAULT_RULES) */
+    fun allowedVehicles(p: SharedPreferences, role: String): List<String> =
+        VehRules.resolve(p.getString(KEY_VEH_RULES, null), role)
+
+    /** 기기에 담긴 규칙이 없을 때의 답 — 앱에 박아 둔 기본 표(예전 `allowedVehicles(role)` 과 같은 값).
+     *  단위 시험·진단용으로 남긴다. 실제 알림 판단은 위 `allowedVehicles(p, role)` 을 쓴다. */
+    fun allowedVehicles(role: String): List<String> = VehRules.vehiclesFor(VehRules.DEFAULT_RULES, role)
+
+    /** 기기에 담긴 규칙(없으면 빈 목록) — 탭에 규칙에 없는 새 차량이 보였는지 볼 때 쓴다 */
+    fun vehRules(p: SharedPreferences): List<VehRules.Rule> =
+        VehRules.decode(p.getString(KEY_VEH_RULES, null))
+
+    /** 서버 규칙을 받아 둔다(성공했을 때만 부른다 — 빈 응답으로 덮어쓰지 않게 서비스가 판단한다) */
+    fun saveVehRules(p: SharedPreferences, text: String, at: Long = System.currentTimeMillis()) {
+        p.edit().putString(KEY_VEH_RULES, text).putLong(KEY_VEH_RULES_AT, at).putLong(KEY_VEH_RULES_TRY, at).apply()
+    }
+
+    /** 지금 새로 받아야 하는가 — 5분이 지났거나, 아직 한 번도 못 받았거나, 시계가 거꾸로 갔거나 */
+    fun rulesDue(p: SharedPreferences, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val at = p.getLong(KEY_VEH_RULES_AT, 0L)
+        val tried = p.getLong(KEY_VEH_RULES_TRY, 0L)
+        val fresh = at > 0L && nowMs >= at && (nowMs - at) < RULES_EVERY_MS
+        if (fresh) return false
+        if (tried > 0L && nowMs >= tried && (nowMs - tried) < RULES_RETRY_MS) return false
+        return true
+    }
+
+    /** 서버에 다녀온 시각을 남긴다 — 실패해도 남겨 1분 안에 다시 두드리지 않는다 */
+    fun markRulesTry(p: SharedPreferences, nowMs: Long = System.currentTimeMillis()) {
+        p.edit().putLong(KEY_VEH_RULES_TRY, nowMs).apply()
+    }
+
+    /** 앱이 열렸거나 로그인·직책이 바뀌었을 때 — 다음 감시에서 바로 새로 받는다(담아 둔 규칙은 그대로 쓴다) */
+    fun markRulesDue(p: SharedPreferences) {
+        p.edit().putLong(KEY_VEH_RULES_AT, 0L).putLong(KEY_VEH_RULES_TRY, 0L).apply()
     }
 
     /** 배차 한 건의 오늘 미리 알림 기록 키 */

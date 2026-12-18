@@ -133,6 +133,22 @@ object DispatchParser {
         return out.distinctBy { it.key }
     }
 
+    /** 이 탭 머리글의 차량 번호들(보이는 순서·중복 없음) — 규칙에 없는 새 차량이 생겼는지 볼 때 쓴다
+     *  (runsForVehicles 와 같은 머리글 찾기 규칙: 위 8줄 안에서 4자리 번호가 둘 이상 있는 줄) */
+    fun headerVehicles(grid: List<List<String>>): List<String> {
+        if (grid.isEmpty()) return emptyList()
+        for (r in 0 until minOf(8, grid.size)) {
+            val row = grid[r]
+            val cols = ArrayList<String>()
+            for (c in row.indices) {
+                val vn = vehNo(row[c])
+                if (vn.isNotEmpty() && !cols.contains(vn)) cols.add(vn)
+            }
+            if (cols.size >= 2) return cols
+        }
+        return emptyList()
+    }
+
     /** 오늘(KST) 날짜 탭 이름 찾기 — '12-16' · '12/16' · '12.16' */
     private val TAB_RE = Regex("^(\\d{1,2})\\s*[-/.]\\s*(\\d{1,2})$")
 

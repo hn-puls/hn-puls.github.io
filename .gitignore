@@ -1,0 +1,19 @@
+# 파이썬 임시 파일 — 시험(tools/*.py)을 돌리면 생긴다. 저장소에는 올리지 않는다.
+__pycache__/
+*.py[cod]
+*.pyo
+
+# 편집기·도구 임시 파일
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# 안드로이드 빌드 산출물(저장소 루트의 app.apk · admin.apk 는 일부러 올린다)
+android/build/
+android/.gradle/
+android/local.properties
+android/app/build/
+
+# 편집기 붙여넣기용 조각(tools/split_gs.py · tools/split_push.py 가 만든다) — 저장소에는 두지 않는다
+parts/
