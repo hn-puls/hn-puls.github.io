@@ -386,15 +386,16 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .hit .hb span{display:block;font-size:.78rem;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:.08rem}
 
 /* ── 달력 ── */
-.calhd{display:flex;align-items:center;justify-content:space-between;padding:.45rem .3rem .28rem}
+.calhd{display:flex;align-items:center;justify-content:space-between;padding:.34rem .3rem .2rem}
 .calhd b{font-size:1.14rem;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .calhd .nav{width:2rem;height:2rem;border-radius:.7rem;display:flex;align-items:center;justify-content:center;color:var(--t2);background:var(--fill);transition:background .15s}
 .calhd .nav:active{background:var(--fill2)}
 .calhd .nav svg{width:1rem;height:1rem;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-.calcard{margin:0 .0rem;background:var(--card);border:1px solid var(--ln);border-radius:1.2rem;box-shadow:var(--sh);padding:.26rem .55rem .5rem}
-/* 7열은 카드 폭을 넘지 않는다 — minmax(0,1fr) 이라 칸 안의 글자가 길어도 열이 밀리지 않는다 */
-.grid7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.08rem;padding:.12rem 0 .2rem}
-.gh{text-align:center;font-size:.72rem;font-weight:650;color:var(--t3);padding:.2rem 0 .24rem;letter-spacing:0}
+.calcard{margin:0 .0rem;background:var(--card);border:1px solid var(--ln);border-radius:1.2rem;box-shadow:var(--sh);padding:.2rem .55rem .4rem}
+/* 7열은 카드 폭을 넘지 않는다 — minmax(0,1fr) 이라 칸 안의 글자가 길어도 열이 밀리지 않는다.
+   행 높이는 grid-auto-rows 로 고정(3.3rem) — 5주·6주·어떤 달이든 모든 주가 똑같은 높이다(2026-12-18). */
+.grid7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto;grid-auto-rows:3.3rem;gap:.05rem;padding:.08rem 0 .12rem}
+.gh{text-align:center;font-size:.72rem;font-weight:650;color:var(--t3);padding:.14rem 0 .16rem;letter-spacing:0}
 .gh.sun{color:var(--warn);opacity:.85}
 .gh.sat{color:var(--acc);opacity:.85}
 .gd{
@@ -402,9 +403,9 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
   /* ① 날짜 숫자 → ② 점 → ③ 일정·공휴일 글을 위에서부터 차례대로 쌓는다(상단 기준).
      아래로 밀어 붙이지 않고, 칸 높이는 이 세 칸이 넉넉히 들어가는 최소 높이로 둔다.
      일정이 아주 많은 날만 내용만큼 조금 더 커진다. */
-  min-height:3.55rem;
+  min-height:0;
   display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
-  gap:.01rem;padding:.1rem .12rem .08rem;min-width:0;overflow:hidden;
+  gap:.01rem;padding:.04rem .12rem .02rem;min-width:0;overflow:hidden;
   color:var(--t1);transition:background .15s ease,transform .12s ease;
 }
 /* 내용이 칸을 밀거나 줄어들지 않는다 — 점 개수·날씨 아이콘과 상관없이 세 칸 위치가 고정된다 */
@@ -415,18 +416,18 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
 .gd.hday{color:var(--warn)}
 .gd.sat{color:var(--acc)}
 .daybox .dt .dh{color:var(--warn);font-weight:600}
-/* 날짜 숫자는 칸 위쪽 같은 자리(고정 높이 1.4rem)에 — 일정·공휴일 글 유무와 상관없이 수평이 맞는다.
+/* 날짜 숫자는 칸 위쪽 같은 자리(고정 높이 1.26rem)에 — 일정·공휴일 글 유무와 상관없이 수평이 맞는다.
    오늘·선택 표시는 칸 전체가 아니라 숫자 자체에 두어 한 줄이 정돈돼 보인다. */
 .gd .n{display:flex;align-self:center;align-items:center;justify-content:center;
-  min-width:1.4rem;height:1.4rem;padding:0 .16rem;border-radius:.54rem;
+  min-width:1.26rem;height:1.26rem;padding:0 .14rem;border-radius:.5rem;
   font-size:.84rem;font-weight:650;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.02em}
 .gd.today .n{box-shadow:inset 0 0 0 1.6px var(--acc)}
 .gd.sel .n{background:linear-gradient(180deg,#3E8BFF,#2563EB);color:#fff;font-weight:750;
   box-shadow:0 4px 10px rgba(37,99,235,.28)}
 /* 점 — 한 줄 고정 슬롯. 개수가 달라도 위·아래 요소를 밀지 않는다(여러 개면 줄바꿈 대신 자른다) */
-.gd .marks{display:flex;gap:.12rem;height:.3rem;min-height:.3rem;align-items:center;
+.gd .marks{display:flex;gap:.12rem;height:.22rem;min-height:.22rem;align-items:center;
   justify-content:center;flex-wrap:nowrap;overflow:hidden}
-.gd .marks i{width:.26rem;height:.26rem;border-radius:50%;background:var(--acc)}
+.gd .marks i{width:.22rem;height:.22rem;border-radius:50%;background:var(--acc)}
 .gd .marks i.s{background:var(--t3);opacity:.45}
 .gd.sel .marks i{background:var(--acc)}
 .gd.sel .marks i.s{background:var(--t3);opacity:.45}
@@ -435,8 +436,8 @@ html[data-theme="dark"] .av.v4{background:rgba(155,131,255,.16)}
    앱(calCellLabels)이 그 수만큼 잘라(말줄임표 없음) 보여 주고, 여기서는 한 줄 고정(nowrap)으로 둔다 —
    어떤 날도 두 줄로 내려가지 않는다. CSS 말줄임(ellipsis)은 쓰지 않는다(clip) — 글자 수로 이미 잘랐다.
    아주 좁은 폰(≤340px)에서는 글자 크기를 한 단계 더 줄여 8·7·5자가 그대로 들어가게 한다. */
-.gd .labs{display:flex;flex-direction:column;gap:.04rem;width:100%;min-width:0;margin-top:.04rem;
-  font-size:.44rem;line-height:1.14;letter-spacing:-.03em;text-align:center}
+.gd .labs{display:flex;flex-direction:column;gap:.015rem;width:100%;min-width:0;margin-top:.01rem;
+  font-size:.44rem;line-height:1.04;letter-spacing:-.03em;text-align:center}
 html[data-fs="sm"] .gd .labs{font-size:.40rem}
 html[data-fs="md"] .gd .labs{font-size:.39rem}
 html[data-fs="lg"] .gd .labs{font-size:.42rem}
@@ -458,21 +459,25 @@ html[data-theme="dark"] .gd .labs .lb.lv{color:#5CE0A2}
 html[data-theme="dark"] .gd .labs .lb.bs{color:#7FB2FF}
 html[data-theme="dark"] .gd .labs .lb.ev{color:#B9A7FF}
 html[data-theme="dark"] .gd .labs .lb.rv{color:#FFC46B}
-.daybox{position:relative;margin:.5rem 0 0;background:var(--card);border:1px solid var(--ln);border-radius:1.15rem;box-shadow:var(--sh);padding:.7rem .95rem .78rem}
-.daybox .dt{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;flex-wrap:wrap;font-size:1.02rem;font-weight:700;letter-spacing:-.03em}
+.daybox{position:relative;margin:.4rem 0 0;background:var(--card);border:1px solid var(--ln);border-radius:1.15rem;box-shadow:var(--sh);padding:.58rem .95rem .62rem}
+.daybox .dt{display:flex;align-items:flex-start;justify-content:space-between;gap:.4rem;font-size:1.02rem;font-weight:700;letter-spacing:-.03em}
+.daybox .dtlw{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:.15rem .55rem}
 .daybox .dsum{font-size:.72rem;font-weight:700;color:var(--t3);letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
-/* 선택한 날의 날씨 이모티콘 — 상세 카드 오른쪽 위에 크게(세로 높이는 늘리지 않게 절대 배치) */
-.daybox .dwxi{position:absolute;right:.75rem;top:.32rem;font-size:2.1rem;line-height:1;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(15,23,42,.10))}
-.daybox.has-wx .dt{padding-right:2.15rem}
+/* 선택한 날의 날씨 — 상세 카드 오른쪽 위에 이모티콘을 크게 + 옆에 그날 최저/최고 기온.
+   왼쪽(날짜·요약)과 오른쪽(날씨)을 flex 두 칸으로 나눠 글이 날씨 쪽으로 절대 들어가지 않는다. */
+.daybox .dwx{flex:0 0 auto;margin-left:auto;display:flex;align-items:center;gap:.22rem;white-space:nowrap;pointer-events:none}
+.daybox .dwxi{font-size:1.9rem;line-height:1;filter:drop-shadow(0 1px 2px rgba(15,23,42,.10))}
+.daybox .dwt{font-size:.76rem;font-weight:750;color:var(--t2);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .daybox .dx{font-size:.8rem;color:var(--t2);margin:.22rem 0 .6rem;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .daybox .dr{display:flex;gap:.6rem;font-size:.86rem;padding:.3rem 0;color:var(--t2);border-top:1px solid var(--ln);letter-spacing:-.01em}
 .daybox .dr:first-of-type{border-top:0}
 .daybox .dr b{color:var(--t1);font-weight:700;font-variant-numeric:tabular-nums;flex:0 0 3rem;letter-spacing:-.02em}
-.daybox ul.notes{margin:.4rem 0 0;padding-left:0;list-style:none;font-size:.8rem;color:var(--t2);line-height:1.45}
-.daybox ul.notes.notes-rv{margin-top:.2rem}
+.daybox ul.notes{margin:.32rem 0 0;padding-left:0;list-style:none;font-size:.8rem;color:var(--t2);line-height:1.4}
+.daybox ul.notes.notes-rv{margin-top:.14rem}
 .daybox ul.notes li{flex-wrap:wrap;row-gap:.04rem}
 .daybox .dx:last-of-type{margin-bottom:.2rem}
-.daybox .btn{margin-top:.55rem}
+/* 상세 카드의 「일정 · 연차 추가 / 고치기」 단추는 살짝 슬림하게(세로 공간 절약) */
+.daybox .btn{margin-top:.42rem;height:2.38rem;border-radius:.82rem;font-size:.9rem}
 
 /* ── 바텀시트 ── */
 .veil{position:fixed;inset:0;background:rgba(9,14,26,.38);z-index:40;opacity:0;transition:opacity .24s ease}
@@ -1189,9 +1194,9 @@ html[data-theme="dark"] .vleav span{color:#FF9AA2}
 html[data-theme="dark"] .pchip.ed{color:#FFD79A}
 
 /* ══ 달력 — 일정 색 점 · 장거리 점 · 날씨 ═════════════ */
-.gd .marks{display:flex;gap:.12rem;align-items:center;height:.3rem;min-height:.3rem;
+.gd .marks{display:flex;gap:.12rem;align-items:center;height:.22rem;min-height:.22rem;
   flex-wrap:nowrap;justify-content:center;overflow:hidden}
-.gd .marks i{width:.26rem;height:.26rem;border-radius:50%;background:var(--acc)}
+.gd .marks i{width:.22rem;height:.22rem;border-radius:50%;background:var(--acc)}
 .gd .marks i.s{background:var(--t3);opacity:.4}
 .gd .marks i.lv{background:#12B76A}
 .gd .marks i.bs{background:#3182F6}
@@ -1202,10 +1207,14 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
 .gd.sel .marks i.bs{background:#3182F6}
 .gd.sel .marks i.ev{background:#7A5AF8}
 .gd.sel .marks i.rv{background:#F79009}
-/* 날씨 아이콘은 칸 오른쪽 위 모서리에 — 숫자 배지(1.52rem)와 겹치지 않게 폭을 비워 두고,
+/* 날씨 아이콘은 칸 오른쪽 위 모서리에 — 숫자 배지(1.26rem)와 겹치지 않게 폭을 비워 두고,
    이모지가 자기 상자보다 크게 그려져 잘리지 않도록 상자 안 가운데에 둔다 */
 .gd .wxi{position:absolute;right:.02rem;top:.06rem;width:.7rem;height:.7rem;display:flex;
   align-items:center;justify-content:center;font-size:.6rem;line-height:1;opacity:1;pointer-events:none}
+/* 좁은 폰(≤360px) — 날씨 아이콘을 줄여 가운데 날짜 배지와 겹치지 않게 한다(기본 .wxi 규칙 뒤에 와야 이긴다) */
+@media (max-width:360px){
+  .gd .wxi{width:.52rem;height:.52rem;font-size:.46rem;right:.01rem;top:.1rem}
+}
 .cbadge{display:inline-block;font-size:.64rem;font-weight:750;padding:.1rem .36rem;border-radius:.36rem;margin-right:.3rem}
 .cbadge.lv{color:#067647;background:rgba(18,183,106,.14)}
 .cbadge.bs{color:#1D57D0;background:rgba(49,130,246,.13)}
@@ -3497,11 +3506,11 @@ var LS_EDITS = 'ds.edits.v1';
 var LS_SCRIPT = 'ds.script.v1';
 var LS_AUTH = 'ds.auth.v1';
 var LS_WX = 'ds.wx.v1';       /* 마지막 해남 날씨 — 10분 동안 그대로 보여 준다 */
-var LS_WXF = 'ds.wxf.v2';     /* 오늘~12일 해남 날씨 예보 (달력 칸 아이콘) — v2: 맑음·구름·흐림까지 모두 */
+var LS_WXF = 'ds.wxf.v3';     /* 오늘~12일 해남 날씨 예보 (달력 칸 아이콘 + 상세 카드 기온) — v3: 일별 최저·최고 기온 포함 */
 var WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=34.5735&longitude=126.5992&current=temperature_2m,weather_code&timezone=Asia%2FSeoul';
 var WX_KEEP = 600000;         /* 날씨 캐시 수명 10분 */
 var WXF_KEEP = 1800000;       /* 예보 캐시 수명 30분 */
-var WXF_URL = 'https://api.open-meteo.com/v1/forecast?latitude=34.5735&longitude=126.5992&daily=weather_code&timezone=Asia%2FSeoul&forecast_days=12';
+var WXF_URL = 'https://api.open-meteo.com/v1/forecast?latitude=34.5735&longitude=126.5992&daily=weather_code,temperature_2m_min,temperature_2m_max&timezone=Asia%2FSeoul&forecast_days=12';
 
 /* ═══ 네이티브 안드로이드 앱(WebView) 다리 ══════════════════════
    안드로이드 껍데기(MainActivity)가 window.HnNative 를 넣어 준다.
@@ -3645,7 +3654,7 @@ var SELF = { busy: false, at: 0 };      /* 설정 — 내 비밀번호 바꾸기
 var ACCT = { mode: '', id: '', role: '', busy: false, arm: '' };         /* 계정 관리 시트 상태 */
 var CALA = { busy: false, msg: '', ok: false };                            /* 관리자 [달력 시트] 상태 */
 var WX = { t: null, code: null, at: 0, ok: false, busy: false };            /* 해남 날씨(Open-Meteo) */
-var WXF = { days: {}, at: 0, ok: false, busy: false };                      /* 해남 일별 예보 — 달력 비·눈 아이콘 */
+var WXF = { days: {}, temps: {}, at: 0, ok: false, busy: false };            /* 해남 일별 예보 — 달력 아이콘 + 상세 기온(최저/최고) */
 var RES = { fil: 'all', past: false, kind: '', kindManual: false, edit: null, busy: false, msg: '', arm: '' };  /* 예약 탭 */
 var BPICK = { mode: '', key: '', rows: [], leave: [], arm: '' };                                  /* 차량 고르기 시트 */
 var CE = { mode: '', cid: '', tab: '', busy: false, msg: '', arm: '', delArm: '' };  /* 연락처 입력·수정 시트 */
@@ -8856,8 +8865,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 17:21';
-var HN_SW = 'hn-puls-shell-v95';
+var HN_BUILD = '2026-12-18 17:31';
+var HN_SW = 'hn-puls-shell-v96';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -11301,13 +11310,16 @@ function renderCal() {
     var dsum = [];
     if (labels2.length) dsum.push('일정 · 연차 ' + labels2.length);
     if (rlong.length) dsum.push('장거리 예약 ' + rlong.length);
-    var dwx = wxfIcon(sel);
+    var dwx = wxfIcon(sel), dwt = wxfTemp(sel);
     /* 이 날짜 칸에는 그 날의 일정·연차만 — 배차 건수·목록은 여기에 두지 않는다 */
-    out.push('<div class="daybox' + (dwx ? ' has-wx' : '') + '">' +
-      (dwx ? '<span class="dwxi" aria-label="날씨">' + dwx + '</span>' : '') +
-      '<div class="dt"><span class="dtl">' + esc(korDay(sel)) + ' (' + sp.w + ')' +
+    out.push('<div class="daybox' + ((dwx || dwt) ? ' has-wx' : '') + '">' +
+      '<div class="dt"><span class="dtlw"><span class="dtl">' + esc(korDay(sel)) + ' (' + sp.w + ')' +
       (holSel ? ' <span class="dh">· ' + esc(holSel) + '</span>' : '') + '</span>' +
-      (dsum.length ? '<span class="dsum">' + dsum.join(' · ') + '</span>' : '') + '</div>');
+      (dsum.length ? '<span class="dsum">' + dsum.join(' · ') + '</span>' : '') + '</span>' +
+      ((dwx || dwt) ? '<span class="dwx" aria-label="날씨">' +
+        (dwx ? '<span class="dwxi">' + dwx + '</span>' : '') +
+        (dwt ? '<span class="dwt">' + dwt + '</span>' : '') + '</span>' : '') +
+      '</div>');
     if (labels2.length) {
       out.push('<ul class="notes">');
       /* 날짜를 고르면 그 날 읽어 온 일정을 빠짐없이 그린다 — 칸에 보이는 3건 뒤의 일정도 여기서 전부 본다 */
@@ -12706,6 +12718,17 @@ function wxfIcon(iso) {
   if (k === 'snow') return '❄️';
   return '';
 }
+/* 그날 일별 예보의 최저/최고 기온 글 — '3°/8°'. 예보가 없으면 '' */
+function wxfTemp(iso) {
+  var t = (WXF.temps || {})[iso];
+  if (!t) return '';
+  var lo = (t.lo == null || t.lo === '') ? NaN : Number(t.lo);
+  var hi = (t.hi == null || t.hi === '') ? NaN : Number(t.hi);
+  if (!isFinite(lo) && !isFinite(hi)) return '';
+  if (!isFinite(lo)) return Math.round(hi) + '°';
+  if (!isFinite(hi)) return Math.round(lo) + '°';
+  return Math.round(lo) + '°/' + Math.round(hi) + '°';
+}
 function wxfRender() {
   /* 달력이 열려 있을 때만 다시 그린다(다른 화면은 그대로) */
   if (S.tab === 'cal') renderCal();
@@ -12715,7 +12738,7 @@ function wxfLoad(force) {
   try { raw = lsGet(LS_WXF); } catch (e) { raw = null; }
   var o = null;
   if (raw) { try { o = JSON.parse(raw); } catch (e2) { o = null; } }
-  if (o && o.days) { WXF.days = o.days; WXF.at = parseInt(o.at, 10) || 0; }
+  if (o && o.days) { WXF.days = o.days; WXF.at = parseInt(o.at, 10) || 0; if (o.temps) WXF.temps = o.temps; }
   if (!force && WXF.at && (Date.now() - WXF.at) < WXF_KEEP) { wxfRender(); return; }
   if (WXF.busy) return;
   WXF.busy = true;
@@ -12726,13 +12749,17 @@ function wxfLoad(force) {
     try { j = JSON.parse(body); } catch (e3) { j = null; }
     var d = j && j.daily;
     if (!d || !d.time || !d.weather_code) return;
-    var days = {}, i, k;
+    var days = {}, temps = {}, i, k, iso, lo, hi;
     for (i = 0; i < d.time.length; i++) {
+      iso = String(d.time[i]);
       k = wxfKind(d.weather_code[i]);
-      if (k) days[String(d.time[i])] = k;
+      if (k) days[iso] = k;
+      lo = (d.temperature_2m_min && d.temperature_2m_min[i] != null) ? Number(d.temperature_2m_min[i]) : NaN;
+      hi = (d.temperature_2m_max && d.temperature_2m_max[i] != null) ? Number(d.temperature_2m_max[i]) : NaN;
+      if (isFinite(lo) || isFinite(hi)) temps[iso] = { lo: isFinite(lo) ? lo : null, hi: isFinite(hi) ? hi : null };
     }
-    WXF.days = days; WXF.at = Date.now(); WXF.ok = true;
-    try { lsSet(LS_WXF, JSON.stringify({ at: WXF.at, days: days })); } catch (e4) {}
+    WXF.days = days; WXF.temps = temps; WXF.at = Date.now(); WXF.ok = true;
+    try { lsSet(LS_WXF, JSON.stringify({ at: WXF.at, days: days, temps: temps })); } catch (e4) {}
     wxfRender();
   }, 9000);
 }
