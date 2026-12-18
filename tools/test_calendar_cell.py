@@ -486,4 +486,41 @@ W.check('그 축소 규칙이 기본 .gd .wxi 규칙 뒤에 있어 실제로 적
         m_media is not None and m_media.start() > CSS.find('.gd .wxi{'),
         [m_media.start() if m_media else -1, CSS.find('.gd .wxi{')])
 
+# 상단 상태바 오른쪽 날씨 배지 — '해남' 글자를 빼고 이모지·기온만 크게(2026-12-18 지시)
+wh = W.Web('index.html')
+r = wh.val("""(function(){
+  var attrs = {};
+  var el = __el('hWx');
+  el.setAttribute = function(k, v){ attrs[k] = String(v); };
+  el.removeAttribute = function(k){ delete attrs[k]; };
+  WX.t = 6; WX.code = 1;
+  wxRender();
+  var a = { html: el.innerHTML, hidden: el.hidden };
+  for (var k in attrs) a[k] = attrs[k];
+  return a;
+})()""")
+W.check('헤더 날씨는 지명(해남) 없이 이모지와 기온만 표시(🌤️ 6°)',
+        r['html'] == '<span class="wxe">🌤️</span><span class="wxt">6°</span>' and '해남' not in r['html'], r)
+W.check('헤더 날씨 배지가 숨겨지지 않는다(hidden=false)', r['hidden'] is False, r)
+W.check('지명은 title·aria-label 로만 남긴다(해남 날씨 🌤️ 6°)',
+        r.get('title') == '해남 날씨 🌤️ 6°' and r.get('aria-label') == '해남 날씨 🌤️ 6°', r)
+r0 = wh.val("""(function(){
+  var attrs = {};
+  var el = __el('hWx');
+  el.setAttribute = function(k, v){ attrs[k] = String(v); };
+  el.removeAttribute = function(k){ delete attrs[k]; };
+  WX.t = null; WX.code = null;
+  wxRender();
+  return { html: el.innerHTML, hidden: el.hidden, aria: attrs['aria-label'] || '', title: attrs['title'] || '' };
+})()""")
+W.check('날씨 값이 없으면 배지를 비우고 숨긴다(aria-label 도 지운다)',
+        r0['html'] == '' and r0['hidden'] is True and r0['aria'] == '', r0)
+W.check('헤더 날씨 이모지 글씨 1.3rem(기존 .74rem 의 약 1.75배)', 'font-size:1.3rem' in rule('.wx .wxe'), rule('.wx .wxe'))
+W.check('헤더 날씨 기온 글씨 1.1rem 굵게(800)',
+        'font-size:1.1rem' in rule('.wx .wxt') and 'font-weight:800' in rule('.wx .wxt'), rule('.wx .wxt'))
+W.check('헤더 날씨 배지 자체 글씨·정렬 규칙(.wx)도 커진 기준으로 정리',
+        'font-size:1.1rem' in rule('.wx') and 'align-items:center' in rule('.wx') and 'white-space:nowrap' in rule('.wx'), rule('.wx'))
+W.check('지명을 표시했던 .wx i 규칙과 지명 span 을 더 이상 쓰지 않는다',
+        'font-size:.66rem' not in rule('.wx i') and '<i>해남</i>' not in SRC, rule('.wx i'))
+
 sys.exit(W.report())

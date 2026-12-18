@@ -129,11 +129,12 @@ html[data-theme="dark"] .pres .pdot{box-shadow:0 0 0 2.5px rgba(57,217,138,.18)}
 .ttl .wd{font-size:.94rem;font-weight:600;color:var(--t3);margin-left:.18rem;letter-spacing:-.02em}
 .now{flex:0 0 auto;font-size:.68rem;font-weight:700;color:var(--acc);background:var(--acc-weak);padding:.16rem .42rem;border-radius:.45rem;letter-spacing:-.01em}
 .now:empty{display:none}
-/* 해남 날씨 — 지명 + 이모지 + 기온(카드형 배지) */
-.wx{flex:0 0 auto;display:inline-flex;align-items:center;gap:.26rem;font-size:.74rem;font-weight:750;color:var(--t1);
-  background:var(--card);border:1px solid var(--ln);padding:.2rem .5rem;border-radius:.55rem;letter-spacing:-.01em;
-  white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 1px 2px rgba(15,23,42,.05)}
-.wx i{font-style:normal;font-size:.66rem;font-weight:700;color:var(--t3);letter-spacing:0}
+/* 날씨 — 이모지 + 기온만 크고 선명하게(카드형 배지). 지명은 title·aria-label 에만 둔다 */
+.wx{flex:0 0 auto;display:inline-flex;align-items:center;gap:.26rem;font-size:1.1rem;font-weight:800;color:var(--t1);
+  background:var(--card);border:1px solid var(--ln);padding:.2rem .62rem;border-radius:.66rem;letter-spacing:-.01em;
+  white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 1px 2px rgba(15,23,42,.05);line-height:1}
+.wx .wxe{font-size:1.3rem;line-height:1;letter-spacing:0}
+.wx .wxt{font-size:1.1rem;font-weight:800;line-height:1;letter-spacing:-.02em}
 html[data-theme="dark"] .wx{border-color:var(--ln2);box-shadow:none}
 .wx:empty{display:none}
 .hact{flex:0 0 auto;display:flex;align-items:center;gap:.14rem}
@@ -8865,8 +8866,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 17:31';
-var HN_SW = 'hn-puls-shell-v96';
+var HN_BUILD = '2026-12-18 17:40';
+var HN_SW = 'hn-puls-shell-v97';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -12617,7 +12618,8 @@ function bindEvents() {
 
 /* ═══ 해남 날씨 (Open-Meteo — 키 없는 공개 API) ══════════════
    해남진 좌표(34.5735, 126.5992)의 지금 기온과 날씨 코드(WMO)를 받아
-   헤더에 ☀️ 7° 처럼 작은 배지로 보여 준다. 10분 동안은 기기에 저장한 값을 그대로 쓴다. */
+   헤더에 ☀️ 7° 처럼 이모지와 기온만 큰 배지로 보여 준다(지명은 title·aria-label 에만).
+   10분 동안은 기기에 저장한 값을 그대로 쓴다. */
 var WX_CODE = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️', 48: '🌫️',
   51: '🌦️', 53: '🌦️', 55: '🌦️', 56: '🌧️', 57: '🌧️',
   61: '🌧️', 63: '🌧️', 65: '🌧️', 66: '🌧️', 67: '🌧️',
@@ -12644,11 +12646,16 @@ function wxRender() {
   var s = wxText();
   el.hidden = !s;
   if (s) {
-    /* 지명(해남)을 함께 보여야 어디 날씨인지 한눈에 읽힌다 */
-    el.innerHTML = '<i>해남</i><span>' + s + '</span>';
+    /* 화면에는 이모지와 기온만 크게 — 지명(해남)은 title·aria-label 에만 남긴다 */
+    var sp = s.lastIndexOf(' ');
+    var ic = sp > 0 ? s.slice(0, sp) : s;
+    var tp = sp > 0 ? s.slice(sp + 1) : '';
+    el.innerHTML = '<span class="wxe">' + ic + '</span>' + (tp ? '<span class="wxt">' + tp + '</span>' : '');
     el.setAttribute('title', '해남 날씨 ' + s);
+    el.setAttribute('aria-label', '해남 날씨 ' + s);
   } else {
     el.innerHTML = '';
+    el.removeAttribute('aria-label');
   }
   syncTopbar();
 }
