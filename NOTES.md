@@ -1,3 +1,25 @@
+## v106 (2026-12-19 08:04) — **일반 직원 웹 알림 허용 안내·재표시 — 메인 안내 창 [알림 켜기] · 상단 배너 · 닫아도 탭 이동/재진입/새로고침/배너 클릭 시 다시 · 차단/iOS 설정 안내 · 관리자·관제용·APK 예외** (커밋 `1b6aa00` · 웹 sw v103→**v104** · 화면 2026-12-19 08:04 · Apps Script·TV·APK 변경 없음)
+
+chris 님 지시(2026-12-19 07:59, 지니 전달): 일반 직원이 웹(모바일 · 아이폰 홈 화면 앱 · PC 브라우저)에서 알림 허용이 안 되었거나 웹 푸시 구독이 안 됐으면 메인 화면 안내 창과 상단 배너를 띄우고, 취소·닫기를 눌러도 다시 안내가 뜨게. 차단(`denied`) 상태면 브라우저 설정 방법도 안내. 관리자·관제용·네이티브 APK는 예외.
+
+### 1) 동작 (`index.html`, sw v104)
+- **대상·예외**: `wnExempt_()` — `isNativeApp()`(HnNative) · `isAdmin()`(관리자) · `roleNow()==='관제용'` · `/tv` 관제판은 예외. 그 밖의 직원이 로그인해 `Notification` 이 없거나 `Notification.permission !== 'granted'` 이거나, 허용됐어도 `pushManager.getSubscription()` 이 없으면 대상(`wnState_()` → `default`·`denied`·`nosub`·`nosupport`).
+- **메인 안내 창(`#permask`)**: 로그인 직후·메인 화면 진입(`startApp` → `wnotiCheck(true)`) 때 뜬다. `[알림 켜기]`(#permask_ok) → `pushSub()` — `Notification.requestPermission()` → `pushManager.subscribe(VAPID)` → `notiRegister`(서버 push_sub)까지 한 번에. 완료되면 상태 `ok` → 안내 창·배너 즉시 숨김. `[닫기]`(#permask_no)는 안내 창만 닫는다(옛 #permblock 「알림을 허용해야 사용할 수 있습니다」 차단 화면 제거).
+- **상단 배너(`#noti_bar`)**: 허용·구독이 완료되지 않은 동안 상시 표시. 문구는 상태별 — 「알림이 꺼져 있어요 · 배차 알림 켜기」 · 「알림이 차단되어 있어요 · 설정 방법 보기」(빨간 `.warn`) · 「알림 켜는 방법 보기」. 누르면 안내 창(`wnotiCheck(true)`). 관리자·관제용·APK 예외·`ok` 이면 즉시 숨김. `notiHomeSync()` 는 `wnState_` 로 배너만 맞추고 안내 창을 저절로 다시 열지 않는다(1초마다 팝업 없음).
+- **재표시**: 닫아도 배너는 그대로. 탭 이동(`setTab`) · 날짜 이동(`goDate`, 배차 상세 열 때 제외) · 앱 재진입(`visibilitychange` · `pageshow` → `wnotiReentry_()`) · 새로고침(`startApp`) · 배너 클릭 때 안내 창이 다시 뜬다. 로그아웃·인증 만료 시 배너·안내 창 닫음.
+- **차단(denied) 안내**: 제목 「알림이 차단되어 있어요」 · 버튼 「다시 확인」 · 창 안에 쉬운 설정 방법 카드 3개 — 📱 안드로이드 폰(크롬·삼성 인터넷: 주소창 왼쪽 자물쇠/설정 아이콘 → 알림 허용) · 💻 PC 브라우저(주소창 왼쪽 아이콘 → 알림 허용) · 🍎 아이폰·아이패드 Safari(공유 → 홈 화면에 추가 → 홈 화면 앱으로 열기 → 알림 허용). [다시 확인] 은 설정에서 허용으로 바뀌었으면 바로 구독까지 이어 간다.
+- **미지원(iPhone Safari 탭 등 Notification/PushManager 없음)**: 「아이폰은 홈 화면에 추가하면 알림을 켤 수 있어요」 + 아이폰 가이드(닫기만). 그 밖 브라우저는 최신 브라우저 안내.
+- **버전**: `HN_SW`·`sw.js` CACHE = `hn-puls-shell-v104`, `HN_BUILD`/`build.json` build `2026-12-19 08:04`, `build.json` `apk` v2.1.16 유지. `build.json` note 에 v104 기록.
+
+### 2) 시험·검증
+- **신규 `tools/test_web_notif_guide.py` 103항목 통과** — 정적(마크업·CSS·예외·재표시 훅·문구·버전) + dukpy 동작(예외 4종, default/denied/nosub/nosupport/iOS, 닫기→배너 유지→탭/재진입/배너 클릭/날짜/새로고침 재표시, pushSub 허용→구독→등록→숨김·거절→차단 안내·닫음 유지·[다시 확인]).
+- **기존 Python 전체 31파일 0 실패**: `test_v39_web` 77 · `test_morning_alarm` 149 · `test_back_sheet` 40 · `test_notif_gate` 83 · 나머지 전부. (v104 버전 상수 반영 · `test_morning_alarm` 의 빌드된 apk v2.1.16 반영 · 날짜에 기대던 `test_tv_fixed` 는 "12-18" 고정 픽스처로 보정.)
+- **라이브 390px Playwright 검증 33 통과 / 0 실패** (`/workspace/tmpwork/v104/verify_v104.py live`): 안내 창·배너·닫기 후 탭/visibilitychange/pageshow/배너 클릭/새로고침 재표시, [알림 켜기] → 권한 요청 1회·subscribe 1회 → 숨김·toast, denied 설정 안내·빨간 배너, 관리자·관제용 미표시, 허용·구독 완료(김주임) 미표시, 아이폰 Safari 미지원 안내, 가로 스크롤 0, 콘솔 오류 0.
+- **라이브 SHA-256 일치**: index.html `8d001a11…50788` · sw.js `2a2e4033…bfb4bbc` · build.json `1df77bcd…b4834` (로컬=라이브).
+- **스크린샷**: `/workspace/downloads/v104-web-notif-prompt-390.png`(직원 default 안내 창+배너) · `/workspace/downloads/v104-web-notif-denied-390.png`(직원 denied 차단 설정 안내).
+
+---
+
 ## v105 (2026-12-18 19:53) — **3329 기상 알람 최종 규칙(배차 없는 평일 09:00) · 무제한 반복·화면 꺼짐 대응 · +10분/+20분 추가 알람 · 「모두 끄기」 · 10초/2분/5분 테스트 · 개인 복귀 버튼 크기** (앱 v2.1.16 코드 · 웹 sw v102→**v103** · 화면 2026-12-18 19:53 · APK v2.1.16 빌드 대기)
 
 사용자 추가 지시 4건을 v2.1.16(versionCode 20)에 최종 반영.
