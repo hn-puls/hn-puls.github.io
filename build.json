@@ -1,6 +1,6 @@
 {
-  "build": "2026-12-18 19:53",
-  "sw": "hn-puls-shell-v103",
+  "build": "2026-12-19 08:04",
+  "sw": "hn-puls-shell-v104",
   "apk": "v2.1.16",
-  "note": "화면 판 — index.html 의 HN_BUILD 와 같아야 한다. 새 화면을 올릴 때 index.html(HN_BUILD·HN_SW)·sw.js(CACHE)·이 파일을 함께 바꾼다. apk 는 배포한 APK 버전(install 안내 페이지가 읽어 표시). v2.1.16 APK 배포 완료(app.apk·admin.apk, versionCode 20). (v103: 기상 알람 무제한·화면 꺼짐 대응·10초/2분/5분 뒤 테스트·개인 복귀 버튼 크기)"
+  "note": "화면 판 — index.html 의 HN_BUILD 와 같아야 한다. 새 화면을 올릴 때 index.html(HN_BUILD·HN_SW)·sw.js(CACHE)·이 파일을 함께 바꾼다. apk 는 배포한 APK 버전(install 안내 페이지가 읽어 표시). v2.1.16 APK 배포 완료(app.apk·admin.apk, versionCode 20). (v104: 일반 직원 웹 알림 허용 안내·재표시 — 메인 안내 창 [알림 켜기]·상단 배너·닫아도 탭 이동/재진입/새로고침/배너 클릭 시 다시 · 차단/iOS 설정 안내 · 관리자·관제용·APK 예외)"
 }

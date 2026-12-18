@@ -486,8 +486,8 @@ check("CSS — 상단 접속자 목록 wrap(여러 줄) + 작은 칩(.56rem)", "
       and ".pchip{flex:0 0 auto;font-size:.56rem;" in SRC_HTML)
 
 # ── 7. 버전 ──────────────────────────────────────────────────────────────
-check("웹 버전 — sw v103 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v103" and "var CACHE = 'hn-puls-shell-v103';" in SW_JS
-      and BUILD_JSON.get("sw") == "hn-puls-shell-v103" and BUILD_JSON.get("build") == w.val("HN_BUILD"), BUILD_JSON)
-check("build.json apk 는 v2.1.15 유지(지니 v2.1.16 APK 빌드 전까지)", BUILD_JSON.get("apk") == "v2.1.15", BUILD_JSON)
+check("웹 버전 — sw v104 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v104" and "var CACHE = 'hn-puls-shell-v104';" in SW_JS
+      and BUILD_JSON.get("sw") == "hn-puls-shell-v104" and BUILD_JSON.get("build") == w.val("HN_BUILD"), BUILD_JSON)
+check("build.json apk 는 v2.1.16 (지니 v2.1.16 APK 빌드 완료 · ca9ab21)", BUILD_JSON.get("apk") == "v2.1.16", BUILD_JSON)
 
 sys.exit(W.report())

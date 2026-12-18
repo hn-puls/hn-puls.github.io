@@ -50,7 +50,7 @@ def today_day():
 
 def main():
     w = W.Web('tv.html')
-    w.set('T.today = "2026-12-18"; T.gridISO = "2026-12-18"; T.wantISO = "2026-12-18"; T.cal = {};')
+    w.set('todayISO = function(){ return "2026-12-18"; }; T.today = "2026-12-18"; T.gridISO = "2026-12-18"; T.wantISO = "2026-12-18"; T.cal = {};')
 
     # ── ① 한 줄로 묶인다 ────────────────────────────────────
     w.set('var __D1 = %s;' % json.dumps(day(), ensure_ascii=False))
@@ -123,7 +123,7 @@ def main():
             '<span class="rd">(금,월)</span>' in h4 and '<span class="rd">(금)</span>' in h4, h4)
 
     # ── ⑥ 오늘 예약 비숨김 — 지난 시각·배차됨이어도 오늘 예약은 접지(숨기지) 않는다 ──
-    w.set('T.today = "2026-12-18"; T.gridISO = "2026-12-18"; T.wantISO = "2026-12-18"; T.cal = {}; T.notes = {};')
+    w.set('todayISO = function(){ return "2026-12-18"; }; T.today = "2026-12-18"; T.gridISO = "2026-12-18"; T.wantISO = "2026-12-18"; T.cal = {}; T.notes = {};')
     w.set('var __DT = %s;' % json.dumps(today_day(), ensure_ascii=False))
     rvT = w.val('reserveModel(__DT)')
     W.check('오늘 예약 — 지난·배차된 건 포함 2건 모두 모델에 남는다',

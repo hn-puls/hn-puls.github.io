@@ -923,7 +923,11 @@ html[data-theme="dark"] .notice .ntc{background:linear-gradient(180deg,rgba(247,
 .permask-ic.warn{background:rgba(240,68,82,.12)}
 .permask-ic.warn svg{stroke:var(--warn)}
 .permask-t{font-size:1.02rem;font-weight:780;letter-spacing:-.02em}
-.permask-m{margin-top:.5rem;font-size:.85rem;font-weight:600;color:var(--t2);line-height:1.5;letter-spacing:-.015em;word-break:keep-all}
+.permask-m{margin-top:.5rem;font-size:.85rem;font-weight:600;color:var(--t2);line-height:1.5;letter-spacing:-.015em;word-break:keep-all;max-height:58vh;overflow-y:auto}
+/* v104 — 웹 알림 허용 안내: 차단·아이폰 설정 방법 카드 */
+.permask-m .wgd{margin-top:.5rem;padding:.5rem .6rem;border-radius:.7rem;background:var(--fill);border:1px solid var(--ln);text-align:left}
+.permask-m .wgd-h{font-size:.8rem;font-weight:800;letter-spacing:-.015em;color:var(--t1);line-height:1.35}
+.permask-m .wgd-b{margin-top:.16rem;font-size:.78rem;font-weight:600;color:var(--t2);line-height:1.5;word-break:keep-all}
 .permask-btns{display:flex;gap:.5rem;margin-top:1rem}
 .permask-b{flex:1 1 0;height:2.7rem;border:1px solid var(--ln);border-radius:.8rem;background:var(--fill);color:var(--t1);
   font-size:.9rem;font-weight:720;letter-spacing:-.01em;cursor:pointer}
@@ -955,8 +959,11 @@ html[data-theme="dark"] .notice .ni{color:#FFC078}
   box-shadow:0 2px 6px rgba(49,130,246,.22);cursor:pointer}
 .notibar>button:active{background:var(--acc-d);transform:scale(.995)}
 .notibar>button:disabled{opacity:.66;box-shadow:none}
+.notibar>button.warn{background:#DC2626;box-shadow:0 2px 6px rgba(220,38,38,.25)}
+.notibar>button.warn:active{background:#B91C1C}
 .notibar svg{flex:0 0 auto;width:1.02rem;height:1.02rem;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
 html[data-theme="dark"] .notibar>button{box-shadow:0 2px 8px rgba(0,0,0,.34)}
+html[data-theme="dark"] .notibar>button.warn{background:#B91C1C}
 
 /* ── 차량 메모 칩 · 복귀 칩 (헤더 둘째 줄 왼쪽) ── */
 .vbar{display:flex;align-items:center;gap:.3rem;min-width:0;flex:1 1 auto;flex-wrap:wrap}
@@ -1469,22 +1476,11 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
 <div class="permask" id="permask" hidden>
   <div class="permask-card" role="dialog" aria-modal="true" aria-labelledby="permask_t">
     <div class="permask-ic"><svg viewBox="0 0 24 24"><path d="M6 8.6a6 6 0 0 1 12 0c0 3.6 1.2 5.2 2 6.2H4c.8-1 2-2.6 2-6.2Z"/><path d="M9.6 18.2a2.6 2.6 0 0 0 4.8 0"/></svg></div>
-    <div class="permask-t" id="permask_t">배차 알림 켜기</div>
-    <div class="permask-m" id="permask_m">오늘 배차가 추가되면 폰 알림으로 알려 드립니다.<br>알림을 <b>허용</b>해야 앱을 쓸 수 있습니다.</div>
+    <div class="permask-t" id="permask_t">배차 알림을 켜 주세요</div>
+    <div class="permask-m" id="permask_m">오늘 배차가 추가되거나 공지가 올라오면 폰 알림으로 알려 드립니다.<br><b>알림 켜기</b>를 누르면 브라우저가 알림 허용을 물어봅니다.</div>
     <div class="permask-btns">
-      <button class="permask-b" id="permask_no" data-act="permno">취소</button>
-      <button class="permask-b on" id="permask_ok" data-act="permok">허용</button>
-    </div>
-  </div>
-</div>
-
-<div class="permask" id="permblock" hidden>
-  <div class="permask-card" role="dialog" aria-modal="true" aria-labelledby="permblock_t">
-    <div class="permask-ic warn"><svg viewBox="0 0 24 24"><path d="M12 8.4v4.8M12 16.4h.01"/><path d="M10.6 3.9 2.9 17.2A1.4 1.4 0 0 0 4.1 19.4h15.8a1.4 1.4 0 0 0 1.2-2.2L13.4 3.9a1.6 1.6 0 0 0-2.8 0Z"/></svg></div>
-    <div class="permask-t" id="permblock_t">알림을 허용해야 사용할 수 있습니다</div>
-    <div class="permask-m" id="permblock_m">앱을 다시 열면 다시 물어봅니다.<br>폰 설정 → 사이트 설정 → 알림에서도 켤 수 있습니다.</div>
-    <div class="permask-btns">
-      <button class="permask-b on" id="permblock_ok" data-act="permon">알림 허용하기</button>
+      <button class="permask-b" id="permask_no" data-act="permno">닫기</button>
+      <button class="permask-b on" id="permask_ok" data-act="permok">알림 켜기</button>
     </div>
   </div>
 </div>
@@ -9124,16 +9120,32 @@ function notiCap(cb) {
 var LS_PUSH_OFF = 'ds.push.off.v1';   /* 사용자가 설정에서 직접 껐다 — 저절로 다시 켜지 않는다 */
 var NOTI_HOME_TX = '배차 알림 켜기';
 
-function notiHomeShow(on) {
+/* v104 — 상단 배너 문구: 지금 상태를 쉬운 말로 */
+function wnBannerTx_(st) {
+  st = st || WNOTI.bst || '';
+  if (st === 'denied') return '알림이 차단되어 있어요 · 설정 방법 보기';
+  if (st === 'nosupport') return '알림 켜는 방법 보기';
+  if (st === 'default' || st === 'nosub') return '알림이 꺼져 있어요 · 배차 알림 켜기';
+  return NOTI_HOME_TX;
+}
+function notiHomeShow(on, st) {
   var bar = byId('noti_bar');
   if (!bar) return;
   if (isAdmin()) on = false;           /* 관리자 모드 — 「배차 알림 켜기」 단추를 그리지 않는다(2026-12-18 지시) */
+  if (st) WNOTI.bst = st;
   bar.hidden = !on;
+  var btn = byId('noti_bar_btn'), tx = byId('noti_bar_tx');
+  var label = on ? wnBannerTx_(st || WNOTI.bst) : NOTI_HOME_TX;
+  if (tx) tx.textContent = label;
+  if (btn) {
+    btn.className = (on && (st || WNOTI.bst) === 'denied') ? 'warn' : '';
+    try { btn.setAttribute('aria-label', label); } catch (e) {}
+  }
 }
 function notiHomeBusy(on) {
   var btn = byId('noti_bar_btn'), tx = byId('noti_bar_tx');
   if (btn) btn.disabled = !!on;
-  if (tx) tx.textContent = on ? '켜는 중…' : NOTI_HOME_TX;
+  if (tx) tx.textContent = on ? '켜는 중…' : wnBannerTx_(WNOTI.bst);
 }
 /* 지금 이 기기 상태를 보고 단추를 그릴지 정한다(켜져 있으면 숨김) */
 function notiHomeSync() {
@@ -9145,22 +9157,15 @@ function notiHomeSync() {
     notiHomeShow(nativeNotifStatus() !== 'granted');
     return;
   }
-  if (!notiSupported() || permIsTv()) return;
-  if (lsGet(LS_PUSH_OFF) === '1') return;
-  if (!notiCapCached()) return;                        /* 서버가 푸시를 아직 모른다 */
-  if (String(Notification.permission || '') === 'denied') return;
-  var regP = null;
-  try { regP = navigator.serviceWorker.getRegistration(); } catch (e) { regP = null; }
-  if (!regP || !regP.then) return;
-  regP.then(function (reg) {
-    if (!reg || !reg.pushManager) return null;
-    return reg.pushManager.getSubscription().then(function (sub) {
-      notiHomeShow(!sub);                              /* 이미 켜져 있으면 그리지 않는다 */
-      return null;
-    }, function () { return null; });
-  }, function () {});
+  if (wnRoleTv_() || permIsTv()) return;
+  if (!STARTED || !roleNow()) return;
+  /* v104 — 웹은 허용·구독이 완료되지 않았으면 늘 배너를 보여 준다(차단 · 미지원 포함) */
+  wnState_(function (st) {
+    if (st === 'exempt' || st === 'ok') { notiHomeShow(false); if (WNOTI.open) wnotiClose_(); return; }
+    notiHomeShow(true, st);
+  });
 }
-/* 단추 하나 — 누르면 권한 요청부터 서버 등록까지 그 자리에서 끝낸다 */
+/* 단추 하나 — 웹에서는 안내 창을 연다([알림 켜기] → pushSub). 앱은 그 자리에서 권한 창을 띄운다 */
 function notiHomeTap() {
   if (NOTI.busy) return;
   if (isNativeApp()) {
@@ -9178,28 +9183,8 @@ function notiHomeTap() {
     catch (e1) { NOTI.busy = false; notiHomeBusy(false); }
     return;
   }
-  if (!notiSupported()) { toast('이 폰은 홈 화면에 추가한 뒤에 켤 수 있습니다'); return; }
-  NOTI.busy = true;
-  notiHomeBusy(true);
-  function done(msg, on) {
-    NOTI.busy = false;
-    if (on !== null) NOTI.on = !!on;
-    notiPaint();
-    if (on === true) { lsDel(LS_PUSH_OFF); notiHomeShow(false); }
-    else notiHomeSync();                             /* 실패해도 단추는 제자리에 */
-    if (msg) toast(msg);
-  }
-  var regP = null;
-  try { regP = navigator.serviceWorker.getRegistration(); } catch (e) { regP = null; }
-  if (!regP || !regP.then) { done('알림을 켤 수 없습니다', false); return; }
-  regP.then(function (reg) {
-    if (!reg || !reg.pushManager) { done('알림을 켤 수 없습니다', false); return null; }
-    return reg.pushManager.getSubscription().then(function (sub) {
-      if (sub) { notiRegister(sub, true); done('배차 알림을 켰습니다', true); return null; }
-      notiOn(reg, done, '이 앱에서는 알림 창이 안 열립니다 · 크롬에서 열어 주세요');
-      return null;
-    }, function () { done('알림을 켜지 못했습니다', null); });
-  }, function () { done('알림을 켜지 못했습니다', null); });
+  if (wnExempt_()) return;
+  wnotiCheck(true);                    /* v104 — 안내 창(허용·차단 안내)을 연다 */
 }
 
 /* 관리자 — 등록된 기기로 시험 알림을 한 번 보낸다(설정도 이때 함께 마무리된다) */
@@ -9260,8 +9245,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 19:53';
-var HN_SW = 'hn-puls-shell-v103';
+var HN_BUILD = '2026-12-19 08:04';
+var HN_SW = 'hn-puls-shell-v104';
 var SND_LIST = [
   { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
   { id: 1, name: '맑은 차임' },
@@ -10127,6 +10112,7 @@ function logoutTap() {
   PRES.ok = false;
   renderPresence();                              /* 닉네임이 없어졌으니 맨 위 접속 줄도 숨긴다 */
   STARTED = false;
+  notiHomeShow(false); wnotiClose_();            /* v104 — 로그아웃하면 알림 배너·안내 창을 닫는다 */
   PWS.state = -1; PW_SCAN.busy = false; PW_SCAN.hash = ''; pwWarnPaint_();
   showLock();
   toast('로그아웃했습니다');
@@ -10158,6 +10144,7 @@ function authLost() {
   PRES.online = [];
   PRES.ok = false;
   STARTED = false;
+  notiHomeShow(false); wnotiClose_();            /* v104 — 세션이 밀려나면 알림 배너·안내 창을 닫는다 */
   PWS.state = -1; PW_SCAN.busy = false; PW_SCAN.hash = ''; pwWarnPaint_();
   renderPresence();
   showLock();
@@ -10347,32 +10334,67 @@ function ntcOk() {
   if (box) { box.className = 'ntcpop'; box.hidden = true; }
 }
 
-/* ── 첫 실행 알림 허용 안내 ──────────────────────────────────────
-   앱을 처음 열었을 때(권한이 아직 default) 「허용 / 취소」 팝업을 **기기마다 한 번만** 띄운다.
-   · 허용 → 브라우저 권한 창 → granted 면 바로 들어가고(서버 푸시가 준비돼 있으면 기기 등록까지),
-     denied 면 알림이 꺼졌다고 알리고 알림 차단 안내를 띄운다.
-   · 허용을 눌렀는데 requestPermission 이 곧바로 default 를 돌려주면(설치형 APK 등 시스템 창이
-     열리지 않는 환경 — 권한이 default 로 남는다) 그대로 팝업을 닫고, 이 기기에서는 **다시 묻지 않는다**.
-     같은 자리에서 다시 띄우면 무한 루프가 된다.
-     → 허용을 누른 사실 자체를 ds.perm.ok.v1 에 남긴다(권한 값이 default 로 남아도 마찬가지).
-   · 취소 → 창 닫기를 시도하고, 보안상 못 닫히면 '알림을 허용해야 사용할 수 있습니다' 화면으로 막는다.
-     이때는 ds.perm.ok.v1 을 남기지 않으므로 앱을 다시 열면 같은 팝업이 다시 뜬다.
-   · 이미 granted 인 기기, 이미 허용을 누른 기기(ds.perm.ok.v1), TV 관제판(/tv)에서는 묻지 않는다. */
-var LS_PERM_OK = 'ds.perm.ok.v1';   /* 이 기기에서 「허용」을 눌렀다 — 1 이면 다시 묻지 않는다(설치형 APK 대응) */
-var PERMGATE = { blocked: false, closeTried: 0, asked: false };
+/* ── v104 — 일반 직원 웹 알림 허용 안내·재표시 ────────────────────
+   chris 님 지시(2026-12-19, 지니 전달):
+     · 관리자(isAdmin) · 관제용 · 네이티브 APK(HnNative) · /tv 관제판은 예외.
+     · 일반 직원이 웹(모바일 · 아이폰 홈 화면 앱 · PC 브라우저)에 로그인했을 때
+       알림 허용이 안 되어 있거나(Notification 없음 · permission !== 'granted')
+       웹 푸시 구독이 없으면 메인 화면에 안내 창(#permask)과 상단 배너(#noti_bar)를 보여 준다.
+     · [알림 켜기] → 브라우저 권한 요청 → pushManager.subscribe(pushSub) → 서버 등록까지 한 번에.
+     · 닫기를 눌러도 상단 배너는 남고, 탭 이동(setTab) · 날짜 이동(goDate) · 앱 재진입
+       (visibilitychange · pageshow) · 새로고침(startApp) · 배너 클릭 때 안내 창이 다시 뜬다.
+       (같은 화면에서 저절로 되풀이되지 않는다 — 주기 갱신은 배너만 맞춘다.)
+     · 브라우저가 차단(denied)했거나 알림 API 가 없는 환경(아이폰 Safari 탭 등)에는
+       안드로이드 · PC · 아이폰/iPad 설정 방법을 창 안에 쉬운 말로 안내한다. */
+var WNOTI = { open: false, busy: false, st: '', bst: '' };
 function permIsTv() {
   try {
     var u = String((typeof location !== 'undefined' && location && (location.href || location.pathname)) || '');
     return /\/tv(\/|$|[?#])/.test(u);
   } catch (e) { return false; }
 }
-function permSolved() { return lsGet(LS_PERM_OK) === '1'; }
+function wnRoleTv_() { return roleNow() === '관제용'; }
+function wnExempt_() {
+  if (isNativeApp()) return true;      /* 네이티브 앱은 자체 알림 관문이 있다 */
+  if (isAdmin()) return true;
+  if (wnRoleTv_()) return true;
+  if (permIsTv()) return true;
+  return false;
+}
 function permAskable() {
   if (isNativeApp()) return false;     /* 네이티브 앱은 안드로이드 시스템 권한 창으로 직접 묻는다 */
-  if (typeof Notification === 'undefined' || !Notification) return false;
-  if (permIsTv()) return false;
-  if (permSolved()) return false;      /* 이 기기에서 이미 허용을 눌렀다 — 다시 묻지 않는다 */
-  return String(Notification.permission || '') === 'default';
+  return !wnExempt_();                 /* 관리자 · 관제용 · /tv 는 웹 안내를 띄우지 않는다 */
+}
+function wnPerm_() {
+  try {
+    if (typeof Notification === 'undefined' || !Notification) return 'none';
+    var p = String(Notification.permission || 'default');
+    return p || 'default';
+  } catch (e) { return 'none'; }
+}
+function wnIsIOS_() {
+  try {
+    var ua = String((typeof navigator !== 'undefined' && navigator && navigator.userAgent) || '');
+    var pf = String((typeof navigator !== 'undefined' && navigator && navigator.platform) || '');
+    if (/iPhone|iPad|iPod/i.test(ua)) return true;
+    if (pf === 'MacIntel' && Number((navigator && navigator.maxTouchPoints) || 0) > 1) return true;
+    return false;
+  } catch (e) { return false; }
+}
+/* 차단(denied)·미지원 환경에서 창 안에 보여 줄 쉬운 설정 방법 */
+function wnGuideHtml_(kind) {
+  var g = [];
+  if (kind !== 'ios') {
+    g.push('<div class="wgd"><div class="wgd-h">📱 안드로이드 폰 (크롬 · 삼성 인터넷)</div>' +
+      '<div class="wgd-b">주소창 왼쪽의 <b>자물쇠</b>(또는 설정 아이콘)를 누르고 <b>알림</b>을 <b>허용</b>으로 바꿔 주세요.</div></div>');
+    g.push('<div class="wgd"><div class="wgd-h">💻 PC 브라우저</div>' +
+      '<div class="wgd-b">주소창 왼쪽의 <b>아이콘</b>을 누르고 <b>알림</b>을 <b>허용</b>으로 바꿔 주세요.</div></div>');
+  }
+  if (kind !== 'general') {
+    g.push('<div class="wgd"><div class="wgd-h">🍎 아이폰 · 아이패드 (Safari)</div>' +
+      '<div class="wgd-b"><b>공유</b> → <b>홈 화면에 추가</b> → 홈 화면에 생긴 <b>앱으로 열기</b> → <b>알림 허용</b> 순서로 눌러 주세요.</div></div>');
+  }
+  return g.join('');
 }
 function permPaint(id, on) {
   var box = byId(id);
@@ -10380,62 +10402,157 @@ function permPaint(id, on) {
   box.hidden = !on;
   box.className = 'permask' + (on ? ' on' : '');
 }
-/* 앱을 열 때 · 화면이 다시 보일 때 — 아직 안 물었고 권한이 default 면 팝업 */
-function permGateCheck() {
-  if (isNativeApp()) return 0;         /* 네이티브 앱: 첫 실행 시스템 권한 창은 MainActivity 가 띄운다 */
-  if (PERMGATE.blocked) return 0;
-  if (PERMGATE.asked) return 0;        /* 이번 세션에서 이미 물어봤다 — 다시 띄우지 않는다 */
-  if (!permAskable()) return 0;
-  permPaint('permask', true);
-  return 1;
-}
-/* 허용 — 브라우저 권한 창을 띄운다 */
-function permOk() {
-  permPaint('permask', false);
-  var done = false;
-  function after(perm) {
-    if (done) return;
-    done = true;
-    perm = String(perm || (typeof Notification !== 'undefined' && Notification ? Notification.permission : '') || '');
-    /* 브라우저에서 거절(denied) — 허용한 것으로 치지 않고 기록도 남기지 않는다(알림 꺼짐 안내로 막는다) */
-    if (perm === 'denied') { permBlock('알림이 꺼져 있습니다 · 폰 설정에서 이 사이트의 알림을 허용해 주세요'); return; }
-    /* 허용을 눌렀다 — granted 든, 설치형 APK 처럼 시스템 창이 없어 default 로 돌아오든
-       이 기기에서는 다시 묻지 않도록 ds.perm.ok.v1 에 남기고 앱으로 들어간다. */
-    lsSet(LS_PERM_OK, '1');
-    PERMGATE.asked = true;
-    PERMGATE.blocked = false;
-    permPaint('permask', false);
-    permPaint('permblock', false);
-    if (perm === 'granted') { notiAfterGrant(notiHomeSync); return; }
-    /* default — 시스템 권한 창이 열리지 않는 환경(설치형 APK 등): 한 번만 짧게 안내한다 */
-    toast('이 환경에서는 알림 창이 열리지 않습니다 · 크롬에서 열어 주세요');
-    notiHomeSync();                   /* 첫 화면 단추는 그대로 두어 다시 시도할 수 있게 한다 */
+function wnotiPaint_(st) {
+  var t = byId('permask_t'), m = byId('permask_m'), ok = byId('permask_ok'), no = byId('permask_no');
+  var title = '', body = '', okLabel = '알림 켜기', okShow = true;
+  st = st || 'default';
+  if (st === 'denied') {
+    title = '알림이 차단되어 있어요';
+    body = '브라우저에서 이 사이트의 알림을 차단해서 알림 창이 다시 뜨지 않습니다.<br>' +
+      '아래 방법으로 <b>알림을 허용</b>한 뒤 <b>다시 확인</b>을 눌러 주세요.' + wnGuideHtml_('all');
+    okLabel = '다시 확인';
+  } else if (st === 'nosupport') {
+    if (wnIsIOS_()) {
+      title = '아이폰은 홈 화면에 추가하면 알림을 켤 수 있어요';
+      body = '지금 Safari 탭에서는 알림을 켤 수 없습니다.<br>' + wnGuideHtml_('ios');
+    } else {
+      title = '이 브라우저에서는 알림을 켤 수 없어요';
+      body = '크롬 · 엣지 등 최신 브라우저에서 다시 열어 주세요.' + wnGuideHtml_('general');
+    }
+    okShow = false;
+  } else if (st === 'nosub') {
+    title = '배차 알림을 켜 주세요';
+    body = '알림 권한은 허용되어 있지만 <b>이 기기의 알림 구독</b>이 꺼져 있어요.<br>' +
+      '<b>알림 켜기</b>를 누르면 이 기기에서 배차 알림을 받을 수 있습니다.';
+  } else {
+    title = '배차 알림을 켜 주세요';
+    body = '오늘 배차가 추가되거나 공지가 올라오면 폰 알림으로 알려 드립니다.<br>' +
+      '<b>알림 켜기</b>를 누르면 브라우저가 알림 허용을 물어봅니다.';
   }
-  try {
-    var r = Notification.requestPermission(after);   /* 옛 브라우저: 콜백, 새 브라우저: Promise */
-    if (r && r.then) r.then(after);
-  } catch (e) { after(Notification.permission); }
+  if (t) t.textContent = title;
+  if (m) m.innerHTML = body;
+  if (ok) { ok.textContent = okLabel; ok.disabled = false; show(ok, okShow); }
+  if (no) no.textContent = '닫기';
 }
-/* 취소 — 창을 닫아 보고, 못 닫으면 앱을 막는다. ds.perm.ok.v1 은 남기지 않아 다시 열면 또 묻는다 */
-function permNo() {
+function wnotiOpen_(st) {
+  if (wnExempt_()) return;
+  if (st) WNOTI.st = st;
+  wnotiPaint_(WNOTI.st || 'default');
+  permPaint('permask', true);
+  WNOTI.open = true;
+}
+function wnotiClose_() {
   permPaint('permask', false);
-  permBlock('알림을 허용해야 사용할 수 있습니다');
-  PERMGATE.closeTried++;
-  try { if (typeof window !== 'undefined' && window.close) window.close(); } catch (e) {}
+  WNOTI.open = false;
 }
-function permBlock(msg) {
-  PERMGATE.blocked = true;
-  var t = byId('permblock_t');
-  if (t && msg) t.textContent = msg;
-  permPaint('permblock', true);
+/* 지금 상태 — 명단: ok · default · denied · nosub · nosupport · exempt */
+function wnState_(cb) {
+  if (!STARTED || !roleNow() || wnExempt_()) { cb('exempt'); return; }
+  var perm = wnPerm_();
+  if (perm === 'denied') { cb('denied'); return; }
+  if (perm !== 'granted') { cb(perm === 'default' ? 'default' : 'nosupport'); return; }
+  if (!notiSupported()) { cb('nosupport'); return; }
+  var regP = null;
+  try { regP = navigator.serviceWorker.getRegistration(); } catch (e) { regP = null; }
+  if (!regP || !regP.then) { cb('nosub'); return; }
+  regP.then(function (reg) {
+    if (!reg || !reg.pushManager) { cb('nosupport'); return null; }
+    return reg.pushManager.getSubscription().then(function (sub) {
+      cb(sub ? 'ok' : 'nosub');
+      return null;
+    }, function () { cb('nosub'); return null; });
+  }, function () { cb('nosub'); });
 }
-/* 막힌 화면에서 다시 묻기 */
-function permRetry() {
-  permPaint('permblock', false);
-  PERMGATE.blocked = false;
-  if (!permAskable()) { toast('폰 설정 → 사이트 설정에서 이 사이트의 알림을 허용해 주세요'); return; }
-  permOk();
+/* show=true 면 상태를 확인해 안내 창까지 연다 — 로그인 직후 · 탭 이동 · 재진입 · 배너 클릭.
+   show=false 면 배너만 맞춘다(주기 갱신 — 같은 화면에서 안내 창이 저절로 되풀이되지 않게). */
+function wnotiCheck(show) {
+  if (!STARTED || !roleNow() || wnExempt_()) {
+    if (!isNativeApp()) notiHomeShow(false);
+    wnotiClose_();
+    return;
+  }
+  wnState_(function (st) {
+    WNOTI.st = st;
+    if (st === 'ok' || st === 'exempt') {
+      notiHomeShow(false);
+      wnotiClose_();
+      return;
+    }
+    notiHomeShow(true, st);
+    if (show) wnotiOpen_(st);
+  });
 }
+/* 앱으로 다시 돌아왔을 때(visibilitychange · pageshow) — 안내 창을 다시 띄운다 */
+function wnotiReentry_() {
+  if (!STARTED) return;
+  if (typeof document !== 'undefined' && document && document.hidden) return;
+  wnotiCheck(true);
+}
+/* [알림 켜기] · [다시 확인] — 권한 요청 → 웹 푸시 구독(pushSub) → 서버 등록까지 */
+function pushSub() {
+  if (WNOTI.busy || wnExempt_() || !STARTED) return;
+  var st = WNOTI.st || '';
+  if (st === 'nosupport') { wnotiCheck(true); return; }
+  if (typeof Notification === 'undefined' || !Notification) { wnotiCheck(true); return; }
+  if (!notiSupported()) { wnotiCheck(true); return; }
+  /* 차단 안내의 [다시 확인] — 설정에서 허용으로 바뀌었으면 바로 구독까지 이어 간다 */
+  if (wnPerm_() === 'denied') { wnotiCheck(true); return; }
+  WNOTI.busy = true;
+  notiHomeBusy(true);
+  var okBtn = byId('permask_ok');
+  if (okBtn) { okBtn.disabled = true; okBtn.textContent = '켜는 중…'; }
+  function finish(msg, good) {
+    WNOTI.busy = false;
+    notiHomeBusy(false);
+    var b = byId('permask_ok');
+    if (b) b.disabled = false;
+    if (msg) toast(msg);
+    wnotiCheck(true);
+  }
+  var regP = null;
+  try { regP = navigator.serviceWorker.getRegistration(); } catch (e) { regP = null; }
+  if (!regP || !regP.then) { finish('알림을 켤 수 없어요 · 잠시 뒤 다시 해 보세요', false); return; }
+  regP.then(function (reg) {
+    if (!reg || !reg.pushManager) { finish('이 브라우저에서는 알림을 켤 수 없어요', false); return null; }
+    return reg.pushManager.getSubscription().then(function (sub) {
+      if (sub) { notiRegister(sub, true); finish('배차 알림을 켰습니다', true); return null; }
+      var perm = wnPerm_();
+      if (perm === 'granted') { wnSubscribe_(reg, finish); return null; }
+      if (perm === 'denied') { finish('알림이 차단되어 있어요 · 브라우저 설정에서 허용해 주세요', false); return null; }
+      var answered = false;
+      function after(p) {
+        if (answered) return;
+        answered = true;
+        p = String(p || wnPerm_());
+        if (p === 'granted') { wnSubscribe_(reg, finish); return; }
+        finish(p === 'denied' ? '알림이 차단되었어요 · 브라우저 설정에서 허용해 주세요'
+          : '알림을 허용하지 않아 켜지 못했어요', false);
+      }
+      try {
+        var ask = Notification.requestPermission(after);   /* 옛 브라우저: 콜백, 새 브라우저: Promise */
+        if (ask && ask.then) ask.then(after);
+      } catch (e) { after(wnPerm_()); }
+      return null;
+    }, function () { finish('알림을 켜지 못했어요', false); return null; });
+  }, function () { finish('알림을 켜지 못했어요', false); });
+}
+function wnSubscribe_(reg, finish) {
+  notiKey(function (key) {
+    if (!key) { finish('알림 준비가 되지 않았어요 · 잠시 뒤 다시 해 보세요', false); return; }
+    var p = null;
+    try {
+      p = reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: notiKeyBytes(key) });
+    } catch (e) { finish('알림을 켜지 못했어요', false); return; }
+    if (!p || !p.then) { finish('알림을 켜지 못했어요', false); return; }
+    p.then(function (sub) {
+      if (sub) notiRegister(sub, true);
+      lsDel(LS_PUSH_OFF);
+      finish('배차 알림을 켰습니다', true);
+    }, function () { finish('알림을 켜지 못했어요', false); });
+  });
+}
+function permOk() { pushSub(); }
+function permNo() { wnotiClose_(); }
 /* 허용된 뒤 — 서버 푸시 키가 있으면 이 기기를 등록까지(없으면 OS 알림만으로 충분) */
 function notiAfterGrant(done) {
   var sent = false;
@@ -13079,6 +13196,7 @@ function goDate(iso, key) {
   renderAll();
   if (key) openRun(key);
   try { window.scrollTo(0, 0); } catch (e) {}
+  if (!key) wnotiCheck(true);          /* v104 — 날짜 이동(go) 시 알림 안내를 다시 띄운다 */
 }
 
 function stepDate(n) {
@@ -13141,6 +13259,7 @@ function setTab(t) {
      예약 탭의 필터 칩(전체·관내·장거리)이 헤더에 반쯤 가려진 채 열렸다. */
   try { window.scrollTo(0, 0); } catch (e) {}
   if (t === 'admin') { presenceTick(); loadAdmin(); }   /* 들어올 때 접속 목록부터 새로 읽는다 */
+  wnotiCheck(true);                    /* v104 — 탭 이동 시 알림 안내를 다시 띄운다 */
 }
 
 function onAction(act, el) {
@@ -13314,7 +13433,6 @@ function onAction(act, el) {
   else if (act === 'noticedel') deleteNotice();
   else if (act === 'permok') permOk();
   else if (act === 'permno') permNo();
-  else if (act === 'permon') permRetry();
   else if (act === 'ntcok') ntcOk();
   else if (act === 'ntcshow') ntcPopup(false);
   else if (act === 'vnotes') openVNotes();
@@ -13496,6 +13614,7 @@ function bindEvents() {
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
     if (!STARTED) return;
+    wnotiReentry_();                   /* v104 — 앱으로 다시 돌아오면 알림 안내를 다시 띄운다 */
     if (Date.now() - LAST_LOAD < 3000) return;
     loadAll(true);
     accessPing(false);                 /* 돌아온 것도 접속 한 번으로 남긴다(3분 디바운스) */
@@ -13503,6 +13622,13 @@ function bindEvents() {
     if (isAdmin()) presenceTick();     /* 관리자는 돌아오면 접속 목록을 바로 새로 읽는다 */
     if (isAdmin() && S.tab === 'admin') loadAdmin();
   }, false);
+
+  /* v104 — 뒤로 가기·탭 복원(pageshow)으로 돌아와도 알림 안내를 다시 띄운다 */
+  try {
+    if (typeof window !== 'undefined' && window && window.addEventListener) {
+      window.addEventListener('pageshow', function () { wnotiReentry_(); }, false);
+    }
+  } catch (ePS) {}
 
   try {
     if (window.matchMedia) {
@@ -13743,11 +13869,13 @@ function startApp() {
   accessPing(true);                   /* 로그인 직후 접속 한 번 기록(관리자는 기록하지 않음) */
   loadVNotes();                       /* 차량 메모도 한 번 받아 둔다 */
   loadVehicles(true);                 /* 관리자가 바꾼 차량 목록을 따라간다 */
+  wnotiCheck(true);                   /* v104 — 로그인 직후·메인 화면 진입 시 알림 허용 안내 */
   notiCap(function (okCap) {        /* 내가 알림 받는 차량(서버가 직책으로 정한다)도 함께 받아 둔다 */
     notiHomeSync();                   /* 첫 화면 「배차 알림 켜기」 단추 — 이미 켜져 있으면 숨김 */
     /* 권한은 허용됐는데 이 기기 등록만 아직 안 된 경우: 로그인 직후 스스로 잇는다
        (설정에서 직접 끈 기기는 notiAfterGrant 가 건너뛴다) */
-    if (okCap) notiAfterGrant(notiHomeSync);
+    if (okCap) notiAfterGrant(function () { notiHomeSync(); wnotiCheck(false); });
+    else wnotiCheck(false);
   });
   wxLoad(false);                      /* 헤더의 해남 날씨 */
   wxfLoad(false);                     /* 달력의 비·눈 예보 */
@@ -13873,7 +14001,6 @@ function boot() {
   netLoad_();                         /* 기기에 남은 마지막 수신 시각을 먼저 읽는다 */
   loadPrefs();
   bindEvents();
-  permGateCheck();                    /* 처음 열었으면 알림 허용부터 묻는다(잠금 화면 위에도) */
   if (needLock()) { showLock(); return; }
   startApp();
 }
