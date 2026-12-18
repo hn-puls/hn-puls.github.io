@@ -144,7 +144,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v43-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v44-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 초기 비번은 86690000~86699999(8669+숫자 4자리) 뿐이다(v43: 접두만 보지 않는다). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
@@ -852,7 +852,14 @@ function doGetMain(e) {
     }
     if (p.action === 'presence') return out(presencePing(p.nick, p.auth, p.ver, p.editing));
     if (p.action === 'access') return out(accessPing(p.role, p.auth));
-    if (p.action === 'notice') return out({ ok: true, notice: noticeLoad() });
+    if (p.action === 'notice') {
+      /* v44 — 증시 하락 알림은 「대리」 APK(v2.1.13)가 30초마다 부르는 이 문으로만 전한다.
+         다른 직책(TV 관제용 포함)·웹 요청에는 절대 섞지 않는다(marketNoticeFor_ 가 대리+devk=apk 만 본다). */
+      var __mktN = null;
+      try { __mktN = marketNoticeFor_(p); } catch (errMktN) { __mktN = null; }
+      if (__mktN) return out({ ok: true, notice: __mktN });
+      return out({ ok: true, notice: noticeLoad() });
+    }
     if (p.action === 'vnotes') return out({ ok: true, notes: vnoteLoad() });
     if (p.action === 'cal_owners') return out({ ok: true, owners: calOwnersLoad() });
     if (p.action === 'admin_logs') {
@@ -6016,7 +6023,9 @@ function pushPullFor_(who) {
     e = list[j];
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
-    if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(subs[at], e.veh) && !(e.K === 'cancel' && subs[at].adm)) continue;   /* 그 차량 담당 직책(취소는 관리자도)에만 */
+    if (e.K === 'market') {
+      if (!mktRoleOk_(subs[at].role)) continue;     /* 증시 알림(v44)은 「대리」 직책에만 */
+    } else if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(subs[at], e.veh) && !(e.K === 'cancel' && subs[at].adm)) continue;   /* 그 차량 담당 직책(취소는 관리자도)에만 */
     if (pushIsVret_(e) && e.R && subs[at].role === e.R) continue;   /* 내가 누른 복귀 — 내 기기에는 안 보낸다 */
     out.push({ veh: e.veh, time: e.time, name: e.name, route: e.route, tab: e.tab, test: !!e.T,
       kind: e.K || '', all: !!e.A });
@@ -6036,6 +6045,13 @@ function pushPullFor_(who) {
 function pushMessage_(evs) {
   var i, e, s, first;
   if (!evs || !evs.length) return { title: '배차 일정', body: '앱을 열어 오늘 배차를 확인하세요' };
+  /* v44 — 증시 하락 알림(대리 전용): 서버가 정한 제목·본문을 그대로 쓴다 */
+  for (i = 0; i < evs.length; i++) {
+    e = evs[i];
+    if (e && (e.kind === 'market' || e.K === 'market')) {
+      return { title: normText(e.name || e.title || ''), body: normText(e.route || e.body || '') };
+    }
+  }
   for (i = 0; i < evs.length; i++) if (evs[i] && evs[i].test) return { title: '배차 알림 시험', body: '이 알림이 보이면 알림 설정이 끝났습니다' };
   for (i = 0; i < evs.length; i++) {
     if (!pushIsNotice_(evs[i])) continue;
@@ -6270,7 +6286,12 @@ function pushPendingFor_(sub, onlyTest) {
     e = list[i];
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
-    if (onlyTest && !e.T && !pushIsVret_(e)) continue;      /* 시간 밖에도 차량 복귀는 보낸다 */
+    if (onlyTest && !e.T && !pushIsVret_(e) && e.K !== 'market') continue;      /* 시간 밖에도 차량 복귀·증시 알림은 보낸다 */
+    if (e.K === 'market') {
+      if (!mktRoleOk_(sub.role)) continue;     /* 증시 알림(v44)은 「대리」 직책에만 */
+      out.push(e);
+      continue;
+    }
     if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(sub, e.veh) && !(e.K === 'cancel' && sub.adm)) continue;
     if (pushIsVret_(e) && e.R && sub.role === e.R) continue;   /* 내가 누른 복귀 — 내 기기에는 안 보낸다 */
     out.push(e);
@@ -6396,6 +6417,8 @@ function pushTick() {
     try { migratePastDateTabs_({ actor: '매일 자동' }); } catch (errPA2) { /* 알림과 무관 */ }
     /* 자정 안전망 — 날짜가 바뀌면 어제 복귀중(veh.return.v1)을 1분 안에 지운다(2026-12-18 지시) */
     try { vretPrune_(); } catch (errVR) { /* 알림과 무관 */ }
+    /* 증시 하락 알림(v44, 「대리」 전용) — Yahoo 장애·오류가 배차 알림/틱에 번지지 않게 따로 감싼다 */
+    try { marketTick_({}); } catch (errMkt) { /* 증시 알림 실패는 배차 알림과 무관 */ }
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
 }
@@ -6539,6 +6562,478 @@ function adminDevices_() {
   return { ok: true, now: now, devices: out, count: out.length, rules: pushRulesOut_(), accounts: pw };
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   증시 하락 알림 — 「대리」 직책 전용 (v44, 2026-12-18)
+   ───────────────────────────────────────────────────────────────────────────
+   지시: "코스피 코스닥 snp 나스닥 1프로 2프로 3프로 빠질때 박대리앱에만 알림설정 해줄수있냐?"
+         "아니 미국장은 아침 8시에"
+   · 한국장: 코스피(^KS11)·코스닥(^KQ11) — 평일 09:00~15:40 KST(공휴일 제외), 5분마다 Yahoo 일봉을
+     읽어 전일 종가 대비 -1%·-2%·-3% 에 닿으면 **단계마다 그날 1번** 알린다.
+     갭락(-2.5%로 시작)이면 그때 최고 단계(-2%) 알림 1번만, 뒤에 -3%에 닿으면 -3%를 1번 더.
+   · 미국장: S&P500(^GSPC)·나스닥(^IXIC) — 매일 08:00~08:10 KST 에 직전 미국 정규장(세션 날짜)의
+     마감 등락률을 보고 -1% 이하인 지수가 있으면 둘을 합쳐 1번. 같은 세션은 `mkt.us.<세션일>` 로
+     한 번만 — 토요일 08:00(금요일 미국장)을 잡고 일·월요일 08:00 은 같은 세션을 다시 알리지 않는다.
+   · 받는 곳: **직책이 정확히 `대리` 인 기기만**
+       ① 웹푸시 구독(push.subs.v1) — push.queue.v1 에 kind:'market' 으로 넣고 pushFlush_.
+          대리 구독이 없으면 깨우지 않는다(다른 직책 구독은 pushPendingFor_/pushPullFor_ 가 거른다).
+       ② 네이티브 APK(v2.1.13)는 웹푸시/push_pull 을 쓰지 않고 평일 09:00~18:00 사이 30초마다
+          ?action=notice 를 부른다 → 대리+devk=apk 요청에만 대기열(mkt.inbox.v1)의 증시 알림을
+          notice.text 로 내려준다(marketNoticeFor_). 제목은 기존 APK 고정값 '📢 공지사항',
+          본문이 '📉 코스피 -1.32% 하락 · …' 글자 그대로 알림이 된다.
+          ※ 08:00 은 APK 절전 시간(SleepPolicy)이라 APK 는 09:00(주말이면 월요일 09:00)에 뜬다.
+             웹푸시 구독이 있으면 sw.js 가 시간 제한 없이 08:00 정시에 띄운다.
+   · 저장(스크립트 속성):
+       mkt.kr.<YYYY-MM-DD>  { slot:'YYYY-MM-DD#123', ks:{lvl,pct,price,prev,day,at}, kq:{…} }
+       mkt.us.done.v1       { kstDate:'YYYY-MM-DD', session:'YYYY-MM-DD', at }
+       mkt.us.<세션일>      { session, sp:{ok,pct,…}, nd:{ok,pct,…}, lvl, alerted, at }
+       mkt.inbox.v1         { v:1, list:[{id,market,at,atIso,text,title,body,exp}] }  ← APK 대기열
+       mkt.apk.v1           { v:1, list:{ <dev>:{real,last:{text,at},at} } }          ← 기기별 서명
+       mkt.log.v1           { v:1, list:[{at,atIso,market,title,body}] }              ← 최근 20건
+   · 장애 방어: Yahoo 호출은 모두 try/catch + muteHttpExceptions, 5분 칸은 조회 전에 찍어 실패해도
+     매분 두드리지 않는다. pushTick 에서 따로 try/catch 로 감싸 배차 알림을 절대 막지 않는다.
+   ═══════════════════════════════════════════════════════════════════════════ */
+var MKT_KR_INDICES = [
+  { key: 'ks', sym: '^KS11', name: '코스피' },
+  { key: 'kq', sym: '^KQ11', name: '코스닥' }
+];
+var MKT_US_INDICES = [
+  { key: 'sp', sym: '^GSPC', name: 'S&P500' },
+  { key: 'nd', sym: '^IXIC', name: '나스닥' }
+];
+var MKT_US_DONE_PROP = 'mkt.us.done.v1';
+var MKT_INBOX_PROP = 'mkt.inbox.v1';
+var MKT_APK_PROP = 'mkt.apk.v1';
+var MKT_LOG_PROP = 'mkt.log.v1';
+var MKT_KR_OPEN_MIN = 540;      /* 09:00 KST */
+var MKT_KR_CLOSE_MIN = 940;     /* 15:40 KST */
+var MKT_KR_STEP_MIN = 5;        /* 5분마다 1번 */
+var MKT_US_FROM_MIN = 480;      /* 08:00 KST */
+var MKT_US_TO_MIN = 490;        /* 08:10 KST */
+var MKT_KR_KEEP_MS = 60 * 60 * 1000;       /* 한국장 알림 대기 유효 60분 */
+var MKT_US_KEEP_MS = 80 * 3600 * 1000;     /* 미국장 알림 대기 유효 80시간(주말 → 월요일 09:00) */
+
+/* 직책이 정확히 `대리` 인가 — 증시 알림은 이 직책에만 간다(관리자·김주임·팀장·위주임·관제용 제외) */
+function mktRoleOk_(role) {
+  return normText(role).replace(/\s+/g, '') === '대리';
+}
+
+function mktRound2_(v) {
+  var n = Number(v);
+  if (!isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
+}
+
+function mktFmtPct_(v) {
+  var n = Number(v);
+  if (!isFinite(n)) return '';
+  var r = mktRound2_(n);
+  return (r > 0 ? '+' : '') + r.toFixed(2) + '%';
+}
+
+/* 한국 시간 기준 날짜·요일·분 */
+function mktKstParts_(ms) {
+  var now = (typeof ms === 'number') ? ms : Date.now();
+  var d = new Date(now + 9 * 3600 * 1000);
+  var iso = d.getUTCFullYear() + '-' + isoPad2(d.getUTCMonth() + 1) + '-' + isoPad2(d.getUTCDate());
+  var dow = d.getUTCDay(), hh = d.getUTCHours(), mm = d.getUTCMinutes();
+  return { ms: now, iso: iso, dow: dow, hh: hh, mm: mm, mins: hh * 60 + mm,
+    hm: isoPad2(hh) + ':' + isoPad2(mm), weekday: (dow >= 1 && dow <= 5) };
+}
+
+/* 'YYYY-MM-DDTHH:MM:SS+09:00' — 앱 공지 서명(updatedAt)에 쓴다. 응답마다 달라지지 않게 초 단위 고정 */
+function mktIsoStamp_(ms) {
+  var now = (typeof ms === 'number') ? ms : Date.now();
+  var d = new Date(now + 9 * 3600 * 1000);
+  return d.getUTCFullYear() + '-' + isoPad2(d.getUTCMonth() + 1) + '-' + isoPad2(d.getUTCDate()) + 'T' +
+    isoPad2(d.getUTCHours()) + ':' + isoPad2(d.getUTCMinutes()) + ':' + isoPad2(d.getUTCSeconds()) + '+09:00';
+}
+
+function mktWeekKor_(dow) { return ['일', '월', '화', '수', '목', '금', '토'][dow] || ''; }
+
+/* 'YYYY-MM-DD' → 'M/D(요일)' — 미국장 세션 날짜 표시 */
+function mktMonthDayKor_(iso) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+  if (!m) return String(iso || '');
+  var d = new Date(Date.UTC(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10)));
+  return parseInt(m[2], 10) + '/' + parseInt(m[3], 10) + '(' + mktWeekKor_(d.getUTCDay()) + ')';
+}
+
+/* 공휴일(내장 CAL_HOLIDAYS + '공휴일' 탭) — 못 읽으면 휴일 아님으로 본다 */
+function mktIsHoliday_(iso) {
+  try {
+    var h = pushHolidaysOut_();
+    return !!(h && Object.prototype.hasOwnProperty.call(h, iso));
+  } catch (err) { return false; }
+}
+
+/* 등락률 → 단계 (0 없음 · 1 -1% · 2 -2% · 3 -3%) */
+function mktLevel_(pct) {
+  var n = Number(pct);
+  if (!isFinite(n)) return 0;
+  if (n <= -3) return 3;
+  if (n <= -2) return 2;
+  if (n <= -1) return 1;
+  return 0;
+}
+
+/* Yahoo Finance 공개 차트(일봉 1개월) — 지수 하나의 현재가·직전 거래일 종가·등락률.
+   실패는 전부 { ok:false, err } 로 돌려준다(예외를 밖으로 던지지 않는다). */
+function mktFetchQuote_(sym) {
+  var res, raw, j, rr, code = 0;
+  var url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?interval=1d&range=1mo';
+  try {
+    res = UrlFetchApp.fetch(url, {
+      muteHttpExceptions: true,
+      followRedirects: true,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 13; hn-puls) market-alert/1.0',
+        'Accept': 'application/json,text/plain,*/*'
+      }
+    });
+  } catch (err) { return { ok: false, sym: sym, err: 'fetch' }; }
+  if (!res) return { ok: false, sym: sym, err: 'nores' };
+  try { code = res.getResponseCode(); } catch (e0) { code = 0; }
+  if (code !== 200) return { ok: false, sym: sym, code: code, err: 'http' };
+  try { raw = res.getContentText(); j = JSON.parse(raw); } catch (e1) { return { ok: false, sym: sym, err: 'json' }; }
+  rr = j && j.chart && j.chart.result && j.chart.result[0];
+  if (!rr) return { ok: false, sym: sym, err: 'result' };
+  return mktParseChart_(sym, rr);
+}
+
+/* 차트 응답 → { ok, price, prevClose, pct, sessionDay }
+   · 직전 거래일 종가는 일봉 close[] 의 마지막·그 앞 값으로 계산한다.
+     (meta.chartPreviousClose 는 range 시작 직전 종가라 1개월 범위에서는 전일 종가가 아니다 —
+      예: 2026-12-18 ^GSPC chartPreviousClose 7340.53 vs 실제 전일 종가 6974.08) */
+function mktParseChart_(sym, rr) {
+  var meta = (rr && rr.meta) || {};
+  var ts = (rr && rr.timestamp) || [];
+  var q = rr && rr.indicators && rr.indicators.quote && rr.indicators.quote[0];
+  var closes = (q && q.close) || [];
+  var vals = [], i, c, t;
+  for (i = 0; i < closes.length; i++) {
+    c = closes[i];
+    if (c === null || c === undefined || typeof c !== 'number' || !isFinite(c) || c <= 0) continue;
+    t = Number(ts[i]) || 0;
+    if (!t) continue;
+    vals.push({ t: t, c: c });
+  }
+  if (vals.length < 2) return { ok: false, sym: sym, err: 'noclose' };
+  var tzOffMs = (Number(meta.gmtoffset) || 0) * 1000;
+  var last = vals[vals.length - 1], prev = vals[vals.length - 2];
+  var lastDay = new Date(last.t * 1000 + tzOffMs).toISOString().slice(0, 10);
+  var rmt = Number(meta.regularMarketTime) || 0;
+  var metaDay = rmt ? new Date(rmt * 1000 + tzOffMs).toISOString().slice(0, 10) : lastDay;
+  var mprice = Number(meta.regularMarketPrice);
+  var price = last.c, prevClose = prev.c, sessionDay = lastDay;
+  if (metaDay === lastDay) {
+    if (isFinite(mprice) && mprice > 0) price = mprice;
+  } else if (metaDay > lastDay) {
+    prevClose = last.c;
+    if (isFinite(mprice) && mprice > 0) price = mprice;
+    sessionDay = metaDay;
+  }
+  if (!(prevClose > 0) || !(price > 0)) return { ok: false, sym: sym, err: 'badprice' };
+  var pct = (price / prevClose - 1) * 100;
+  return { ok: true, sym: sym, price: price, prevClose: prevClose, pct: pct,
+    pctR: mktRound2_(pct), sessionDay: sessionDay, rmt: rmt,
+    tz: normText(meta.exchangeTimezoneName || '') };
+}
+
+/* 한국장 알림 — 지수 하나가 단계에 처음 닿았을 때.
+   제목 「📉 코스피 -1.32% 하락」 · 본문 「전일 종가 대비 · 1% 하락 기준 도달」 */
+function mktKrOffer_(x, q, lvl, k, now) {
+  var pctS = mktFmtPct_(q.pct);
+  return { kind: 'market', market: 'kr', idx: x.key, level: lvl,
+    title: '📉 ' + x.name + ' ' + pctS + ' 하락',
+    body: '전일 종가 대비 · ' + lvl + '% 하락 기준 도달',
+    key: 'mkt|kr|' + k.iso + '|' + x.key + '|' + lvl, at: now };
+}
+
+/* 미국장 알림 — 08:00 KST 에 직전 미국 정규장 마감을 1번(둘을 합쳐서).
+   제목 「📉 간밤 미국장 하락 · S&P500 -1.45% / 나스닥 -2.18%」 · 본문 「12/17(목) 미국장 마감 · 전일 종가 대비」 */
+function mktUsOffer_(drops, session, now) {
+  var parts = [], lvl = 0, i;
+  for (i = 0; i < drops.length; i++) {
+    parts.push(drops[i].name + ' ' + mktFmtPct_(drops[i].pct));
+    if (drops[i].lvl > lvl) lvl = drops[i].lvl;
+  }
+  return { kind: 'market', market: 'us', level: lvl,
+    title: '📉 간밤 미국장 하락 · ' + parts.join(' / '),
+    body: mktMonthDayKor_(session) + ' 미국장 마감 · 전일 종가 대비',
+    key: 'mkt|us|' + session, at: now };
+}
+
+/* 알림 하나를 두 길로 보낸다 — ① 웹푸시 큐(kind:'market') ② APK 대기열(mkt.inbox.v1) + 기록 */
+function mktEmit_(item, now) {
+  if (!item) return false;
+  var at = (typeof now === 'number') ? now : Date.now();
+  var atIso = mktIsoStamp_(at);
+  var text = item.title + ' · ' + item.body;
+  try {
+    pushEmit_([{ tab: '', veh: '', time: '', name: item.title, route: item.body, kind: 'market', key: item.key }]);
+  } catch (err1) { /* 웹푸시 큐 실패가 APK 대기열을 막지 않는다 */ }
+  try {
+    var box = pushGetObj_(MKT_INBOX_PROP, { v: 1, list: [] });
+    var list = (box && box.list) || [], keep = [], i;
+    var exp = at + (item.market === 'us' ? MKT_US_KEEP_MS : MKT_KR_KEEP_MS);
+    for (i = 0; i < list.length; i++) {
+      var it = list[i];
+      if (!it) continue;
+      if (Number(it.exp || 0) <= at) continue;                  /* 지난 것 버림 */
+      if (item.market === 'us' && it.market === 'us') continue; /* 미국장은 최신 1건만 */
+      keep.push(it);
+    }
+    keep.push({ id: item.key, market: item.market || '', level: item.level || 0, at: at, atIso: atIso,
+      text: text, title: item.title, body: item.body, exp: exp });
+    while (keep.length > 20) keep.shift();
+    pushSetObj_(MKT_INBOX_PROP, { v: 1, list: keep });
+  } catch (err2) { /* 대기열 실패도 다음 알림을 막지 않는다 */ }
+  try {
+    var lg = pushGetObj_(MKT_LOG_PROP, { v: 1, list: [] });
+    var ll = (lg && lg.list) || [];
+    ll.push({ at: at, atIso: atIso, market: item.market || '', level: item.level || 0,
+      title: item.title, body: item.body });
+    while (ll.length > 20) ll.shift();
+    pushSetObj_(MKT_LOG_PROP, { v: 1, list: ll });
+  } catch (err3) {}
+  return true;
+}
+
+/* 한국장 한 칸(5분) — 조회 전에 칸을 찍고, 지수마다 새 단계면 1번 알린다 */
+function mktKrTick_(k, now) {
+  var propKey = 'mkt.kr.' + k.iso;
+  var slot = k.iso + '#' + Math.floor(k.mins / MKT_KR_STEP_MIN);
+  var st = pushGetObj_(propKey, null);
+  if (!st || typeof st !== 'object') st = { date: k.iso, ks: { lvl: 0 }, kq: { lvl: 0 } };
+  if (st.slot === slot) return { skip: 'slot', slot: slot };
+  if (!st.ks) st.ks = { lvl: 0 };
+  if (!st.kq) st.kq = { lvl: 0 };
+  st.date = k.iso; st.slot = slot; st.at = now;
+  /* 조회 전에 칸을 찍는다 — Yahoo 가 느리거나 실패해도 1분 틱마다 다시 치지 않는다 */
+  pushSetObj_(propKey, st);
+  if ((Number(st.ks.lvl) || 0) >= 3 && (Number(st.kq.lvl) || 0) >= 3) return { skip: 'max', slot: slot };
+  var offers = [], i, x, q, lvl, prevLvl;
+  for (i = 0; i < MKT_KR_INDICES.length; i++) {
+    x = MKT_KR_INDICES[i];
+    if ((Number(st[x.key].lvl) || 0) >= 3) continue;        /* 이미 -3% 단계까지 알렸다 */
+    q = mktFetchQuote_(x.sym);
+    if (!q || !q.ok) { st[x.key].err = (q && q.err) || 'fail'; continue; }
+    if (q.sessionDay !== k.iso) { st[x.key].wait = q.sessionDay || ''; continue; }  /* 오늘 봉이 아직 없다 */
+    lvl = mktLevel_(q.pct);
+    prevLvl = Number(st[x.key].lvl) || 0;
+    st[x.key].pct = q.pctR; st[x.key].price = q.price; st[x.key].prev = q.prevClose;
+    st[x.key].day = q.sessionDay; st[x.key].at = now;
+    delete st[x.key].err; delete st[x.key].wait;
+    if (lvl > prevLvl) {
+      st[x.key].lvl = lvl; st[x.key].alertedAt = now;
+      offers.push(mktKrOffer_(x, q, lvl, k, now));
+    }
+  }
+  pushSetObj_(propKey, st);
+  for (i = 0; i < offers.length; i++) mktEmit_(offers[i], now);
+  return { slot: slot, sent: offers.length, levels: { ks: Number(st.ks.lvl) || 0, kq: Number(st.kq.lvl) || 0 } };
+}
+
+/* 미국장 08:00~08:10 KST — 직전 미국 정규장(세션 날짜)은 거래일마다 딱 1번 판정한다 */
+function mktUsTick_(k, now) {
+  var done = pushGetObj_(MKT_US_DONE_PROP, null);
+  if (done && done.kstDate === k.iso) return { skip: 'done', kstDate: k.iso };
+  var qs = [], i, x, q, okN = 0;
+  for (i = 0; i < MKT_US_INDICES.length; i++) {
+    x = MKT_US_INDICES[i];
+    q = mktFetchQuote_(x.sym);
+    if (q && q.ok) okN++;
+    qs.push({ x: x, q: q });
+  }
+  if (!okN) return { err: 'fetch', at: now };      /* 둘 다 실패 — 08:10 까지 다음 분에 다시 */
+  var session = '';
+  for (i = 0; i < qs.length; i++) if (qs[i].q && qs[i].q.ok && qs[i].q.sessionDay > session) session = qs[i].q.sessionDay;
+  if (!session) return { err: 'nosession' };
+  if (session >= k.iso) return { wait: session };  /* 세션이 아직 오늘(KST)과 겹치면 미룸 */
+  var sessKey = 'mkt.us.' + session;
+  if (pushGetObj_(sessKey, null)) {                /* 이 세션은 이미 판정했다 — 같은 세션 중복 0건 */
+    pushSetObj_(MKT_US_DONE_PROP, { kstDate: k.iso, session: session, at: now });
+    return { skip: 'session', session: session };
+  }
+  var rec = { session: session, at: now, sp: null, nd: null, lvl: 0, alerted: false };
+  var drops = [], maxLvl = 0, lvl;
+  for (i = 0; i < qs.length; i++) {
+    x = qs[i].x; q = qs[i].q;
+    if (!q || !q.ok) { rec[x.key] = { ok: false, err: (q && q.err) || 'fail' }; continue; }
+    lvl = mktLevel_(q.pct);
+    rec[x.key] = { ok: true, pct: q.pctR, price: q.price, prev: q.prevClose, lvl: lvl };
+    if (lvl > 0) drops.push({ key: x.key, name: x.name, pct: q.pct, lvl: lvl });
+    if (lvl > maxLvl) maxLvl = lvl;
+  }
+  rec.lvl = maxLvl; rec.alerted = maxLvl >= 1;
+  pushSetObj_(sessKey, rec);
+  pushSetObj_(MKT_US_DONE_PROP, { kstDate: k.iso, session: session, at: now });
+  var offer = null;
+  if (maxLvl >= 1) {
+    offer = mktUsOffer_(drops, session, now);
+    mktEmit_(offer, now);
+  }
+  return { session: session, lvl: maxLvl, sent: offer ? 1 : 0, title: offer ? offer.title : '', body: offer ? offer.body : '' };
+}
+
+/* 오래된 날짜 상태(mkt.kr.<날짜> · mkt.us.<세션일>) 정리 — 10일 넘은 것 */
+function mktPrune_(todayIso) {
+  var cut = isoShiftDays_(todayIso, -10);
+  var props = PropertiesService.getScriptProperties().getProperties(), k, del = 0;
+  for (k in props) {
+    if (!Object.prototype.hasOwnProperty.call(props, k)) continue;
+    if (k.indexOf('mkt.kr.') === 0) {
+      if (k.slice(7) < cut) { PropertiesService.getScriptProperties().deleteProperty(k); del++; }
+    } else if (k.indexOf('mkt.us.') === 0 && k !== MKT_US_DONE_PROP) {
+      if (k.slice(7) < cut) { PropertiesService.getScriptProperties().deleteProperty(k); del++; }
+    }
+  }
+  return del;
+}
+
+/* pushTick(1분)이 부른다 — 어느 쪽도 예외를 밖으로 던지지 않는다 */
+function marketTick_(opt) {
+  opt = opt || {};
+  var now = (typeof opt.now === 'number') ? opt.now : Date.now();
+  var res = { ok: true, at: now, kr: null, us: null };
+  var k = mktKstParts_(now);
+  var sent = 0;
+  try {
+    if (k.weekday && k.mins >= MKT_KR_OPEN_MIN && k.mins <= MKT_KR_CLOSE_MIN && !mktIsHoliday_(k.iso)) {
+      res.kr = mktKrTick_(k, now);
+      if (res.kr && res.kr.sent) sent += res.kr.sent;
+    }
+  } catch (errK) { res.krErr = String(errK); }
+  try {
+    if (k.mins >= MKT_US_FROM_MIN && k.mins <= MKT_US_TO_MIN) {
+      res.us = mktUsTick_(k, now);
+      if (res.us && res.us.sent) sent += res.us.sent;
+    }
+  } catch (errU) { res.usErr = String(errU); }
+  if (sent) { try { pushFlush_(true); } catch (errF) { /* 웹푸시 발송 실패는 다음 틱이 다시 */ } }
+  if (res.us && !res.us.skip && !res.us.err) { try { mktPrune_(k.iso); } catch (errP) {} }
+  return res;
+}
+
+/* 기기별 마지막 응답 서명 보관(최대 20대) */
+function mktApkSave_(st) {
+  try {
+    var keys = [], k, map = (st && st.list) || {};
+    for (k in map) if (Object.prototype.hasOwnProperty.call(map, k)) keys.push(k);
+    if (keys.length > 20) {
+      keys.sort(function (a, b) { return (Number(map[a].at) || 0) - (Number(map[b].at) || 0); });
+      while (keys.length > 20) delete map[keys.shift()];
+    }
+    pushSetObj_(MKT_APK_PROP, st);
+  } catch (err) {}
+}
+
+/* 앱(processNotice)의 서명과 같은 모양: updatedAt + '|' + 공백정리한 글 앞 300자 */
+function mktNoticeSig_(text, at) {
+  var t = String(text || '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+  if (t.length > 300) t = t.slice(0, 300);
+  return String(at || '') + '|' + t;
+}
+
+function mktInboxPop_(now) {
+  var box = pushGetObj_(MKT_INBOX_PROP, { v: 1, list: [] });
+  var list = (box && box.list) || [], item = null, rest = [], i, it, changed = false;
+  for (i = 0; i < list.length; i++) {
+    it = list[i];
+    if (!it) { changed = true; continue; }
+    if (Number(it.exp || 0) <= now) { changed = true; continue; }     /* 만료는 버린다 */
+    if (!item) { item = it; changed = true; continue; }                /* 가장 먼저 쌓인 1건 */
+    rest.push(it);
+  }
+  if (changed) pushSetObj_(MKT_INBOX_PROP, { v: 1, list: rest });
+  return item;
+}
+
+/* ?action=notice 응답을 「대리」 APK 에게만 증시 알림으로 바꿔 준다.
+   · 대리가 아니거나(TV 관제용·관리자·김주임…) 앱(devk=apk)이 아니면 null → 실제 공지 그대로.
+   · 첫 조회는 실제 공지를 기준선으로만 잡고(앱과 같은 규칙: 첫 응답은 알림 없음),
+     실제 공지가 새로 바뀌면 그것을 먼저 내보낸다.
+   · 새 알림이 없으면 지난번에 준 글을 그대로 다시 준다 — 앱의 서명(updatedAt|글)이 안 바뀌어
+     실제 공지가 시장 알림 뒤로 돌아올 때 같은 공지가 두 번 울리지 않는다. */
+function marketNoticeFor_(p) {
+  try {
+    if (!p) return null;
+    var acc = accountByAuth(normText(p.auth).toLowerCase());
+    if (!acc || acc.tv || !mktRoleOk_(acc.role)) return null;
+    if (normText(p.devk).toLowerCase() !== 'apk') return null;
+    var dev = normText(p.dev).replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 48) || 'apk';
+    var real = noticeLoad() || {};
+    var realText = normText(real.text), realAt = normText(real.updatedAt);
+    var realSig = mktNoticeSig_(realText, realAt);
+    var st = pushGetObj_(MKT_APK_PROP, { v: 1, list: {} });
+    if (!st || typeof st !== 'object' || !st.list) st = { v: 1, list: {} };
+    var now = Date.now();
+    var d = st.list[dev];
+    if (!d) {     /* 첫 조회 — 기준선만 */
+      st.list[dev] = { real: realSig, last: null, at: now };
+      mktApkSave_(st);
+      return null;
+    }
+    if (realText && realSig !== d.real) {      /* 진짜 공지가 새로 생기면 그것을 먼저 */
+      d.real = realSig; d.last = { text: realText, at: realAt }; d.at = now;
+      mktApkSave_(st);
+      return null;
+    }
+    if (!realText && d.real !== realSig) d.real = realSig;
+    var item = mktInboxPop_(now);
+    if (item) {
+      d.last = { text: item.text, at: item.atIso }; d.at = now;
+      mktApkSave_(st);
+      return { text: item.text, updatedAt: item.atIso, by: '증시' };
+    }
+    d.at = now;
+    mktApkSave_(st);
+    if (d.last && d.last.text) return { text: d.last.text, updatedAt: d.last.at || '', by: '' };
+    return null;
+  } catch (err) { return null; }
+}
+
+/* 관리자 진단(?action=market_diag) — 저장된 상태만 본다(외부 호출 없음) */
+function marketDiag_() {
+  var k = mktKstParts_(Date.now());
+  var out = { ok: true, build: BUILD, kst: k.iso + ' ' + k.hm, kr: null, usDone: null, usProps: [], inbox: null, apk: null, log: null };
+  try { out.kr = pushGetObj_('mkt.kr.' + k.iso, null); } catch (e1) {}
+  try { out.usDone = pushGetObj_(MKT_US_DONE_PROP, null); } catch (e2) {}
+  try {
+    var all = PropertiesService.getScriptProperties().getProperties(), ks = [], kk;
+    for (kk in all) if (Object.prototype.hasOwnProperty.call(all, kk) && kk.indexOf('mkt.us.') === 0 && kk !== MKT_US_DONE_PROP) ks.push(kk);
+    ks.sort();
+    out.usProps = ks.slice(-5).map(function (p) { return { key: p, val: pushGetObj_(p, null) }; });
+  } catch (e3) {}
+  try { out.inbox = pushGetObj_(MKT_INBOX_PROP, null); } catch (e4) {}
+  try { out.apk = pushGetObj_(MKT_APK_PROP, null); } catch (e5) {}
+  try { out.log = pushGetObj_(MKT_LOG_PROP, null); } catch (e6) {}
+  return out;
+}
+
+/* 편집기에서 한 번 실행하는 실제 조회 시험 — 4개 지수(Yahoo)를 지금 읽어 값·등락률·단계를 돌려준다 */
+function marketProbe() {
+  var k = mktKstParts_(Date.now());
+  var out = { build: BUILD, at: new Date().toISOString(), kst: k.iso + ' ' + k.hm + ' (' + mktWeekKor_(k.dow) + ')', kr: {}, us: {}, krState: null, usDone: null };
+  var i, x, q;
+  for (i = 0; i < MKT_KR_INDICES.length; i++) {
+    x = MKT_KR_INDICES[i]; q = mktFetchQuote_(x.sym);
+    out.kr[x.key] = { name: x.name, sym: x.sym, ok: !!q.ok, pct: q.pctR, price: q.price ? Math.round(q.price * 100) / 100 : null,
+      prevClose: q.prevClose ? Math.round(q.prevClose * 100) / 100 : null, sessionDay: q.sessionDay || '',
+      level: q.ok ? mktLevel_(q.pct) : null, err: q.err || '' };
+  }
+  for (i = 0; i < MKT_US_INDICES.length; i++) {
+    x = MKT_US_INDICES[i]; q = mktFetchQuote_(x.sym);
+    out.us[x.key] = { name: x.name, sym: x.sym, ok: !!q.ok, pct: q.pctR, price: q.price ? Math.round(q.price * 100) / 100 : null,
+      prevClose: q.prevClose ? Math.round(q.prevClose * 100) / 100 : null, sessionDay: q.sessionDay || '',
+      level: q.ok ? mktLevel_(q.pct) : null, err: q.err || '' };
+  }
+  try { out.krState = pushGetObj_('mkt.kr.' + k.iso, null); } catch (e1) {}
+  try { out.usDone = pushGetObj_(MKT_US_DONE_PROP, null); } catch (e2) {}
+  Logger.log(JSON.stringify(out));
+  return out;
+}
+
 /* 폰 알림(Web Push) 요청의 문 — Code.gs 의 doGet 은 doGetMain 으로 이름만 바꾸었고,
    이 함수가 push 요청만 먼저 받아 처리한 뒤 나머지는 doGetMain 으로 넘긴다. */
 function doGet(e) {
@@ -6550,7 +7045,7 @@ function doGet(e) {
     if ((p.action === 'push_rules' || p.action === 'push_sub' || p.action === 'push_unsub' || p.action === 'push_added') && isTvTok_(p.auth)) return out({ ok: false, error: 'forbidden' });
     if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver),
       rules: (authOk(p.auth, p.ver) ? pushRulesOut_() : null), rulesAt: Date.now(),
-      holidays: (authOk(p.auth, p.ver) ? pushHolidaysOut_() : null) });
+      holidays: (authOk(p.auth, p.ver) ? pushHolidaysOut_() : null), build: BUILD });
     /* 앱이 차량–직책 알림 규칙만 가볍게 받아 가는 문 (v2.1.12) — 앱을 다시 깔지 않아도
        새 차량·번호 변경·삭제가 그대로 반영된다. 응답은 push_key 의 rules·veh 와 같은 모양.
        v39 — 공휴일 목록(holidays)도 함께 내려 앱이 주말·공휴일 절전을 정확히 판단한다. */
@@ -6582,6 +7077,11 @@ function doGet(e) {
     if (p.action === 'push_diag') {
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
       return out(pushDiag());
+    }
+    if (p.action === 'market_diag') {
+      /* v44 — 증시 하락 알림 상태(관리자만) */
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
+      return out(marketDiag_());
     }
   } catch (err) {
     return out({ ok: false, error: String(err) });

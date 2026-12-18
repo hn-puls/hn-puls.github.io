@@ -77,6 +77,17 @@ function pushHasTest_(o) {
   return false;
 }
 
+/* 증시 하락 알림(대리 전용, v44) — 서버가 준 kind:'market' 이벤트. 08:00 아침에도 오므로
+   pushTimeOk_ 시간 제한을 받지 않고 띄운다(제목·본문은 서버가 정한 그대로). */
+function pushMarkets_(o) {
+  var evs = (o && o.events) || [], out = [], i, e;
+  for (i = 0; i < evs.length; i++) {
+    e = evs[i];
+    if (e && (e.kind === 'market' || e.K === 'market')) out.push(e);
+  }
+  return out;
+}
+
 function pushHandle() {
   function fallback() {
     if (!pushTimeOk_()) return null;
@@ -90,6 +101,22 @@ function pushHandle() {
       if (!res || !res.ok) return fallback();
       return res.json().then(function (o) {
         if (!o || !o.ok) return fallback();
+        var mk = pushMarkets_(o);
+        if (mk.length) {
+          /* 증시 알림은 08:00 에도 즉시 — 시간 제한 없이 각각 띄운다 */
+          var evs = (o && o.events) || [], rest = [], jobs = [], j, ev;
+          for (j = 0; j < evs.length; j++) {
+            ev = evs[j];
+            if (!ev) continue;
+            if (ev.kind === 'market' || ev.K === 'market') jobs.push(pushShow({ title: ev.name || (o && o.title) || '', body: ev.route || '', kind: 'market' }));
+            else rest.push(ev);
+          }
+          if (rest.length) {
+            var m2 = pushText({ events: rest, title: o.title, body: o.body });
+            if (m2) jobs.push(pushShow(m2));
+          }
+          return Promise.all(jobs);
+        }
         var test = pushHasTest_(o);
         if (!test && !pushTimeOk_()) return null;      /* 09:00~18:00 밖 — 일반 알림은 띄우지 않는다 */
         if (test && !pushTimeOk_()) {
@@ -106,14 +133,16 @@ function pushHandle() {
 
 /* 알림 글자 — 서버가 준 events 로 만든다(공지가 있으면 공지, 취소·추가가 있으면 그 내용, 한 건이면 「차량 시간 이름」 + 구간, 여러 건이면 묶어서) */
 function pushText(o) {
-  var evs = (o && o.events) || [], real = [], cx = [], notice = null, i, e;
+  var evs = (o && o.events) || [], real = [], cx = [], notice = null, mkts = [], i, e;
   for (i = 0; i < evs.length; i++) {
     e = evs[i];
     if (!e) continue;
-    if (e.kind === 'notice' || e.K === 'notice' || e.all || e.A) notice = e;
+    if (e.kind === 'market' || e.K === 'market') mkts.push(e);
+    else if (e.kind === 'notice' || e.K === 'notice' || e.all || e.A) notice = e;
     else if (e.kind === 'cancel' || e.K === 'cancel') cx.push(e);
     else if (!e.test) real.push(e);
   }
+  if (mkts.length) return { title: mkts[0].name || (o && o.title) || '', body: mkts[0].route || (o && o.body) || '', kind: 'market' };
   if (notice) {
     return { title: '📢 공지사항',
       body: String(notice.name || notice.route || (o && o.body) || ''), kind: 'notice' };
@@ -172,6 +201,7 @@ function pushShow(m) {
   };
   if (m.kind === 'notice') opt.tag = 'hn-puls-notice-' + Date.now() + '-' + pushSeq;
   if (m.kind === 'cancel') opt.tag = 'hn-puls-cancel-' + Date.now() + '-' + pushSeq;
+  if (m.kind === 'market') opt.tag = 'hn-puls-market-' + Date.now() + '-' + pushSeq;
   return self.registration.showNotification(m.title || '배차 일정', opt);
 }
 
