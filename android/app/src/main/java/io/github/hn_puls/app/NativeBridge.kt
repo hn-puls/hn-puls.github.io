@@ -1,5 +1,7 @@
 package io.github.hn_puls.app
 
+import android.content.pm.PackageManager
+import android.os.Build
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 
@@ -21,7 +23,25 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
     fun isNativeApp(): Boolean = true
 
     @JavascriptInterface
-    fun appVersion(): String = BuildConfig.VERSION_NAME
+    fun appVersion(): String {
+        /* 설정 메뉴 맨 아래 「버전 정보」에 「앱 v2.1.14」처럼 보인다(v2.1.14).
+           devParams_(appv=)·알림음 기능 판정도 이 값을 쓰므로 'v' 없이 숫자만 돌려준다. */
+        try {
+            val b = BuildConfig.VERSION_NAME.trim()
+            if (b.isNotEmpty()) return b
+        } catch (e: Exception) {}
+        /* 빌드 정보가 비어 있을 때를 대비해 설치된 APK 의 versionName 으로 한 번 더 본다 */
+        return try {
+            val pm = act.packageManager
+            val v = if (Build.VERSION.SDK_INT >= 33) {
+                pm.getPackageInfo(act.packageName, PackageManager.PackageInfoFlags.of(0)).versionName
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(act.packageName, 0).versionName
+            }
+            (v ?: "").trim()
+        } catch (e: Exception) { "" }
+    }
 
     /** 이 폰의 기기 ID — 웹 화면의 기기 하트비트(dev=)와 백그라운드 서비스가 같은 값을 쓴다 (v2.1.13) */
     @JavascriptInterface

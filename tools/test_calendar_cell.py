@@ -53,9 +53,9 @@ def media_rule(maxw, sel):
     return ';'.join(out)
 
 
-def cell_of(html, day):
+def cell_of(html, day, ym='2026-12'):
     """그 날짜 칸(div.gd ... data-d="2026-12-XX") 하나의 HTML 을 잘라 온다."""
-    key = 'data-d="2026-12-%02d"' % day
+    key = 'data-d="%s-%02d"' % (ym, day)
     i = html.find(key)
     if i < 0:
         return ''
@@ -106,13 +106,14 @@ def grid_to_csv(grid):
     return '\n'.join(','.join(cell(v) for v in row) for row in grid)
 
 
-def render(days, holidays=None, sel=None, fs='md'):
+def render(days, holidays=None, sel=None, fs='md', reserves=None, year=2026, month=12):
     w = W.Web('index.html')
-    w.set('M.today="2026-12-17"; S.calY=2026; S.calM=12; S.sel=%s; M.reserves=[]; M.holidays=%s;'
-          'M.cals=[{tab:"12월",year:2026,month:12,days:%s,boards:[]}]; WXF.days={}; S.fs="%s";'
-          % ('null' if not sel else '"2026-12-%02d"' % sel,
+    w.set('M.today="2026-12-17"; S.calY=%d; S.calM=%d; S.sel=%s; M.reserves=%s; M.holidays=%s;'
+          'M.cals=[{tab:"%d월",year:%d,month:%d,days:%s,boards:[]}]; WXF.days={}; S.fs="%s";'
+          % (year, month, ('null' if not sel else '"%d-%02d-%02d"' % (year, month, sel)),
+             json.dumps(reserves or [], ensure_ascii=False),
              json.dumps(holidays or {}, ensure_ascii=False),
-             json.dumps(days, ensure_ascii=False), fs))
+             month, year, month, json.dumps(days, ensure_ascii=False), fs))
     w.set('renderCal()')
     return w.raw('byId("pCal").innerHTML')
 
@@ -269,5 +270,89 @@ W.check('칸이 다 차면 서버 영어 오류를 쉬운 말로 바꾼다',
 # ── 10) 날짜를 누르면 그 날 상자가 열린다(동작 유지) ────────────
 html = render({'17': ['3329 박대리 연차']}, sel=17)
 W.check('칸은 여전히 누를 수 있다(data-act=calday)', 'data-act="calday" data-d="2026-12-17"' in html, html[:300])
+
+# ── 11) 예약현황 장거리 예약 — 달력 칸 글씨 라벨 ─────────────────
+def resv(iso, name, time='09:00', kind='장거리', **kw):
+    d = {'n': 1, 'date': iso, 'name': name, 'kind': kind, 'time': time,
+         'from': '해남', 'to': '광주전대병원', 'veh': '미정', 'memo': '', 'status': '예약'}
+    d.update(kw)
+    return d
+
+
+def lb_texts(cell):
+    return re.findall(r'class="lb[^"]*">([^<]*)<', cell)
+
+
+rv_css = rule('.gd .labs .lb.rv')
+W.check('장거리 예약 라벨 색 규칙(.lb.rv — 주황 계열)', '#B54708' in rv_css, rv_css)
+W.check('다크 테마 .lb.rv 색이 따로 있다',
+        re.search(r'html\[data-theme="dark"\] \.gd \.labs \.lb\.rv\{color:#FFC46B\}', CSS) is not None, '')
+
+# 2027년 1월 — 장거리 예약만 있는 날(4·6·14·18·19·20일)에 이름이 글씨로 보인다
+jan_res = [
+    resv('2027-01-04', '김계선', '10:00'),
+    resv('2027-01-06', '박현자', '09:30'),
+    resv('2027-01-14', '양기호', '11:00'),
+    resv('2027-01-18', '정석기', '12:30'),
+    resv('2027-01-19', '임상옥', '13:00'),
+    resv('2027-01-20', '김석', '09:00'),
+]
+html = render({}, reserves=jan_res, year=2027, month=1)
+for dd, nm in ((4, '김계선'), (6, '박현자'), (14, '양기호'), (18, '정석기'), (19, '임상옥'), (20, '김석')):
+    cell = cell_of(html, dd, '2027-01')
+    W.check('2027-01-%02d 칸에 장거리 예약 이름 라벨(%s)' % (dd, nm), 'class="lb rv">' + nm + '<' in cell, cell)
+    W.check('2027-01-%02d 칸에 주황 점(rv)도 그대로' % dd, '<i class="rv"></i>' in cell, cell)
+    W.check('2027-01-%02d 칸 숫자 → 점 → 글 순서' % dd,
+            cell.find('class="n"') < cell.find('class="marks"') < cell.find('class="labs"'), cell)
+
+# 연차 + 장거리 — 한 칸에 함께, 장거리 예약은 시간순(양기호 8:30 → 홍영묘 9:10)
+jan_res11 = [resv('2027-01-11', '홍영묘', '9:10'), resv('2027-01-11', '양기호', '8:30')]
+html = render({'11': ['박대리 연차']}, reserves=jan_res11, year=2027, month=1)
+c11 = cell_of(html, 11, '2027-01')
+W.check('11일 — 연차 이름과 장거리 예약 이름이 함께 3줄', lb_texts(c11) == ['박대리 연차', '양기호', '홍영묘'], lb_texts(c11))
+W.check('11일 — 연차 줄은 lv 색, 장거리 줄은 rv 색',
+        'class="lb lv">박대리 연차<' in c11 and 'class="lb rv">양기호<' in c11 and 'class="lb rv">홍영묘<' in c11, c11)
+W.check('11일 — 초록 점(lv)과 주황 점(rv)이 모두 유지된다',
+        '<i class="lv"></i>' in c11 and '<i class="rv"></i>' in c11, c11)
+
+# 관내 예약은 달력 칸 글씨도 주황 점도 달지 않는다(장거리 예약만)
+html = render({'6': []}, reserves=[resv('2027-01-06', '은광학교', '08:00', kind='관내')], year=2027, month=1)
+c6 = cell_of(html, 6, '2027-01')
+W.check('관내 예약만 있는 날은 글씨 라벨이 없다', 'class="labs"' not in c6, c6)
+W.check('관내 예약만 있는 날은 주황 점도 없다', '<i class="rv"></i>' not in c6, c6)
+
+# 일정·연차 + 장거리 합쳐 3줄 초과 — 앞 3줄 + '외 N건'
+html = render({'11': ['연차', '행사']}, reserves=jan_res11, year=2027, month=1)
+c11 = cell_of(html, 11, '2027-01')
+W.check('일정 2 + 장거리 2 = 4건이면 3줄 + 외 1건',
+        lb_texts(c11) == ['연차', '행사', '양기호', '외 1건'] and c11.count('class="lb') == 4, lb_texts(c11))
+W.check('넘친 장거리(홍영묘)는 칸에 넣지 않는다', '홍영묘' not in c11, c11)
+html = render({'11': ['연차', '행사', '출장']}, reserves=jan_res11 + [resv('2027-01-11', '김석', '14:00')], year=2027, month=1)
+c11 = cell_of(html, 11, '2027-01')
+W.check('일정 3 + 장거리 3 = 6건이면 3줄 + 외 3건',
+        lb_texts(c11) == ['연차', '행사', '출장', '외 3건'], lb_texts(c11))
+
+# 글씨 크기 모드별 1줄 글자 수 제한(작게 8 · 중간 6 · 크게 5)이 장거리 예약에도 적용된다
+long_name = '광주전대병원환자'
+for fs, n, want in (('sm', 8, '광주전대병원환자'), ('md', 6, '광주전대병…'), ('lg', 5, '광주전대…')):
+    html = render({'20': []}, reserves=[resv('2027-01-20', long_name)], fs=fs, year=2027, month=1)
+    c20 = cell_of(html, 20, '2027-01')
+    t = lb_texts(c20)
+    W.check('%s 모드 — 장거리 이름이 %d자 이하(%s)' % (fs, n, want),
+            t == [want] and len(t[0]) <= n, t)
+    W.check('%s 모드 — 잘려도 rv 색 클래스 유지' % fs, 'class="lb rv">' + want + '<' in c20, c20)
+
+# 날짜를 누르면 아래 상자에는 장거리 예약 전문이 그대로(칸 라벨과 별개)
+html = render({'20': []}, reserves=[resv('2027-01-20', '김석', '09:00', **{'from': '해남평동', 'to': '광주전대병원'})],
+              sel=20, year=2027, month=1)
+box = html.split('class="daybox"')[-1]
+W.check('20일 상자에 장거리 예약 전문(시간·이름·구간)',
+        '장거리 예약 1' in box and '09:00 김석' in box and '해남평동 → 광주전대병원' in box, box[:300])
+W.check('20일 칸에는 이름 라벨, 상자에는 전문', 'class="lb rv">김석<' in cell_of(html, 20, '2027-01'), cell_of(html, 20, '2027-01'))
+W.check('장거리 예약 줄은 일정·연차 목록에 섞이지 않는다', '일정 · 연차 1' not in box and '적힌 일정·연차가 없습니다.' in box, box[:200])
+
+# 이름이 빈 줄은 라벨을 만들지 않는다
+html = render({'20': []}, reserves=[resv('2027-01-20', '  ', '09:00')], year=2027, month=1)
+W.check('이름 없는 장거리 줄은 빈 라벨을 만들지 않는다', 'class="labs"' not in cell_of(html, 20, '2027-01'), cell_of(html, 20, '2027-01'))
 
 sys.exit(W.report())

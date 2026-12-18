@@ -13,8 +13,8 @@ android {
         // 버전은 두 앱(일반용·관리자용)이 함께 쓴다 — 한 번 올리면 두 APK가 같은 버전으로 나온다.
         minSdk = 26
         targetSdk = 34
-        versionCode = 17
-        versionName = "2.1.13"
+        versionCode = 18
+        versionName = "2.1.14"
         resourceConfigurations += listOf("ko")
     }
 

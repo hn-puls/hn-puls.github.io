@@ -184,6 +184,56 @@ LD.map = {}; loadAll(true);""")
     check('read_many 실패 시 탭마다 읽기로 폴백', len([u for u in reqs2 if 'action=read&' in u]) >= 2 and len([u for u in reqs2 if 'action=read_many' in u]) == 1,
           [u[:90] for u in reqs2])
 
+    # ── 6. 메뉴(설정) 맨 아래 버전 정보 — 웹 v · 설치된 앱(APK) v ────────
+    i_set = src_line.find('id="setSheet"')
+    sheet = src_line[i_set:src_line.find('</section>', i_set)]
+    check('설정(메뉴) 맨 아래에 버전 정보 칸이 있다',
+          'id="set_verrow"' in sheet and 'id="set_ver"' in sheet and 'id="set_ver_app"' in sheet)
+    check('버전 정보는 회사 안내 뒤·닫기 버튼 앞(맨 아래)',
+          sheet.find('id="set_verrow"') > sheet.find('해남군시각장애인플러스지원센터') and
+          sheet.find('id="set_verrow"') < sheet.find('data-act="close"'))
+    check('설정을 열 때 버전 정보를 다시 그린다',
+          'hnVerPaint_();' in src_line[src_line.find("else if (act === 'settings')"):src_line.find("else if (act === 'addrun')")])
+
+    # 일반 웹 브라우저 — HnNative 없음: 웹 버전만, 오류 없이
+    w.set("window.HnNative = undefined; hnVerPaint_();")
+    vweb = w.val("byId('set_ver').textContent")
+    check('웹 브라우저 — 웹 버전 표시(웹 v83 · 빌드)',
+          vweb.startswith('웹 v83') and '빌드' in vweb and '준비됨' not in vweb, vweb)
+    check('웹 브라우저 — APK 버전 줄은 숨김',
+          w.val("byId('set_ver_app').hidden") is True and w.val("byId('set_ver_app').textContent") == '',
+          w.val("byId('set_ver_app').textContent"))
+    check('웹 버전은 HN_SW·HN_BUILD 와 같다',
+          w.val("HN_SW") == 'hn-puls-shell-v83' and w.val("HN_BUILD") in vweb, vweb)
+
+    # 안드로이드 앱(WebView) — HnNative.appVersion() 이 있으면 앱 버전도 함께
+    w.set("window.HnNative = { isNativeApp: function(){ return true; }, appVersion: function(){ return '2.1.14'; } }; hnVerPaint_();")
+    check('앱(WebView) — 설치된 APK 버전 표시(앱 v2.1.14)',
+          w.val("byId('set_ver_app').textContent") == '앱 v2.1.14' and w.val("byId('set_ver_app').hidden") is False,
+          w.val("byId('set_ver_app').textContent"))
+    check('앱(WebView) — 웹 버전도 함께 표시',
+          w.val("byId('set_ver').textContent").startswith('웹 v83') and '빌드' in w.val("byId('set_ver').textContent"),
+          w.val("byId('set_ver').textContent"))
+    w.set("window.HnNative = { isNativeApp: function(){ return true; }, appVersion: function(){ return ' v2.1.13 '; } }; hnVerPaint_();")
+    check('앱 버전이 이미 v 로 시작하거나 공백이 있어도 깔끔하게(앱 v2.1.13)',
+          w.val("byId('set_ver_app').textContent") == '앱 v2.1.13', w.val("byId('set_ver_app').textContent"))
+    w.set("window.HnNative = { isNativeApp: function(){ return true; }, appVersion: function(){ return ''; } }; hnVerPaint_();")
+    check('앱 버전이 비어 있으면 APK 줄을 숨긴다', w.val("byId('set_ver_app').hidden") is True)
+    w.set("window.HnNative = { isNativeApp: function(){ return true; }, appVersion: function(){ throw new Error('x'); } }; hnVerPaint_();")
+    check('브리지가 오류를 내도 웹 버전은 그대로 보인다',
+          w.val("byId('set_ver_app').hidden") is True and w.val("byId('set_ver').textContent").startswith('웹 v83'))
+    # 새 화면 준비 문구는 그대로
+    w.set("window.HnNative = undefined; hnPendingBuild_ = '2026-12-19 09:00'; hnVerPaint_();")
+    check('새 화면이 준비되면 웹 버전 줄에 이어서 안내',
+          '→ 2026-12-19 09:00 준비됨' in w.val("byId('set_ver').textContent"), w.val("byId('set_ver').textContent"))
+    w.set("hnPendingBuild_ = ''; hnVerPaint_();")
+
+    # 스크립트·빌드 파일 버전과 화면 상수 일치
+    swjs = open(os.path.join(os.path.dirname(HERE), 'sw.js'), encoding='utf-8').read()
+    bjson = json.load(open(os.path.join(os.path.dirname(HERE), 'build.json'), encoding='utf-8'))
+    check('sw.js 캐시 이름 = HN_SW', "'hn-puls-shell-v83'" in swjs and bjson.get('sw') == 'hn-puls-shell-v83', bjson)
+    check('build.json 빌드 = HN_BUILD', bjson.get('build') == w.val("HN_BUILD"), bjson)
+
     return W.report()
 
 
