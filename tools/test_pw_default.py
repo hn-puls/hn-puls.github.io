@@ -246,6 +246,12 @@ def app_checks():
     check('로그인 응답 default — auth 레코드 pwdef 1', w2.val('authRecord().pwdef') == 1, w2.val('authRecord()'))
     w2.set('loginAsk("h", "%s", 0);' % ('b' * 64))
     check('loginAsk — 개인 비번이면 pwdef=0 을 싣는다', 'pwdef=0' in w2.val('__uR'), w2.val('__uR'))
+    # 개인 비번으로 로그인한 응답(pwState changed)이면 배너가 즉시 사라진다
+    w2.set('xhrText = function (url, cb) { __uR = url; cb(JSON.stringify({ok:true, role:"대리", ver:0, ro:false, pwState:"changed"})); };')
+    w2.set('loginAsk("h", "%s", 0);' % ('b' * 64))
+    w2.set('PWS.state = pwStateFromAuth_(); pwWarnPaint_();')
+    check('개인 비번 로그인 응답 — 배너 없음(pwdef 0)', w2.val('authRecord().pwdef') == 0 and
+          w2.val("byId('pwwarn').hidden") is True and w2.html("byId('pwwarn').innerHTML") == '', w2.val('authRecord()'))
 
     # ⑥ 예전 자동 로그인 기기 — 확인 시트로 현재 비밀번호 한 번 확인(원문 미저장)
     w3 = W.Web('index.html')
@@ -296,6 +302,32 @@ def app_checks():
     check('새 비번도 8669… — pwdef=1 전송·경고 유지', w4.val('__pp').get('pwdef') == 1 and w4.val('PWS.state') == 1 and
           w4.val("byId('pwwarn').hidden") is False, [w4.val('__pp'), w4.val('PWS.state')])
 
+    # ⑦-b 예전 자동 로그인 기기 — 저장된 해시로 자동 대조(확인 버튼 없이)
+    wA = W.Web('index.html')
+    wA.set('SCRIPT_URL = DEFAULT_SCRIPT_URL; window.__TODAY = "2026-12-18"; STARTED = true; toast = function () {};')
+    wA.set('PW_SCAN_FROM = 86690000; PW_SCAN_TO = 86690005;')
+    wA.set('__LS["ds.auth.v1"] = JSON.stringify({v:5, hash:"%s", nick:"대리", auth:"%s", ver:0, ro:false});'
+           % (sha('86690005'), sha('86690005' + SALT)))
+    wA.set('__rep = ""; xhrText = function (url, cb) { __rep = url; }; PWS.state = -1; pwAutoCheck_();')
+    check('자동 대조 — 8669… 초기 비번이면 상태 1·경고 배너 표시', wA.val('PWS.state') == 1 and
+          wA.val('authRecord().pwdef') == 1 and wA.val("byId('pwwarn').hidden") is False and
+          '초기 비밀번호를 변경해 주세요' in wA.html("byId('pwwarn').innerHTML"), [wA.val('PWS.state'), wA.html("byId('pwwarn').innerHTML")[:80]])
+    check('자동 대조 — 초기 비번이면 서버에 pwdef=1 보고', 'action=login' in wA.val('__rep') and 'pwdef=1' in wA.val('__rep'), wA.val('__rep'))
+    wB = W.Web('index.html')
+    wB.set('SCRIPT_URL = DEFAULT_SCRIPT_URL; window.__TODAY = "2026-12-18"; STARTED = true; toast = function () {};')
+    wB.set('PW_SCAN_FROM = 86690000; PW_SCAN_TO = 86690010;')
+    wB.set('__LS["ds.auth.v1"] = JSON.stringify({v:5, hash:"%s", nick:"대리", auth:"%s", ver:0, ro:false});'
+           % (sha('personal1'), sha('personal1' + SALT)))
+    wB.set('__rep = ""; xhrText = function (url, cb) { __rep = url; }; PWS.state = -1; pwAutoCheck_();')
+    check('자동 대조 — 개인 비번이면 확인 버튼 없이 즉시 상태 0·배너 숨김', wB.val('PWS.state') == 0 and
+          wB.val('authRecord().pwdef') == 0 and wB.val("byId('pwwarn').hidden") is True and
+          wB.html("byId('pwwarn').innerHTML") == '', [wB.val('PWS.state'), wB.val('authRecord().pwdef')])
+    check('자동 대조 — 개인 비번이면 서버에도 변경 완료(pwdef=0) 보고', 'action=login' in wB.val('__rep') and 'pwdef=0' in wB.val('__rep'), wB.val('__rep'))
+    check('시작(startApp)·presence(applyPresMeta)에서 상태를 모르면 자동 대조를 부른다',
+          INDEX.count('if (PWS.state === -1) pwAutoCheck_();') >= 2, INDEX.count('pwAutoCheck_()'))
+    check('자동 대조는 비밀번호 원문을 저장하지 않는다(password 미포함)',
+          'personal1' not in json.dumps(wB.val('__LS'), ensure_ascii=False) and '86690005' not in json.dumps(wB.val('__LS'), ensure_ascii=False), '')
+
     # ⑧ 관리자 계정 추가·비번 변경 요청에도 pwdef 가 실린다(소스 확인 — sha256Hex 비동기 경로는 테스트에서 콜백 대기 불가)
     check('관리자 계정 저장(saveAcct) — pwdef 를 함께 보낸다', 'pwdef: pdef' in INDEX and 'var pdef = pwIsDefault_(pw)' in INDEX, '')
 
@@ -325,19 +357,33 @@ def app_checks():
     check('devRoleNoti_ — 김주임 알림 기록 없음(none)', w5.val('devRoleNoti_("김주임", false)') == 'none', w5.val('devRoleNoti_("김주임", false)'))
     h = w5.html('devicesAdmHtml()')
     check('관리자 카드 — 직책별 비밀번호·알림 현황 제목', '직책별 비밀번호·알림 현황' in h, h[:200])
-    check('관리자 카드 — 「변경 완료」 표시', h.count('변경 완료') >= 2, h.count('변경 완료'))
-    check('관리자 카드 — 「초기비번 8669」 표시 + 미변경·마지막 접속', '초기비번 8669' in h and '미변경 · 마지막 접속' in h, '')
+    check("관리자 카드 — 「비번 바뀜 완료」 표시", h.count('비번 바뀜 완료') >= 2, h.count('비번 바뀜 완료'))
+    check('관리자 카드 — 「초기비번(8669)」 표시 + 미변경·마지막 접속', '초기비번(8669)' in h and '미변경 · 마지막 접속' in h, '')
     check('관리자 카드 — 「미확인」 표시', '미확인' in h, '')
-    check('관리자 카드 — 알림 「허용됨」·「미허용」·「기록 없음」 표시',
-          '허용됨' in h and '미허용' in h and '기록 없음' in h, '')
-    check('관리자 카드 — 기기별 알림 허용·미허용 배지', '알림 허용' in h and '알림 미허용' in h, '')
+    check("관리자 카드 — 알림 「구독중」·「알림 꺼짐」·「기록 없음」 표시",
+          '구독중' in h and '알림 꺼짐' in h and '기록 없음' in h, '')
+    check('관리자 카드 — 「계정 목록이 없습니다」가 없다', '계정 목록이 없습니다' not in h and '계정 목록을 불러오지 못했습니다' not in h, '')
+    import re
+    drows = re.findall(r'<div class="devrow">(.*?)</div></div>', h, re.S)
+    d_apk_off = next((x for x in drows if '대리' in x and '앱(APK)' in x), '')
+    d_apk_on = next((x for x in drows if '팀장' in x and '앱(APK)' in x), '')
+    d_web_unknown = next((x for x in drows if '김주임' in x), '')
+    check('앱(APK) 기기 카드 — 알림 미허용이면 「알림 꺼짐」 배지', '알림 꺼짐' in d_apk_off and 'devsub' in d_apk_off, d_apk_off[:260])
+    check('앱(APK) 기기 카드 — 알림 허용이면 「구독중」 배지', '구독중' in d_apk_on and 'devsub' in d_apk_on, d_apk_on[:260])
+    check('기기 카드 — 알림 상태를 모르면 구독 배지를 붙이지 않는다', '구독중' not in d_web_unknown and '알림 꺼짐' not in d_web_unknown, d_web_unknown[:260])
     check('관리자 카드 — 비밀번호 원문·해시 안내 문구', '비밀번호 원문·해시는 표시하지 않습니다' in h, '')
     check('관리자 카드 — 비밀번호 값 자체는 없다', '86690005' not in h and ('a' * 64) not in h, '')
     # 계정 순서대로 한 행에 비밀번호와 알림이 함께(같은 .pwrow 안에)
-    import re
     row_daeri = next((m.group(0) for m in re.finditer(r'<div class="pwrow">.*?</div></div>', h, re.S) if '>대리<' in m.group(0)), '')
-    check('관리자 카드 — 대리 한 줄에 비밀번호(초기비번)·알림(미허용) 나란히',
-          '초기비번 8669' in row_daeri and 'pwrow-n' in row_daeri and '미허용' in row_daeri, row_daeri)
+    check('관리자 카드 — 대리 한 줄에 비밀번호(초기비번)·알림(알림 꺼짐) 나란히',
+          '초기비번(8669)' in row_daeri and 'pwrow-n' in row_daeri and '알림 꺼짐' in row_daeri, row_daeri)
+    # 서버 accounts 가 비어 있어도(옛 서버·캐시) 기기 목록의 직책으로 현황을 채운다
+    w5.set('var __accs = DEV.accounts; DEV.accounts = [];')
+    h2 = w5.html('devicesAdmHtml()')
+    check('계정 목록이 비어도 기기 목록 직책으로 현황을 채운다(계정 목록이 없습니다 없음)',
+          '계정 목록이 없습니다' not in h2 and '계정 목록을 불러오지 못했습니다' not in h2 and
+          '>대리<' in h2 and '>팀장<' in h2 and '미확인' in h2, h2[:300])
+    w5.set('DEV.accounts = __accs;')
 
     # ⑩ 기기 하트비트에 알림 허용 상태(noti=)를 싣는다
     w6 = W.Web('index.html')
