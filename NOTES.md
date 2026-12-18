@@ -2637,3 +2637,27 @@ python3 ../standalone/tools/gstest.py   # Apps Script add/edit/del·병합·시�
   - `sttest/run.py` 650 · `parity.py` 35 · `gstest.py` 91 전부 0 실패 (sw 캐시 이름 검사는 v7 로 갱신).
   - 라이브: `/install`·`/install.html` **200**, 둘 다 로컬과 md5 동일, `/app.apk` `application/vnd.android.package-archive` 2,422,830 B.
   - 실제 브라우저(390px): 안드로이드·카카오·아이폰·카카오+아이폰 화면 확인, 가로 스크롤 없음(`scrollWidth <= innerWidth`), 아이콘 192 로드. 서비스 워커가 켜진 상태(앱 먼저 방문)에서도 `/install.html` 이 앱 화면으로 바뀌지 않는다.
+
+## 2026-12-18 — 예약현황 지난 줄 자동 숨김 · 푸시 규칙 5330 위주임 · TV 차량 3칸 (Apps Script v37 / TV tv261214-20261218T091721)
+
+### Apps Script (배포 **v37** 2026-12-18 09:24, 배포 ID·웹앱 URL 그대로 `AKfycbzMhKy…/exec`)
+- **`reserveHidePastRows_`** (Admin.gs) — `예약현황`에서 오늘(KST) 이전 날짜 줄을 **지우지 않고** `sheet.hideRows`로 숨긴다.
+  · 헤더(1행)·오늘·앞으로 줄은 건드리지 않고, 이미 숨긴 줄은 `isRowHiddenByUser`로 건너뛴다(이어지는 줄은 한 덩이로 `hideRows`).
+  · 날짜 칸은 글자(`2026-12-18`)와 진짜 `Date` 값을 모두 읽는다. 숨긴 줄도 `getDataRange`·`getLastRow`에 그대로라 앱의 「지난 예약 N건 보기」·줄 번호·`appendRow`가 예전과 같다.
+  · 하루 한 번만 실제로 훑는다(캐시 `reserve.hide.at.v1`). `reserveHideNow()`는 `force` 즉시 실행, `reserveHidePastRows()`는 트리거용(캐시 존중).
+- **트리거** — `reserveHideInstallTrigger()`가 `reserveHidePastRows`를 **매일 04:10**(프로젝트 시간대 Asia/Seoul, `.atHour(4).nearMinute(10).everyDays(1)`)에 걸고, 같은 함수 트리거는 지우고 하나만 남긴다. `pushSetup()`을 실행하면 이 트리거도 함께 설치된다(편집기 `pushSetup` 실행 09:16으로 등록 확인).
+  · `pushTick` 안전망 `reserveHideSafety_()` — **새벽 5시(한국)가 지난 뒤** 하루 한 번만 부른다(트리거를 놓쳤을 때). 자정 직후에 지난 줄이 사라지지 않게 하는 가드다.
+  · 트리거 3개 유지 확인: `pushTick`(1분) · `pushOnChange`(시트 변경) · `reserveHidePastRows`(매일 04:10).
+- **`reserveReseed`** — 다시 심기 전에 `showRows(2, last-1)`로 숨김을 먼저 푼다(새 줄이 숨은 줄에 들어가지 않게).
+- **실시트 확인(09:22)** — 어제 날짜(`2026-12-17`) 테스트 줄 1개를 넣고 `reserveHideNow()` 실행 → `{scanned:1, hidden:1, ranges:["17"]}`, `isRowHiddenByUser(17)=true`, 숨겨진 줄은 그 1줄뿐(오늘·앞으로 15줄 그대로), 활동기록 `1줄 숨김(17) — 오늘(2026-12-18) 이전 날짜`, 테스트 줄은 바로 삭제(마지막 줄 16 복귀).
+- **`PUSH_VEH_RULES`**(PushCrypto.gs) — `{ no: '5330', role: '위주임' }` 추가. 계정 목록에 `위주임`(a7)이 이미 있어 서버 푸시가 5330 배차를 위주임 기기로 보낸다.
+- BUILD `v36-2026-12-18a`(v37은 트리거 설치·진단 제거만).
+
+### TV·웹 (`tv.html`·`tv/index.html`·`index.html`)
+- **차량 칸 최대 3칸**(`TV_MAX_COLS = 3`) — 4대 이상이면 **배차 0건 차량을 빼고** 배차 있는 3대를(차량 목록 순서), 모자라면 기본 3대(`3329`·`5988`·`3439`)로 채운다. 칸 수는 늘 3+예약·전달 → 오른쪽 칸 폭(`.cols.res.n4` 1.06fr) 그대로. (`.cols.res.n5/n6`도 넣어 두었다)
+- **새 차량 자동 인식** — 이미 시트 머리글 4자리 번호를 그대로 읽는다(VENDOR_ORDER에 `5330` 추가, `drvOf` 기본값 `5330 → 위주임`, `vcol` 기본 보라(4)). 차량 목록(vehicles.v1)의 5330 담당 칸이 **비어 있어도** 기본값으로 넘어가 이름이 붙는다.
+- 버전: `TV_VER tv261214-20261218T091721-a0185b8a94`, `tv-ver.json` 동일, `build.json` `2026-12-18 09:17`/`hn-puls-shell-v81`, `sw.js` v81, `index.html` HN_BUILD/HN_SW 맞춤.
+- 테스트: `tools/test_tv_5330.py` **18 통과 0 실패**(4대+3329 0건 → 5988·3439·5330 3칸·`cols n4 res`·담당 위주임 / 1대 → 3칸 채움 / 4대 모두 배차 → 앞 3대 / 3대 → 예전 그대로). 회귀: TV 고정운행 22 · 지난 일정 웹 63 · 관리자 37 · 은광 19 통과.
+
+### APK
+- `android/.../Prefs.kt` `allowedVehicles()`에 `if (r.contains("위주임")) out.add("5330")` 추가(서버 규칙과 같은 표). **앱을 다시 빌드해야** 위주임 계정 기기가 네이티브 알림(로컬 배차 감시)을 받는다 — 빌드는 지니 쪽.
