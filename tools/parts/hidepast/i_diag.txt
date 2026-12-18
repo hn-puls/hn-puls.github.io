@@ -1,0 +1,24 @@
+
+/* [임시 진단 2026-12-18] 예약현황 지난 줄 숨김이 실제 시트에서 되는지 확인한다.
+   어제 날짜 테스트 줄을 하나 넣고 → 지난 줄 숨김을 지금 실행 → 그 줄이 숨겨졌는지 읽고 → 테스트 줄을 지운다. */
+function reserveHideDiag() {
+  var sh = reserveSheet_(), t = kstToday(), y = isoShiftDays_(t, -1);
+  sh.appendRow([y, '관내', '09:00', '숨김테스트', '해남', '우리병원', '미정', '', '예약']);
+  var row = sh.getLastRow();
+  SpreadsheetApp.flush();
+  Logger.log('테스트 줄 ' + row + '행 (날짜 ' + y + ') 넣음');
+  var r = reserveHideNow();
+  Logger.log('숨김 결과 ' + JSON.stringify(r));
+  Logger.log('테스트 줄 숨김=' + sh.isRowHiddenByUser(row));
+  var n = sh.getLastRow(), i, hid = [], d;
+  for (i = 2; i <= n; i++) {
+    if (!sh.isRowHiddenByUser(i)) continue;
+    d = String(sh.getRange(i, 1).getDisplayValue());
+    hid.push(i + ':' + d);
+  }
+  Logger.log('숨겨진 줄들 [' + hid.join(' | ') + '] (오늘 ' + t + ')');
+  sh.deleteRow(row);
+  SpreadsheetApp.flush();
+  Logger.log('테스트 줄 ' + row + '행 삭제 · 남은 마지막 줄 ' + sh.getLastRow());
+  return { ok: true, hide: r, tested: row, hiddenRows: hid };
+}
