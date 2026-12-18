@@ -29,6 +29,25 @@ def day(both=True, one=False, extra_fixed=None, dow=5):
             'gridISO': '2026-12-18'}
 
 
+def today_day():
+    """오늘(2026-12-18) 예약 2건(지난 시각·이미 배차됨) + 장거리 1건 + 전달 1건."""
+    return {
+        'dow': 5,
+        'fixed': [FIXED_LINE],
+        'notes': [
+            '12/18(금) 김일호 09:30 문내외암길44 - 광주보훈병원 (재가)',
+            '12/18(금) 송철섭 09:50 현산 - 우리병원 (재가)',
+            '12/21(월) 박현자 09:30 현산 - 목포치과 (재가)',
+            '손춘남 (입원)',
+        ],
+        'vehicles': [
+            {'no': '3439', 'runs': [{'time': '09:30', 'name': '김일호', 'route': '문내외암길44 - 광주보훈병원'}]},
+            {'no': '5988', 'runs': [{'time': '09:50', 'name': '송철섭', 'route': '현산 - 우리병원'}]},
+        ],
+        'gridISO': '2026-12-18',
+    }
+
+
 def main():
     w = W.Web('tv.html')
     w.set('T.today = "2026-12-18"; T.gridISO = "2026-12-18"; T.wantISO = "2026-12-18"; T.cal = {};')
@@ -102,6 +121,35 @@ def main():
     h4 = w.html('reserveHtml(reserveModel(__D4))')
     W.check('TV 2줄 모두 요일 태그를 앞 칸에 (금,월)·(금)',
             '<span class="rd">(금,월)</span>' in h4 and '<span class="rd">(금)</span>' in h4, h4)
+
+    # ── ⑥ 오늘 예약 비숨김 — 지난 시각·배차됨이어도 오늘 예약은 접지(숨기지) 않는다 ──
+    w.set('T.today = "2026-12-18"; T.gridISO = "2026-12-18"; T.wantISO = "2026-12-18"; T.cal = {}; T.notes = {};')
+    w.set('var __DT = %s;' % json.dumps(today_day(), ensure_ascii=False))
+    rvT = w.val('reserveModel(__DT)')
+    W.check('오늘 예약 — 지난·배차된 건 포함 2건 모두 모델에 남는다',
+            len(rvT['today']) == 2 and [x['name'] for x in rvT['today']] == ['김일호', '송철섭'], rvT['today'])
+    W.check('오늘 예약 — 배차됨(done)과 hide 순번(>=0)은 모델에 그대로',
+            rvT['today'][0]['done'] is True and rvT['today'][0]['hide'] >= 0 and rvT['today'][1]['hide'] >= 0, rvT['today'])
+    hT = w.html('reserveHtml(reserveModel(__DT))')
+    W.check('오늘 예약 줄 2개 모두 그려진다', hT.count('class="rrow today"') == 2, hT.count('class="rrow today"'))
+    W.check('오늘 예약 줄 — data-hide 없음(접기 대상에서 제외)', 'data-hide' not in hT, hT)
+    W.check('오늘 구역 머리글 — 2 (1/2 아님)', '<span>오늘</span><span class="ln"></span><b>2</b>' in hT, hT)
+    W.check('패널 건수 — 3건 그대로 (2/3 아님)', '<span class="rcnt">3건</span>' in hT, hT)
+
+    # 오늘 줄에 data-hide 가 얹혀 있어도 panelHideOrder 는 오늘(today) 줄을 절대 고르지 않는다
+    w.set("var __h1={className:'rrow today', getAttribute:function(k){return k==='data-hide'?'570':null;}};"
+          "var __h2={className:'rrow today', getAttribute:function(k){return k==='data-hide'?'590':null;}};"
+          "var __h3={className:'rrow', getAttribute:function(k){return k==='data-hide'?'120':null;}};"
+          "var __h4={className:'rrow dim', getAttribute:function(k){return null;}};"
+          "var __hcol={querySelectorAll:function(){return [__h1,__h2,__h3,__h4];}};")
+    pick = w.raw('(function(){ var l=panelHideOrder(__hcol); return l.length + ":" + (l[0]===__h3); })()')
+    W.check('panelHideOrder — 오늘 줄은 건너뛰고 다른 구역 data-hide 줄만 고른다', pick == '1:true', pick)
+
+    # resRowHtml 직접 — today + hide 여도 data-hide 미출력, 다른 구역이면 data-hide 유지
+    hNow = w.html("resRowHtml({date:'2026-12-18',name:'김일호',time:'09:30',route:'문내외암길44 - 광주보훈병원',memo:'재가',done:true,hide:570}, 'today')")
+    hOth = w.html("resRowHtml({date:'2026-12-18',name:'홍길동',time:'09:30',route:'해남 - 우리병원',memo:'',done:false,hide:120}, '')")
+    W.check('resRowHtml(today) — data-hide 없음', 'data-hide' not in hNow and 'rrow today' in hNow, hNow)
+    W.check('resRowHtml(다른 구역) — data-hide 유지', 'data-hide="120"' in hOth, hOth)
 
     return W.report()
 
