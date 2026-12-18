@@ -144,8 +144,8 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v42-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
-var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 이 글자로 시작하면 아직 초기 비번(2026-12-18 지시). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
+var BUILD = 'v43-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 초기 비번은 86690000~86699999(8669+숫자 4자리) 뿐이다(v43: 접두만 보지 않는다). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -316,24 +316,40 @@ function pwDefaultHashes_(wanted) {
   return found;
 }
 
-/* unknown(빈 값) 계정만 판정해 pwState 를 채운다. 이미 changed/default 인 계정은 건드리지 않는다.
-   한 번 채우면 다음부터는 할 일이 없어 빠르고, 처음 한 번만 10,000개 대조(약 10초)가 든다. */
+var PW_VERIFY_PROP = 'pw.verify.v1';   /* v43 — 전 계정 해시 재검증을 마친 세대 표시(스크립트 속성) */
+var PW_VERIFY_VER = 'v43-2026-12-18';  /* 이 값과 다르면 다음 백필에서 default/changed 포함 전 계정을 한 번 다시 대조한다 */
+
+/* 계정의 pwState 를 실제 해시(8669 범위 여부)에 맞춘다.
+   · unknown(빈 값) 계정은 언제나 대조해 채운다.
+   · v43 부터 처음 한 번(세대 표시가 없을 때)은 이미 default/changed 로 판정된 계정도 전부 다시 대조한다.
+     왜 — v42 이전에는 앱이 보낸 '8669 로 시작' 접두 판정(pwdef=1)을 그대로 믿어, 개인 비번이 우연히 8669 로 시작하기만 해도
+     default 로 남았다(관제용 오표시의 원인). 앱 규칙도 초기 비번 86690000~86699999 만 보도록 고쳤고(v43 index.html),
+     이미 잘못 남은 default 도 실제 해시와 맞지 않으면 changed 로 바로잡는다.
+   · 전수 재검증은 세대 표시를 남겨 한 번만 돈다 — 이미 판정이 맞는 계정에 매번 10,000회 연산이 반복되지 않는다.
+   · 바뀐 계정이 있을 때만 저장한다. 비밀번호 원문·해시는 아무것도 남기지 않는다. */
 function pwBackfill_() {
   try {
-    var st = accountsLoad(), list = st.list, i, a, s, wanted = [];
+    var st = accountsLoad(), list = st.list, i, a, s, wanted = [], needFull = false;
+    try { needFull = normText(PropertiesService.getScriptProperties().getProperty(PW_VERIFY_PROP)) !== PW_VERIFY_VER; } catch (errPV0) { needFull = false; }
     for (i = 0; i < list.length; i++) {
-      a = list[i]; s = a ? normText(a.pwState).toLowerCase() : '';
-      if (a && a.hash && s !== 'changed' && s !== 'default') wanted.push(a.hash);
+      a = list[i]; if (!a || !a.hash) continue;
+      s = normText(a.pwState).toLowerCase();
+      if (needFull || (s !== 'changed' && s !== 'default')) wanted.push(a.hash);
     }
-    if (!wanted.length) return 0;
+    if (!wanted.length) {
+      if (needFull) { try { PropertiesService.getScriptProperties().setProperty(PW_VERIFY_PROP, PW_VERIFY_VER); } catch (errPV1) {} }
+      return 0;
+    }
     var found = pwDefaultHashes_(wanted), n = 0;
     for (i = 0; i < list.length; i++) {
-      a = list[i]; s = a ? normText(a.pwState).toLowerCase() : '';
-      if (!a || !a.hash || s === 'changed' || s === 'default') continue;
-      a.pwState = found[a.hash] ? 'default' : 'changed';
-      n++;
+      a = list[i]; if (!a || !a.hash) continue;
+      s = normText(a.pwState).toLowerCase();
+      if (!needFull && (s === 'changed' || s === 'default')) continue;
+      var want = found[a.hash] ? 'default' : 'changed';
+      if (s !== want) { a.pwState = want; n++; }
     }
     if (n) accountsSave(st);
+    if (needFull) { try { PropertiesService.getScriptProperties().setProperty(PW_VERIFY_PROP, PW_VERIFY_VER); } catch (errPV2) {} }
     return n;
   } catch (errPB) { return 0; }
 }
@@ -3118,7 +3134,8 @@ function vehicleNoteSet(b) {
 /* ═══════════ 차량 복귀 상태 (장거리 복귀 알림) ═══════════
    차량 담당자(3329 관리자·대리 / 5988 팀장 / 3439 김주임)가 폰에서 「복귀」를 누르면
    그 시각(KST HH:MM)을 스크립트 속성에 적어 두고, 관제 TV(?action=tabs)와 앱(presence)이
-   같은 5초 폴링 응답에서 함께 받는다. 날짜(KST 오늘)가 바뀌면 지난 날짜 값은 자동으로 무시한다.
+   같은 5초 폴링 응답에서 함께 받는다. 날짜(KST 오늘)가 바뀌거나, 켠 시각(at)부터 2시간(120분)이 지나면
+   지난 값은 자동으로 해제(무시·저장소에서 삭제)된다 — 둘 중 먼저 오는 쪽(2026-12-18 지시).
      · GET  ?action=tabs      → { ok, tabs, vret:{ "<차량>": {date,time,at,by} } }   (TV 가 읽는다)
      · GET  ?action=presence  → { …, vret:{…} }                                    (앱이 읽는다)
      · GET  ?action=vret      → { ok, date, returns:{…} }
@@ -3127,6 +3144,16 @@ function vehicleNoteSet(b) {
    저장은 PropertiesService.getScriptProperties() 의 `veh.return.v1` 하나 — 시트는 건드리지 않는다. */
 
 var VRET_PROP = 'veh.return.v1';   /* {"3329":{date:'YYYY-MM-DD',time:'HH:MM',at:ms,by:'대리'}, …} */
+var VRET_TTL_MS = 120 * 60 * 1000;   /* 복귀중 자동 해제 — 켠 시각(at)부터 2시간(120분)이 지나면 해제(2026-12-18 지시). 자정 해제와 함께 먼저 오는 쪽 */
+
+/* 이 복귀 항목이 지금(today KST · now) 살아 있는가 — 오늘 것이고, 켠 지 2시간이 안 지났어야 한다.
+   at 은 13자리 epoch ms(실제 기록된 시각)만 시각으로 본다 — 없거나 깨진 값이면 날짜만 본다(자정 해제가 받쳐 준다). */
+function vretAlive_(e, today, now) {
+  if (!e || e.date !== today || !e.time) return false;
+  var at = parseInt(e.at, 10) || 0;
+  if (at >= 1000000000000 && (now - at) >= VRET_TTL_MS) return false;
+  return true;
+}
 
 /* 지금 한국 시간 HH:MM */
 function vretNowHM_() {
@@ -3146,26 +3173,27 @@ function vretLoadAll_() {
   return o;
 }
 
-/* 날짜가 지난(오늘 KST 가 아닌) 복귀 항목을 저장소에서도 지운다 — 2026-12-18 지시(자정 자동 해제).
-   지난 항목이 있을 때만 실제로 쓰며, 잠금을 잡고 다시 읽어 정리해 다른 set/clear 와 겹치지 않게 한다. */
+/* 날짜가 지났거나(오늘 KST 가 아닌) 켠 지 2시간이 지난 복귀 항목을 저장소에서도 지운다 — 2026-12-18 지시(자정·2시간 자동 해제).
+   지울 항목이 있을 때만 실제로 쓰며, 잠금을 잡고 다시 읽어 정리해 다른 set/clear 와 겹치지 않게 한다. */
 function vretPrune_(today) {
   today = today || kstToday();
+  var now = Date.now();
   var all = vretLoadAll_(), dirty = false, k, e;
   for (k in all) {
     if (!all.hasOwnProperty(k)) continue;
     e = all[k];
-    if (!e || e.date !== today || !e.time) { dirty = true; break; }
+    if (!vretAlive_(e, today, now)) { dirty = true; break; }
   }
   if (!dirty) return false;
   var lock = null, got = false;
   try { lock = LockService.getScriptLock(); got = lock.tryLock(2000); } catch (errL) { lock = null; got = false; }
   try {
     if (!got) return false;                    /* 다른 요청이 쓰는 중 — 다음 호출이 다시 지운다 */
-    var fresh = vretLoadAll_(), keep = {};
+    var fresh = vretLoadAll_(), keep = {}, now2 = Date.now();
     for (k in fresh) {
       if (!fresh.hasOwnProperty(k)) continue;
       e = fresh[k];
-      if (e && e.date === today && e.time) keep[k] = e;
+      if (vretAlive_(e, today, now2)) keep[k] = e;
     }
     var props = PropertiesService.getScriptProperties();
     if (!Object.keys(keep).length) props.deleteProperty(VRET_PROP);
@@ -3175,16 +3203,16 @@ function vretPrune_(today) {
   finally { if (lock && got) { try { lock.releaseLock(); } catch (errR) {} } }
 }
 
-/* 오늘(KST) 것만 돌려준다 — 날짜가 바뀐 어제 값은 자동으로 빠지고 저장소에서도 지운다 */
+/* 오늘(KST) 것이고 켠 지 2시간이 안 지난 것만 돌려준다 — 날짜가 바뀌었거나 2시간이 지난 값은 빠지고 저장소에서도 지운다 */
 function vehReturnToday_() {
-  var today = kstToday(), all = vretLoadAll_(), out = {}, k, e, stale = false;
+  var today = kstToday(), now = Date.now(), all = vretLoadAll_(), out = {}, k, e, stale = false;
   for (k in all) {
     if (!all.hasOwnProperty(k)) continue;
     e = all[k];
-    if (!e || e.date !== today || !e.time) { stale = true; continue; }
+    if (!vretAlive_(e, today, now)) { stale = true; continue; }
     out[k] = { date: e.date, time: e.time, at: e.at || 0, by: e.by || '' };
   }
-  if (stale) { try { vretPrune_(today); } catch (errP) { /* 정리 실패해도 응답은 오늘 것만 */ } }
+  if (stale) { try { vretPrune_(today); } catch (errP) { /* 정리 실패해도 응답은 살아 있는 것만 */ } }
   return out;
 }
 
@@ -3226,13 +3254,13 @@ function vehReturnApply(b) {
   if (b && b.on === true) op = 'set';
   var lock = null, got = false;
   try { lock = LockService.getScriptLock(); got = lock.tryLock(2000); } catch (errL) { lock = null; got = false; }
-  var today = kstToday(), hm = vretNowHM_(), out = {}, k;
+  var today = kstToday(), hm = vretNowHM_(), nowMs = Date.now(), out = {}, k;
   try {
     var all = vretLoadAll_();
-    /* 지난 날짜 값은 이김에 정리 — 속성 값이 무한정 쌓이지 않게 */
-    for (k in all) if (all.hasOwnProperty(k) && all[k] && all[k].date === today) out[k] = all[k];
+    /* 지난 날짜 값·2시간 지난 값은 이김에 정리 — 속성 값이 무한정 쌓이지 않게 */
+    for (k in all) if (all.hasOwnProperty(k) && vretAlive_(all[k], today, nowMs)) out[k] = all[k];
     if (op === 'clear') delete out[veh];
-    else out[veh] = { date: today, time: hm, at: Date.now(), by: normText(a.role) || ADMIN_ROLE };
+    else out[veh] = { date: today, time: hm, at: nowMs, by: normText(a.role) || ADMIN_ROLE };
     var props = PropertiesService.getScriptProperties();
     if (!Object.keys(out).length) props.deleteProperty(VRET_PROP);
     else props.setProperty(VRET_PROP, JSON.stringify(out));

@@ -1631,7 +1631,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261218T162126-1d9951b330';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261218T164500-bd36ee16b6';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2195,6 +2195,12 @@ function drawClock() {
       drawCols();
       drawFoot();
     }
+  } else if (tvVretExpire()) {
+    /* 같은 날이라도 켜진 지 2시간(VRET_TTL_MS)이 지난 복귀중은 1초 시계 틱이 바로 해제한다 — 2026-12-18 지시 */
+    drawNotice();
+    drawSummary();
+    drawCols();
+    drawFoot();
   }
 }
 /* 지금 보고 있는 스케줄 날짜 — 오늘이면 오른쪽 시계의 날짜와 같으므로 숨기고,
@@ -2287,11 +2293,28 @@ function drawSummary() {
   $('sum').innerHTML = out.join('');
 }
 var COLS_HTML = '';            /* 마지막으로 그린 칸 HTML — 같으면 다시 그리지 않는다 */
-/* 차량 복귀 상태(T.vret) — 서버가 오늘(KST) 것만 주고, 화면에서도 todayISO() 로 날짜를 한 번 더 본다.
-   날짜가 바뀌면 어제 값은 자동으로 무시된다. */
+/* 차량 복귀 상태(T.vret) — 서버가 오늘(KST) 것이고 켠 지 2시간이 안 지난 것만 주고,
+   화면에서도 todayISO() 와 2시간 경과를 한 번 더 본다. 날짜가 바뀌거나 2시간이 지나면 자동으로 무시된다. */
+var VRET_TTL_MS = 120 * 60 * 1000;   /* 복귀중 자동 해제 — 켠 시각(at)부터 2시간(120분). 자정 해제와 먼저 오는 쪽 */
+function tvVretExpired(v, now) {
+  var at = parseInt(v && v.at, 10) || 0;
+  return at >= 1000000000000 && (now - at) >= VRET_TTL_MS;
+}
+/* 2시간 지난 복귀중을 T.vret 에서 지운다 — 지운 것이 있으면 true */
+function tvVretExpire() {
+  var now = Date.now(), k, v, had = false;
+  if (!T.vret) return false;
+  for (k in T.vret) {
+    if (!T.vret.hasOwnProperty(k)) continue;
+    v = T.vret[k];
+    if (!v || tvVretExpired(v, now)) { delete T.vret[k]; had = true; }
+  }
+  return had;
+}
 function vretOf(no) {
   var v = T.vret && T.vret[String(no || '')];
   if (!v || !v.time || String(v.date) !== todayISO()) return null;
+  if (tvVretExpired(v, Date.now())) return null;
   return v;
 }
 /* 복귀 시각을 2줄 배너 윗줄 표기 「14 : 30」 로 넓혀 쓴다(형식이 다르면 글자 그대로). */

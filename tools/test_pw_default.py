@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """초기 비밀번호(8669…) 미변경 경고 · 관리자 통합 현황 시험 (2026-12-18 지시)
 
-  · Apps Script: 로그인·본인 변경·관리자 변경에서 앱이 알려 준 `pwdef`(1=8669… 시작, 0=개인 비번)만으로
+  · Apps Script: 로그인·본인 변경·관리자 변경에서 앱이 알려 준 `pwdef`(1=초기 비번 86690000~86699999, 0=개인 비번)만으로
     계정의 pwState(default/changed)·시각을 기록한다. 비밀번호 원문·해시는 응답·계정 현황에 넣지 않는다.
     presence 응답에 내 pwState 가 실리고, access 는 초기비번 계정의 마지막 접속 시각을 남긴다.
     admin_devices 는 직책별 pwState 목록과 기기별 알림 허용(noti) 상태를 돌려준다.
@@ -190,11 +190,13 @@ def server_admin_reset_check():
 
 
 def app_checks():
-    # ① 8669 접두 판정
+    # ① 초기 비번 판정 — 초기 비번은 86690000~86699999 뿐이다(v43: '8669 로 시작' 접두만 보지 않는다)
+    #    관제용이 개인 비번으로 바꿨는데도 초기비번(8669)로 표시된 원인이 접두 판정(8669 로 시작이면 default)이었다.
     w = W.Web('index.html')
     w.login('대리')
     w.set('window.__TODAY = "2026-12-18";')
-    cases = [('86690005', True), ('86690001', True), (' 86691234 ', True), ('8669', True),
+    cases = [('86690005', True), ('86690001', True), (' 86691234 ', True), ('86699999', True),
+             ('8669', False), ('8669abc', False), ('8669000', False), ('866900000', False), ('8669 1234', False),
              ('!86693062', False), ('12345678', False), ('28669000', False), ('', False), ('866', False)]
     for pw, want in cases:
         got = w.val('pwIsDefault_(%s)' % json.dumps(pw))

@@ -13,6 +13,7 @@
 """
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -195,10 +196,118 @@ def tv_checks():
     check('TV vretOf — 자정 뒤 어제 값은 null', tv.val('vretOf("5988")') is None, tv.val('vretOf("5988")'))
 
 
+def server_ttl_checks():
+    """v43 — 복귀중 2시간(120분) 자동 해제 (자정 해제와 함께 먼저 오는 쪽)."""
+    T = G.js(G.TOKEN)
+    gets = []
+
+    def js(code):
+        gets.append(code)
+
+    js("__G.push(JSON.stringify({ttl: VRET_TTL_MS}));")
+    # 1) 살아 있음(2시간 - 1초) · 정확히 2시간(해제) · 3시간(해제)
+    js('''__PROPS['veh.return.v1'] = JSON.stringify({
+        '3329': {date:'2026-12-14', time:'10:02', at: Date.now() - (120 * 60 * 1000) + 1000, by:'대리'},
+        '5988': {date:'2026-12-14', time:'10:00', at: Date.now() - (120 * 60 * 1000), by:'팀장'},
+        '3439': {date:'2026-12-14', time:'09:00', at: Date.now() - (3 * 60 * 60 * 1000), by:'김주임'}});''')
+    js("__G.push(doGet({parameter:{action:'vret', auth:%s}}).text);" % T)
+    js("__G.push(JSON.stringify({prop: __PROPS['veh.return.v1'] == null ? null : JSON.parse(__PROPS['veh.return.v1'])}));")
+    # 2) 2시간 지난 것만 있으면 vretPrune_ 이 저장소에서 지운다
+    js('''__PROPS['veh.return.v1'] = JSON.stringify({'5988': {date:'2026-12-14', time:'09:00', at: Date.now() - 7200000, by:'팀장'}});''')
+    js("__G.push(JSON.stringify(vretPrune_()));")
+    js("__G.push(JSON.stringify({prop: __PROPS['veh.return.v1'] == null ? null : __PROPS['veh.return.v1']}));")
+    # 3) presence·tabs 응답에서도 2시간 지난 복귀중은 빠진다
+    js('''__PROPS['veh.return.v1'] = JSON.stringify({
+        '3329': {date:'2026-12-14', time:'11:59', at: Date.now() - 60000, by:'대리'},
+        '3439': {date:'2026-12-14', time:'09:00', at: Date.now() - 7200001, by:'김주임'}});''')
+    js("__G.push(JSON.stringify(presencePing('대리', %s, '', '')));" % T)
+    js("__G.push(doGet({parameter:{action:'tabs', auth:%s}}).text);" % T)
+    # 4) veh_return set 저장 때 2시간 지난 값도 함께 정리
+    js('''__PROPS['veh.return.v1'] = JSON.stringify({'5988': {date:'2026-12-14', time:'09:00', at: Date.now() - 7200000, by:'팀장'}});''')
+    js("__G.push(doPost({postData:{contents:%s}}).text);" % G.js(json.dumps({
+        'secret': 'pickle-bus-2026', 'action': 'veh_return', 'op': 'set', 'veh': '3329',
+        'auth': G.TOKEN, 'actor': '대리'})))
+    js("__G.push(JSON.stringify({prop: __PROPS['veh.return.v1'] == null ? null : JSON.parse(__PROPS['veh.return.v1'])}));")
+
+    r = G.block(GRID, gets=gets)
+    g = r['g']
+    check('TTL 상수 — 2시간(120분) = 7,200,000ms', json.loads(g[0]).get('ttl') == 7200000, g[0])
+    v1 = json.loads(g[1])
+    check('vret 조회 — 2시간이 안 지난 복귀중만 응답', list((v1.get('returns') or {}).keys()) == ['3329'], v1)
+    check('vret 조회 — 정확히 2시간·3시간 지난 항목은 저장소에서도 지운다',
+          list((json.loads(g[2])['prop'] or {}).keys()) == ['3329'], g[2])
+    check('vretPrune_ — 2시간 지난 항목을 지우고 true', json.loads(g[3]) is True, g[3])
+    check('vretPrune_ — 2시간 지난 것만 있으면 저장소가 비워진다', json.loads(g[4])['prop'] is None, g[4])
+    pres = json.loads(g[5])
+    check('presence 응답 vret — 2시간 지난 3439 는 빠지고 3329 만', list((pres.get('vret') or {}).keys()) == ['3329'], pres.get('vret'))
+    tabs = json.loads(g[6])
+    check('tabs 응답 vret — 2시간 지난 3439 는 빠지고 3329 만', list((tabs.get('vret') or {}).keys()) == ['3329'], tabs.get('vret'))
+    veh = json.loads(g[7])
+    check('veh_return(set) — 2시간 지난 값이 있어도 새 set 성공', veh.get('ok') is True and veh.get('op') == 'set', veh)
+    check('veh_return 저장 시 2시간 지난 항목도 정리', sorted((json.loads(g[8])['prop'] or {}).keys()) == ['3329'], g[8])
+
+
+def app_ttl_checks():
+    w = W.Web('index.html')
+    w.login('대리')
+    w.set('window.__TODAY = "2026-12-18";')
+    w.set('RET = { map: {}, busy: "", raw: "{}", arm: "", armT: 0, day: "" }; VRET_SEEN = null; VRET_MINE = {};')
+    m = w.val('vretMap({"3329":{date:"2026-12-18",time:"10:00",at:Date.now()-60000},"5988":{date:"2026-12-18",time:"09:00",at:Date.now()-7200000},"3439":{date:"2026-12-18",time:"08:00",at:Date.now()-7200001}})')
+    check('앱 vretMap — 켠 지 2시간 지난 복귀중은 뺀다', list(m.keys()) == ['3329'], m)
+    w.set('RET.day = "2026-12-18"; RET.map = {"3329":{date:"2026-12-18",time:"10:00",at:Date.now()-60000,by:"대리"},"5988":{date:"2026-12-18",time:"09:00",at:Date.now()-7200000,by:"팀장"}}; '
+          'RET.raw = JSON.stringify(RET.map); VRET_SEEN = RET.raw;')
+    check('앱 vretOf — 2시간 지난 복귀중은 null, 살아 있는 것은 그대로',
+          w.val('vretOf("3329")') is not None and w.val('vretOf("5988")') is None,
+          [w.val('vretOf("3329")'), w.val('vretOf("5988")')])
+    tick = w.val('vretDayTick()')
+    check('앱 vretDayTick(같은 날) — 2시간 지난 복귀중을 해제하고 true', tick is True, tick)
+    check('앱 vretDayTick — 2시간 지난 항목만 빠지고 남은 것은 유지', list(w.val('RET.map').keys()) == ['3329'], w.val('RET.map'))
+    check('앱 vretDayTick — 해제 뒤 RET.raw·VRET_SEEN 도 남은 것만',
+          list(json.loads(w.val('RET.raw')).keys()) == ['3329'] and w.val('VRET_SEEN') == w.val('RET.raw'), w.val('RET.raw'))
+    bar = w.html('vretBarHtml()')
+    check('앱 2시간 해제 뒤 상단 복귀 칩 — 5988 은 활성 아님', 'data-v="5988"' not in bar or 'class="vretb on" data-v="5988"' not in bar, bar)
+    # 아직 2시간이 안 지난 값만 있으면 아무 것도 하지 않는다
+    tick2 = w.val('vretDayTick()')
+    check('앱 vretDayTick — 아직 2시간 안 지났으면 false·유지', tick2 is False and list(w.val('RET.map').keys()) == ['3329'],
+          [tick2, w.val('RET.map')])
+    # 서버가 2시간 지난 값만 보내도(응답 늦음·옛 서버) applyVRet 이 비운다
+    w.set('RET.map = {"5988":{date:"2026-12-18",time:"09:00",at:Date.now()-7200000}}; RET.raw = JSON.stringify(RET.map);')
+    ch = w.val('applyVRet({"5988":{date:"2026-12-18",time:"09:00",at:Date.now()-7200000}})')
+    check('앱 applyVRet — 2시간 지난 값만 오면 빈 상태', ch is True and w.val('RET.map') == {}, ch)
+
+
+def tv_ttl_checks():
+    tv = W.Web('tv.html')
+    tv.set('T.today = "2026-12-18"; T.gridISO = "2026-12-18"; T.wantISO = "2026-12-18"; T.cal = {}; T.vehs = []; '
+           'T.notes = {}; T.calCsv = ""; T.grid = %s; T.lock = false; T.bad = false; T.at = Date.now(); '
+           'todayISO = function () { return window.__TT || "2026-12-18"; }; window.__TT = "2026-12-18";' % json.dumps(
+               [['2026-12-18(금) 배차'], [], ['', '3329', '시간', '이용자', '구간', '5988', '시간', '이용자', '구간',
+                                              '3439', '시간', '이용자', '구간', '전달사항'],
+                ['', '김일호', '09:40', '해남 - 우리병원', '', '박금순', '10:00', '현산 - 우리병원', '',
+                 '한정희', '12:30', '산이 - 해남', '']], ensure_ascii=False))
+    tv.set('T.daySeen = "2026-12-18"; T.vret = {"5988": {time: "10:00", date: "2026-12-18", at: Date.now() - 60000}, '
+           '"3439": {time: "09:00", date: "2026-12-18", at: Date.now() - 7200000}}; T.lock = false;')
+    check('TV vretOf — 2시간 지난 복귀중은 null, 살아 있는 것은 그대로',
+          tv.val('vretOf("5988")') is not None and tv.val('vretOf("3439")') is None,
+          [tv.val('vretOf("5988")'), tv.val('vretOf("3439")')])
+    tv.set('drawClock();')
+    check('TV drawClock(같은 날) — 2시간 지난 3439 만 해제하고 5988 유지', list(tv.val('T.vret').keys()) == ['5988'], tv.val('T.vret'))
+    tv.set('drawCols();')
+    cols = tv.raw("document.getElementById('cols').innerHTML")
+    m = re.search(r'<div class="vret"[^>]*aria-label="([^"]*)"', cols)
+    check('TV 2시간 해제 뒤 — 5988 복귀중 배너만 남는다', m is not None and '10:00' in m.group(1) and '09:00' not in cols, m and m.group(1))
+    # 아직 2시간 안 지났으면 아무 것도 지우지 않는다
+    tv.set('T.vret = {"5988": {time: "10:00", date: "2026-12-18", at: Date.now() - 60000}}; T.daySeen = "2026-12-18"; drawClock();')
+    check('TV drawClock — 2시간 안 지난 복귀중은 유지', list(tv.val('T.vret').keys()) == ['5988'], tv.val('T.vret'))
+
+
 def main():
     server_checks()
+    server_ttl_checks()
     app_checks()
+    app_ttl_checks()
     tv_checks()
+    tv_ttl_checks()
     sys.exit(W.report())
 
 

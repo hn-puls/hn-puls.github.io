@@ -8139,7 +8139,12 @@ function saveAuth(hex, role, auth, ver, ro, pwdef) {
    원문이 '8669' 로 시작하는지(pwdef)만 서버에 알리고, 이 기기에도 같은 값(pwdef)을 둔다.
    상태: 1 = 초기비번(8669…) 사용 중 · 0 = 개인 비번으로 변경 완료 · -1 = 아직 모름.
    예전에 로그인해 둔 기기는 이 값이 없어(-1) 한 번 확인 시트로 현재 비밀번호를 확인한다(저장 안 함). */
-function pwIsDefault_(pw) { return /^8669/.test(String(pw == null ? '' : pw).replace(/^\s+|\s+$/g, '')); }
+function pwIsDefault_(pw) {
+  /* 초기 비밀번호는 86690000~86699999 뿐이다(8669 + 숫자 4자리).
+     v43(2026-12-18) — '8669 로 시작'만 보면 개인 비번이 우연히 8669 로 시작하기만 해도(예: 8669abc) 초기 비번으로 잘못 본다.
+     관제용이 개인 비번으로 바꿨는데도 초기비번(8669)로 표시된 원인이 이 접두 판정이었다 — 서버 해시 대조·자동 대조와 같은 기준으로 맞춘다. */
+  return /^8669\d{4}$/.test(String(pw == null ? '' : pw).replace(/^\s+|\s+$/g, ''));
+}
 function pwStateNum_(s) {
   s = String(s == null ? '' : s).toLowerCase();
   if (s === 'default' || s === '1' || s === 'true') return 1;
@@ -8843,8 +8848,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 16:21';
-var HN_SW = 'hn-puls-shell-v91';
+var HN_BUILD = '2026-12-18 16:45';
+var HN_SW = 'hn-puls-shell-v92';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -10033,6 +10038,7 @@ function notiAfterGrant(done) {
    · 서버에 아직 기능이 없을 때(vret·ret 없음)는 칩을 그리지 않아 기존 화면 그대로다.
    · 장거리 배차 여부는 보지 않는다 — 아무 때나 누르고, 복귀중일 때 한 번 더 누르면 해제(두 번 확인). */
 var LS_RVEH = 'ds.ret.veh.v1';
+var VRET_TTL_MS = 120 * 60 * 1000;   /* 복귀중 자동 해제 — 켠 시각(at)부터 2시간(120분). 자정 해제와 함께 먼저 오는 쪽(2026-12-18 지시) */
 var RET = { map: {}, busy: '', raw: '{}', arm: '', armT: 0, day: '' };
 /* 복귀 알림(2026-12-16 지시: "복귀버튼 누르면 앱 알림도 추가") —
    5초 폴링에서 **새로 복귀중이 된 차량**을 찾아 배차 추가 알림과 같은 방식(배너·고른 소리·알림창)으로 알린다.
@@ -10110,14 +10116,19 @@ function retVehSet(list) {
   try { localStorage.setItem(LS_RVEH, out.join(',')); } catch (e) {}
   return out;
 }
-/* 서버 vret(오늘 KST 것만) 에서 지금(todayISO) 것만 골라 담는다 — 자정이 지나면 저절로 빈 값 */
+/* 서버 vret(오늘 KST 것만) 에서 지금(todayISO) 것이고 켠 지 2시간이 안 지난 것만 골라 담는다 —
+   자정이 지나거나 2시간이 지나면 저절로 빈 값. at 은 13자리 epoch ms(실제 기록)만 시각으로 본다. */
+function vretExpired_(e, now) {
+  var at = parseInt(e && e.at, 10) || 0;
+  return at >= 1000000000000 && (now - at) >= VRET_TTL_MS;
+}
 function vretMap(j) {
-  var out = {}, k, e, today = todayISO();
+  var out = {}, k, e, today = todayISO(), now = (Date.now ? Date.now() : 0);
   if (!j || typeof j !== 'object') return out;
   for (k in j) {
     if (!j.hasOwnProperty(k)) continue;
     e = j[k];
-    if (!e || e.date !== today || !e.time) continue;
+    if (!e || e.date !== today || !e.time || vretExpired_(e, now)) continue;
     out[k] = { date: e.date, time: String(e.time), at: e.at || 0, by: e.by || '' };
   }
   return out;
@@ -10169,24 +10180,41 @@ function vretAlert(list) {
 function vretOf(no) {
   var e = RET.map[String(no || '').replace(/\s+/g, '')];
   if (!e || e.date !== todayISO()) return null;
+  if (vretExpired_(e, (Date.now ? Date.now() : 0))) return null;
   return e;
 }
 /* 자정(00:00 KST)이 지나 날짜(todayISO)가 바뀌면 복귀중 상태를 스스로 해제한다 — 2026-12-18 지시.
-   서버(presence vret)도 오늘 것만 주지만, 응답이 오지 않거나 늦어도 어제 「복귀중」이 화면에 남지 않게
-   5초 폴링(presenceTick·pollTick)마다 날짜를 확인해 바뀐 순간 RET.map 을 비우고 다시 그린다. */
+   켠 지 2시간(VRET_TTL_MS)이 지난 복귀중도 같은 틱에서 해제한다(자정·2시간 중 먼저 오는 쪽).
+   서버(presence vret)도 살아 있는 것만 주지만, 응답이 오지 않거나 늦어도 해제된 「복귀중」이 화면에 남지 않게
+   5초 폴링(presenceTick·pollTick)마다 날짜와 2시간 경과를 확인해 바뀐 순간 RET.map 을 비우고 다시 그린다. */
 function vretDayTick() {
-  var t = todayISO();
-  if (RET.day === t) return false;
-  var first = !RET.day, had = false, k;
-  RET.day = t;
-  if (first) return false;                 /* 첫 기준 — 이때는 vretMap 이 오늘 것만 담는다 */
-  for (k in RET.map) if (RET.map.hasOwnProperty(k)) { had = true; break; }
-  RET.map = {}; RET.raw = '{}'; RET.arm = ''; VRET_SEEN = '{}'; VRET_MINE = {};
+  var t = todayISO(), now = (Date.now ? Date.now() : 0), k, e, had = false;
+  if (RET.day !== t) {
+    var first = !RET.day;
+    RET.day = t;
+    if (first) return false;               /* 첫 기준 — 이때는 vretMap 이 오늘 것만 담는다 */
+    for (k in RET.map) if (RET.map.hasOwnProperty(k)) { had = true; break; }
+    RET.map = {}; RET.raw = '{}'; RET.arm = ''; VRET_SEEN = '{}'; VRET_MINE = {};
+    if (!had) return false;
+    try {
+      renderVBar();
+      if (S && S.tab === 'bus' && !SHEET_OPEN) renderBus();
+    } catch (e1) {}
+    return true;
+  }
+  /* 같은 날이라도 켠 지 2시간이 지난 복귀중은 해제 */
+  for (k in RET.map) {
+    if (!RET.map.hasOwnProperty(k)) continue;
+    e = RET.map[k];
+    if (!e || !e.time || e.date !== t || vretExpired_(e, now)) { delete RET.map[k]; had = true; }
+  }
   if (!had) return false;
+  if (RET.arm && !RET.map[RET.arm]) RET.arm = '';
+  RET.raw = JSON.stringify(RET.map); VRET_SEEN = RET.raw;
   try {
     renderVBar();
     if (S && S.tab === 'bus' && !SHEET_OPEN) renderBus();
-  } catch (e) {}
+  } catch (e2) {}
   return true;
 }
 /* 복귀 버튼을 그릴 차량 목록.

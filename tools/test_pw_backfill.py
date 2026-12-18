@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """v42 — 서버 측 비밀번호 상태 대조(백필) + 구버전 APK 알림 상태 보완 시험 (2026-12-18).
 
-  ① 서버: unknown(빈 값) pwState 계정만 저장된 비밀번호 해시 SHA-256(비번)을
+  ① 서버: unknown(빈 값) pwState 계정은 저장된 비밀번호 해시 SHA-256(비번)을
      86690000~86699999 해시와 대조해 default(초기비번)/changed(개인 비번)로 채운다.
-     이미 changed/default 인 계정은 건드리지 않는다. 비밀번호 원문·해시는 어디에도 남기지 않는다.
-     admin_devices 를 부를 때도 unknown 계정이 있으면 자동으로 채운다.
+     v43 — 처음 한 번은 default 로 이미 판정된 계정까지 전부 다시 대조한다(잘못 default 로 남은 관제용을 changed 로 바로잡음).
+     전수 재검증은 세대 표시(pw.verify.v1)를 남겨 한 번만 돌고, 그 뒤에는 unknown 계정만 본다.
+     비밀번호 원문·해시는 어디에도 남기지 않는다. admin_devices 를 부를 때도 unknown 계정이 있으면 자동으로 채운다.
   ② 웹(관리자 현황): 구버전 APK(v2.1.10·2.1.11)는 noti 를 보내지 않는다 →
      그 직책에 확실한 기록(알림 꺼짐 등)이 없으면 구독중(on)으로 보고, 확실한 기록이 있으면 그쪽을 우선한다.
 
@@ -73,8 +74,9 @@ def server_backfill_checks():
         {'id': 'a1', 'role': '관리자', 'hash': sha('adminpw'), 'auth': 'c' * 64, 'isAdmin': True, 'pwState': ''},
         {'id': 'a2', 'role': '센터장', 'hash': sha('86690005'), 'auth': '1' * 64, 'pwState': ''},
         {'id': 'a3', 'role': '김주임', 'hash': sha('personal1'), 'auth': '4' * 64, 'pwState': ''},
-        {'id': 'a4', 'role': '대리', 'hash': sha('86690002'), 'auth': 'a' * 64, 'pwState': 'changed', 'pwChangedAt': 123456},
+        {'id': 'a4', 'role': '대리', 'hash': sha('daeripw'), 'auth': 'a' * 64, 'pwState': 'changed', 'pwChangedAt': 123456},
         {'id': 'a5', 'role': '관제용', 'hash': sha('tvpassword'), 'auth': '9' * 64, 'pwState': 'default'},
+        {'id': 'a6', 'role': '팀장', 'hash': sha('86699999'), 'auth': '8' * 64, 'pwState': 'default'},
     ]
     gets = []
 
@@ -84,23 +86,38 @@ def server_backfill_checks():
     js("__G.push(JSON.stringify({n: pwBackfill_()}));")
     js("__G.push(JSON.stringify(accountsPublic()));")
     js("__G.push(JSON.stringify({n: pwBackfill_()}));")
-    js("__G.push(JSON.stringify({raw: (__PROPS['accounts.v1'] || '')}));")
+    js("__G.push(JSON.stringify({raw: (__PROPS['accounts.v1'] || ''), ver: (__PROPS['pw.verify.v1'] || '')}));")
+    # 전수 재검증 뒤에 새로 생긴 unknown 계정만 한 번 더 대조한다(이미 판정한 계정은 다시 안 본다)
+    js('''(function () { var st = accountsLoad(); st.list.push({id:'a9', role:'새주임', hash:'%s', auth:'%s', isAdmin:false, updatedAt:''}); accountsSave(st); })();''' % (sha('86690001'), '7' * 64))
+    js("__G.push(JSON.stringify({n: pwBackfill_()}));")
+    js("__G.push(JSON.stringify(accountsPublic()));")
 
     r = G.block(GRID, gets=gets, pre=digest_stub() + accounts_pre(rows))
     g = r['g']
     n1 = json.loads(g[0])['n']
     accs = {x['role']: x for x in json.loads(g[1])}
     n2 = json.loads(g[2])['n']
-    raw = json.loads(g[3])['raw']
+    meta = json.loads(g[3])
+    raw = meta['raw']
+    n3 = json.loads(g[4])['n']
+    accs3 = {x['role']: x for x in json.loads(g[5])}
 
-    check('백필 — unknown 3개 계정을 판정한다', n1 == 3, n1)
+    check('백필(v43 전수 재검증) — unknown 3개 + 잘못 default 1개를 바로잡는다', n1 == 4, n1)
     check('백필 — 초기비번(8669… 해시) 계정은 default', accs.get('센터장', {}).get('pwState') == 'default', accs.get('센터장'))
     check('백필 — 개인 비번 해시 계정(김주임)은 changed(비번 바뀜 완료)', accs.get('김주임', {}).get('pwState') == 'changed', accs.get('김주임'))
     check('백필 — 관리자(개인 비번)도 changed', accs.get('관리자', {}).get('pwState') == 'changed', accs.get('관리자'))
-    check('백필 — 이미 changed 계정은 시각을 그대로 둔다', accs.get('대리', {}).get('pwChangedAt') == 123456, accs.get('대리'))
-    check('백필 — 이미 default 로 기록된 관제용은 건드리지 않는다', accs.get('관제용', {}).get('pwState') == 'default', accs.get('관제용'))
+    check('백필 — 이미 맞게 changed 인 대리·시각은 그대로 둔다',
+          accs.get('대리', {}).get('pwState') == 'changed' and accs.get('대리', {}).get('pwChangedAt') == 123456, accs.get('대리'))
+    check('백필 — 해시가 8669 범위 밖인데 default 로 남아 있던 관제용을 changed 로 바로잡는다',
+          accs.get('관제용', {}).get('pwState') == 'changed', accs.get('관제용'))
+    check('백필 — 실제 8669 해시인 팀장 default 는 그대로 둔다', accs.get('팀장', {}).get('pwState') == 'default', accs.get('팀장'))
     check('백필 — 백필로 바꾼 계정의 변경 시각은 지어내지 않는다(0)', accs.get('김주임', {}).get('pwChangedAt') == 0, accs.get('김주임'))
-    check('백필 — 두 번째 호출은 할 일이 없어 0', n2 == 0, n2)
+    check('백필 — 전수 재검증을 마치면 세대 표시(pw.verify.v1)를 남긴다', meta.get('ver') == 'v43-2026-12-18', meta.get('ver'))
+    check('백필 — 두 번째 호출은 할 일이 없어 0(10,000회 연산 반복 없음)', n2 == 0, n2)
+    check('백필 — 새 unknown 계정만 1개 판정한다', n3 == 1 and accs3.get('새주임', {}).get('pwState') == 'default', [n3, accs3.get('새주임')])
+    check('백필 — 세대 표시 뒤에도 이미 changed/default 인 계정은 다시 대조하지 않는다',
+          accs3.get('관제용', {}).get('pwState') == 'changed' and accs3.get('대리', {}).get('pwState') == 'changed',
+          [accs3.get('관제용'), accs3.get('대리')])
     check('백필 — 계정 저장소에 비밀번호 원문이 없다', '86690005' not in raw and 'personal1' not in raw and 'tvpassword' not in raw, '')
     check('백필 — 계정 공개 목록에 해시·토큰이 없다',
           all(not any(k in x for k in ('hash', 'auth')) for x in accs.values()), list(accs.values())[:1])
