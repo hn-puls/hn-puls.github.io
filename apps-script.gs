@@ -5667,6 +5667,8 @@ function pushSetup() {
   var tr = pushEnsureTriggers_();
   var base = pushBaseline_();
   try { if (typeof noticeLoad === 'function') pushNoticeEmit_(noticeLoad(), false); } catch (err) {}
+  /* 예약현황 지난 날짜 줄 숨김 트리거(매일 04:10)도 설정 한 번에 함께 건다 */
+  try { reserveHideInstallTrigger(); } catch (errHT) { /* 못 걸어도 푸시 설정은 그대로 */ }
   return { ok: true, pub: pushVapidPub(), triggers: tr, base: base, subs: pushLoadSubs_().length };
 }
 
