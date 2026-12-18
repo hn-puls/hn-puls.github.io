@@ -403,4 +403,18 @@ c11p = cell_of(html, 11, '2027-01')
 W.check('11일 — 연차 → 행사 → 장거리 시간순(양기호 → 홍영묘)',
         lb_texts(c11p) == ['박대리 연차', '행사', '양기호', '외 1건'], lb_texts(c11p))
 
+# ── 13) 달력 탭 상단 제목·설정 줄 감춤 + 칸 높이 축소(v94) ──────
+W.check('첫 헤더 줄(.hdrow)에 id=hRow1 이 있다', '<div class="hdrow" id="hRow1">' in SRC, '')
+W.check('달력 탭에서는 제목·설정 줄을 통째로 감춘다(show(row1, S.tab !== \'cal\'))',
+        "var row1 = byId('hRow1');" in SRC and "if (row1) show(row1, S.tab !== 'cal');" in SRC, '')
+cal_branch = SRC[SRC.find("if (S.tab === 'cal') {", SRC.find('function renderHeader')):]
+cal_branch = cal_branch[:cal_branch.find('return;')]
+W.check('달력 탭 제목 글자(\'달력\')를 헤더에 넣지 않는다', "el.textContent = '달력'" not in cal_branch and "el.textContent = ''" in cal_branch, cal_branch[:300])
+W.check('설정 단추(bSet)는 DOM 에 그대로 — 달력에서는 헤더 줄과 함께 숨어진다', 'id="bSet"' in SRC, '')
+gd_height = re.search(r'min-height:\s*([\d.]+)rem', rule('.gd'))
+W.check('달력 칸 최소 높이를 3.55rem 이하로 줄였다(6주 달력이 한 화면에 들어오게)',
+        gd_height is not None and float(gd_height.group(1)) <= 3.55, gd_height.group(0) if gd_height else '')
+W.check('날짜 숫자 배지 높이 1.4rem(칸 축소에 맞춤)', 'height:1.4rem' in rule('.gd .n'), rule('.gd .n'))
+W.check('하단 상세 카드(.daybox) 여백도 줄였다', 'margin:.5rem 0 0' in rule('.daybox'), rule('.daybox'))
+
 sys.exit(W.report())
