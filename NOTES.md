@@ -1,3 +1,39 @@
+## v86 (2026-12-18 11:48) — **5대 개선: 지난스케줄(앱연동) 분리·자동 이관 · 달력 공휴일 중복 제거 · 연결 끊김 경고 · 평일 09:00~18:00 외 절전 · 관리자 폰별 알림 현황** (앱 v2.1.13 · versionCode 17 · Apps Script 버전 39 · 커밋 `f7f009c`)
+
+지니(@chrischan 님 개인비서) 요청 5건. 유지 항목(`3329` vs `5330` 규칙 · 예약현황 2행 `김석` · `5330` 차량 메모 · TV 4대 동시 운행)은 건드리지 않았다.
+
+### 1) 지난 날짜 시트 분리 — `지난스케줄(앱연동)` (`apps-script.gs`, BUILD `v39-2026-12-18a`)
+- 새 스프레드시트 **`지난스케줄(앱연동)`** ID `1Ze4Q0PxckSX12bdtB5PyxwUzGUfuJQsu_QdP7V8Cypk` (chan19850228 내 드라이브, 메인 시트와 같은 위치). `PAST_SHEET_ID` 상수 + 스크립트 속성 `past.sheet.v1` 로 바꿀 수 있다.
+- `migratePastDateTabs_` — 오늘(KST) 기준 **최근 7일(오늘 포함 6일 전까지)** 보다 오래된 날짜 탭만 보관 시트로 옮긴다. 옮기기 전 스냅샷(`statMaybeSave`) → 보관 시트에 복사 → `getDisplayValues()` 가 원본과 글자까지 같은지 확인 → 같은 날짜의 옛 보관 탭 정리 → 이름 유지·날짜순 정렬 → 본 시트 탭 삭제. 실패하면 본 시트 탭은 그대로 둔다.
+- 자동 실행: `hidePastDateTabs_` 끝에서 호출(탭 조회·숨김 때), `pushTick` 에서 하루 한 번(캐시), `pushSetup` 이 매일 03:40 트리거(`installPastArchiveTrigger`) 설치. 수동·즉시 실행: 편집기 함수 `migratePastDateTabs()` 또는 관리자 「지난 날짜 스케줄표 보기 → 오래된 날짜 이관 실행」(`adminExtra` op `past_archive`).
+- 과거 조회 연동: `admin_past` 목록·하루 보기(archive 소스) · `ride_stats` · `adminSearch` · 장거리 `longTailPrevTab_` 가 보관 시트까지 읽는다(이미 스냅샷이 있는 날짜는 이중 집계하지 않음).
+- 속도·안정화: `adminExtra` 성공 시 `readCacheBust_()` 누락 수정(`doPost`), `복사용의 사본` 은 초기 읽기·폴링에서 제외(`lazyTab_`), 새 `?action=read_many` 로 여러 탭을 **한 번의 doGet**(≤20탭)으로 묶어 읽는다(실패 시 탭별 `read` 로 폴백).
+
+### 2) 달력 공휴일 두 번 겹침 수정 (`index.html`)
+- 달력 시트에 이미 적힌 `25 크리스마스`·`1 신정` 같은 라벨과 `공휴일` 탭 명칭(`M.holidays`)이 겹치던 것을 `buildModel` 에서 `holKeyOf()` 비교로 한 번만 보이게 했다(대체공휴일 괄호 이름 포함).
+
+### 3) 연결 끊김 경고 배너·알림
+- 웹(`index.html`): 상단 `#netbar` 빨간 배너 — 「⚠ 연결 끊김 — 최신 배차표를 받지 못했습니다 · 마지막 수신 12-18 11:53 (방금) · 다시 시도」. 2회 연속 실패(또는 브라우저 오프라인) 시 표시하고, 성공하면 자동 해제 + 토스트. `확인 필요` 알림음·진동(`netAlert_`). `sw.js` 캐시 `hn-puls-shell-v82`.
+- 안드로이드: 새 `NetWatchRule.kt`(연속 실패 2회 → 알림, 복구 시 알림 자동 취소) · `Notifier.postNetDown/cancelNet` · `DispatchMonitorService` 가 네트워크 실패를 감지해 「연결 끊김 · 마지막 수신 HH:MM」 알림을 띄운다.
+
+### 4) 평일 09:00~18:00 외 완전 절전 — 직원 폰에만, 서버는 24시간
+- 안드로이드 새 `SleepPolicy.kt`: `isSleeping(dt, holidays, foreground)` — 평일 09:00~18:00(양 끝 포함) 밖 · 토·일 · 공휴일이면 절전. **앱 화면이 켜져 있으면(foreground) 언제나 깸**. `DispatchMonitorService.pollOnce` 는 절전이면 **네트워크 요청을 전혀 하지 않고** 다음 깨어날 시각(09:00/15분)까지 대기하며, 알림(`processDispatch/processReminders/processNotice`)도 `Prefs.alertsAllowed` 로 막는다. 상태바 상시 알림은 「절전 중」으로 바뀐다.
+- 공휴일 목록: 서버 `push_rules`·`push_key` 응답에 `holidays` 추가(`pushHolidaysOut_`, `공휴일` 탭·달력 기준 오늘−3일~+400일). 앱은 `Prefs.saveHolidays` 로 캐시하고 내장 `DEFAULT_HOLIDAYS`(2025~2027)와 합쳐 판정.
+- 웹: `sleepNow_()` · `pollTick`/`presenceTick` 은 화면이 보일 때만(`isForeground_`) 폴링한다 — 백그라운드 탭은 폴링 안 함, 앱을 다시 열면 즉시 깨어나 정상 조회.
+- 서버(새벽 백업·이관·트리거·API)는 시간과 무관하게 24시간 그대로 돈다.
+
+### 5) 관리자 「폰별 알림 현황」 (`index.html` + `apps-script.gs` + APK)
+- 서버: 모든 doGet 이 `dev`(기기 ID)·`devk`(apk/web)·`appv`·`devlbl` 을 싣으면 `devPing_` 이 `devices.v1` 에 id·종류·라벨·직책·관리자 여부·버전·마지막 접속을 남긴다(45초 쓰로틀·30일 지움). 새 `?action=admin_devices`(관리자) — 웹 푸시 구독(`push.subs.v1`) + 기기 하트비트에 받는 차량(`pushVehiclesFor_`)을 합쳐 돌려준다.
+- 웹: 관리자 카드 `폰별 알림 현황` — 종류(앱(APK)/웹 푸시) · 라벨·직책 · 받는 차량 · 앱 버전 · 온라인(2분 내) · 마지막 접속/등록 시각.
+- 안드로이드: `Prefs.deviceId/deviceLabel/devParams` 로 모든 API 요청에 기기 정보를 붙이고(`NativeBridge.deviceId/deviceLabel`), 앱 버전 **2.1.13 / versionCode 17** 로 올렸다(빌드는 지니 쪽).
+
+### 시험·배포·검증
+- `tools/test_past_archive.py` **29/29** · `tools/test_v39_web.py` **47/47** · 기존 12개 파이썬 시험 모두 통과(`test_notifier_icon.py` 336항목 · `test_push_rules` 25 · `test_read_cache` 12 등).
+- Kotlin: JDK17+kotlinc 실제 컴파일(순수 모듈+스텁) · `SleepPolicyTest` **8/8**, `NetWatchTest` **5/5**, `VehRulesTest` 7/7, `ReminderRuleTest` 9/9 등 통과.
+- Playwright(390px, 운영 페이지): 달력 12/25 「크리스마스」 1회 · 2027-01-01 「신정」 1회 · 연결 끊김 배너+마지막 수신 시각 표시와 복구 시 자동 해제 · 관리자 폰별 알림 현황 화면, 가로 넘침 없음(390=390).
+- **Apps Script 버전 39 배포 완료(2026-12-18 11:48)** — 활성 배포 수정 → 새 버전(배포 ID·웹 앱 URL 그대로). 편집기 파일 7개 글자 수·해시 대조(PushCrypto·PushCore 는 그대로). 라이브: `build`=`v39-2026-12-18a` · `push_rules` 에 `holidays` 26개(크리스마스·신정) · `admin_devices`(관리자만) · `admin_past` 6일 · `read_many` 두 탭 · `ride_stats` · 무인증 차단 모두 HTTP 200 확인.
+- **남은 것**: APK v2.1.13 빌드는 지니 쪽. 매일 새벽 백업 대상에 새 시트 ID `1Ze4Q0PxckSX12bdtB5PyxwUzGUfuJQsu_QdP7V8Cypk` 를 등록해야 한다(`scheduled-actions/💾-hn-puls-시트-매일-자동-백업/backup.py` SOURCES).
+
 ## v85 (2026-12-18 10:35) — **6개월 안정화: 읽기 캐시(v38) · 차량–직책 알림 규칙 서버 연동(앱 v2.1.12) · 2026→2027 연도 전환 점검 · 저장소 임시 파일 정리**
 
 지니(@chrischan 님 개인비서) 요청 4건. 서버·안드로이드 코드와 시험, **Apps Script 배포(v38, 10:35)** 까지 완료(아래 5).
