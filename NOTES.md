@@ -1,3 +1,32 @@
+## v102 (2026-12-18 18:23) — **뒤로 가기 버튼 → 열린 창(시트)만 닫기 — 앱 종료 대신 맨 위 시트 하나씩** (커밋 `d263d37` · 웹 sw v99→**v100** · 화면 2026-12-18 18:23 · Apps Script·TV 변경 없음 · APK 재빌드 불필요)
+
+사용자 직접 지시: "사진속 상태에서 뒤로가기버튼 누르면 앱이 사라진다 / 그러지말고 뒤로가기 버튼 누르면 탭이 사라지는 기능으로 바꿔라" (첨부 사진: 배차 이용자 상세 바텀시트 `김준상` 열림 상태)
+
+### 1) 원인
+- Android `MainActivity.onBackPressed()`(v2.1.14)는 `webView.canGoBack()` 이면 `goBack()`, 아니면 앱 종료다.
+- 시트를 열 때 `history.pushState` 를 하지 않아 히스토리가 1칸뿐 → `canGoBack()` 이 false → 시트가 열린 채로 뒤로 가기를 누르면 앱이 닫혔다.
+- `index.html` 에서 히스토리를 쌓고 `popstate` 를 받아 시트를 닫으면 **이미 배포된 APK v2.1.14 와 모바일 브라우저 모두에서 바로** 동작한다(앱 코드 변경 없음).
+
+### 2) 수정 — `index.html`
+- `SHEET_HIST = { stack: [], seq: 0, skip: 0 }` — 연 순서대로의 시트 id(맨 뒤가 가장 위), pushState 토큰, 직접 닫으며 되돌린 popstate 를 건너뛸 수.
+- `openSheet(id)` → `sheetHistPush_(id)`: 처음 여는 시트면 `history.pushState({ hnSheet: seq, id: id }, '')` 로 한 칸 쌓는다(이미 열린 시트는 다시 쌓지 않음 · 시트 15개 전부 `SHEET_IDS` 한 곳에서 처리).
+- `sheetHistPop_()` — `popstate`(폰 뒤로 가기)가 오면 `SHEET_HIST.stack.pop()` 으로 **맨 위 시트 하나만** `hidden=true` 로 닫는다. 아래 시트가 남아 있으면 배경(veil)·본문 스크롤 잠금·`SHEET_OPEN` 은 유지하고, 마지막 시트가 닫히면 `sheetCloseDone_()`(예전 `closeSheets()` 뒷부분: veil·overflow·`OPEN.kind`·`ACCT`·겹침 경고·편집 표시·`PENDING_RENDER`·`pollSoon`)를 그대로 실행한다.
+- `closeSheets()`(닫기·저장·배경 탭·Esc·자동 닫힘) — 쌓아 둔 칸 수 `n` 만큼 `sheetHistBack_(n)` 로 `history.go(-n)` 하고, 그때 돌아오는 `popstate` 한 번은 `skip` 으로 건너뛴다(1.5초 안에 안 오면 skip 자동 해제). 열기·닫기를 반복해도 히스토리 칸이 누적되지 않는다.
+- `bindEvents()` → `sheetHistBind_()` 로 `window.addEventListener('popstate', sheetHistPop_)` 연결.
+- 시트가 없는 다른 탭(달력·관리자 등)의 뒤로 가기는 `stack` 이 비어 있어 아무것도 하지 않는다(전과 같이 앱 이탈). `pushState`/`go` 가 없거나 오류를 내는 웹뷰에서도 시트 열기·닫기는 그대로 동작.
+
+### 3) 버전
+- `sw.js` CACHE `hn-puls-shell-v99` → **`hn-puls-shell-v100`**, `build.json` `2026-12-18 18:03` → **`2026-12-18 18:23`**, `index.html` `HN_SW`·`HN_BUILD` 동일. Apps Script·TV·APK 변경 없음.
+
+### 4) 시험 — 전체 26개 스위트 **1709항목 통과 / 실패 0** (저장소에 fixtures 가 없어 못 도는 `gstest.py` 제외)
+- 신규 `tools/test_back_sheet.py` **40항목**: 정적(HTML 시트 15개 = `SHEET_IDS`·openSheet/closeSheets/popstate 연결), 열기→`pushState` 1회·상태 `{hnSheet, id}`·스크롤 잠금, 뒤로 가기→시트만 닫힘·`SHEET_OPEN=false`·배차 탭 유지, 15개 시트 각각, 중첩 2단(상세→수정)·3단(설정→계정→비밀번호) 한 개씩 닫힘, 같은 시트 두 번 열어도 칸 1개, 직접 닫기 `history.go(-N)`·`skip` 소비·칸 누적 없음·재열기 정상, 시트 없는 달력 탭 `popstate` 무영향, `pushState`/`go` 오류·`history` 없음 환경 안전, 버전 일치.
+- `test_v39_web.py` v100 반영 **77항목**, 나머지 스위트 전부 0 실패.
+
+### 5) 배포·라이브 검증
+- `main` 커밋 `d263d37` 푸시. **GitHub Pages SHA-256 로컬 일치**: `index.html 1f89ce8d…` · `sw.js c8a1b93d…` · `build.json 669d3f2e…` (푸시 후 약 30초).
+- **Playwright 라이브 390px 28 통과 / 0 실패**(`tmpwork/backsheetcheck/verify_back_sheet.py live`): `김준상` 배차 클릭 → dSheet · `history.state {hnSheet}` · `page.go_back()` → 시트 닫힘·배경 풀림·`SHEET_OPEN=false`·배차 탭 유지 · 상세→수정(eSheet) 중첩에서 뒤로 가기 1회=eSheet만·2회=dSheet도 · 닫기 버튼 → `history.state null`·`history.length` 누적 0(열기·닫기 4회) · 달력 탭 calSheet 뒤로 닫힘·달력 유지 · 시트 없는 달력 popstate 무영향 · 예약 추가 rSheet 뒤로 닫힘·예약 유지 · pageerror 0.
+- 스크린샷(`/workspace/downloads/`): `v100-sheet-open-390.png`(상세 열림) · `v100-sheet-back-closed-390.png`(뒤로 가기 뒤 배차 화면) · `v100-sheet-nested-390.png`(상세→수정 중첩).
+
 ## v101 (2026-12-18 18:15) — **관리자 5·6·8번 — 자주 가는 구간 자동완성 · 출발 전 알림(6단계·해당 차량 담당 직책만·ON/OFF) · 월간 운행 통계 엑셀(.xlsx 5장) · 큰글씨(lg) 차량 탭 겹침 수정** (커밋 `7767d37` · Apps Script v44→**v45** `BUILD v45-2026-12-18a` · 웹 sw v98→**v99** · 화면 2026-12-18 18:03 · v44 증시 알림 코드 유지)
 
 사용자 직접 지시: "5번 6번 8번 관리자모드로 / 568은 실행" · "6번 관내 15분전 알림 보내" · "장거리는 1시간전이다" · "해당차량만 알림 보내라" · "목포 1시간 광주 1시간30분전 / 하지만 출발지가 해남이면 15분준" · "영암은 50분전 알림" · "면단위 20분 읍내 15분전 알림" · "큰글씨버전 차량번호랑 예약 건수랑 색상동그라미 안겹치게해"
