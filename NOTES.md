@@ -1,3 +1,27 @@
+## v92 (2026-12-18 15:28) — **TV 「복귀중」 위아래 2줄 대형 배너(14 : 30 / 복 귀 중) + 골드 글로우·shimmer 반짝임** (커밋 `d8d36d4` · tv-ver `tv261214-20261218T152837-323422b0a9`)
+
+지니(@chrischan 님 개인비서) 요청 + 추가 디자인 지시("복귀중은 더 반짝반짝 더 빛나게"). 모바일 앱 `index.html` 은 건드리지 않음(1줄 황금빛 배너 `.vretbn` 그대로).
+
+### 바꾼 것 (`tv.html` · `tv/index.html` 동일)
+- **2줄 대형 배너** — `.vret` 을 세로 배치(flex-direction:column)로 바꿔
+  윗줄 `.vret-ln.vret-top` = 맥박치는 골드 도트 `.vret-ic` + 시각 `.vret-t` 「14 : 30」 (`vretWide()` 가 `14:30` → `14 : 30`),
+  아랫줄 `.vret-ln.vret-w` = 「복 귀 중」(자간 .42em). `role="status"`·`aria-label` 은 예전처럼 `14:30 복귀중`.
+  글씨 크기: `.vret` 기본 `clamp(27px,2.1vw,43px)` × 시각 `1.75em`(1920 70.5px · 1280 47px) × 「복 귀 중」 `1.16em`(1920 46.7px · 1280 31px) → 배너 높이 **147.1px**(1920, 1줄 시절 ~80px 대비 약 2배) · **100.5px**(1280). `--vk`·`--fs`(가−/가+) 로 함께 확대·축소.
+- **반짝임·글로우** — 3px 골드 테두리(`#D9A82C`↔`#FFD24A`) + 맥동 글로우(`vretPulse`, 2.4s, 50% 피크에 36px+58px 골드 halo) · 빛이 스쳐 지나가는 shimmer 오버레이 `.vret-sh`(`vretShimmer`, 3.0s, 금빛–흰빛 띠가 112deg 로 지나감; **글자 아래 z-index:0** 이라 글자를 가리지 않음) · 별빛 두 점 `.vret-sh::before/::after`(`vretTwinkle`, 2.8s 교대) · 골드 도트 맥박(`vretDot`, 1.8s) · 시각 금빛 그라데이션 글씨 + 금빛 세로 셔머(`vretTSheen`, `@supports background-clip:text`) + drop-shadow 발광 · 「복 귀 중」 금빛 발광(`vretWGlow`, 2.4s). `prefers-reduced-motion` 이면 모두 정지. 글자는 진한 골드브라운(#7A5200·#5C3D00) 유지로 가독성 보존.
+- **fitVret** — 2줄 배너의 **넓은 줄**(`.vret-ln`) 기준으로 `--vk` 를 줄여(하한 0.50) 배너만 폭에 맞춘다. shimmer 장식 레이어는 재지 않는다.
+- `TV_VER` → `tv261214-20261218T152837-323422b0a9` (버전 자리를 `@@TVVER@@` 로 바꾼 내용 sha256 앞10 = `323422b0a9`), `tv-ver.json` 같은 값, `tv/index.html` 은 `tv.html` 과 바이트 동일. 웹(`index.html`·`sw.js`·`build.json`) 변경 없음.
+
+### 시험·배포·검증
+- `tools/test_tv_vret.py` 신규 **48/48** — vretOf(오늘만) · vretWide(`14:30`→`14 : 30`) · drawCols 2줄 마크업(위 `.vret-top`: 도트+시각 / 아래 `.vret-w`: 「복 귀 중」 · shimmer `.vret-sh` · `.vbody` 바로 위 · 5988 칸에만) · CSS(세로 2줄·3px 골드·`vretPulse`·`vretDot`·`vretShimmer`·`vretTwinkle`·`vretTSheen`·`vretWGlow`·z-index·reduced-motion) · 모바일 앱 `index.html` 무변경(1줄 `.vretbn` 그대로) · fitVret(넓은 줄 기준 0.58 · 여유 있으면 그대로 · 하한 0.50).
+- 전체 파이썬 시험 16개 통과: test_tv_vret 48 · test_tv_fixed 38 · test_tv_5330 18 · test_now_win 37 · test_vret_admin 47 · test_v39_web 61 · test_calendar_cell 114 · test_eungwang 25 · test_eungwang_web 19 · test_notifier_icon 336 · test_past_admin 37 · test_past_archive 29 · test_past_web 69 · test_push_rules 25 · test_read_cache 12 · test_year_rollover 38.
+- **라이브**: `main` 푸시 `d8d36d4` → `tv.html`·`tv/index.html`·`tv/`·`tv-ver.json` 모두 **HTTP 200**. 라이브 `TV_VER`=`tv-ver.json`=`tv261214-20261218T152837-323422b0a9`, 라이브 `tv.html` sha256 이 로컬과 동일(`921f19e9…e975dbb`), `복 귀 중`·`vret-sh` 코드 포함 확인.
+- **Playwright 라이브** (`tmpwork/tv-vret-2line-check/verify.py live` — 라이브 `tv.html`·`/tv/` 를 실제로 받고 시트·Apps Script 응답만 12/18 스냅샷 목, `vret` 5988 14:30, 로그 `live_verify.log`) **47 OK / 0 FAIL**:
+  - 1920×1080: 배너 147.1px · 시각 70.5px · 「복 귀 중」 46.7px · 2줄 마크업/aria/role · 3px 골드 테두리 · 애니메이션 5종 켜짐 · shimmer z-index 0 · 배너가 칸 안·배차 목록 위(겹침 없음). 5988 배차 7건 모두 보임(숨긴 지난줄 0, body ch/sh=687/687), 3439·5330 배차 그대로, 3칸 + 예약·전달(`cols n4 res`), 예약 패널 오늘 2건·13건, 4칸 가로 배치 안 겹침, 가로 넘침·JS 오류 0.
+  - 1280×720: 배너 100.5px · 시각 47px · 「복 귀 중」 31px, 5988 배차 7건 모두 보임(ch/sh=416/416), 나머지 동일(0 FAIL).
+  - 2대 동시 복귀중(5988 14:30 · 3439 13:40) — 두 칸 모두 2줄 배너, 넘침 0. 어제 날짜 vret → 배너 없음. `/tv/` 도 2줄 배너 동일.
+  - 글씨 최대(가+ 4회 = +20%)에서도 배너 175.3px·시각 84.7px, 5988 배차 7건 모두 보임, 넘침 0.
+  - 스크린샷(`/workspace/downloads/`): `tv-vret-2line-1920.png`(전체 1920) · `tv-vret-2line-banner-1920.png`(배너 확대 — shimmer 가운데 통과·글로우 피크, 애니메이션 900ms 시점 고정) · `tv-vret-2line-1280.png` · `tv-vret-2line-banner-1280.png` · `tv-vret-2line-two-1920.png`(2대 동시).
+
 ## v91 (2026-12-18 14:42) — **모바일 앱 배차 탭 황금빛 「복귀중」 배너(● 차량 시각 복귀중) · 상단 복귀 칩 컴팩트(「5988 복귀」 금빛 활성)로 4대 390px 한 줄** (커밋 `06b756d`·`5780033` · sw v87 · 화면 2026-12-18 14:42)
 
 지니(@chrischan 님 개인비서) 요청 + 추가 지시 3건(① TV와 동일한 황금빛 카드 스타일을 일반 직원·관리자 모두에게 ② 표기는 `● [차량번호] [시각] 복귀중` ③ 전체 탭은 복귀중인 차량 모두·특정 차량 탭은 그 차량이 복귀중일 때만).
