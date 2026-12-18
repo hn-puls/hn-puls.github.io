@@ -69,6 +69,10 @@ b,strong{font-weight:700}
   font-size:.75rem;font-weight:650;letter-spacing:-0.01em;
 }
 .hero .badge .dot{width:5px;height:5px;border-radius:50%;background:var(--acc);display:block}
+.hero-badges{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;margin-top:12px}
+.hero-badges .badge{margin-top:0}
+.hero .badge.badge-ver{background:#fff;color:var(--t1);border:1px solid rgba(49,130,246,.22);box-shadow:0 1px 2px rgba(15,23,42,.05)}
+.hero .badge.badge-ver b{color:var(--acc-d);font-weight:800;font-variant-numeric:tabular-nums}
 
 /* ── 카드 ── */
 .card{
@@ -107,6 +111,9 @@ b,strong{font-weight:700}
 .btn-ghost{background:#fff;color:var(--t1);border-color:var(--ln2);min-height:50px;font-size:.92rem;font-weight:650;box-shadow:0 1px 2px rgba(15,23,42,.04)}
 .btn-ghost:active{background:#F7F8FA}
 .btn svg{width:19px;height:19px}
+.btn-txt{display:flex;flex-direction:column;align-items:center;line-height:1.25}
+.btn-sub{margin-top:2px;font-size:.72rem;font-weight:600;letter-spacing:-0.01em;color:rgba(255,255,255,.92)}
+.btn-sub b{font-weight:750;font-variant-numeric:tabular-nums}
 .btns{display:flex;flex-direction:column;gap:8px;margin-top:14px}
 .btn-note{margin-top:9px;font-size:.76rem;color:var(--t3);text-align:center;letter-spacing:-0.01em}
 .btn-note b{color:var(--t2);font-weight:650}
@@ -236,7 +243,10 @@ b,strong{font-weight:700}
     <img class="logo" src="/icon-192.png" srcset="/icon-192.png 1x, /icon-512.png 2x" alt="hn-puls 앱 아이콘" width="76" height="76">
     <h1>hn-puls</h1>
     <p class="sub">해남군시각장애인플러스지원센터 배차 일정</p>
-    <span class="badge"><span class="dot"></span>차량 3329 · 5988 · 3439</span>
+    <div class="hero-badges">
+      <span class="badge"><span class="dot"></span>차량 3329 · 5988 · 3439</span>
+      <span class="badge badge-ver"><span class="dot"></span>최신 버전 <b data-apk-ver>v2.1.15</b></span>
+    </div>
   </header>
 
   <!-- 카카오톡 인앱 브라우저 경고 -->
@@ -297,7 +307,7 @@ b,strong{font-weight:700}
     <div class="btns">
       <a class="btn btn-primary" id="btn-apk" href="/app.apk" download="hn-puls.apk" rel="noopener">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 17.5v1a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1"/></svg>
-        안드로이드 앱 다운로드 (.apk)
+        <span class="btn-txt">안드로이드 앱 다운로드 (.apk)<span class="btn-sub">최신 버전 <b data-apk-ver>v2.1.15</b></span></span>
       </a>
       <button class="btn btn-ghost" type="button" data-ios>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 5.5h2"/></svg>
@@ -517,6 +527,21 @@ b,strong{font-weight:700}
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
+  }
+
+  /* 설치 파일 버전 표시 — /build.json 의 apk 값이 있으면 화면의 모든 버전 표시를 맞춘다.
+     build.json 을 못 읽어도 HTML 에 적어 둔 기본값(v2.1.15)이 그대로 보인다. */
+  var verEls = document.querySelectorAll('[data-apk-ver]');
+  if (verEls.length && typeof fetch === 'function') {
+    fetch('/build.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r && r.ok ? r.json() : null; })
+      .then(function (d) {
+        var v = (d && d.apk != null) ? String(d.apk).trim() : '';
+        if (!/^v?\d+(\.\d+)+$/.test(v)) return;
+        if (v.charAt(0) !== 'v') v = 'v' + v;
+        Array.prototype.forEach.call(verEls, function (el) { el.textContent = v; });
+      })
+      .catch(function () {});
   }
 })();
 </script>
