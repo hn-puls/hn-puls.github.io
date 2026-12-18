@@ -67,7 +67,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .clk .hm{font-size:clamp(2.1rem,2.9vw,3rem);font-weight:900;letter-spacing:-.045em;font-variant-numeric:tabular-nums;line-height:1;color:#0F172A}
 .clk .dt{font-size:clamp(16px,1.1vw,22px);font-weight:750;color:#334155;font-variant-numeric:tabular-nums;white-space:nowrap}
 .clk .dt b{color:var(--t1);font-weight:800}
-/* 보는 스케줄 날짜 — 17:30 이 지나면 **내일** 날짜로 바뀌고, 오늘이 아니면 '내일' 배지가 붙는다.
+/* 보는 스케줄 날짜 — 17:30 이 지나면 **다음 근무일**(주말·공휴일은 건너뛴다) 날짜로 바뀌고, 오늘이 아니면
+   배지가 붙는다(1일 뒤 '내일', 2일 이상 뒤 '다음 배차').
    오른쪽 시계(dt·hm)는 지금 이 순간 그대로 둔다(날짜가 두 개라 헷갈리지 않게 오늘일 때는 숨긴다). */
 .sched{flex:0 0 auto;display:flex;align-items:center;gap:.5rem;padding:.34rem .9rem;border-radius:.85rem;background:var(--card);border:1px solid var(--ln2);box-shadow:var(--sh)}
 .sched b{font-size:clamp(19px,1.5vw,30px);font-weight:900;letter-spacing:-.03em;color:#0F172A;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15}
@@ -1592,7 +1593,8 @@ function digitsOf(s) { return String(s == null ? '' : s).replace(/[^0-9]/g, '');
    · 처음 한 번 직책 비밀번호를 넣으면 이 기기(localStorage tv.auth.v1)에 저장되고,
      다음부터 새로고침해도 잠금 화면 없이 바로 뜬다.
    · 5초마다 오늘 배차 탭·달력·긴급 공지를 다시 읽어 화면을 맞춘다.
-   · **17:30 이 지나면 내일 배차 탭으로 스스로 넘어간다**(00:00~17:29 오늘 · 17:30~23:59 내일).
+   · **17:30 이 지나면 다음 근무일 배차 탭으로 스스로 넘어간다**(00:00~17:29 오늘 · 17:30~23:59 다음 근무일).
+     토·일·공휴일은 센터가 쉬므로 건너뛴다 — 금요일 17:30 → 월요일, 목요일 17:30 + 금요일 공휴일 → 다음 주 월요일.
    · 날씨는 해남(34.5735, 126.5992)을 Open-Meteo 에서 10분에 한 번 받는다.
    · 60초마다 /tv-ver.json 을 확인해 새 판이면 스스로 새로고침한다(F5 불필요).
    · 18:00 에도 화면이 오늘 배차표(내일 탭 없음)면 하루 한 번만 새로고침해 새 내일 시트를 다시 건다. */
@@ -1618,7 +1620,7 @@ var WX_CODE = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️',
 /* '지금' 창(v50) — 배차 **한 건(이용자)씩** 그 줄의 구간으로 정한다.
    해남 관내는 출발 전후 **15분**, 관외·장거리(목포·광주·영암 은광 등)는 전후 **60분**.
    판정은 core.js 의 nowWinMin()·longPlaceHit() 하나만 쓴다(앱·피클 미니앱과 100% 같은 기준). */
-/* TV 자동 전환 시각 — 00:00~17:29 는 오늘 배차표, **17:30~23:59 는 내일 배차표**(2026-12-14 지시 → 2026-12-16 17:30 으로 30분 늦춤).
+/* TV 자동 전환 시각 — 00:00~17:29 는 오늘 배차표, **17:30~23:59 는 다음 근무일 배차표**(2026-12-14 지시 → 2026-12-16 17:30 으로 30분 늦춤 → 2026-12-18 토·일·공휴일 건너뛰기).
    화면은 5초마다 도는 loadAll() 이 스스로 날짜를 다시 정하므로 새로고침이 필요 없다. */
 var NEXT_AT = 17 * 60 + 30;
 /* 오전/오후 경계(2026-12-15 지시) — 12:00(m >= 720)부터 오후. 오후가 되면 오후 묶음이 칸 맨 위로 올라온다. */
@@ -1631,7 +1633,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261218T164500-bd36ee16b6';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261218T180117-e5682443a4';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -1663,14 +1665,66 @@ function todayISO() {
   return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
 }
 function tomorrowISO() { return addDays(todayISO(), 1); }
-/* 지금 TV 가 보여야 하는 스케줄 날짜 — 17:30 전에는 오늘, 17:30 부터는 내일 */
+/* 센터는 토·일요일과 공휴일에 쉰다(2026-12-18 확인) — 배차표를 넘길 때 이런 날은 건너뛴다.
+   공휴일은 앱 내장 HOLIDAYS(2025~2027) + 달력 탭에서 온 T.cal.holidays(임시공휴일처럼 시트에만 있는 날) 둘 다 본다. */
+function isHolidayISO(iso) {
+  if (HOLIDAYS.hasOwnProperty(iso)) return true;
+  var h = (T.cal && T.cal.holidays) ? T.cal.holidays : null;
+  return !!(h && h.hasOwnProperty(iso));
+}
+function isWorkdayISO(iso) {
+  var p = dateParts(iso);
+  if (p.dow === 0 || p.dow === 6) return false;   /* 일요일 0 · 토요일 6 */
+  return !isHolidayISO(iso);
+}
+/* 지금 TV 가 보여야 하는 스케줄 날짜 —
+   · 근무일 00:00~17:29 → 오늘
+   · 근무일 17:30~23:59 → 다음 근무일(내일이 주말·공휴일이면 건너뛴다. 금요일 17:30 → 월요일,
+     목요일 17:30 + 금요일 공휴일 → 다음 주 월요일)
+   · 토·일·공휴일 당일(시각과 무관) → 다음 근무일
+   그 날짜 탭이 시트에 아직 없으면 loadAll() 의 pickTab() 이 시트에 있는 가장 가까운 미래 근무일 탭을 고른다. */
 function targetISO() {
   var d = kstNow(), m = d.getUTCHours() * 60 + d.getUTCMinutes();
-  return (m >= NEXT_AT) ? tomorrowISO() : todayISO();
+  var base = todayISO(), iso = base, i;
+  if (m < NEXT_AT && isWorkdayISO(base)) return base;
+  for (i = 0; i < 31; i++) {
+    iso = addDays(iso, 1);
+    if (isWorkdayISO(iso)) return iso;
+  }
+  return addDays(base, 1);   /* 안전망 — 31일 안에 근무일이 없을 수는 없다 */
 }
-/* 화면에 **실제로 걸려 있는** 배차표 날짜 — 내일 탭이 아직 없으면 오늘로 폴백하고,
+/* 시트 탭 목록에서 지금 걸 배차표 탭을 고른다.
+   ① 원하는 날짜(want) 탭이 있으면 그 탭(근무일 17:30 전 오늘 · 17:30 뒤 다음 근무일).
+   ② 없으면(탭이 아직 안 만들어졌다) 오늘보다 뒤인 **근무일** 탭 중 가장 가까운 날짜 탭.
+   ③ 미래 근무일 탭도 없을 때만 오늘 탭으로 폴백한다. */
+function pickTab(tabs, want, today) {
+  var list = tabs || [], i, iso, best = '', bestTab = '';
+  for (i = 0; i < list.length; i++) {
+    if (dayFromName(list[i]) === want) return list[i];
+  }
+  if (want !== today) {
+    for (i = 0; i < list.length; i++) {
+      iso = dayFromName(list[i]);
+      if (!iso || iso <= today) continue;
+      if (!isWorkdayISO(iso)) continue;
+      if (!best || iso < best) { best = iso; bestTab = list[i]; }
+    }
+    if (bestTab) return bestTab;
+    for (i = 0; i < list.length; i++) {
+      if (dayFromName(list[i]) === today) return list[i];
+    }
+  }
+  return '';
+}
+/* 화면에 **실제로 걸려 있는** 배차표 날짜 — 다음 근무일 탭이 아직 없으면 오늘로 폴백하고,
    탭은 바뀌었는데 읽기에 실패하면 들고 있는 배차표(오늘)의 날짜를 그대로 쓴다. */
 function sheetISO() { return T.gridISO || T.wantISO || targetISO(); }
+/* 걸린 배차표가 오늘에서 며칠 뒤인지 — 0 이하면 '오늘', 1일 뒤 '내일', 2일 이상 뒤 '다음' */
+function sheetWhen() {
+  var a = dateParts(todayISO()), b = dateParts(sheetISO());
+  var dd = Math.round((Date.UTC(b.y, b.m - 1, b.d) - Date.UTC(a.y, a.m - 1, a.d)) / 86400000);
+  return dd <= 0 ? '오늘' : (dd === 1 ? '내일' : '다음');
+}
 function hmNow() {
   var d = kstNow();
   return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
@@ -1765,7 +1819,7 @@ function verStart() {
   T.verTimer = setInterval(verCheck, VER_MS);
   if (typeof setTimeout === 'function') setTimeout(verCheck, 5000);   /* 켜 둔 채 오래된 채로 남지 않게 첫 확인은 5초 뒤 */
 }
-/* 18:00 재감지 대상인가 — 17:30 은 지났는데(내일 차례) 화면에 걸린 배차표는 아직 오늘이고, 오늘 처음이면 */
+/* 18:00 재감지 대상인가 — 17:30 은 지났는데(다음 근무일 차례) 화면에 걸린 배차표는 아직 오늘이고, 오늘 처음이면 */
 function recheck18Due() {
   var d = kstNow(), m = d.getUTCHours() * 60 + d.getUTCMinutes();
   if (m < RECHECK_AT) return false;
@@ -2081,7 +2135,7 @@ function loadAll() {
   T.busy = true;
   T.busyAt = Date.now();
   var base = SCRIPT_URL + '?auth=' + encodeURIComponent(T.auth) + '&ver=' + T.ver;
-  T.wantISO = targetISO();             /* 00:00~17:29 오늘 · 17:30~23:59 내일 */
+  T.wantISO = targetISO();             /* 00:00~17:29 오늘 · 17:30~23:59 다음 근무일(주말·공휴일 건너뜀) */
   getJson(base + '&action=tabs&_=' + Date.now(), function (j) {
     if (j && j.ok === false && /unauthorized/i.test(String(j.error || ''))) { T.busy = false; relock('다시 로그인해 주세요'); return; }
     if (j && j.ok && j.tabs) {
@@ -2090,16 +2144,11 @@ function loadAll() {
       /* 차량 복귀 상태 — 같은 응답(tabs)에 실려 온다. 서버가 아직 모를 때(vret 없음)는 빈 값(표시 없음) */
       T.vret = (j.vret && typeof j.vret === 'object') ? j.vret : {};
       T.tab = '';
-      var i, want = T.wantISO, today = todayISO();
-      for (i = 0; i < T.tabs.length; i++) {
-        if (dayFromName(T.tabs[i]) === want) { T.tab = T.tabs[i]; break; }
-      }
-      /* 17:30 이 지났는데 내일 탭이 아직 없으면(주말·생성 전) 화면이 비지 않게 오늘 배차표를 그대로 쓴다 */
-      if (!T.tab && want !== today) {
-        for (i = 0; i < T.tabs.length; i++) {
-          if (dayFromName(T.tabs[i]) === today) { T.tab = T.tabs[i]; break; }
-        }
-      }
+      var want = T.wantISO, today = todayISO();
+      /* 17:30 이 지나면 다음 근무일 탭 — 그 탭이 아직 없으면(금요일 17:30 → 월요일 탭 등) 시트에 있는
+         가장 가까운 미래 근무일 탭(토·일·공휴일 건너뜀)을 고르고, 그것도 없을 때만 오늘 배차표를 쓴다 */
+      T.tab = pickTab(T.tabs, want, today);
+      if (T.tab) T.wantISO = dayFromName(T.tab) || want;   /* 실제로 고른 탭 날짜로 맞춘다(읽기 실패·캐시 대조에도 같은 날짜) */
       var sp = dateParts(T.tab ? (dayFromName(T.tab) || want) : want);
       T.calTab = calTabForMonth(T.tabs, sp.y, sp.m);          /* 달력도 그 배차표의 달 */
       T.bad = false;
@@ -2204,13 +2253,14 @@ function drawClock() {
   }
 }
 /* 지금 보고 있는 스케줄 날짜 — 오늘이면 오른쪽 시계의 날짜와 같으므로 숨기고,
-   내일(17:30 이후) 배차표를 걸었을 때만 큰 날짜 + '내일' 배지를 띄운다. */
+   다른 날(17:30 이후 내일 · 주말·공휴일 뒤 다음 근무일) 배차표를 걸었을 때만 큰 날짜 + 배지를 띄운다.
+   배지 문구는 1일 뒤 '내일', 2일 이상 뒤(금요일 17:30 → 월요일 등) '다음 배차'. */
 function drawSched() {
   var el = $('sched'), d = $('schedD'), b = $('schedB'), dt = $('dt');
   if (!el || !d) return;
   var iso = sheetISO(), p = dateParts(iso), future = (iso !== todayISO());
   d.textContent = p.y + '년 ' + p.m + '월 ' + p.d + '일 (' + p.w + ')';
-  if (b) b.hidden = !future;
+  if (b) { var wh = sheetWhen(); b.textContent = (wh === '다음') ? '다음 배차' : wh; b.hidden = !future; }
   el.hidden = !future;
   /* 날짜는 한 번만 띄운다 — 내일 배차표를 걸었을 때는 오른쪽 시계의 오늘 날짜를 감추고
      시각(hm)만 그대로 둔다(날짜가 둘이면 직원이 헷갈린다). */
@@ -2289,7 +2339,7 @@ function drawSummary() {
     out.push('<span class="pill">' + esc(no) + ' <b>' + cn + '</b></span>');
   }
   for (i = 0; i < lv.length; i++) out.push('<span class="pill LV">연차·일정 <b>' + esc(lv[i]) + '</b></span>');
-  if (!T.grid) out.push('<span class="pill">' + (sheetISO() === todayISO() ? '오늘' : '내일') + ' 배차 탭 없음</span>');
+  if (!T.grid) out.push('<span class="pill">' + sheetWhen() + ' 배차 탭 없음</span>');
   $('sum').innerHTML = out.join('');
 }
 var COLS_HTML = '';            /* 마지막으로 그린 칸 HTML — 같으면 다시 그리지 않는다 */
