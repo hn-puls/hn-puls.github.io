@@ -109,26 +109,58 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 .cols.n6{grid-template-columns:repeat(6,1fr)}
 .vcol{min-height:0;display:flex;flex-direction:column;background:var(--card);border:2px solid var(--sv);border-radius:1rem;overflow:hidden;box-shadow:0 1px 2px rgba(15,23,42,.04),0 10px 26px rgba(15,23,42,.05)}
 .vhd{flex:0 0 auto;display:flex;align-items:center;gap:.7rem;padding:.85rem 1rem;border-bottom:1px solid var(--svln);background:linear-gradient(180deg,#F7F9FC,#FFFFFF)}
-/* 장거리 복귀중 — 그 차량 칸 머리 아래 「17:42 복귀중」.
-   2026-12-16 2차 지시: "기존 금빛테두리 은은하고 고급스럽게" — 꽉 찬 금색 바탕을 걷어 내고,
-   TV 카드의 흰색~아주 연한 샴페인 아이보리(#FFFDF6~#FFF9E8) 바탕 위에 2px 금빛 테두리(#D4A42A)와
-   은은한 골드 그림자만 두른다. 글씨는 깔끔한 진한 골드브라운(#5C3D00) + 작은 골드 도트. */
-.vret{flex:0 0 auto;position:relative;display:flex;align-items:center;justify-content:center;gap:.22em;
-  margin:.42rem .3rem .1rem;padding:.24em .22em;
-  background:linear-gradient(180deg,#FFFDF6 0%,#FFF9E8 100%);
-  color:#5C3D00;border:2px solid #D4A42A;border-radius:.6rem;
-  box-shadow:0 1px 2px rgba(122,82,0,.06),0 4px 14px rgba(212,164,42,.16),inset 0 1px 0 rgba(255,255,255,.85),inset 0 0 0 1px rgba(255,244,214,.55);
-  font-size:calc(clamp(30px,2.5vw,50px)*var(--fs,1)*var(--vk,1));font-weight:900;letter-spacing:-.03em;
-  font-variant-numeric:tabular-nums;line-height:1.16;white-space:nowrap;overflow:hidden;
+/* 장거리 복귀중 — 그 차량 칸 머리 아래 위아래 2줄 대형 배너 「14 : 30 / 복 귀 중」 (2026-12-18 지시).
+   · 1줄(도트·시각·복귀중) → 윗줄 시각 / 아랫줄 「복 귀 중」.
+   · "복귀중은 더 반짝반짝 더 빛나게" — 샴페인 아이보리 바탕 + 3px 골드 테두리,
+     맥동하는 골드 글로우(vretPulse) · 빛이 스쳐 지나가는 shimmer 오버레이(.vret-sh, vretShimmer) ·
+     맥박치는 골드 도트(.vret-ic, vretDot) · 금빛 그라데이션 시각 글씨와 발광(filter·vretTSheen) ·
+     「복 귀 중」 금빛 발광(vretWGlow). 글자는 진한 골드브라운(#5C3D00·#7A5200)으로 대비를 지키고,
+     shimmer 는 글자 아래(z-index 0)로 지나가 글씨를 가리지 않는다. prefers-reduced-motion 이면 정지. */
+.vret{flex:0 0 auto;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.05em;
+  margin:.42rem .3rem .12rem;padding:.24em .5em .3em;
+  background:linear-gradient(180deg,#FFFEF8 0%,#FFF9E3 48%,#FFF1C2 100%);
+  color:#5C3D00;border:3px solid #D9A82C;border-radius:.72rem;
+  box-shadow:0 1px 3px rgba(122,82,0,.10),0 6px 18px rgba(212,164,42,.30),0 0 22px rgba(245,197,66,.30),inset 0 1px 0 rgba(255,255,255,.9),inset 0 0 0 1px rgba(255,244,214,.65);
+  font-size:calc(clamp(27px,2.1vw,43px)*var(--fs,1)*var(--vk,1));font-weight:900;
+  font-variant-numeric:tabular-nums;line-height:1.05;white-space:nowrap;overflow:hidden;
   animation:vretPulse 2.4s ease-in-out infinite}
-.vret .vret-ic{flex:0 0 auto;width:.28em;height:.28em;border-radius:50%;
-  background:radial-gradient(circle at 35% 30%,#F6DD8E 0%,#D4A42A 55%,#A87A12 100%);
-  box-shadow:0 0 0 .07em rgba(212,164,42,.22)}
-.vret .vret-t,.vret .vret-w{font-weight:900}
-.vret .vret-w{padding-left:.3em;border-left:2px solid rgba(212,164,42,.55)}
-@keyframes vretPulse{0%,100%{box-shadow:0 1px 2px rgba(122,82,0,.06),0 3px 10px rgba(212,164,42,.12),inset 0 1px 0 rgba(255,255,255,.85),inset 0 0 0 1px rgba(255,244,214,.55)}
-  50%{box-shadow:0 1px 2px rgba(122,82,0,.06),0 6px 20px rgba(212,164,42,.28),inset 0 1px 0 rgba(255,255,255,.85),inset 0 0 0 1px rgba(255,244,214,.55)}}
-@media (prefers-reduced-motion:reduce){.vret{animation:none}}
+.vret .vret-ln{position:relative;z-index:1;display:flex;align-items:center;justify-content:center}
+.vret .vret-top{gap:.24em}
+.vret .vret-ic{flex:0 0 auto;width:.46em;height:.46em;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#FFF8D0 0%,#FFD95A 36%,#E0AC2E 66%,#A87A12 100%);
+  box-shadow:0 0 .22em rgba(245,197,66,.9),0 0 .55em rgba(255,214,90,.6);
+  animation:vretDot 1.8s ease-in-out infinite}
+.vret .vret-t{font-size:1.75em;font-weight:900;line-height:.96;letter-spacing:.005em;color:#7A5200;
+  filter:drop-shadow(0 0 .12em rgba(245,190,60,.55))}
+@supports (-webkit-background-clip:text) or (background-clip:text){
+  .vret .vret-t{background-image:linear-gradient(180deg,#8F6200 0%,#C48C14 26%,#F2C348 46%,#C48C14 60%,#8A5E00 100%);
+    background-size:100% 220%;background-position:0 0;-webkit-background-clip:text;background-clip:text;
+    -webkit-text-fill-color:transparent;animation:vretTSheen 3.4s ease-in-out infinite}
+}
+.vret .vret-w{font-size:1.16em;font-weight:900;letter-spacing:.42em;padding-left:.42em;line-height:1.06;color:#5C3D00;
+  text-shadow:0 0 .2em rgba(240,180,40,.55),0 .04em 0 rgba(255,255,255,.75);
+  animation:vretWGlow 2.4s ease-in-out infinite}
+.vret .vret-sh{position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(112deg,rgba(255,255,255,0) 30%,rgba(255,200,52,.55) 41%,rgba(255,246,190,.98) 48%,rgba(255,255,255,1) 50%,rgba(255,246,190,.98) 52%,rgba(255,200,52,.55) 59%,rgba(255,255,255,0) 70%);
+  background-size:260% 100%;background-repeat:no-repeat;background-position:160% 0;
+  animation:vretShimmer 3.0s ease-in-out infinite}
+/* 반짝이는 별빛 두 점(오른쪽 위·왼쪽 아래) — shimmer 레이어 안, 글자 뒤에서 교대로 반짝인다 */
+.vret .vret-sh::before,.vret .vret-sh::after{content:"";position:absolute;width:.2em;height:.2em;border-radius:50%;
+  background:radial-gradient(circle,#FFFFFF 0%,#FFE680 45%,rgba(255,214,90,0) 75%);
+  box-shadow:0 0 .32em rgba(255,224,120,.95);animation:vretTwinkle 2.8s ease-in-out infinite}
+.vret .vret-sh::before{top:12%;right:8%}
+.vret .vret-sh::after{bottom:12%;left:8%;animation-delay:-1.4s}
+@keyframes vretPulse{0%,100%{border-color:#D9A82C;box-shadow:0 1px 3px rgba(122,82,0,.10),0 5px 14px rgba(212,164,42,.24),0 0 16px rgba(245,197,66,.22),inset 0 1px 0 rgba(255,255,255,.9),inset 0 0 0 1px rgba(255,244,214,.65)}
+  50%{border-color:#FFD24A;box-shadow:0 1px 3px rgba(122,82,0,.10),0 9px 28px rgba(212,164,42,.46),0 0 36px rgba(250,196,60,.62),0 0 58px rgba(255,208,74,.34),inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,250,224,.95)}}
+@keyframes vretDot{0%,100%{transform:scale(1);opacity:.9;box-shadow:0 0 .18em rgba(245,197,66,.8),0 0 .42em rgba(255,214,90,.5)}
+  50%{transform:scale(1.35);opacity:1;box-shadow:0 0 .4em rgba(255,220,110,1),0 0 .9em rgba(255,226,130,.95)}}
+@keyframes vretShimmer{0%{background-position:160% 0} 58%,100%{background-position:-60% 0}}
+@keyframes vretTwinkle{0%,100%{opacity:0;transform:scale(.4)} 30%{opacity:1;transform:scale(1.2)} 55%{opacity:.3;transform:scale(.8)}}
+@keyframes vretTSheen{0%,100%{background-position:0 0} 50%{background-position:0 100%}}
+@keyframes vretWGlow{0%,100%{text-shadow:0 0 .2em rgba(240,180,40,.55),0 .04em 0 rgba(255,255,255,.75)}
+  50%{text-shadow:0 0 .36em rgba(250,190,50,.98),0 0 .78em rgba(255,214,90,.62),0 .04em 0 rgba(255,255,255,.88)}}
+@media (prefers-reduced-motion:reduce){.vret,.vret .vret-ic,.vret .vret-sh,.vret .vret-w,.vret .vret-t{animation:none}
+  .vret .vret-sh::before,.vret .vret-sh::after{animation:none}}
 .plate{display:inline-flex;align-items:center;gap:.5rem;padding:.28rem .7rem;border-radius:.6rem;background:#EEF2F7;border:1px solid var(--ln2);font-size:clamp(22px,2.1vw,34px);font-weight:900;color:#0F172A;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .dot{width:.78rem;height:.78rem;border-radius:50%;flex:0 0 auto}
 .dot.v1{background:var(--v1)}.dot.v2{background:var(--v2)}.dot.v3{background:var(--v3)}.dot.v4{background:var(--v4)}
@@ -1590,7 +1622,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261218T143808-11f1bc26fe';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261218T152837-323422b0a9';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2213,6 +2245,12 @@ function vretOf(no) {
   if (!v || !v.time || String(v.date) !== todayISO()) return null;
   return v;
 }
+/* 복귀 시각을 2줄 배너 윗줄 표기 「14 : 30」 로 넓혀 쓴다(형식이 다르면 글자 그대로). */
+function vretWide(t) {
+  var s = String(t == null ? '' : t).replace(/^\s+|\s+$/g, '');
+  var m = /^(\d{1,2})\s*:\s*(\d{2})$/.exec(s);
+  return m ? (m[1] + ' : ' + m[2]) : s;
+}
 function drawCols() {
   var box = $('cols');
   if (!box) return;
@@ -2260,11 +2298,14 @@ function drawCols() {
     html.push('<div class="vcol"><div class="vhd"><span class="plate"><span class="dot v' + vcol(no) + '"></span>' + esc(no) + '</span>' +
       (drvOf(no) ? '<span class="drv">' + esc(drvOf(no)) + '</span>' : '') +
       '<span class="vcnt">' + vcnt + '건</span></div>');
-    /* 장거리 복귀중 — 그 차량 칸 머리 바로 아래에 크게 「17:42 복귀중」. 날짜가 바뀌면(todayISO) 어제 값은 안 그린다. */
+    /* 장거리 복귀중 — 그 차량 칸 머리 바로 아래 위아래 2줄 대형 배너 「14 : 30 / 복 귀 중」.
+       날짜가 바뀌면(todayISO) 어제 값은 안 그린다. shimmer(.vret-sh)는 글자 아래 장식 레이어. */
     var vretE = vretOf(no);
     if (vretE) html.push('<div class="vret" role="status" aria-label="' + esc(vretE.time) + ' 복귀중">' +
-      '<span class="vret-ic" aria-hidden="true"></span><span class="vret-t">' + esc(vretE.time) +
-      '</span><span class="vret-w">복귀중</span></div>');
+      '<span class="vret-sh" aria-hidden="true"></span>' +
+      '<span class="vret-ln vret-top"><span class="vret-ic" aria-hidden="true"></span>' +
+      '<span class="vret-t">' + esc(vretWide(vretE.time)) + '</span></span>' +
+      '<span class="vret-ln vret-w">복 귀 중</span></div>');
     html.push('<div class="vbody">');
     /* 12:00 전에는 오전 → 오후, **12:00 이후에는 오후가 맨 위**로 올라온다.
        내일 배차표는 지금이 몇 시든 늘 오전 → 오후 순서를 지킨다. */
@@ -2336,23 +2377,28 @@ function fitCols() {
     else { fitCol(col); fitVret(col); }
   }
 }
-/* 복귀중 띠 — 화면 글씨를 키웠거나(가+) 칸을 좁혔을 때 「17:42 복귀중」이 잘리지 않게
-   그 띠만 폭에 맞춰 줄인다(--vk). 시간·이름 글씨(칸 전체 배율)는 건드리지 않는다. */
+/* 복귀중 배너 — 화면 글씨를 키웠거나(가+) 칸을 좁혔을 때 2줄 배너의 글자가 잘리지 않게
+   배너만 폭에 맞춰 줄인다(--vk). 위아래 두 줄(.vret-ln) 중 **넓은 줄**을 기준으로 잰다
+   (shimmer .vret-sh 는 장식 레이어라 재지 않는다). 시간·이름 글씨(칸 전체 배율)는 건드리지 않는다. */
 function fitVret(col) {
   var el = col.querySelector ? col.querySelector('.vret') : null;
-  if (!el || !el.style || !el.style.setProperty || !el.children) return;
+  if (!el || !el.style || !el.style.setProperty) return;
   el.style.removeProperty('--vk');
   if (!el.clientWidth) return;                 /* 숨은 화면·DOM 스텁 — 잴 수 없다 */
-  var i, k, w, cs, gap, avail = el.clientWidth;
+  var lines = el.querySelectorAll ? el.querySelectorAll('.vret-ln') : [];
+  if (!lines.length) return;
+  var i, k, w, lw, cs, avail = el.clientWidth;
   for (k = 0; k < 8; k++) {
     w = 0;
-    for (i = 0; i < el.children.length; i++) w += el.children[i].getBoundingClientRect().width;
+    for (i = 0; i < lines.length; i++) {
+      lw = lines[i].getBoundingClientRect().width;
+      if (lw > w) w = lw;
+    }
     try {
       cs = window.getComputedStyle(el);
-      gap = parseFloat(cs.columnGap) || 0;
-      avail = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
-    } catch (e) { gap = 0; }
-    w += gap * Math.max(0, el.children.length - 1);
+      avail = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)
+            - (parseFloat(cs.borderLeftWidth) || 0) - (parseFloat(cs.borderRightWidth) || 0);
+    } catch (e) {}
     if (!(w > avail) || avail <= 0) return;
     var cur = parseFloat(el.style.getPropertyValue('--vk')) || 1;
     var next = Math.max(0.50, Math.floor((cur * avail / w) * 100) / 100);
