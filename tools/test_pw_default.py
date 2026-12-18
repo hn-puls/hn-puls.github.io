@@ -76,7 +76,7 @@ def server_checks():
     js("__G.push(JSON.stringify(accountsPublic()));")
     # 5) 본인 비밀번호 변경 → 개인 비번(pwdef=0) 으로 changed
     js("__G.push(doPost({postData:{contents:%s}}).text);" % esc_js(json.dumps({
-        'secret': 'pickle-bus-2026', 'action': 'self_password', 'auth': G.TOKEN, 'curAuth': G.TOKEN,
+        'secret': 'pickle-bus-2026', 'action': 'self_password', 'auth': G.TOKEN,
         'newAuth': NEWTOK, 'hash': NEWHASH, 'pwdef': 0, 'actor': '대리'})))
     js("__G.push(JSON.stringify(accountsPublic()));")
     js("__G.push(JSON.stringify({raw: (__PROPS['accounts.v1']||''), log: ((__SHEETS['활동기록']||{}).grid||[])}));")
@@ -121,7 +121,7 @@ def server_checks():
     d2 = next(x for x in a2 if x['role'] == '대리')
     check('access — 초기비번 계정의 마지막 접속 시각 갱신', d2['pwDefaultSeenAt'] == BASE_NOW + 600000, d2)
     sp = json.loads(g[6])
-    check('본인 비밀번호 변경 성공·changed', sp.get('ok') is True and sp.get('pwState') == 'changed', sp)
+    check('본인 비밀번호 변경(현재 비번 없이 auth 토큰만) 성공·changed', sp.get('ok') is True and sp.get('pwState') == 'changed', sp)
     check('self_password 응답에 새 비밀번호·토큰·해시가 없다',
           NEWTOK not in g[6] and NEWHASH not in g[6] and '\"hash\"' not in g[6] and '\"newAuth\"' not in g[6], g[6])
     a3 = json.loads(g[7])
@@ -176,6 +176,7 @@ def server_admin_reset_check():
         {'secret': 'pickle-bus-2026', 'action': 'admin', 'op': 'admin_account_password',
                     'newAuth': 'f' * 64, 'hash': 'a' * 64, 'pwdef': 1, 'actor': '관리자'}, ensure_ascii=False), G.js(G.ADMIN_TOKEN)))
     js("__G.push(JSON.stringify(accountsPublic()));")
+    js("__G.push(doPost({postData:{contents:JSON.stringify({secret:'pickle-bus-2026',action:'self_password',auth:'%s',newAuth:'%s',hash:'%s',pwdef:0})}}).text);" % ('0'*64, 'e'*64, 'd'*64))
     r = G.block(GRID, gets=gets)
     g = r['g']
     res = json.loads(g[1])
@@ -184,6 +185,8 @@ def server_admin_reset_check():
     t = next(x for x in accs if x['role'] == '팀장')
     check('관리자 재설정 뒤 팀장 — default', t['pwState'] == 'default' and t['pwDefaultSeenAt'] == 0, t)
     check('관리자 재설정 응답에 새 해시·토큰이 없다', ('f' * 64) not in g[1] and ('a' * 64) not in g[1] and '\"hash\"' not in g[1], g[1])
+    bad = json.loads(g[3])
+    check('self_password — 유효하지 않은 auth 토큰이면 현재 비번 없이도 거부', bad.get('ok') is False and bad.get('error') in ('no_account', 'unauthorized'), bad)
 
 
 def app_checks():
@@ -285,8 +288,10 @@ def app_checks():
            % (sha(cur), sha(cur + SALT)))
     w4.set('STARTED = true; PWS.state = 1; __pp = null;')
     w4.set('postScript = function (p, cb) { __pp = p; cb("ok", {ok:true, action:"self_password", role:"대리", pwState:"changed", ver:0, ro:false}); };')
-    w4.set('byId("set_pw0").value = %s; byId("set_pw1").value = %s; byId("set_pw2").value = %s; selfPwTap();'
-           % (json.dumps(cur), json.dumps(newpw), json.dumps(newpw)))
+    w4.set('byId("set_pw1").value = %s; byId("set_pw2").value = %s; selfPwTap();'
+           % (json.dumps(newpw), json.dumps(newpw)))
+    check('비밀번호 변경 창 — 현재 비밀번호 칸(set_pw0)이 없다', 'set_pw0' not in INDEX and '현재 비밀번호' not in INDEX.split('set_pwbtn')[0].split('비밀번호 변경')[-1], '')
+    check('self_password 요청 — auth 로 이미 로그인, curAuth 없이 보낸다', w4.val('__pp') and ('curAuth' not in w4.val('__pp')) and w4.val('__pp').get('newAuth') == sha(newpw + SALT), w4.val('__pp'))
     check('self_password 요청에 pwdef=0 (개인 비번)', w4.val('__pp') and w4.val('__pp').get('pwdef') == 0, w4.val('__pp'))
     check('self_password 요청에 새 비번 원문이 없다', newpw not in json.dumps(w4.val('__pp'), ensure_ascii=False), '')
     check('변경 성공 — 상태 0·경고 배너 숨김', w4.val('PWS.state') == 0 and w4.val('authRecord().pwdef') == 0 and
@@ -297,10 +302,14 @@ def app_checks():
            % (sha(cur), sha(cur + SALT)))
     w4.set('PWS.state = 1; STARTED = true;')
     w4.set('postScript = function (p, cb) { __pp = p; cb("ok", {ok:true, action:"self_password", role:"대리", pwState:"default", ver:0, ro:false}); };')
-    w4.set('byId("set_pw0").value = %s; byId("set_pw1").value = "86691111"; byId("set_pw2").value = "86691111"; selfPwTap();'
-           % json.dumps(cur))
+    w4.set('byId("set_pw1").value = "86691111"; byId("set_pw2").value = "86691111"; selfPwTap();')
     check('새 비번도 8669… — pwdef=1 전송·경고 유지', w4.val('__pp').get('pwdef') == 1 and w4.val('PWS.state') == 1 and
           w4.val("byId('pwwarn').hidden") is False, [w4.val('__pp'), w4.val('PWS.state')])
+    # 칸 확인 — 새 비번·확인 두 칸만, 빈 값·불일치 거부
+    w4.set('byId("set_pw1").value = ""; byId("set_pw2").value = ""; selfPwTap();')
+    check('빈 새 비번 거부', '새 비밀번호를 넣어' in w4.val("byId('set_pwmsg').textContent"), w4.val("byId('set_pwmsg').textContent"))
+    w4.set('byId("set_pw1").value = "personal1"; byId("set_pw2").value = "personal2"; selfPwTap();')
+    check('두 번 넣은 새 비번 불일치 거부', '다릅니다' in w4.val("byId('set_pwmsg').textContent"), w4.val("byId('set_pwmsg').textContent"))
 
     # ⑦-b 예전 자동 로그인 기기 — 저장된 해시로 자동 대조(확인 버튼 없이)
     wA = W.Web('index.html')

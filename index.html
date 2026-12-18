@@ -1751,9 +1751,8 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
 
   <div class="setrow" id="set_pw" style="display:block">
     <div class="sl">비밀번호 변경</div>
-    <div class="sd">지금 쓰는 비밀번호와 새 비밀번호를 넣으면 바로 바뀝니다. 이 기기는 그대로 열려 있고, 같은 직책으로 로그인한 다른 기기는 다시 로그인해야 합니다.</div>
+    <div class="sd">새 비밀번호를 두 번 넣으면 바로 바뀝니다. 이 기기는 그대로 열려 있고, 같은 직책으로 로그인한 다른 기기는 다시 로그인해야 합니다.</div>
     <div class="frm">
-      <label class="fld"><span>현재</span><input id="set_pw0" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" placeholder="지금 쓰는 비밀번호"></label>
       <label class="fld"><span>새 비밀번호</span><input id="set_pw1" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="6자 이상"></label>
       <label class="fld"><span>확인</span><input id="set_pw2" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="한 번 더"></label>
     </div>
@@ -8392,7 +8391,7 @@ function setPwMsg(t, bad) {
   show(d, !!t);
 }
 function setPwClear() {
-  var ids = ['set_pw0', 'set_pw1', 'set_pw2'], i, el;
+  var ids = ['set_pw1', 'set_pw2'], i, el;
   for (i = 0; i < ids.length; i++) { el = byId(ids[i]); if (el) { try { el.value = ''; } catch (e) {} } }
 }
 function setPwBusy(on) {
@@ -8403,35 +8402,24 @@ function setPwBusy(on) {
 }
 function selfPwTap() {
   if (SELF.busy) return;
-  var cur = trimStr((byId('set_pw0') || {}).value || '');
+  /* 2026-12-18 지시 — 로그인된 상태다. 현재 비밀번호 칸 없이 새 비밀번호·확인 두 칸만으로 변경한다. */
   var pw = String((byId('set_pw1') || {}).value || '').replace(/^\s+|\s+$/g, '');
   var pw2 = String((byId('set_pw2') || {}).value || '').replace(/^\s+|\s+$/g, '');
-  if (!cur) { setPwMsg('지금 쓰는 비밀번호를 넣어 주세요', true); return; }
   if (!pw) { setPwMsg('새 비밀번호를 넣어 주세요', true); return; }
   if (pw.length < 6) { setPwMsg('새 비밀번호는 6자 이상으로 넣어 주세요', true); return; }
   if (pw !== pw2) { setPwMsg('두 번 넣은 새 비밀번호가 다릅니다', true); return; }
-  if (pw === cur) { setPwMsg('지금과 다른 비밀번호로 바꿔 주세요', true); return; }
   if (!SCRIPT_URL) { setPwMsg('시트 연동 주소가 없습니다', true); return; }
   if (!authToken()) { setPwMsg('다시 로그인해 주세요', true); return; }
   SELF.pwdef = pwIsDefault_(pw) ? 1 : 0;        /* 새 비밀번호가 8669… 로 시작하는가 — 서버에는 이 값만 보낸다 */
   SELF.busy = true;
   setPwBusy(true);
-  setPwMsg('확인 중…', false);
-  sha256Hex(cur + AUTH_SALT, function (curTok) {
-    /* 이 기기의 토큰과 다르면 서버에 묻지 않고 바로 알려 준다(오타) */
-    if (curTok !== authToken()) {
-      SELF.busy = false;
-      setPwBusy(false);
-      setPwMsg('지금 쓰는 비밀번호가 맞지 않습니다', true);
-      return;
-    }
-    sha256Hex(pw, function (hash) {
-      sha256Hex(pw + AUTH_SALT, function (tok) { selfPwSend(curTok, hash, tok); });
-    });
+  setPwMsg('바꾸는 중…', false);
+  sha256Hex(pw, function (hash) {
+    sha256Hex(pw + AUTH_SALT, function (tok) { selfPwSend(hash, tok); });
   });
 }
-function selfPwSend(curTok, hash, tok) {
-  postScript({ secret: SCRIPT_SECRET, action: 'self_password', curAuth: curTok, newAuth: tok,
+function selfPwSend(hash, tok) {
+  postScript({ secret: SCRIPT_SECRET, action: 'self_password', newAuth: tok,
     hash: hash, actor: nick(), pwdef: (SELF.pwdef === 1 ? 1 : 0) }, function (state, res) {
     SELF.busy = false;
     setPwBusy(false);
@@ -8848,8 +8836,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 16:04';
-var HN_SW = 'hn-puls-shell-v89';
+var HN_BUILD = '2026-12-18 16:07';
+var HN_SW = 'hn-puls-shell-v90';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },

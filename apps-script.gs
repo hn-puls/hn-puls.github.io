@@ -19,7 +19,7 @@
  *                   text, matchText, actor}
  *                  {secret, action:'admin', op:'admin_account_add'|'admin_account_rename'|
  *                   'admin_account_password'|'admin_account_delete', id, role, newAuth, hash}
- *                  {secret, action:'self_password', curAuth, newAuth, hash}   ← 로그인한 직책이 자기 비밀번호 변경
+ *                  {secret, action:'self_password', newAuth, hash}   ← 로그인한 직책이 자기 비밀번호 변경(현재 비번 대조 없음)
  *                  → {"ok":true,"op":…,"row":…,"logged":true}
  *
  * v14 에서 달라진 점 (통계 — 이용객별 차량 탑승 횟수)
@@ -144,7 +144,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v40-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v41-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 이 글자로 시작하면 아직 초기 비번(2026-12-18 지시). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
@@ -529,14 +529,11 @@ function adminAccount(b) {
    · 읽기 전용(ro) 직책도 자기 비밀번호는 바꿀 수 있다 — 시트를 쓰는 일이 아니다.
    · 서비스 토큰(피클 미니앱)은 계정이 아니므로 거절한다(no_account). */
 function selfPassword(b) {
-  var me = normText(b && b.auth).toLowerCase();
+  /* 2026-12-18 지시 — 이미 로그인된 상태(유효한 토큰)면 현재 비밀번호 입력·대조 없이도 변경한다.
+     auth 토큰(없으면 옛 요청의 curAuth)으로 계정을 찾고, 새 비밀번호 토큰·중복만 검사한다. */
+  var me = normText(b && (b.auth || b.curAuth)).toLowerCase();
   var acct = accountByAuth(me);
   if (!acct) return { ok: false, error: 'no_account' };
-  var cur = normText(b && b.curAuth).toLowerCase();
-  if (!cur) return { ok: false, error: 'cur_empty' };
-  if (cur !== me) return { ok: false, error: 'cur_invalid' };        /* 입력한 현재 비밀번호가 이 기기의 토큰과 다름 */
-  var curAcct = accountByAuth(cur);
-  if (!curAcct || curAcct.id !== acct.id) return { ok: false, error: 'cur_invalid' };
   if (!isToken(b && b.newAuth)) return { ok: false, error: 'password_empty' };
   var na = isToken(b.newAuth);
   if (na === me) return { ok: false, error: 'password_same' };
