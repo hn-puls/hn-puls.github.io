@@ -1,3 +1,26 @@
+## v93 (2026-12-18 16:10) — **복귀중(vret) 자정 자동 해제 · 초기 비번(8669) 경고·자동 대조·비번 변경 창 간소화(두 칸) · 관리자 직책별 비번/알림 현황 + APK 구독 배지** (커밋 `6020b79`·`662317e`·`2091fae` · Apps Script **v40→v41** `BUILD v41-2026-12-18a` · 웹 sw v88→v90 · 화면 2026-12-18 16:07 · TV `tv261214-20261218T155700-c33b30b4ce`)
+
+지니(@chrischan 님 개인비서) 요청 + 추가 지시 5건 반영.
+
+### 1) `복귀중` 자정 자동 해제 — Apps Script(v40) · 웹 · TV
+- **서버 `apps-script.gs`**: `vretPrune_(today)` 신설(잠금 → `veh.return.v1` 다시 읽어 오늘(KST `todayISO`)이 아닌 차량은 지우고 남으면 다시 쓰기/없으면 삭제) · `vehReturnToday_()` 가 오늘 항목만 반환하며 옛 항목 정리 · `tabs`·`read` 등 `vret` 응답과 `pushTick()`(1분 주기) 에서 호출해 자정 넘으면 즉시 빈 상태·저장소 정리. 기존 웹앱 URL 그대로 유지, 새 버전 **v40** 배포(push_key HTTP 200·트리거 3종 `pushTick`/`pushOnChange`/`reserveHidePastRows` 유지).
+- **웹 `index.html`**: `RET.day` 추가, `vretDayTick()` 이 날짜(todayISO)가 바뀌면 `RET`·`VRET_SEEN`·`VRET_MINE`·배너 무장 상태를 비우고 다시 그린다 — `presenceTick`(5초)·`pollTick` 에서 호출.
+- **TV `tv.html`·`tv/index.html`**: `T.daySeen` — `drawClock` 이 날짜가 바뀌면 `T.vret` 를 비우고 공지·요약·차량 칸·하단을 다시 그림. `TV_VER=tv261214-20261218T155700-c33b30b4ce`(해시 접미사 일치)·`tv-ver.json` 동일·tv/index.html 바이트 동일.
+- **안드로이드**: 수정 불필요 — `DispatchMonitorService.kt` `date != today` 로 어제 vret 무시·`savedDate != today` 기준선 재설정, `ReturnAlertRule.kt` `e.date != today`, android 전체에 `8669`·`pwState` 없음.
+
+### 2) 초기 비밀번호(8669…) 경고·자동 대조·비번 변경 간소화 — 서버(v40→v41) · 웹(v88→v90)
+- **서버 `apps-script.gs`**: `PW_DEFAULT_PREFIX='8669'` · `accountsLoad` 가 `pwState/pwChangedAt/pwDefaultSeenAt` 보존(기존 누락 수정) · `pwStateApply_` · `accountsPublic` 에 안전 필드만(해시·토큰 없음) · `login`·`presencePing`·`selfPassword`·`adminAccount`(추가/비번변경) 응답에 `pwState` · `accessPing` 이 초기비번 계정 `pwDefaultSeenAt` 갱신 · `devPing_` 가 `noti`(1/0, 생략 시 유지) 기록 · `adminDevices_` 가 `accounts`(직책·pwState·시각)와 `devices.noti` 반환.
+- **v41**: `selfPassword(b)` 에서 현재 비밀번호(`curAuth`) 입력·대조 제거 — 유효한 로그인 토큰(`auth`, 없으면 옛 `curAuth`)만 확인하고 `newAuth`·중복 검사 후 변경. 앱의 「비밀번호 변경」 창에서 현재 비번 칸 제거(새 비밀번호·확인 두 칸만, `self_pw0` 삭제·설명문 변경). 라이브에서도 실제 관리자·대리 계정 변경 기록 확인(16:04/16:08).
+- **웹 `index.html`**: `PWS` 상태(1 초기비번·0 변경완료·-1 모름) · 상단 주황 경고 배너 `#pwwarn`(「초기 비밀번호를 변경해 주세요」 + 8669 안내 + 「비밀번호 변경」 바로가기 → 설정 시트 비번 칸 포커스). **파란 확인 단계 없음** — 저장된 해시(SHA-256)가 8669+4자리(10,000개, WebCrypto 배치 대조 약 0.5~1.1초/폴백 pure JS)인지 기기 안에서 자동 대조(`pwAutoCheck_`/`pwScanInitial_`): 초기비번이면 배너 표시·서버 `pwdef=1`, 개인이면 배너 없이 즉시 0·서버 `pwdef=0` 기록. 로그인·비번 변경 성공(`self_password`) 즉시 `PWS.state` 갱신·배너 숨김·서버 changed. 비번 원문·해시는 저장/전송하지 않음(`pwdef`만).
+- **관리자 「폰별 알림 현황」**: 맨 위 `.pwsum` 직책별 현황 — 비밀번호 배지 **`비번 바뀜 완료`** / **`초기비번(8669)`** / `미확인`, 알림 배지 **`구독중`** / **`알림 꺼짐`** / `기록 없음` 을 한 행에 나란히. **APK(앱)·웹 기기 카드 머리에도 `구독중`/`알림 꺼짐` 배지**(`devsub`, 온라인/오프라인 옆). 서버 `accounts` 가 비어도 기기 목록 직책으로 채워 「계정 목록이 없습니다」가 뜨지 않게 `devAccountsList_()` 폴백.
+
+### 시험·배포·라이브 검증
+- 전체 파이썬 시험 **18 스위트 1100 항목 통과**: 신규 `test_vret_midnight.py` 39 · `test_pw_default.py` 108 · 나머지(test_calendar_cell 114·eungwang 25·eungwang_web 19·notifier_icon 336·now_win 37·past_admin 37·past_archive 29·past_web 69·push_rules 25·read_cache 12·tv_5330 18·tv_fixed 38·tv_vret 48·v39_web 61·vret_admin 47·year_rollover 38).
+- **Apps Script 라이브**: v40(16:02) → v41(16:08) 같은 URL로 배포. `?action=push_key` anon HTTP 200 · 인증 default `build=v41-2026-12-18a` · `admin_devices` HTTP 200 ok, `accounts` 8개(관리자·대리 `changed`, 나머지 `unknown`)·`devices` 5대(앱 대리 `noti:1`, 앱 관리자 `noti:0`, 김주임 없음, 웹푸시 관제용 `noti:1`) · 해시·토큰 누출 없음 · `vret` 라이브 저장소 `{"3439":{"date":"2026-12-18",...}}` 오늘 것만 노출.
+- **GitHub Pages 라이브**(`main` 푸시 후): `index.html`·`sw.js`·`build.json`·`tv.html`·`/tv/`·`tv/index.html`·`tv-ver.json` 모두 **HTTP 200**, 로컬과 SHA-256 동일. 라이브 `HN_BUILD=2026-12-18 16:07`·`HN_SW=hn-puls-shell-v90`·`CACHE=hn-puls-shell-v90`·`TV_VER=tv261214-20261218T155700-c33b30b4ce`=`tv-ver.json`.
+- **Playwright 390×844 라이브 화면**(`tmpwork/vret-oneline-check/verify_v40_ui.py`, 시트·Apps Script 응답 목, 25 OK/0 FAIL): ① 초기비번 자동 로그인 → 주황 경고 바로 표시(파란 확인 배너 없음·`pwdef=1` 보고·자동 대조 1.09s) → 비밀번호 변경 창 `새 비밀번호`·`확인` 두 칸만(현재 비번 없음) → 두 칸으로 변경 성공·즉시 배너 숨김 ② 개인비번 자동 로그인 → 배너 없이 `pwdef=0` 보고(0.46s) ③ 관리자 — 직책별 `비번 바뀜 완료`/`초기비번(8669)` + `구독중`/`알림 꺼짐` 나란히, 계정 7행 로드(빈 목록 문구 없음), APK 카드 `온라인`+`구독중`/`알림 꺼짐`.
+- **스크린샷(`/workspace/downloads/`)**: `v40-admin-devices-390.png`(직책별 현황) · `v40-admin-devices-full-390.png`(관리자 전체 — APK 구독 배지 포함) · `v40-admin-pwsum-390.png`(요약 카드) · `v40-pw-change-sheet-390.png`(두 칸 변경 창) · `v40-pw-warning-390.png`(주황 경고 배너) · `v40-pw-personal-nobanner-390.png` · `v40-pw-after-change-390.png`.
+
 ## v92 (2026-12-18 15:28) — **TV 「복귀중」 위아래 2줄 대형 배너(14 : 30 / 복 귀 중) + 골드 글로우·shimmer 반짝임** (커밋 `d8d36d4` · tv-ver `tv261214-20261218T152837-323422b0a9`)
 
 지니(@chrischan 님 개인비서) 요청 + 추가 디자인 지시("복귀중은 더 반짝반짝 더 빛나게"). 모바일 앱 `index.html` 은 건드리지 않음(1줄 황금빛 배너 `.vretbn` 그대로).
