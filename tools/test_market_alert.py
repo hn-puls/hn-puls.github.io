@@ -582,7 +582,7 @@ def test_push_filters_and_sw():
     G.check('sw.js — pushMarkets_ 헬퍼가 있다', 'function pushMarkets_' in sw)
     G.check('sw.js — pushHandle 이 mk 를 시간 제한(pushTimeOk_) 검사보다 먼저 처리한다',
             sw.find('var mk = pushMarkets_(o);') > 0 and
-            sw.find('var mk = pushMarkets_(o);') < sw.find('if (!test && !pushTimeOk_()) return null;'))
+            sw.find('var mk = pushMarkets_(o);') < sw.find('if (!test && !isRem && !pushTimeOk_()) return null;'))
     G.check('sw.js — pushShow 가 증시 알림 전용 tag 를 쓴다', "hn-puls-market-" in sw)
     # dukpy 로 sw.js 의 pushMarkets_·pushText 를 실제로 돌려 본다
     import dukpy
@@ -613,7 +613,7 @@ def test_static_wire():
     m = re.search(r'function pushTick\(\) \{(.*?)\n\}', gs, re.S)
     G.check('pushTick 안에 marketTick_ 호출이 따로 try/catch 로 들어 있다',
             m is not None and 'marketTick_({})' in m.group(1) and "catch (errMkt)" in m.group(1), m and m.group(1)[-300:])
-    G.check('BUILD 는 v44-2026-12-18a', "var BUILD = 'v44-2026-12-18a';" in gs)
+    G.check('BUILD 는 v45-2026-12-18a (v44 위에 v45)', "var BUILD = 'v45-2026-12-18a';" in gs)
     G.check('push_key 응답에 build 가 실린다', 'holidays: (authOk(p.auth, p.ver) ? pushHolidaysOut_() : null), build: BUILD' in gs)
     G.check('doGetMain notice 는 marketNoticeFor_ 를 거친다', 'marketNoticeFor_(p)' in gs and
             "if (__mktN) return out({ ok: true, notice: __mktN });" in gs)

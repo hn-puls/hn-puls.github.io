@@ -1,5 +1,5 @@
 /* hn-puls — 오프라인 껍데기 캐시 (같은 주소의 파일만, 시트 요청은 건드리지 않는다) */
-var CACHE = 'hn-puls-shell-v98';
+var CACHE = 'hn-puls-shell-v99';
 
 /* 당일 배차 알림(Web Push) — 앱을 꺼 둬도 이 서비스워커가 깨어나 알림을 띄운다.
    서버(Apps Script)는 빈 페이로드 푸시만 보내고(VAPID 서명), 내용은 여기서 받아 온다.
@@ -70,6 +70,20 @@ function pushTimeOk_() {
   return m >= 540 && m <= 1080;
 }
 
+/* 출발 전 알림(v45) — 서버 farRemindRule_ 과 같은 6단계 제목. 09~18시 밖(아침 이른 출발)에도 띄운다 */
+var REM_TITLE = {
+  rem15h: '⏰ 15분 뒤 출발',
+  rem15i: '⏰ 15분 뒤 관내 출발',
+  rem20: '⏰ 20분 뒤 면단위 출발',
+  rem50: '⏰ 50분 뒤 영암권 출발',
+  rem60: '⏰ 1시간 뒤 목포권/장거리 출발',
+  rem90: '⏰ 1시간 30분 뒤 광주권 장거리 출발'
+};
+function remKind_(e) {
+  var k = (e && (e.kind || e.K)) || '';
+  return REM_TITLE.hasOwnProperty(k) ? k : '';
+}
+
 /* 시험 알림(관리자 「알림 시험」)은 시간 제한과 무관하게 항상 띄운다 */
 function pushHasTest_(o) {
   var evs = (o && o.events) || [], i;
@@ -118,12 +132,13 @@ function pushHandle() {
           return Promise.all(jobs);
         }
         var test = pushHasTest_(o);
-        if (!test && !pushTimeOk_()) return null;      /* 09:00~18:00 밖 — 일반 알림은 띄우지 않는다 */
+        var m = pushText(o);
+        var isRem = !!(m && m.kind === 'remind');
+        if (!test && !isRem && !pushTimeOk_()) return null;      /* 09:00~18:00 밖 — 일반 알림은 띄우지 않는다(출발 전 알림은 띄운다) */
         if (test && !pushTimeOk_()) {
           return pushShow({ title: o.title || '배차 알림 시험',
             body: o.body || '이 알림이 보이면 알림 설정이 끝났습니다', kind: 'test' });
         }
-        var m = pushText(o);
         if (!m) return fallback();
         return pushShow(m);
       }, fallback);
@@ -133,12 +148,13 @@ function pushHandle() {
 
 /* 알림 글자 — 서버가 준 events 로 만든다(공지가 있으면 공지, 취소·추가가 있으면 그 내용, 한 건이면 「차량 시간 이름」 + 구간, 여러 건이면 묶어서) */
 function pushText(o) {
-  var evs = (o && o.events) || [], real = [], cx = [], notice = null, mkts = [], i, e;
+  var evs = (o && o.events) || [], real = [], cx = [], rem = [], notice = null, mkts = [], i, e;
   for (i = 0; i < evs.length; i++) {
     e = evs[i];
     if (!e) continue;
     if (e.kind === 'market' || e.K === 'market') mkts.push(e);
     else if (e.kind === 'notice' || e.K === 'notice' || e.all || e.A) notice = e;
+    else if (remKind_(e)) rem.push(e);
     else if (e.kind === 'cancel' || e.K === 'cancel') cx.push(e);
     else if (!e.test) real.push(e);
   }
@@ -146,6 +162,16 @@ function pushText(o) {
   if (notice) {
     return { title: '📢 공지사항',
       body: String(notice.name || notice.route || (o && o.body) || ''), kind: 'notice' };
+  }
+  if (rem.length) {
+    function remBody(x) {
+      var t = (x.veh || '') + ' ' + (x.time ? x.time + ' ' : '') + (x.name || '');
+      t = t.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, '');
+      return x.route ? (t + ' · ' + x.route) : t;
+    }
+    if (rem.length === 1) return { title: REM_TITLE[remKind_(rem[0])], body: remBody(rem[0]), kind: 'remind' };
+    return { title: REM_TITLE[remKind_(rem[0])] + ' 외 ' + (rem.length - 1) + '건',
+      body: remBody(rem[0]) + ' 외 ' + (rem.length - 1) + '건', kind: 'remind' };
   }
   function line(x) {
     var t = (x.veh || '') + ' ' + (x.time ? x.time + ' ' : '') + (x.name || '');
@@ -202,6 +228,7 @@ function pushShow(m) {
   if (m.kind === 'notice') opt.tag = 'hn-puls-notice-' + Date.now() + '-' + pushSeq;
   if (m.kind === 'cancel') opt.tag = 'hn-puls-cancel-' + Date.now() + '-' + pushSeq;
   if (m.kind === 'market') opt.tag = 'hn-puls-market-' + Date.now() + '-' + pushSeq;
+  if (m.kind === 'remind') opt.tag = 'hn-puls-remind-' + Date.now() + '-' + pushSeq;
   return self.registration.showNotification(m.title || '배차 일정', opt);
 }
 

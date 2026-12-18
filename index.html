@@ -181,6 +181,11 @@ html[data-theme="dark"] .seg button.on{box-shadow:0 1px 1px rgba(0,0,0,.3),0 2px
 .seg button.on .vc{color:var(--acc);background:var(--acc-weak)}
 html[data-theme="dark"] .seg button .vc{background:rgba(255,255,255,.07);color:var(--t2)}
 html[data-theme="dark"] .seg button.on .vc{background:var(--acc-weak);color:var(--acc)}
+/* 큰글씨(lg) — 차량 탭 5개(전체+4대)가 390·360px 에서도 건수·동그라미가 겹치지 않고 한 줄에 들어가게 (2026-12-18 지시) */
+html[data-fs="lg"] .seg:not(.admseg){gap:.1rem;padding:.18rem}
+html[data-fs="lg"] .seg:not(.admseg) button{flex:1 1 0;gap:.1rem;padding:0 .08rem;font-size:.72rem;letter-spacing:-.04em}
+html[data-fs="lg"] .seg:not(.admseg) button .vc{font-size:.56rem;padding:.14rem .16rem}
+html[data-fs="lg"] .seg:not(.admseg) button .dot{width:.28rem;height:.28rem}
 .dot{width:.4rem;height:.4rem;border-radius:50%;display:inline-block;flex:0 0 auto;background:var(--t3)}
 .dot.v1{background:var(--v1)} .dot.v2{background:var(--v2)} .dot.v3{background:var(--v3)} .dot.v4{background:var(--v4)}
 
@@ -1045,6 +1050,14 @@ html[data-theme="dark"] .vretbn-w{border-left-color:rgba(242,200,121,.45)}
 .fchips2{display:flex;flex-wrap:wrap;gap:.3rem}
 .fchip{height:1.85rem;padding:0 .6rem;border-radius:.6rem;background:var(--fill);color:var(--t1);font-size:.78rem;font-weight:650;letter-spacing:-.02em;white-space:nowrap}
 .fchip:active{background:var(--acc-weak);color:var(--acc)}
+.fchip.frchip i{font-style:normal;font-size:.66rem;font-weight:750;color:var(--t3);margin-left:.12rem}
+.fchip.frchip:active i{color:var(--acc)}
+.farcard{padding:.7rem .85rem}
+.farhd{display:flex;align-items:center;gap:.5rem}
+.farlbl{font-size:.82rem;font-weight:800;color:var(--t1)}
+.farhd b{margin-left:auto;font-size:.76rem;font-weight:800;padding:.12rem .5rem;border-radius:.5rem}
+.farhd b.on{color:#0B7A3B;background:rgba(16,185,129,.12)}
+.farhd b.off{color:var(--t3);background:var(--fill)}
 
 /* ── 차량 메모 시트 ── */
 .vcard{margin-top:.55rem;background:var(--card);border:1px solid var(--ln);border-radius:.9rem;padding:.62rem .7rem .66rem;box-shadow:0 1px 1px rgba(15,23,42,.03)}
@@ -1571,6 +1584,7 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
     <label class="fld"><span>도착</span><input id="e_to" type="text" placeholder="도착지" autocomplete="off"></label>
     <label class="fld"><span>메모</span><input id="e_memo" type="text" placeholder="없으면 비워 두세요"></label>
   </div>
+  <div class="favwrap" id="e_routes"></div>
   <div class="favwrap" id="e_favs"></div>
 
   <div class="blk">
@@ -1945,6 +1959,7 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
     <label class="fld"><span>도착</span><input id="r_to" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
     <label class="fld"><span>비고</span><input id="r_memo" type="text" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
   </div>
+  <div class="favwrap" id="r_routes"></div>
   <div class="blk">
     <div class="lb">구분</div>
     <div class="chips" id="r_kindBtns">
@@ -4706,6 +4721,52 @@ function putFav(place) {
   renderFavs();
 }
 
+/* ═══ 자주 가는 구간 자동 완성 — 관리자(5번, v45 · 2026-12-18 지시) ═══════
+   배차 추가·수정(eSheet) · 예약 추가·수정(rSheet)에서 이용자 이름을 넣으면,
+   그 이용자의 지금까지 배차 기록(M.recent — 서버 ride_stats + M.days 를 합친 전체 기록)에서
+   가장 자주 간 출발 → 도착 구간을 위에서 최대 3개 칩으로 띄운다.
+   칩을 누르면 출발·도착 칸(예약은 구분까지 — 구간으로 자동 재분류)이 한 번에 채워진다.
+   관리자 모드(isAdmin)에서만 보인다. */
+function favRoutesFor(name, limit) {
+  var nk = rideNameKey(name);
+  if (!nk) return [];
+  var list = (M.recent && M.recent[nk]) || [], cnt = {}, ord = [], disp = {}, lastD = {}, i, it, r, sp, f, tt, key;
+  for (i = 0; i < list.length; i++) {
+    it = list[i] || {}; r = it.run || {};
+    if (r.cancel) continue;
+    sp = splitRoute(r.route || '');
+    f = trimStr(sp.from); tt = trimStr(sp.to);
+    if (!f || !tt) continue;                    /* 출발·도착이 다 있는 구간만 */
+    key = f.replace(/\s+/g, '') + '|' + tt.replace(/\s+/g, '');
+    if (!cnt[key]) { cnt[key] = 0; ord.push(key); disp[key] = { from: f, to: tt }; lastD[key] = ''; }
+    cnt[key]++;
+    if (String(it.d || '') > lastD[key]) lastD[key] = String(it.d || '');
+  }
+  var arr = [];
+  for (i = 0; i < ord.length; i++) arr.push({ key: ord[i], from: disp[ord[i]].from, to: disp[ord[i]].to, n: cnt[ord[i]], last: lastD[ord[i]] });
+  arr.sort(function (a, b) {
+    if (b.n !== a.n) return b.n - a.n;
+    return a.last < b.last ? 1 : (a.last > b.last ? -1 : 0);
+  });
+  return arr.slice(0, limit || 3);
+}
+function renderFavRoutes(which) {
+  var box = byId(which === 'e' ? 'e_routes' : 'r_routes');
+  if (!box) return;
+  if (!isAdmin()) { box.innerHTML = ''; return; }     /* 관리자 모드에만 */
+  var el = byId(which === 'e' ? 'e_name' : 'r_name');
+  var nm = trimStr(el ? el.value : '');
+  var list = favRoutesFor(nm, 3), out = [], i;
+  if (!list.length) { box.innerHTML = ''; return; }
+  for (i = 0; i < list.length; i++) {
+    out.push('<button class="fchip frchip" data-act="' + (which === 'e' ? 'efavr' : 'rfavr') + '" data-f="' + esc(list[i].from) +
+      '" data-t="' + esc(list[i].to) + '">' + esc(list[i].from) + ' → ' + esc(list[i].to) +
+      ' <i>' + list[i].n + '회</i></button>');
+  }
+  box.innerHTML = '<div class="flb">자주 가는 구간 <i>' + esc(nm) + ' · 눌러서 출발·도착 채우기</i></div>' +
+    '<div class="fchips2">' + out.join('') + '</div>';
+}
+
 function renderEditVeh() {
   var out = [], list = M.vehicles.length ? M.vehicles : VENDOR_ORDER.slice(), i;
   for (i = 0; i < list.length; i++) {
@@ -4724,6 +4785,7 @@ function fillEditForm(title, eb) {
   byId('e_memo').value = EDIT.memo || '';
   renderEditVeh();
   renderFavs();
+  renderFavRoutes('e');
   show(byId('e_del'), EDIT.mode === 'edit' && !isReadonly());
   show(byId('e_round'), EDIT.mode === 'edit' && !isReadonly());
   disarmDelete();
@@ -5815,7 +5877,8 @@ var ADM_ICON = {
   key: '<svg viewBox="0 0 24 24"><circle cx="8.6" cy="12" r="3.6"/><path d="M12.2 12H20M17.4 12v2.6M14.6 12v2"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.6v2.2M12 18.2v2.2M4.2 12h2.2M17.6 12h2.2M6.4 6.4 8 8M16 16l1.6 1.6M17.6 6.4 16 8M8 16l-1.6 1.6"/></svg>',
   fix: '<svg viewBox="0 0 24 24"><path d="M19.4 12a7.4 7.4 0 0 1-12.6 5.2"/><path d="M6.6 20.4v-3.4h3.4"/><path d="M4.6 12a7.4 7.4 0 0 1 12.6-5.2"/><path d="M17.4 3.6V7h-3.4"/><path d="M12 8.8v3.4l2.2 1.3"/></svg>',
-  bell: '<svg viewBox="0 0 24 24"><path d="M6.2 9.4a5.8 5.8 0 0 1 11.6 0c0 3.6 1.2 5.2 2 6.2H4.2c.8-1 2-2.6 2-6.2Z"/><path d="M9.8 18.4a2.4 2.4 0 0 0 4.4 0"/></svg>'
+  bell: '<svg viewBox="0 0 24 24"><path d="M6.2 9.4a5.8 5.8 0 0 1 11.6 0c0 3.6 1.2 5.2 2 6.2H4.2c.8-1 2-2.6 2-6.2Z"/><path d="M9.8 18.4a2.4 2.4 0 0 0 4.4 0"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.4v4.8l3.2 1.9"/></svg>'
 };
 
 function admSecList() {
@@ -5824,6 +5887,7 @@ function admSecList() {
     { v: 'acc', t: '접속 로그', s: '직책별 시각', ic: 'users', n: (ADM.access || []).length },
     { v: 'stat', t: '통계·보고', s: '월·연·주간', ic: 'chart' },
     { v: 'audit', t: '감사 증빙', s: '한 달 .xlsx', ic: 'doc' },
+    { v: 'mstat', t: '월간 통계 엑셀', s: '차량·이용자·날짜별 .xlsx', ic: 'doc' },
     { v: 'search', t: '과거 검색', s: '이름·구간', ic: 'search' },
     { v: 'past', t: '지난 날짜 스케줄표 보기', s: '숨긴 날짜·스냅샷 · 검색', ic: 'cal' },
     { v: 'trash', t: '휴지통', s: '지운 배차 복구', ic: 'trash', n: (TR.items || []).length },
@@ -5832,6 +5896,7 @@ function admSecList() {
     { v: 'veh', t: '차량 관리', s: '번호·색·담당', ic: 'car' },
     { v: 'acct', t: '계정 관리', s: '직책·비밀번호', ic: 'key', n: (ADM.accounts || []).length },
     { v: 'devices', t: '폰별 알림 현황', s: '기기·차량 연결', ic: 'bell', n: (DEV.ok ? (DEV.list || []).length : 0) },
+    { v: 'remind', t: '출발 전 알림', s: '장거리 1시간 · 관내 15분 전', ic: 'clock' },
     { v: 'fix', t: '고정 운행 불러오기', s: '요일별 고정 운행을 한 번에', ic: 'fix' },
     { v: 'ops', t: '운영', s: '날짜 숨김 · 동기화 · TV 주소', ic: 'gear' }
   ];
@@ -5936,6 +6001,8 @@ function admBodyHtml() {
   if (sec === 'devices') return devicesAdmHtml();
   if (sec === 'stat') return reportHtml() + statsHtml();
   if (sec === 'audit') return auditAdmHtml();
+  if (sec === 'mstat') return mstatAdmHtml();
+  if (sec === 'remind') return farRemindAdmHtml();
   if (sec === 'ops') return opsAdmHtml();
   if (sec === 'fix') return fixAdmHtml();
   if (sec === 'acct') return acctHtml();
@@ -6682,6 +6749,191 @@ function auditDownload() {
     AUD.msg = '만들지 못했습니다 · ' + String(e);
   }
   renderAdmin();
+}
+
+/* ═══════════ 관리자 [월간 통계 엑셀] — 차량별·이용자별·날짜별 .xlsx (8번, v45 · 2026-12-18 지시) ═══════════
+   admin_month(RP.data)의 그 달 배차 자료로 5장 짜리 진짜 엑셀(.xlsx)을 만든다.
+     요약 · 차량별통계 · 이용자별통계 · 날짜별통계 · 상세내역
+   파일 만들기·내려받기는 감사 증빙과 같은 xlsxBytes()·downloadBytes() 를 쓴다(외부 라이브러리 없음). */
+var MSX = { busy: false, msg: '', good: false, preview: '' };
+
+function mstatSheets(d) {
+  d = d || {};
+  var mm = String(d.month || rpMonth()), p = mm.split('-'), y = parseInt(p[0], 10), mo = parseInt(p[1], 10);
+  var head = y + '년 ' + mo + '월', order = reportVehicles(), i, j, k;
+  var runs = d.runs || [], veh = d.veh || {}, ppl = d.people || [];
+  var dates = [], dSeen = {}, byDate = {}, dateV = {}, dateIO = {};
+  for (i = 0; i < runs.length; i++) {
+    var r = runs[i] || {}, dt = String(r.date || '');
+    if (!dt) continue;
+    if (!dSeen[dt]) { dSeen[dt] = 1; dates.push(dt); }
+    if (!byDate[dt]) { byDate[dt] = 0; dateV[dt] = {}; dateIO[dt] = { in: 0, out: 0 }; }
+    byDate[dt]++;
+    var vv = String(r.veh || '');
+    dateV[dt][vv] = (dateV[dt][vv] || 0) + 1;
+    if (longPlaceHit(r.route)) dateIO[dt].out++; else dateIO[dt].in++;
+  }
+  dates.sort();
+  var vIn = {}, vOut = {}, vDays = {};
+  for (i = 0; i < runs.length; i++) {
+    var r2 = runs[i] || {}, v2 = String(r2.veh || '');
+    if (longPlaceHit(r2.route)) vOut[v2] = (vOut[v2] || 0) + 1; else vIn[v2] = (vIn[v2] || 0) + 1;
+  }
+  for (i = 0; i < dates.length; i++) {
+    for (k in dateV[dates[i]]) if (dateV[dates[i]].hasOwnProperty(k)) vDays[k] = (vDays[k] || 0) + 1;
+  }
+  var tot = parseInt(d.total, 10) || runs.length;
+  var inN = (d.inout && d.inout.in) || 0, outN = (d.inout && d.inout.out) || 0;
+  var prevTot = parseInt(d.prevTotal, 10) || 0;
+
+  /* ① 요약 */
+  var s1 = [['hn-puls 월간 운행 통계 — ' + head], ['만든 시각', stampOf(Date.now())], [],
+    ['구분', '값'],
+    ['총 운행', tot], ['관내', inN], ['장거리', outN],
+    ['이용자 수', ppl.length], ['운행한 날짜', dates.length + '일'],
+    ['전월(' + (d.prevMonth || '') + ')', prevTot], ['전월 대비', tot - prevTot], [],
+    ['차량', '담당', '운행 건수', '비중(%)']];
+  for (i = 0; i < order.length; i++) {
+    var n1 = parseInt(veh[order[i]], 10) || 0;
+    s1.push([order[i], driverOf(order[i]), n1, tot ? Math.round(n1 / tot * 1000) / 10 : 0]);
+  }
+  s1.push(['합계', '', tot, 100]);
+  var sheets = [{ name: '요약', rows: s1 }];
+
+  /* ② 차량별통계 */
+  var s2 = [['차량', '담당', '총 운행', '관내', '장거리', '운행 날짜 수']];
+  for (i = 0; i < order.length; i++) {
+    var no = order[i];
+    s2.push([no, driverOf(no), parseInt(veh[no], 10) || 0, vIn[no] || 0, vOut[no] || 0, vDays[no] || 0]);
+  }
+  s2.push(['합계', '', tot, inN, outN, dates.length]);
+  sheets.push({ name: '차량별통계', rows: s2 });
+
+  /* ③ 이용자별통계 (이름 · 총 횟수 · 차량별) */
+  var s3 = [['이용자', '총 이용 횟수']];
+  for (i = 0; i < order.length; i++) s3[0].push(order[i]);
+  for (i = 0; i < ppl.length; i++) {
+    var pm = ppl[i][2] || {}, row3 = [ppl[i][0], parseInt(ppl[i][1], 10) || 0];
+    for (j = 0; j < order.length; j++) row3.push(parseInt(pm[order[j]], 10) || 0);
+    s3.push(row3);
+  }
+  sheets.push({ name: '이용자별통계', rows: s3 });
+
+  /* ④ 날짜별통계 (날짜 · 요일 · 합계 · 차량별 · 관내/장거리) */
+  var s4 = [['날짜', '요일', '합계']];
+  for (i = 0; i < order.length; i++) s4[0].push(order[i]);
+  s4[0].push('관내'); s4[0].push('장거리');
+  for (i = 0; i < dates.length; i++) {
+    var dt2 = dates[i], dp = dateParts(dt2), row4 = [dt2, dp.w, byDate[dt2] || 0];
+    for (j = 0; j < order.length; j++) row4.push(dateV[dt2][order[j]] || 0);
+    row4.push(dateIO[dt2].in); row4.push(dateIO[dt2].out);
+    s4.push(row4);
+  }
+  var row4t = ['합계', '', tot];
+  for (j = 0; j < order.length; j++) row4t.push(parseInt(veh[order[j]], 10) || 0);
+  row4t.push(inN); row4t.push(outN);
+  s4.push(row4t);
+  sheets.push({ name: '날짜별통계', rows: s4 });
+
+  /* ⑤ 상세내역 */
+  var s5 = [['날짜', '요일', '차량', '시간', '이용자', '구간', '구분']];
+  for (i = 0; i < runs.length; i++) {
+    var r5 = runs[i] || {}, dp2 = dateParts(String(r5.date || ''));
+    s5.push([r5.date || '', dp2.w || '', r5.veh || '', r5.time || '', r5.name || '', r5.route || '',
+      longPlaceHit(r5.route) ? '장거리' : '관내']);
+  }
+  sheets.push({ name: '상세내역', rows: s5 });
+  return sheets;
+}
+function mstatDownload() {
+  if (MSX.busy) return;
+  if (!RP.data) { MSX.msg = '월간 자료를 아직 불러오지 못했습니다 · 잠시 뒤 다시 시도해 주세요'; MSX.good = false; renderAdmin(); loadMonth(); return; }
+  MSX.busy = true; MSX.msg = ''; MSX.good = false;
+  renderAdmin();
+  try {
+    var sheets = mstatSheets(RP.data), bytes = xlsxBytes(sheets);
+    var mm = String(RP.data.month || rpMonth()).replace(/[^0-9]/g, '');
+    var ok = downloadBytes('hn-puls-월간통계-' + mm + '.xlsx', bytes,
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    MSX.busy = false; MSX.good = ok;
+    MSX.msg = ok ? ('월간 통계 5장(요약·차량별·이용자별·날짜별·상세내역)을 내려받았습니다 · ' + (bytes.length / 1024).toFixed(1) + 'KB')
+      : '이 브라우저에서는 파일을 내려받지 못했어요';
+  } catch (e) {
+    MSX.busy = false; MSX.good = false;
+    MSX.msg = '만들지 못했습니다 · ' + String(e);
+  }
+  renderAdmin();
+}
+function mstatAdmHtml() {
+  var mm = rpMonth(), y = parseInt(mm.slice(0, 4), 10), mo = parseInt(mm.slice(5, 7), 10), d = RP.data, out = [];
+  out.push('<div class="admnote">고른 달의 <b>차량별 · 이용자별 · 날짜별</b> 월간 운행 통계를 진짜 엑셀 파일(.xlsx) 하나로 묶어 내려받습니다. (요약 · 차량별통계 · 이용자별통계 · 날짜별통계 · 상세내역)</div>');
+  out.push('<div class="auditbar"><button class="snav2" data-act="rpm" data-d="-1" aria-label="이전 달"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>' +
+    '<b>' + y + '년 ' + mo + '월</b>' +
+    '<button class="snav2" data-act="rpm" data-d="1" aria-label="다음 달"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button></div>');
+  out.push('<div class="strow"><button class="btn pri wide" data-act="mstatdl"' + (MSX.busy ? ' disabled' : '') + '>' +
+    (MSX.busy ? '만드는 중…' : '⤓ 월간 운행 통계 .xlsx 내려받기') + '</button></div>');
+  if (MSX.msg) out.push('<div class="admnote ' + (MSX.good ? 'good' : 'bad') + '">' + esc(MSX.msg) + '</div>');
+  if (RP.err) out.push('<div class="admnote bad">자료를 불러오지 못했습니다 (' + esc(RP.err) + ')</div>');
+  if (!d) { out.push('<div class="acnone">' + (RP.busy ? '자료를 모으는 중…' : '자료를 불러오는 중…') + '</div>'); return out.join(''); }
+  var order = reportVehicles(), veh = d.veh || {}, i, vt = [];
+  for (i = 0; i < order.length; i++) vt.push(order[i] + ' ' + (parseInt(veh[order[i]], 10) || 0) + '건');
+  out.push('<div class="admnote">담길 자료 · 배차 <b>' + (parseInt(d.total, 10) || 0) + '건</b> · 이용자 <b>' + ((d.people || []).length) + '명</b> · 차량별 <b>' + esc(vt.join(' · ')) + '</b></div>');
+  out.push('<div class="auditbar"><button class="chip" data-act="rprefr">새로고침</button>' +
+    '<button class="chip" data-act="mstatpreview">시트 5장 미리보기</button></div>');
+  if (MSX.preview) out.push('<div class="gcard">' + MSX.preview + '</div>');
+  return out.join('');
+}
+
+/* ═══════════ 관리자 [출발 전 알림] — 출발 전 리마인드 ON/OFF (6번, v45 · 2026-12-18 지시) ═══════════
+   서버 ?action=far_remind 로 설정을 읽고, POST admin op far_remind_set 로 켜고 끈다(기본 켜짐). */
+var FARR = { ok: false, busy: false, on: true, at: '', by: '', err: '', msg: '', good: false, at2: 0, rules: [] };
+function loadFarRemind(force) {
+  if (!isAdmin() || !SCRIPT_URL || !authToken()) return;
+  if (FARR.busy) return;
+  if (!force && FARR.ok && (Date.now() - FARR.at2) < 15000) return;
+  FARR.busy = true; FARR.err = '';
+  scriptGet('far_remind', null, function (text) {
+    FARR.busy = false; FARR.at2 = Date.now();
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (j && j.ok) {
+      FARR.ok = true; FARR.err = ''; FARR.on = j.on !== false; FARR.at = j.at || ''; FARR.by = j.by || '';
+      FARR.rules = j.rules || [];
+    } else { FARR.ok = false; FARR.err = (j && j.error) ? String(j.error) : '응답 없음'; }
+    if (S.tab === 'admin' && ADM.seg === 'remind') renderAdmin();
+  }, 15000);
+}
+function farRemindAdmHtml() {
+  var out = [];
+  out.push('<div class="admnote">출발 전 알림 — 오늘 배차가 출발하기 전에 그 차량 담당 직책(<b>3329 대리 · 3439 김주임 · 5988 팀장 · 5330 위주임</b>)에게만 미리 알려 줍니다. 다른 차량·직책·관리자에게는 보내지 않습니다.</div>');
+  if (FARR.err) out.push('<div class="admnote bad">설정을 불러오지 못했습니다 (' + esc(FARR.err) + '</div>');
+  else if (!FARR.ok) out.push('<div class="admnote">' + (FARR.busy ? '불러오는 중…' : '오른쪽 위 ↻ 를 눌러 설정을 불러오세요.') + '</div>');
+  out.push('<div class="gcard farcard"><div class="farhd"><span class="farlbl">출발 전 알림</span><b class="' + (FARR.on ? 'on' : 'off') + '">' + (FARR.on ? '켜짐' : '꺼짐') + '</b></div>' +
+    '<div class="admnote" style="margin:.25rem 0 0;padding:0">장거리 1시간 · 관내 15분 전 · 출발지 해남 15분 · 광주권 1시간 30분 · 영암 50분 · 면단위 20분</div></div>');
+  out.push('<div class="strow"><button class="chip' + (FARR.on ? ' on' : '') + '" data-act="farremind" id="farRemindBtn"' + (FARR.busy ? ' disabled' : '') + '>' +
+    (FARR.busy ? '바꾸는 중…' : (FARR.on ? '알림 끄기' : '알림 켜기')) + '</button>' +
+    '<span class="admnote" style="margin:0;padding:0">' + (FARR.at ? ('마지막 변경 ' + esc(FARR.at) + (FARR.by ? ' · ' + esc(FARR.by) : '')) : '기본 켜짐') + '</span></div>');
+  if (FARR.msg) out.push('<div class="admnote ' + (FARR.good ? 'good' : 'bad') + '">' + esc(FARR.msg) + '</div>');
+  out.push('<div class="admnote"><b>언제 울리나요?</b><br>· 출발지가 해남(해남읍·해남평동·해남내사리…) → 출발 <b>15분 전</b> 「⏰ 15분 뒤 출발」<br>· 그 밖의 출발 → 광주·화순 등 <b>광주권 1시간 30분 전</b> · 목포권/기타 장거리 <b>1시간 전</b> · 영암·은광 등 <b>영암권 50분 전</b> · 면 단위 <b>20분 전</b> · 읍내 관내 <b>15분 전</b></div>');
+  out.push('<div class="admnote">취소된 배차는 보내지 않고, 하루에 배차마다 1번만 보냅니다.</div>');
+  return out.join('');
+}
+function farRemindToggle() {
+  if (!isAdmin() || FARR.busy) return;
+  FARR.busy = true; FARR.msg = ''; renderAdmin();
+  postScript({ secret: SCRIPT_SECRET, action: 'admin', op: 'far_remind_set', on: !FARR.on, actor: nick() || ADMIN_ROLE }, function (state, res) {
+    FARR.busy = false;
+    if (state === 'ok' && res && res.ok) {
+      FARR.on = res.on !== false; FARR.at = res.at || ''; FARR.by = res.by || ''; FARR.ok = true;
+      FARR.good = true; FARR.msg = FARR.on ? '출발 전 알림을 켰습니다' : '출발 전 알림을 껐습니다';
+      toast(FARR.msg);
+    } else {
+      FARR.good = false;
+      FARR.msg = '설정을 바꾸지 못했습니다' + (res && res.error ? ' (' + res.error + ')' : '');
+      toast(FARR.msg);
+    }
+    renderAdmin();
+  });
 }
 
 /* 관리자 화면의 직책 목록 — 서버(?action=admin_logs)가 내려준 현재 계정이 기준이다.
@@ -8869,8 +9121,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 17:46';
-var HN_SW = 'hn-puls-shell-v98';
+var HN_BUILD = '2026-12-18 18:03';
+var HN_SW = 'hn-puls-shell-v99';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -11012,6 +11264,7 @@ function openResAdd() {
   byId('r_from').value = '';
   byId('r_to').value = '';
   byId('r_memo').value = '';
+  renderFavRoutes('r');
   show(byId('r_del'), false);
   show(byId('r_msg'), false);
   resKindPaint();
@@ -11029,6 +11282,7 @@ function openResEdit(n) {
   byId('r_from').value = r.from || '';
   byId('r_to').value = r.to || '';
   byId('r_memo').value = r.memo || '';
+  renderFavRoutes('r');
   show(byId('r_del'), !isReadonly());
   show(byId('r_msg'), false);
   resKindPaint();
@@ -12369,16 +12623,18 @@ function onAction(act, el) {
   else if (act === 'aseg') {
     v = el.getAttribute('data-v');
     ADM.seg = (v === 'acc' || v === 'acct' || v === 'stat' || v === 'cal' || v === 'search' || v === 'past' ||
-      v === 'trash' || v === 'sheets' || v === 'veh' || v === 'audit' || v === 'ops' || v === 'fix' || v === 'devices') ? v : 'log';
+      v === 'trash' || v === 'sheets' || v === 'veh' || v === 'audit' || v === 'ops' || v === 'fix' || v === 'devices' ||
+      v === 'mstat' || v === 'remind') ? v : 'log';
     ADM.open = '';
     if (ADM.seg === 'fix') { FXRUN.date = S.date || M.today || todayISO(); FXRUN.msg = ''; }   /* 배차 탭에서 보던 날짜로 시작 */
     if (ADM.seg === 'past') loadPastList(false);
     if (ADM.seg === 'acct' && !ADM.ok && !ADM.busy) loadAdmin();   /* 계정 목록은 서버가 갖고 있다 */
-    if (ADM.seg === 'stat' || ADM.seg === 'audit') {
-      if (!ST.ok && !ST.busy) loadStats(false);
+    if (ADM.seg === 'stat' || ADM.seg === 'audit' || ADM.seg === 'mstat') {
+      if (ADM.seg !== 'mstat' && !ST.ok && !ST.busy) loadStats(false);
       if (!RP.ok && !RP.busy) loadMonth();
       if (ADM.seg === 'stat' && !RY.ok && !RY.busy) loadYear(0);
     }
+    if (ADM.seg === 'remind') loadFarRemind(false);
     if (ADM.seg === 'trash') loadTrash(false);
     if (ADM.seg === 'sheets') loadSheets(false);
     if (ADM.seg === 'veh') loadVehicles(true);
@@ -12390,6 +12646,19 @@ function onAction(act, el) {
   else if (act === 'rym') stepYear(parseInt(el.getAttribute('data-d'), 10) || 1);
   else if (act === 'ryrefr') loadYear(0);
   else if (act === 'auditdl') auditDownload();
+  else if (act === 'mstatdl') mstatDownload();
+  else if (act === 'mstatpreview') {
+    var msh = mstatSheets(RP.data || {}), mpv = [], mi, mj;
+    for (mi = 0; mi < msh.length; mi++) {
+      mpv.push('<div class="sect">' + esc(msh[mi].name) + ' · ' + ((msh[mi].rows || []).length) + '줄</div>');
+      var mhead = (msh[mi].rows || [])[0] || [];
+      mpv.push('<div style="padding:.2rem .85rem .5rem;font-size:.72rem;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+        esc((mhead || []).slice(0, 7).join(' · ')) + '</div>');
+    }
+    MSX.preview = mpv.join('');
+    renderAdmin();
+  }
+  else if (act === 'farremind') farRemindToggle();
   else if (act === 'auditpreview') {
     var sh = auditSheets(RP.data || {}), pv = [], si, sj;
     for (si = 0; si < sh.length; si++) {
@@ -12468,7 +12737,7 @@ function onAction(act, el) {
     ADM.open = (ADM.open === v) ? '' : v;
     renderAdmin();
   }
-  else if (act === 'arefr') { loadAdmin(); if (ADM.seg === 'devices') loadDevices(true); }
+  else if (act === 'arefr') { loadAdmin(); if (ADM.seg === 'devices') loadDevices(true); if (ADM.seg === 'remind') loadFarRemind(true); }
   else if (act === 'fxtoday') { FXRUN.date = M.today || todayISO(); FXRUN.msg = ''; renderAdmin(); }
   else if (act === 'fxveh') {
     var fk = el.getAttribute('data-k') || '', fv = el.getAttribute('data-v') || '';
@@ -12523,6 +12792,24 @@ function onAction(act, el) {
     renderRes();
     try { window.__rArm = setTimeout(function () { RES.arm = ''; if (S.tab === 'res') renderRes(); }, 3500); } catch (e) {}
   }
+  else if (act === 'efavr') {
+    /* 자주 가는 구간 칩 — 배차 출발·도착 채우기 (관리자, v45) */
+    if (!isAdmin()) return;
+    var ef = el.getAttribute('data-f') || '', et = el.getAttribute('data-t') || '';
+    if (byId('e_from')) byId('e_from').value = ef;
+    if (byId('e_to')) byId('e_to').value = et;
+    EDIT.from = ef; EDIT.to = et;
+    renderFavs(); renderFavRoutes('e');
+  }
+  else if (act === 'rfavr') {
+    /* 자주 가는 구간 칩 — 예약 출발·도착 채우기 + 구분 자동 재분류 (관리자, v45) */
+    if (!isAdmin()) return;
+    var rf = el.getAttribute('data-f') || '', rt = el.getAttribute('data-t') || '';
+    if (byId('r_from')) byId('r_from').value = rf;
+    if (byId('r_to')) byId('r_to').value = rt;
+    RES.kindManual = false;
+    resKindPaint(); renderFavRoutes('r');
+  }
   else if (act === 'rkind') { RES.kindManual = true; RES.kind = el.getAttribute('data-v') || '관내'; resKindPaint(); }
   else if (act === 'rsave') resSave();
   else if (act === 'rdel') resDelete(el.getAttribute('data-n') || (RES.edit ? RES.edit.n : ''));
@@ -12558,6 +12845,8 @@ function bindEvents() {
     if (t.id === 'st_q') { ST.q = t.value || ''; paintStatsPeople(); }
     if (t.id === 'r_from' || t.id === 'r_to') { resKindPaint(); }
     if (t.id === 'r_date') { resKindPaint(); }
+    if (t.id === 'e_name') { renderFavRoutes('e'); }
+    if (t.id === 'r_name') { renderFavRoutes('r'); }
     if (t.id === 'ce_guard' || t.id === 'ce_phone') { /* 입력 중에는 다시 그리지 않는다 */ }
   }, false);
 
@@ -12578,6 +12867,8 @@ function bindEvents() {
       FOCUS.fld = (t.id === 'e_to') ? 'to' : 'from';
       renderFavs();
     }
+    if (t.id === 'e_name') renderFavRoutes('e');
+    if (t.id === 'r_name') renderFavRoutes('r');
   }, false);
 
   document.addEventListener('keydown', function (e) {

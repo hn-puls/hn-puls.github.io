@@ -144,7 +144,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v44-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v45-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 초기 비번은 86690000~86699999(8669+숫자 4자리) 뿐이다(v43: 접두만 보지 않는다). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
@@ -897,6 +897,11 @@ function doGetMain(e) {
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
       return out(adminDevices_());
     }
+    if (p.action === 'far_remind') {
+      /* 관리자 — 출발 전 알림 설정(장거리·관내) 읽기 (v45) */
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
+      return out(farRemindGet_());
+    }
     if (p.action === 'admin_past') {
       /* 지난 날짜 스케줄표 — 목록·하루 배차표 모두 관리자 토큰만(일반 직책 forbidden, 무인증 unauthorized) */
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
@@ -909,7 +914,8 @@ function doGetMain(e) {
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
       auth: true, actions: ['login', 'tabs', 'read', 'read_many', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
         'vehicles', 'cal_ensure', 'admin_logs', 'admin_stats', 'admin_trash', 'admin_search', 'admin_sheets',
-        'admin_devices', 'admin_hidepast', 'admin_past', 'reserve', 'admin_month', 'admin_year', 'vret', 'ride_stats', 'tv_login'],
+        'admin_devices', 'admin_hidepast', 'admin_past', 'reserve', 'admin_month', 'admin_year', 'vret', 'ride_stats',
+        'far_remind', 'tv_login'],
       writes: ['dispatch', 'calendar', 'vehicle', 'admin', 'reserve', 'contact', 'self_password', 'veh_return'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
@@ -1270,7 +1276,8 @@ function doPost(e) {
       if (body.op === 'restore_trash' || body.op === 'sheet_add' || body.op === 'sheet_del' ||
           body.op === 'hide_past' || body.op === 'vehicles_add' || body.op === 'vehicles_update' ||
           body.op === 'vehicles_del' || body.op === 'vehicles_driver' || body.op === 'cal_del' ||
-          body.op === 'trash_clear' || body.op === 'reserve_reseed' || body.op === 'past_archive') {
+          body.op === 'trash_clear' || body.op === 'reserve_reseed' || body.op === 'past_archive' ||
+          body.op === 'far_remind_set') {
         var ares = adminExtra(body);
         /* v39 수정 — 예전에는 여기서 바로 돌려줘 아래 readCacheBust_ 를 건너뛰었다.
            관리자 작업(시트 추가·삭제·달력 삭제·휴지통 복구 등)이 성공하면 읽기 캐시 세대를 바꾼다. */
@@ -2693,6 +2700,7 @@ function adminExtra(b) {
       op === 'vehicles_driver') return vehicleAdmin(b);
   if (op === 'reserve_reseed') return reserveReseed(b);
   if (op === 'past_archive') return migratePastDateTabs_({ force: true, actor: normText(b && b.actor) || '관리자' });
+  if (op === 'far_remind_set') return farRemindAdminSet_(b);
   return { ok: false, error: 'op' };
 }
 
@@ -6025,6 +6033,8 @@ function pushPullFor_(who) {
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
     if (e.K === 'market') {
       if (!mktRoleOk_(subs[at].role)) continue;     /* 증시 알림(v44)은 「대리」 직책에만 */
+    } else if (pushIsRemind_(e)) {
+      if (!farRemindAllows_(subs[at], e.veh)) continue;   /* 출발 전 알림은 그 차량 담당 직책만(관리자·관제용·다른 차 제외, v45) */
     } else if (!e.T && !e.A && e.K !== 'notice' && !pushAllows_(subs[at], e.veh) && !(e.K === 'cancel' && subs[at].adm)) continue;   /* 그 차량 담당 직책(취소는 관리자도)에만 */
     if (pushIsVret_(e) && e.R && subs[at].role === e.R) continue;   /* 내가 누른 복귀 — 내 기기에는 안 보낸다 */
     out.push({ veh: e.veh, time: e.time, name: e.name, route: e.route, tab: e.tab, test: !!e.T,
@@ -6053,6 +6063,16 @@ function pushMessage_(evs) {
     }
   }
   for (i = 0; i < evs.length; i++) if (evs[i] && evs[i].test) return { title: '배차 알림 시험', body: '이 알림이 보이면 알림 설정이 끝났습니다' };
+  /* 출발 전 알림(v45) — 규칙별 고정 제목 「⏰ 15분 뒤 출발 / 1시간 30분 뒤 광주권 장거리 출발 …」 + 차량·시각·이름·구간 */
+  var rems = [], jr, rk, rb;
+  for (jr = 0; jr < evs.length; jr++) if (pushIsRemind_(evs[jr])) rems.push(evs[jr]);
+  if (rems.length) {
+    e = rems[0]; rk = e.kind || e.K || '';
+    rb = normText((e.veh || '') + ' ' + (e.time ? e.time + ' ' : '') + (e.name || '') + (e.route ? ' · ' + e.route : ''));
+    var rt = FAR_REMIND_TITLES[rk] || FAR_REMIND_TITLES.rem15i;
+    if (rems.length > 1) return { title: normText(rt + ' 외 ' + (rems.length - 1) + '건'), body: normText(rb + ' 외 ' + (rems.length - 1) + '건').slice(0, 120) };
+    return { title: rt, body: rb };
+  }
   for (i = 0; i < evs.length; i++) {
     if (!pushIsNotice_(evs[i])) continue;
     var nt = normText(evs[i].name || evs[i].route || evs[i].title || evs[i].body || '');
@@ -6104,6 +6124,164 @@ function pushMessage_(evs) {
   }
   first = line(evs[0]);
   return { title: '오늘 배차 ' + evs.length + '건 추가', body: normText(first + ' 외 ' + (evs.length - 1) + '건').slice(0, 120) };
+}
+
+/* ═══════════ 출발 전 알림 (v45, 2026-12-18 chris 님 지시) ═══════════
+   당일 배차의 출발 시각을 기준으로, 그 차량 담당 직책의 구독 기기에만 미리 알린다.
+     · 출발지(from)에 '해남' 이 있으면(해남·해남평동·해남내사리·해남읍…)  → 15분 전 「⏰ 15분 뒤 출발」
+     · 그 밖의 출발 → 광주·화순 등 광주권/중장거리(nowWinMin 90분 기준)   → 90분 전 「⏰ 1시간 30분 뒤 광주권 장거리 출발」
+     · 그 밖의 출발 → 목포·무안·신안·나주·함평 등 목포권(nowWinMin 60분)   → 60분 전 「⏰ 1시간 뒤 목포권/장거리 출발」
+     · 그 밖의 출발 → 영암·은광·강진·완도·진도·장흥(nowWinMin 50분)        → 50분 전 「⏰ 50분 뒤 영암권 출발」
+     · 그 밖의 출발 → 면 단위 관내(nowWinMin 20분)                        → 20분 전 「⏰ 20분 뒤 면단위 출발」
+     · 그 밖의 출발 → 읍내 관내                                            → 15분 전 「⏰ 15분 뒤 관내 출발」
+   · 취소된 배차는 보내지 않고, 출발 N분 전 ±5분 창에서 하루·배차당 1번만 보낸다.
+   · 받는 기기는 그 차량의 **담당 직책**(pushVehRules_ 에서 관리자를 뺀 직책 — 3329→대리,
+     5988→팀장, 3439→김주임, 5330→위주임)만. 관리자·관제용·다른 차 담당 직책에는 가지 않는다.
+   · 관리자 [출발 전 알림] 에서 켜고 끈다(far.remind.v1, 없으면 켜짐). */
+var FAR_REMIND_PROP = 'far.remind.v1';            /* {on:true|false, at:'', by:''} — 없으면 켜짐 */
+var FAR_REMIND_SENT_PROP = 'far.remind.sent.v1';  /* {d:'YYYY-MM-DD', k:{배차키:1}} — 그날 이미 보낸 배차 */
+var FAR_REMIND_WIN = 5;                           /* 출발 N분 전 창 ±5분 */
+var FAR_REMIND_KINDS = ['rem15h', 'rem15i', 'rem20', 'rem50', 'rem60', 'rem90'];
+var FAR_REMIND_TITLES = {
+  rem15h: '⏰ 15분 뒤 출발',
+  rem15i: '⏰ 15분 뒤 관내 출발',
+  rem20: '⏰ 20분 뒤 면단위 출발',
+  rem50: '⏰ 50분 뒤 영암권 출발',
+  rem60: '⏰ 1시간 뒤 목포권/장거리 출발',
+  rem90: '⏰ 1시간 30분 뒤 광주권 장거리 출발'
+};
+/* nowWinMin 의 지역 표 — 앱 index.html 의 NOW_* 표와 같다(한쪽을 고치면 다른 쪽도 같이) */
+var FAR_WIN_FAR = ['광주', '화순', '전대', '조대', '보훈', '밝은안과', '보라안과', '시립요양원', '순천', '여수'];
+var FAR_WIN_MYEON = ['삼산', '화산', '현산', '송지', '북평', '북일', '옥천', '계곡', '마산', '황산', '산이', '문내', '화원'];
+var FAR_WIN_NEAR = ['영암', '은광', '강진', '완도', '진도', '장흥'];
+var FAR_WIN_MOKPO = ['목포', '무안', '신안', '나주', '함평'];
+
+/* 구간 글('출발 - 도착')을 출발·도착으로 — 앱 splitRoute 와 같은 규칙 */
+function farSplitRoute_(s) {
+  var t = normText(s).replace(/\s+/g, ' ');
+  if (!t) return { from: '', to: '' };
+  var m = /\s*(?:→|->|–|—|~|∼|-)\s*/.exec(t);
+  if (m && m.index > 0) return { from: normText(t.slice(0, m.index)), to: normText(t.slice(m.index + m[0].length)) };
+  return { from: t, to: '' };
+}
+
+/* nowWinMin(앱) 과 같은 5단계 창 — 90 광주권/중장거리 · 60 목포권 · 50 영암권 · 20 면 · 15 읍내 */
+function farNowWin_(route) {
+  var s = normText(route).replace(/\s+/g, ''), i, k;
+  function hit(list) { for (var j = 0; j < list.length; j++) if (s.indexOf(list[j]) >= 0) return true; return false; }
+  if (!s) return 15;
+  if (hit(FAR_WIN_FAR)) return 90;
+  for (i = 0; i < LONG_PLACES.length; i++) {
+    k = LONG_PLACES[i];
+    if (s.indexOf(k) >= 0 && FAR_WIN_NEAR.indexOf(k) < 0 && FAR_WIN_MOKPO.indexOf(k) < 0) return 90;
+  }
+  if (hit(FAR_WIN_MOKPO)) return 60;
+  if (hit(FAR_WIN_NEAR)) return 50;
+  if (s.indexOf('면') >= 0 || hit(FAR_WIN_MYEON)) return 20;
+  return 15;
+}
+
+/* 배차 한 줄(구간 글) → 출발 전 알림 { kind, min, win, title } — 출발지에 해남이 있으면 언제나 15분 */
+function farRemindRule_(route) {
+  var raw = normText(route), sp = farSplitRoute_(raw), from = sp.from.replace(/\s+/g, '');
+  var haenam = from.indexOf('해남') >= 0;
+  var w = haenam ? 15 : farNowWin_(raw);
+  var kind = w >= 80 ? 'rem90' : (w >= 55 ? 'rem60' : (w >= 45 ? 'rem50' : (w >= 20 ? 'rem20' : (haenam ? 'rem15h' : 'rem15i'))));
+  var min = kind === 'rem90' ? 90 : (kind === 'rem60' ? 60 : (kind === 'rem50' ? 50 : (kind === 'rem20' ? 20 : 15)));
+  return { kind: kind, min: min, win: FAR_REMIND_WIN, title: FAR_REMIND_TITLES[kind] };
+}
+
+/* 출발 전 알림 설정 — 없으면 켜짐(기본 ON) */
+function farRemindSetting_() {
+  var o = pushGetObj_(FAR_REMIND_PROP, null);
+  if (!o || typeof o !== 'object') return { on: true, at: '', by: '' };
+  return { on: o.on !== false, at: normText(o.at), by: normText(o.by) };
+}
+function farRemindSet_(on, by) {
+  var o = { on: !!on, at: stampNow(), by: normText(by) || ADMIN_ROLE };
+  pushSetObj_(FAR_REMIND_PROP, o);
+  return o;
+}
+function farRemindAdminSet_(b) {
+  var on = !(b && (b.on === false || b.on === 'false' || b.on === 0 || b.on === '0'));
+  var by = normText(b && b.actor) || ADMIN_ROLE;
+  var o = farRemindSet_(on, by);
+  try { appendLog(SpreadsheetApp.openById(SHEET_ID), by, '알림 설정', '출발 전 알림', on ? '켬' : '끔'); } catch (err) {}
+  return { ok: true, op: 'far_remind_set', on: o.on, at: o.at, by: o.by };
+}
+function farRemindGet_() {
+  var s = farRemindSetting_(), rules = [], i;
+  for (i = 0; i < FAR_REMIND_KINDS.length; i++) {
+    rules.push({ kind: FAR_REMIND_KINDS[i], title: FAR_REMIND_TITLES[FAR_REMIND_KINDS[i]] });
+  }
+  return { ok: true, on: s.on, at: s.at, by: s.by, win: FAR_REMIND_WIN, rules: rules };
+}
+
+/* 출발 전 알림은 그 차량의 담당 직책만 받는다 — 관리자(adm)·관제용·다른 차 담당은 제외(v45 지시).
+   pushVehRules_ 의 규칙에서 ADMIN_ROLE 을 뺀 직책과 구독의 role 이 맞아야 한다.
+   3329→대리 · 5988→팀장 · 3439→김주임 · 5330→위주임 · 차량 관리의 담당 이름에서 뽑은 직책. */
+function farRemindAllows_(sub, veh) {
+  var no = normText(veh).replace(/\s+/g, ''), r = pushSubRole_(sub), i, j, x, rr, p, rules;
+  if (!no || !r) return false;
+  if (sub && sub.adm) return false;               /* 관리자 계정 기기에는 보내지 않는다 */
+  if (r === ADMIN_ROLE) return false;
+  try { rules = pushVehRules_(); } catch (err) { rules = PUSH_VEH_RULES; }
+  for (i = 0; i < rules.length; i++) {
+    x = rules[i];
+    if (x.no !== no) continue;
+    rr = x.roles || (x.role ? [x.role] : []);
+    for (j = 0; j < rr.length; j++) {
+      p = normText(rr[j]).replace(/\s+/g, '');
+      if (!p || p === ADMIN_ROLE || p === '관제용') continue;
+      if (r.indexOf(p) >= 0) return true;
+    }
+  }
+  return false;
+}
+function pushIsRemind_(e) {
+  if (!e) return false;
+  var k = e.kind || e.K || '';
+  return FAR_REMIND_KINDS.indexOf(k) >= 0;
+}
+
+/* 1분 틱 — 오늘 탭의 취소 아닌 배차 중 지금이 '출발 N분 전 ±5분' 창인 줄을 찾아
+   그 차량 담당 직책에게만 한 번 보낸다. 보낸 배차는 far.remind.sent.v1 에 남겨 하루 1번만. */
+function farRemindTick_(atMs) {
+  try {
+    var set = farRemindSetting_();
+    if (!set.on) return { ok: true, off: true, n: 0 };
+    var now = (typeof atMs === 'number') ? atMs : Date.now();
+    var iso = kstToday();
+    var loc = pushTodayTab_(iso);
+    if (!loc) return { ok: true, n: 0, tab: '' };
+    var grid;
+    try { grid = loc.sh.getDataRange().getDisplayValues(); } catch (errG) { return { ok: false, n: 0 }; }
+    var entries = pushEntriesFromGrid_(grid, loc.tab);
+    var d = new Date(now + 9 * 3600 * 1000);
+    var nowMin = d.getUTCHours() * 60 + d.getUTCMinutes();
+    var sent = pushGetObj_(FAR_REMIND_SENT_PROP, null);
+    if (!sent || sent.d !== iso || !sent.k) sent = { d: iso, k: {} };
+    var evs = [], i, e, rule, tm, dep, diff, key;
+    for (i = 0; i < entries.length; i++) {
+      e = entries[i];
+      if (!e || e.cancel || !e.name || !e.time) continue;
+      tm = /^(\d{1,2}):(\d{2})$/.exec(String(e.time));
+      if (!tm) continue;
+      dep = parseInt(tm[1], 10) * 60 + parseInt(tm[2], 10);
+      rule = farRemindRule_(e.route || '');
+      diff = dep - nowMin;
+      if (diff < rule.min - FAR_REMIND_WIN || diff > rule.min + FAR_REMIND_WIN) continue;
+      key = e.veh + '|' + e.time + '|' + normKey(e.name) + '|' + rule.kind;
+      if (sent.k[key]) continue;
+      evs.push({ tab: loc.tab, veh: e.veh, time: e.time, name: e.name, route: e.route || '',
+        kind: rule.kind, key: 'fr|' + iso + '|' + key });
+      sent.k[key] = 1;
+    }
+    if (!evs.length) return { ok: true, n: 0 };
+    pushEmit_(evs);
+    pushSetObj_(FAR_REMIND_SENT_PROP, sent);
+    return { ok: true, n: evs.length, keys: (function () { var o = [], j2; for (j2 = 0; j2 < evs.length; j2++) o.push(evs[j2].kind + ':' + evs[j2].veh + ' ' + evs[j2].name); return o; })() };
+  } catch (err) { return { ok: false, error: String(err) }; }
 }
 
 /* ── 오늘 탭 읽기·비교 ────────────────────────────────────────────────── */
@@ -6286,6 +6464,11 @@ function pushPendingFor_(sub, onlyTest) {
     e = list[i];
     if (Number(e.s) <= seen) continue;
     if (now - Number(e.at || 0) > PUSH_KEEP_MS) continue;
+    /* 출발 전 알림(v45) — 그 차량 담당 직책에만. 시각이 정해진 알림이라 09~18시 밖(아침 이른 출발)에도 보낸다 */
+    if (pushIsRemind_(e)) {
+      if (farRemindAllows_(sub, e.veh)) out.push(e);
+      continue;
+    }
     if (onlyTest && !e.T && !pushIsVret_(e) && e.K !== 'market') continue;      /* 시간 밖에도 차량 복귀·증시 알림은 보낸다 */
     if (e.K === 'market') {
       if (!mktRoleOk_(sub.role)) continue;     /* 증시 알림(v44)은 「대리」 직책에만 */
@@ -6408,7 +6591,10 @@ function pushTick() {
     var nn = 0;
     try { if (typeof noticeLoad === 'function') nn = pushNoticeEmit_(noticeLoad(), false); } catch (errN) { nn = 0; }
     var st = pushGetObj_(PUSH_STATE_PROP, { at: 0, pending: 0 });
-    if ((r && (r.n || r.cancel)) || nn || Number(st.pending)) pushFlush_(false);
+    /* 출발 전 알림(v45) — 오늘 배차 중 출발 N분 전 창에 든 줄을 그 차량 담당 직책에게만 한 번 */
+    var fr = 0;
+    try { var frr = farRemindTick_(); fr = (frr && frr.n) || 0; } catch (errFR) { fr = 0; }
+    if ((r && (r.n || r.cancel)) || nn || fr || Number(st.pending)) pushFlush_(false);
     /* 하루 한 번 — 내일 탭의 파란 장거리 3건 표를 맞춘다(하루 안에서는 캐시로 건너뛴다) */
     try { longTailDaily_({}); } catch (errT) { /* 알림과 무관 */ }
     /* 새벽 5시가 지난 뒤 하루 한 번 — 예약현황의 지난 줄 숨김(04:10 트리거가 놓쳤을 때의 안전망) */
