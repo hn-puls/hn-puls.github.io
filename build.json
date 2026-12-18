@@ -1,6 +1,6 @@
 {
   "build": "2026-12-18 19:53",
   "sw": "hn-puls-shell-v103",
-  "apk": "v2.1.15",
-  "note": "화면 판 — index.html 의 HN_BUILD 와 같아야 한다. 새 화면을 올릴 때 index.html(HN_BUILD·HN_SW)·sw.js(CACHE)·이 파일을 함께 바꾼다. apk 는 배포한 APK 버전(install 안내 페이지가 읽어 표시). v2.1.16 은 android/app/build.gradle.kts 만 올려 두어 빌드 대기 중 — 지니가 publishApks 로 app.apk·admin.apk 를 빌드하면 apk 를 v2.1.16 으로, install.html·install/index.html 의 data-apk-ver 도 v2.1.16 으로 바꾼다. (v103: 기상 알람 무제한·화면 꺼짐 대응·10초/2분/5분 뒤 테스트·개인 복귀 버튼 크기)"
+  "apk": "v2.1.16",
+  "note": "화면 판 — index.html 의 HN_BUILD 와 같아야 한다. 새 화면을 올릴 때 index.html(HN_BUILD·HN_SW)·sw.js(CACHE)·이 파일을 함께 바꾼다. apk 는 배포한 APK 버전(install 안내 페이지가 읽어 표시). v2.1.16 APK 배포 완료(app.apk·admin.apk, versionCode 20). (v103: 기상 알람 무제한·화면 꺼짐 대응·10초/2분/5분 뒤 테스트·개인 복귀 버튼 크기)"
 }
