@@ -47,6 +47,17 @@ object Prefs {
     const val KEY_HOLIDAYS = "holidays"            // "2026-12-25=크리스마스;2027-01-01=신정"
     const val KEY_HOLIDAYS_AT = "holidays_at"      // 마지막으로 공휴일 목록을 **받은** 시각(ms)
 
+    /** ⏰ 3329 박대리 기상 알람 (v2.1.15) — 웹 ds.morning.on.v1 과 동기화 */
+    const val KEY_MORNING_ON = "morning_on"            // Boolean — 없으면 켜짐
+    const val KEY_MORNING_EARLIEST = "morning_earliest" // "2026-12-21=440;2026-12-22=-1" (3329 첫 배차 분)
+    const val KEY_MORNING_LEAVE = "morning_leave"      // "2026-12-22=박대리 연차;…"
+    const val KEY_MORNING_AT = "morning_at"            // 마지막으로 배차·연차를 계산한 시각(ms)
+    const val KEY_MORNING_PDATE = "morning_pdate"      // 예약된 다음 알람 날짜(YYYY-MM-DD)
+    const val KEY_MORNING_PMIN = "morning_pmin"        // 예약된 다음 알람 시각(분) — 380=06:20 · 440=07:20
+    const val KEY_MORNING_PREASON = "morning_preason"  // 예약 사유 문구
+    /** 기상 알람 자료를 새로 계산하는 간격 — 15분 */
+    const val MORNING_EVERY_MS = 15 * 60 * 1000L
+
     /** 📡 연결 끊김 감시 (v2.1.13) — 연속 실패 횟수·끊김 여부·알림 띄움 여부·마지막 성공 시각 */
     const val KEY_NET_FAILS = "net_fails"
     const val KEY_NET_DOWN = "net_down"
@@ -66,14 +77,20 @@ object Prefs {
     fun get(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
-    fun soundId(ctx: Context): Int =
-        get(ctx).getInt(KEY_SOUND, 1).coerceIn(1, 30)
+    /** 알림음 번호 — v2.1.15 부터 0 은 '폰 기본 알림음'(시스템 기본 알림음) */
+    fun soundId(ctx: Context): Int {
+        val v = get(ctx).getInt(KEY_SOUND, 1)
+        return if (v == 0) 0 else v.coerceIn(1, 30)
+    }
 
     /** 복귀 알림 켜짐 여부 — 저장 전(기본)에는 웹처럼 켜짐 */
     fun retNotiOn(ctx: Context): Boolean = get(ctx).getBoolean(KEY_RET_ON, true)
 
-    /** 복귀 알림음 1~30 — 기본 1번(맑은 차임) */
-    fun retSoundId(ctx: Context): Int = get(ctx).getInt(KEY_RET_SND, 1).coerceIn(1, 30)
+    /** 복귀 알림음 0~30 — 0 은 폰 기본 알림음(v2.1.15), 기본 1번(맑은 차임) */
+    fun retSoundId(ctx: Context): Int {
+        val v = get(ctx).getInt(KEY_RET_SND, 1)
+        return if (v == 0) 0 else v.coerceIn(1, 30)
+    }
 
     /** 한국 시간 09:00~18:00 (같은 초 단위까지, 웹앱 sndAlertOk 와 같은 기준) */
     fun inAlertWindow(now: ZonedDateTime = ZonedDateTime.now(KST)): Boolean {
@@ -97,6 +114,88 @@ object Prefs {
     fun saveHolidays(p: SharedPreferences, map: Map<String, String>, at: Long = System.currentTimeMillis()) {
         if (map.isEmpty()) return
         p.edit().putString(KEY_HOLIDAYS, SleepPolicy.encodeHolidays(map)).putLong(KEY_HOLIDAYS_AT, at).apply()
+    }
+
+    // ── ⏰ 3329 기상 알람 자료 (v2.1.15) ────────────────────────────────────
+    fun morningOn(ctx: Context): Boolean = get(ctx).getBoolean(KEY_MORNING_ON, true)
+
+    /** 배차·연차 자료를 다시 계산해야 하는가 — 15분이 지났거나, 아직 한 번도 못 했거나, 시계가 거꾸로 갔거나 */
+    fun morningDue(p: SharedPreferences, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val at = p.getLong(KEY_MORNING_AT, 0L)
+        if (at <= 0L || nowMs < at || (nowMs - at) >= MORNING_EVERY_MS) return true
+        return false
+    }
+
+    /** 날짜(YYYY-MM-DD) 목록 글자 "d=n;d=n" 읽기 */
+    private fun parseDayInts(text: String?): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        val t = (text ?: "").trim()
+        if (t.isEmpty()) return out
+        for (part in t.split(';')) {
+            val line = part.trim()
+            if (line.isEmpty()) continue
+            val eq = line.indexOf('=')
+            if (eq <= 0) continue
+            val d = line.substring(0, eq).trim()
+            if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(d)) continue
+            val n = line.substring(eq + 1).trim().toIntOrNull() ?: -1
+            out[d] = n
+        }
+        return out
+    }
+
+    fun morningEarliest(p: SharedPreferences): Map<String, Int> =
+        parseDayInts(p.getString(KEY_MORNING_EARLIEST, null))
+
+    fun encodeMorningEarliest(map: Map<String, Int>): String {
+        val keys = map.keys.filter { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) }.sorted()
+        val sb = StringBuilder()
+        for (k in keys) {
+            if (sb.isNotEmpty()) sb.append(';')
+            sb.append(k).append('=').append(map[k] ?: -1)
+        }
+        return sb.toString()
+    }
+
+    /** 그 날 3329/박대리 연차인 날짜(YYYY-MM-DD) 집합 */
+    fun morningLeave(p: SharedPreferences): Set<String> = morningLeaveLabels(p).keys
+
+    fun morningLeaveLabels(p: SharedPreferences): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val t = p.getString(KEY_MORNING_LEAVE, null).orEmpty().trim()
+        if (t.isEmpty()) return out
+        for (part in t.split(';')) {
+            val line = part.trim()
+            if (line.isEmpty()) continue
+            val eq = line.indexOf('=')
+            val d = (if (eq >= 0) line.substring(0, eq) else line).trim()
+            if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(d)) continue
+            val name = (if (eq >= 0) line.substring(eq + 1) else "").replace(";", " ").replace("=", " ").trim()
+            out[d] = name.ifEmpty { "박대리 연차" }
+        }
+        return out
+    }
+
+    /** 새로 받은 날짜별 3329 첫 배차·연차를 지난번 것에 합쳐 담는다(같은 날짜는 새 값이 이긴다) */
+    fun saveMorningData(p: SharedPreferences, earliest: Map<String, Int>, leave: Map<String, String>) {
+        val en = HashMap(morningEarliest(p))
+        for ((k, v) in earliest) if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(k)) en[k] = v
+        val lv = HashMap(morningLeaveLabels(p))
+        for ((k, v) in leave) if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(k)) lv[k] = v
+        val sb = StringBuilder()
+        for (k in lv.keys.sorted()) {
+            if (sb.isNotEmpty()) sb.append(';')
+            sb.append(k).append('=').append((lv[k] ?: "").replace(";", " ").replace("=", " ").trim())
+        }
+        p.edit()
+            .putString(KEY_MORNING_EARLIEST, encodeMorningEarliest(en))
+            .putString(KEY_MORNING_LEAVE, sb.toString())
+            .apply()
+    }
+
+    /** 이번 계산 시도를 기록한다 — 실패해도 15분 안에 다시 두드리지 않는다 */
+    fun markMorningTry(p: SharedPreferences, nowMs: Long = System.currentTimeMillis()) {
+        p.edit().putLong(KEY_MORNING_AT, nowMs).apply()
     }
 
     /** 이 기기의 고유 ID — 처음 한 번 만들고 계속 쓴다(앱 서비스와 웹 화면이 같은 값을 본다) */

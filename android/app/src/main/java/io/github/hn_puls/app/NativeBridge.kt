@@ -56,7 +56,8 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         try {
             val a = (auth ?: "").trim().lowercase()
             val r = (role ?: "").trim()
-            val s = soundId?.toIntOrNull()?.coerceIn(1, 30) ?: 1
+            /* v2.1.15 — 0 은 '폰 기본 알림음' */
+            val s = soundId?.trim()?.toIntOrNull()?.let { if (it == 0) 0 else it.coerceIn(1, 30) } ?: 1
             val v = ver?.toIntOrNull() ?: 0
             val p = Prefs.get(act)
             val oldAuth = p.getString(Prefs.KEY_AUTH, "").orEmpty()
@@ -100,6 +101,23 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         } catch (e: Exception) {}
     }
 
+    /** ⏰ 3329 박대리 기상 알람 설정·계산한 다음 알람 동기화 (v2.1.15) — 웹 ds.morning.on.v1 과 같은 값.
+     *  on: '1'/'0' · nextDate: 'YYYY-MM-DD' · nextTime: '06:20'/'07:20' · reason: 사유 문구.
+     *  대리 직책이 아니거나 꺼져 있으면 예약을 즉시 취소한다. */
+    @JavascriptInterface
+    fun syncMorningAlarm(on: String?, nextDate: String?, nextTime: String?, reason: String?) {
+        try {
+            val v = (on ?: "").trim().lowercase()
+            val isOn = !(v == "0" || v == "false" || v == "off" || v.isEmpty())
+            Prefs.get(act).edit().putBoolean(Prefs.KEY_MORNING_ON, isOn).apply()
+            val ctx = act.applicationContext
+            val date = (nextDate ?: "").trim()
+            val time = (nextTime ?: "").trim()
+            val rs = (reason ?: "").trim()
+            act.runOnUiThread { MorningAlarmManager.applyWebPlan(ctx, isOn, date, time, rs) }
+        } catch (e: Exception) {}
+    }
+
     /** 내가 방금 누른 복귀 차량 — 이 기기 백그라운드 감시가 그 차 알림을 2분 건너뛴다 */
     @JavascriptInterface
     fun noteReturnTap(veh: String?) {
@@ -117,8 +135,26 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
     @JavascriptInterface
     fun playPreview(soundId: String?) {
         try {
-            val s = soundId?.toIntOrNull()?.coerceIn(1, 30) ?: 1
+            /* v2.1.15 — 0 은 '폰 기본 알림음' */
+            val s = soundId?.trim()?.toIntOrNull()?.let { if (it == 0) 0 else it.coerceIn(1, 30) } ?: 1
             SoundAlert.preview(act.applicationContext, s)
+        } catch (e: Exception) {}
+    }
+
+    /** 📳 미리듣기 진동 (v2.1.15) — 구형 Android WebView(Android 10 등)는 navigator.vibrate 를 무시하므로
+     *  네이티브 Vibrator 로 같은 패턴을 직접 울린다. pattern 은 '0,700,300,…' ms 목록(빈 값이면 0.7초×3). */
+    @JavascriptInterface
+    fun vibratePattern(pattern: String?) {
+        try {
+            val v = (pattern ?: "").trim()
+            var arr: LongArray = SoundAlert.PREVIEW_VIBE
+            if (v.isNotEmpty()) {
+                val parts = v.split(',').mapNotNull { it.trim().toLongOrNull() }
+                if (parts.isNotEmpty() && parts.size <= 64 && parts.all { it >= 0 && it <= 60_000L }) {
+                    arr = parts.toLongArray()
+                }
+            }
+            SoundAlert.vibrate(act.applicationContext, arr)
         } catch (e: Exception) {}
     }
 

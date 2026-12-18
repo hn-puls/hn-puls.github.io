@@ -13,6 +13,8 @@ class BootReceiver : BroadcastReceiver() {
             val p = Prefs.get(context)
             val auth = p.getString(Prefs.KEY_AUTH, "").orEmpty()
             if (auth.isNotEmpty() && Prefs.notifGranted(context)) DispatchMonitorService.start(context)
+            /* v2.1.15 — 재부팅·업데이트 뒤에도 3329 기상 알람 예약을 되살린다 */
+            try { MorningAlarmManager.reschedule(context) } catch (e2: Exception) {}
         } catch (e: Exception) {}
     }
 }

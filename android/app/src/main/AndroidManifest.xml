@@ -9,6 +9,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- v2.1.15 — 3329 박대리 기상 알람: 정확 알람(알람 시계 등급) · 잠금화면 전체화면 · 소리 재생 FGS -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
     <!-- 음성 알림(21~30번) — 안드로이드 11+ 에서 TTS 엔진을 찾으려면 이 질의가 필요하다 -->
     <queries>
         <intent>
@@ -45,6 +51,25 @@
             android:name=".DispatchMonitorService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- v2.1.15 — 3329 박대리 기상 알람 (Foreground Service · 소리·진동 반복 · 알람 해제까지 최대 60분) -->
+        <service
+            android:name=".MorningAlarmService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".MorningAlarmReceiver"
+            android:exported="false" />
+
+        <activity
+            android:name=".MorningAlarmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/AppTheme" />
 
         <receiver
             android:name=".BootReceiver"

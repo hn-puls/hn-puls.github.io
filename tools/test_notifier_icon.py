@@ -62,9 +62,9 @@ icon = read(icon_path)
 test = read(test_path)
 gradle = read(os.path.join(APP, "build.gradle.kts"))
 
-# ── 2. 알림 6가지가 모두 큰 아이콘을 넣는가 ─────────────────────────────
+# ── 2. 알림 8가지(v2.1.15 기상 알람 추가)가 모두 큰 아이콘을 넣는가 ─────────────
 builders = notifier.split("NotificationCompat.Builder(")[1:]
-check(len(builders) == 7, "알림 생성 7가지 (찾은 수 %d)" % len(builders))
+check(len(builders) == 8, "알림 생성 8가지 (찾은 수 %d)" % len(builders))
 for i, seg in enumerate(builders, 1):
     chain = seg.split(".build()")[0]
     check(".largeAppIcon(ctx)" in chain, "알림 %d번: largeAppIcon 있음" % i)
@@ -365,8 +365,8 @@ check("class AdaptiveFitTest" in test, "AdaptiveFitTest 클래스")
 # ── 8. 버전 ────────────────────────────────────────────────────────────
 vc = re.search(r"versionCode\s*=\s*(\d+)", gradle)
 vn = re.search(r'versionName\s*=\s*"([\d.]+)"', gradle)
-check(vc is not None and int(vc.group(1)) == 18, "versionCode 18 (찾은 값 %s)" % (vc.group(1) if vc else "없음"))
-check(vn is not None and vn.group(1) == "2.1.14", "versionName 2.1.14 (찾은 값 %s)" % (vn.group(1) if vn else "없음"))
+check(vc is not None and int(vc.group(1)) == 19, "versionCode 19 (찾은 값 %s)" % (vc.group(1) if vc else "없음"))
+check(vn is not None and vn.group(1) == "2.1.15", "versionName 2.1.15 (찾은 값 %s)" % (vn.group(1) if vn else "없음"))
 # 갈래가 버전을 따로 정하지 않는다(두 APK 는 늘 같은 버전)
 def flavor_block(text, fl):
     """`create("<갈래>") { ... }` 블록만 떼어 낸다(중괄호 짝 세기)."""

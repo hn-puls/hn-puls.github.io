@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- v2.1.15 — 3329 박대리 기상 알람 전체화면(잠금 화면 위) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="28dp">
+
+    <TextView
+        android:id="@+id/morningTime"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="06:20"
+        android:textColor="@color/gate_title"
+        android:textSize="64sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/morningReason"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center"
+        android:text="3329 박대리 기상 알람"
+        android:textColor="@color/gate_msg"
+        android:textSize="17sp" />
+
+    <Button
+        android:id="@+id/morningDismiss"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:layout_marginTop="36dp"
+        android:backgroundTint="@color/brand"
+        android:text="알람 해제"
+        android:textColor="#FFFFFF"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+</LinearLayout>

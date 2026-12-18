@@ -1,3 +1,34 @@
+## v103 (2026-12-18 18:45) — **3329 박대리 전용 기상 알람 · 08:00 미국장 알림 정시 깨우기 · 증시 전용 제목(📉 증시 하락) · 폰 기본 알림음 · 미리듣기 진입 네이티브 진동 · 개인 복귀 버튼/접속자 칩 크기 (앱 v2.1.15)** (웹 sw v100→**v101** · 화면 2026-12-18 18:45 · Apps Script 변경 없음 · APK v2.1.15 빌드 대기)
+
+사용자 직접 지시: "3329 대리전용 알람 모드 가능해? … (화요일은 무조건 6시20분 … 1월달과 8월달은 방학이라 … 7시20분 … 9시 일정이 있으면 7시20분 … 일정이 없으면 무조건 7시20분 … 박대리 연차이거나 공휴일 토요일 일요일 알람금지) (박대리만 알람기능칸 밑에다 만들어 ^^)" · "3329 박대리 전용으로 주식보고 알람기능 추가" · "개인복귀버튼은 옆에 차량 메모랑 크기 같게해라" · "접속자 이미지는 작게 만들어 6명다들어오면 안보이잖아" · "알림음 설정은 핸드폰 기본 벨소리 사용가능하게해" · 갤럭시 노트9(Android 10) 알림음 미리듣기 진동 미작동 제보 · **"박대리만 보이게해라"**
+
+### 1) 3329 박대리 전용 기상 알람 (`index.html` · Android `MorningAlarmRule/Manager/Service/Receiver/Activity.kt` · `SheetCalendar.kt`)
+- **설정 줄**: 설정 시트 알림 칸(복귀 알림음) 바로 아래 `#set_morning` 「3329 기상 알람」 — **`roleNow() === '대리'` 일 때만 `morningSync()` 가 `show()`** 로 보여 주고, 다른 직책(관리자·김주임·위주임·팀장·관제용 등)은 `hidden`(기본 hidden). ON/OFF(`ds.morning.on.v1`, 기본 켜짐) + 내일 기준 미리보기 — `12/21(월) 07:20 · 일정 없음` · `12/22(화) 06:20 · 화요일` · `12/19(토) 알람 꺼짐 · 주말` · `12/22(화) 알람 꺼짐 · 박대리 연차`(꺼지는 날이면 그다음 실제 알람 줄 `다음 알람 12/21(월) 07:20 · 일정 없음` 도 함께).
+- **규칙(웹 `morningRuleFor` = Kotlin `MorningAlarmRule.evaluate`)**: 금지 = 토·일·공휴일(M.holidays/HOLIDAYS)·그 날 3329/박대리 연차. **06:20** = 화요일(1월·8월 방학 제외) 또는 그 날 3329 첫 배차(취소 제외)가 08:59 이하(08:00~08:59·8시 이전 포함). **07:20** = 그 밖(09:00 이후 첫 배차·배차 없음·1·8월 화요일 → 방학 화요일 사유 표시).
+- **동기화**: `hnNativeSync`·`finishLoad`·토글 때 `HnNative.syncMorningAlarm(on, date, time, reason)` — 대리 아니거나 꺼짐이면 `'0'`(예약 즉시 취소).
+- **네이티브 예약**: `MorningAlarmManager` 가 `AlarmManager.setAlarmClock`(정확 알람)으로 예약, Android 12+ `canScheduleExactAlarms()` 없거나 실패 시 `setExactAndAllowWhileIdle` → `setAndAllowWhileIdle` 폴백. 매니페스트에 `SCHEDULE_EXACT_ALARM`·`USE_EXACT_ALARM`·`USE_FULL_SCREEN_INTENT`·`FOREGROUND_SERVICE_MEDIA_PLAYBACK` 추가. `MorningAlarmReceiver` → `MorningAlarmService`(Foreground Service `mediaPlayback`, 채널 `hn_puls_alarm_v1` IMPORTANCE_HIGH, 전체화면 `MorningAlarmActivity` + **「알람 해제」 액션 버튼**, `RingtoneManager.TYPE_ALARM` MediaPlayer 반복 + 진동 반복, **최대 60분(1시간)** 뒤 자동 정지, 해제 시 정지·다음 알람 재예약). `BootReceiver`·`MainActivity` onCreate/onResume 에서 캐시로 재예약.
+- **자동 재예약**: `DispatchMonitorService` 가 근무시간 `tabs`/`read` 조회 때마다(15분 한도 `Prefs.morningDue`) 그 날짜 배차 탭(3329 첫 배차) + 그 달 달력 탭(`SheetCalendar.parseDays`/`leaveOn` — 박대리/3329 연차)을 읽어 다음 알람 계산·예약. 앱 복귀 시엔 웹이 불러 준 계산값을 `applyWebPlan` 으로 즉시 반영.
+
+### 2) 08:00 정시 미국장 알림 깨우기 · 증시 전용 제목 (`DispatchMonitorService.kt` · `Notifier.kt` · `NoticeRule.kt` · `MorningAlarmRule.kt`)
+- **절전 예외**: `SleepPolicy` 절전 중이어도 **대리 기기는 매일 08:00~08:10 KST** 창에서 `?action=notice` 를 1회 확인(`MorningAlarmRule.usNoticeAllowed`), 그 전에는 `usSleepDelayMs` 로 절전 확인 지연을 08:00 까지 당김. `processNotice` 는 같은 창에서 증시 글(`📉 …`)이면 알림 시간(09~18시) 밖이어도 게시. 토요일 08:00(금요일 미국장)도 포함.
+- **전용 제목**: `NoticeRule.isMarket/titleBody` — 서버 문구가 `📉 코스피 …` / `📉 간밤 미국장 …` 이면 `Notifier.postNotice` 제목을 `📢 공지사항` 대신 **`📉 증시 하락`** 으로.
+
+### 3) 알림음 '폰 기본 알림음'(id 0) · 미리듣기 네이티브 진동 (v2.1.15)
+- **웹**: `SND_LIST` 맨 앞 `{id:0, name:'폰 기본 알림음'}` · `#set_snd_sel` option value 0 · `sndIsDefault()/sndId/sndSet/sndName/sndPlay/sndPreviewPlay/vretSndId/vretSndSet/sndSync/vretSync` 모두 0 허용(기존 1~30 그대로). 0 이면 자체 합성음(`sndPlay`)을 끄고 OS 알림음(`silent:false`)에 맡김, 미리듣기는 앱이면 `playPreview('0')` 로 네이티브 기본음을 재생.
+- **Android**: `SoundAlert.defaultToneUri()` = `RingtoneManager.getDefaultUri(TYPE_NOTIFICATION)` (없으면 `TYPE_RINGTONE`) · `playDefaultTone`(USAGE_NOTIFICATION) — `preview(0)`/`alert(0)` 에서 재생. `Prefs.soundId/retSoundId`·`NativeBridge.syncAuth/playPreview` 가 0 을 받아들임. `Notifier` 채널은 무음 리소스 유지(기본음과 겹침 없음).
+- **미리듣기 진동(노트9 Android 10)**: `NativeBridge.vibratePattern(pattern)` 추가(`SoundAlert.vibrate`), `index.html` `hnVibrate(pattern)` — `HnNative.vibratePattern` 이 있으면 네이티브 Vibrator 로 먼저 울리고, 없으면 `navigator.vibrate` 폴백. `sndPreviewPlay`·`sndVibeLong_`·`netAlert_` 가 `hnVibrate` 사용. `SoundAlert.preview` 의 중복 진동 제거(웹이 울림).
+
+### 4) 화면 수정 (v101)
+- **개인 복귀 버튼 = 차량 메모 크기**: `.vretbar:not(.multi) .vretb` 를 `.vchip` 과 같은 높이·글씨·패딩·굵기로 고정(기본 1.9rem·.62rem 패딩·.78rem·650, ≤430px 28px·3px·min(.64rem,10.2px), ≤369px 2px·min(.6rem,9.8px)). 관리자용 다대 축소(.multi)와 분리.
+- **상단 접속자 칩 컴팩트**: `.pchip` .72→**.56rem**·패딩 .16/.28rem·radius .34rem, `.plb` .58rem, `.pres .plist` 가로스크롤 → **flex-wrap:wrap**(overflow visible) — 390px에서 6명이 한 줄에 모두 들어가고 날씨 배지와 겹침 0(8명이면 2줄로 접힘).
+
+### 5) 버전·시험·검증
+- `android/app/build.gradle.kts` **versionName 2.1.15 / versionCode 19**. 웹 sw v101 · build 2026-12-18 18:45.
+- **Kotlin 실제 컴파일·실행**(JDK17 + kotlinc 2.0.21 + 안드로이드 스텁, `tmpwork/morningcheck`): 신규 `MorningAlarmRuleTest` **10/10** 포함 기존 규칙 시험 10개 클래스 **60/60 통과**. 수정·신규 Android 소스(`MorningAlarm*`·`NoticeRule`·`SheetCalendar`·`Prefs`·`Notifier`·`DispatchMonitorService`·`NativeBridge`·`MainActivity`·`BootReceiver`) 스텁 컴파일 오류 0.
+- **Python 전체 27개 스위트 통과 / 실패 0** — 신규 `tools/test_morning_alarm.py` **93항목**(웹 규칙·미리보기·대리 전용 숨김·syncMorningAlarm·vibratePattern·기본 알림음·Android 정적 검증·CSS), `test_notifier_icon` 알림 8가지로 갱신(356항목 0 실패), `test_notif_gate`·`test_v39_web` 버전 갱신.
+- **Playwright 390px 로컬 검증 28 통과 / 0 실패**(`tmpwork/morningcheck/verify_v101.py`): 대리 — 차량 메모·복귀 버튼 높이 28/28·글씨 10.2px·패딩 동일(360px도 동일), 6명 접속 칩 전부 보임·날씨 겹침 0(8명 wrap 확인), 설정 3329 기상 알람 보임(미리보기 `12/19(토) 알람 꺼짐 · 주말` + `다음 알람 12/21(월) 07:20 · 일정 없음`), 관리자·김주임·위주임·팀장·관제용은 `hidden`·높이 0. 스크린샷 `/workspace/downloads/`: `v101-daeri-vret-btn-390.png` · `v101-6online-390.png` · `v101-daeri-morning-setting-390.png`.
+- **미검증**: APK 실제 빌드·실기기(알람 울림·08:00 깨우기·기본 알림음)는 Android SDK 부재로 못 했습니다 — 지니 쪽 `gradle publishApks` 로 v2.1.15 빌드 후 확인 필요.
+
 ## v102 (2026-12-18 18:23) — **뒤로 가기 버튼 → 열린 창(시트)만 닫기 — 앱 종료 대신 맨 위 시트 하나씩** (커밋 `d263d37` · 웹 sw v99→**v100** · 화면 2026-12-18 18:23 · Apps Script·TV 변경 없음 · APK 재빌드 불필요)
 
 사용자 직접 지시: "사진속 상태에서 뒤로가기버튼 누르면 앱이 사라진다 / 그러지말고 뒤로가기 버튼 누르면 탭이 사라지는 기능으로 바꿔라" (첨부 사진: 배차 이용자 상세 바텀시트 `김준상` 열림 상태)

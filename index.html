@@ -87,7 +87,8 @@ svg{display:block}
 .hdrow.hdact2{height:auto;min-height:2.5rem;padding-top:.06rem;padding-bottom:.1rem;gap:.5rem;align-items:center}
 .hact2{flex:0 0 auto;display:flex;align-items:center;gap:.14rem;margin-left:auto}
 /* 맨 위 접속 중 닉네임 — 초록 점 + '접속 중 N' + 닉네임 칩(가로로 넘치면 칩만 옆으로 스크롤) */
-.topbar{display:flex;align-items:center;gap:.5rem;padding:.14rem .75rem .2rem;min-width:0}
+/* v2.1.15 — 접속자 칩을 작게 줄이고 줄바꿈(2줄)으로 6명 이상도 날씨 배지와 겹침 없이 다 보이게 */
+.topbar{display:flex;align-items:center;gap:.34rem;padding:.1rem .75rem .16rem;min-width:0}
 .topbar .pres{flex:1 1 auto;min-width:0;padding:0}
 .topbar .wx{flex:0 0 auto;margin-left:auto}
 /* 다른 직원이 입력 중(v33) — 헤더 아래 얇은 한 줄. 레이아웃을 밀지 않게 헤더 안에 둔다 */
@@ -105,23 +106,23 @@ svg{display:block}
 html[data-theme="dark"] .editbar{background:linear-gradient(180deg,rgba(240,160,20,.14),rgba(240,160,20,.07));border-color:rgba(240,180,60,.26);color:#F2C879}
 html[data-theme="dark"] .editbar .ebd{color:#C9A55B}
 @media (prefers-reduced-motion: reduce){.editbar{animation:none}}
-.pres{display:flex;align-items:center;gap:.34rem;padding:.14rem .75rem .2rem;min-width:0}
-.pres .pdot{flex:0 0 auto;width:.44rem;height:.44rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2.5px rgba(18,183,106,.15)}
-html[data-theme="dark"] .pres .pdot{box-shadow:0 0 0 2.5px rgba(57,217,138,.18)}
-.pres .plb{flex:0 0 auto;font-size:.68rem;font-weight:700;color:var(--t3);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.pres{display:flex;align-items:center;gap:.24rem;padding:.1rem .75rem .16rem;min-width:0}
+.pres .pdot{flex:0 0 auto;width:.34rem;height:.34rem;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px rgba(18,183,106,.15)}
+html[data-theme="dark"] .pres .pdot{box-shadow:0 0 0 2px rgba(57,217,138,.18)}
+.pres .plb{flex:0 0 auto;font-size:.58rem;font-weight:700;color:var(--t3);letter-spacing:-.01em;white-space:nowrap;font-variant-numeric:tabular-nums}
 .pres .plb b{font-weight:700;color:var(--t2)}
+/* v2.1.15 — 한 줄 가로 스크롤 대신 작은 칩을 여러 줄로 접어 6명 이상도 전부 한눈에 보이게(날씨 배지와 겹침 0) */
 .pres .plist{
-  flex:1 1 auto;display:flex;align-items:center;gap:.24rem;min-width:0;
-  overflow-x:auto;overflow-y:hidden;white-space:nowrap;
-  -webkit-overflow-scrolling:touch;scrollbar-width:none;
+  flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:center;gap:.14rem .16rem;min-width:0;
+  overflow:visible;white-space:normal;scrollbar-width:none;
 }
 .pres .plist::-webkit-scrollbar{display:none}
-.pchip{flex:0 0 auto;font-size:.72rem;font-weight:600;line-height:1;color:var(--t2);background:var(--fill);border-radius:.44rem;padding:.26rem .36rem;letter-spacing:-.01em}
+.pchip{flex:0 0 auto;font-size:.56rem;font-weight:650;line-height:1.05;color:var(--t2);background:var(--fill);border-radius:.34rem;padding:.16rem .28rem;letter-spacing:-.02em;white-space:nowrap;max-width:100%}
 .pchip.me{color:var(--acc);background:var(--acc-weak);font-weight:700}
-.pchip.me i{font-style:normal;font-size:.62rem;font-weight:600;opacity:.72;margin-left:.1rem}
+.pchip.me i{font-style:normal;font-size:.5rem;font-weight:600;opacity:.72;margin-left:.08rem}
 /* 관리자 상단 표시 — 관리자에게만 보이는 '관리자 모드' (직원 화면에는 관리자가 뜨지 않는다) */
-.pres .pdot.adm{background:var(--v4);box-shadow:0 0 0 2.5px rgba(122,90,248,.16)}
-.pchip.admin{color:#fff;background:linear-gradient(180deg,#8B6CFF,#6B4BE0);font-weight:700;padding:.28rem .5rem;box-shadow:0 3px 10px rgba(107,75,224,.26)}
+.pres .pdot.adm{background:var(--v4);box-shadow:0 0 0 2px rgba(122,90,248,.16)}
+.pchip.admin{color:#fff;background:linear-gradient(180deg,#8B6CFF,#6B4BE0);font-weight:700;padding:.16rem .32rem;box-shadow:0 2px 6px rgba(107,75,224,.24)}
 .hd-l{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:.4rem;overflow:hidden}
 .ttl{margin:0;font-size:clamp(.92rem,4.1vw,1.24rem);font-weight:700;letter-spacing:-.032em;line-height:1.12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .ttl .yr{font-size:.76em;font-weight:600;color:var(--t3);margin-right:.12rem;letter-spacing:-.02em}
@@ -975,6 +976,9 @@ html[data-theme="dark"] .notibar>button{box-shadow:0 2px 8px rgba(0,0,0,.34)}
 .vretb:active{background:var(--fill)}
 .vretb .vri{flex:0 0 auto;width:.34rem;height:.34rem;border-radius:50%;background:#C9D2DE}
 .vretb b{font-weight:800;font-variant-numeric:tabular-nums}
+/* v2.1.15 — 일반 직원 개인 복귀 버튼(한 대, .vretbar:not(.multi))은 옆 차량 메모(.vchip)와 높이·글씨·패딩·굵기까지 같게.
+   (관리자 4대 한 줄용 축소는 .vretbar.multi .vretb 에만 적용한다) */
+.vretbar:not(.multi) .vretb{height:1.9rem;padding:0 .62rem;gap:.3rem;border-radius:.62rem;font-size:.78rem;font-weight:650}
 /* 복귀중 — TV 띠와 같은 금빛(#FFF9E8 · #E9B01F · #6A4200) */
 .vretb.on{background:linear-gradient(180deg,#FFF9E8,#FDEFC6);border-color:#E9B01F;color:#6A4200;
   box-shadow:0 1px 2px rgba(201,148,19,.18)}
@@ -1024,6 +1028,7 @@ html[data-theme="dark"] .vretbn-w{border-left-color:rgba(242,200,121,.45)}
   .vretbar{gap:2px;flex-wrap:wrap}
   .vretb{height:28px;border-radius:9px;flex:0 0 auto;padding:0 3px;gap:2px;font-size:min(.64rem,10.2px)}
   .vretbar.multi .vretb{padding:0 3px;gap:2px;font-size:min(.64rem,10.2px)}
+  .vretbar:not(.multi) .vretb{height:28px;padding:0 3px;gap:2px;border-radius:9px;font-size:min(.64rem,10.2px);font-weight:650}
   .vretb .vri{width:3px;height:3px}
   .vretbn{padding:.55rem .7rem;gap:.45rem;font-size:1.08rem;border-radius:.72rem}
   .vretbn-ic{width:.62rem;height:.62rem}
@@ -1039,6 +1044,7 @@ html[data-theme="dark"] .vretbn-w{border-left-color:rgba(242,200,121,.45)}
   .vchip svg{width:11px;height:11px}
   .vretb{padding:0 2px;font-size:min(.6rem,9.8px)}
   .vretbar.multi .vretb{padding:0 2px;font-size:min(.6rem,9.8px)}
+  .vretbar:not(.multi) .vretb{padding:0 2px;gap:2px;font-size:min(.6rem,9.8px)}
   .vretb .vri{width:3px;height:3px}
   .vretbn{padding:.5rem .6rem;gap:.4rem;font-size:1rem}
 }
@@ -1719,6 +1725,7 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
     <div><div class="sl">알림음</div><div class="sd" id="set_snd_st">배차 알림이 울릴 때 나는 소리</div></div>
     <div class="sndfw">
       <select id="set_snd_sel" aria-label="알림음 고르기">
+        <option value="0">폰 기본 알림음</option>
         <option value="1">1. 맑은 차임</option>
         <option value="2">2. 딩동 2음</option>
         <option value="3">3. 부드러운 벨</option>
@@ -1766,6 +1773,12 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
       <select id="set_vret_snd_sel" aria-label="복귀 알림음 고르기"></select>
       <button class="chip" data-act="vretsnd">듣기</button>
     </div>
+  </div>
+
+  <!-- 3329 박대리 전용 기상 알람 (v2.1.15) — '대리' 직책에게만 보인다(알림 칸 바로 아래) -->
+  <div class="setrow" id="set_morning" hidden>
+    <div><div class="sl">3329 기상 알람</div><div class="sd" id="set_morning_st">—</div><div class="sd" id="set_morning_next" hidden></div></div>
+    <button class="chip" id="set_morning_btn" data-act="morning">켜짐</button>
   </div>
 
   <!-- 알람 재생 진단 (앱에서만) — 내장 알람 파일·마지막 오류를 그대로 보여 준다 -->
@@ -3562,6 +3575,7 @@ function hnNativeSync() {
       n.syncAuth(authToken() || '', roleNow() || '', String(sndGet()), String(authVer() || 0));
     }
     hnNativeRetSync(n);              /* 복귀 알림 켜짐/꺼짐·복귀 알림음도 함께 넘긴다(v2.1.5) */
+    hnNativeMorningSync(n);          /* 3329 기상 알람 켜짐/꺼짐·계산한 다음 알람(v2.1.15) */
     return true;
   } catch (e) { return false; }
 }
@@ -4042,7 +4056,7 @@ function renderNetBar() {
 }
 function netAlert_() {
   try { toast('연결이 끊겼습니다 · 최신 배차표를 받지 못했습니다'); } catch (e) {}
-  try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate([300, 120, 300]); } catch (e2) {}
+  try { hnVibrate([300, 120, 300]); } catch (e2) {}
 }
 function netGood_() {
   var was = (NET.ok === false);
@@ -4320,6 +4334,7 @@ function finishLoad() {
   if (LOADERR.total > 0 && LOADERR.failed >= LOADERR.total) { NET.fails = Math.max(NET.fails, 2); NET.lastCnt = 0; netBad_('load'); }
   if (!S.date || (S.date && !M.byId[S.date] && !PROBED[S.date])) S.date = defaultDate();
   renderAll();
+  try { morningSync(); } catch (eM) {}     /* 3329 기상 알람 — 새로 읽은 내일 배차·연차로 다시 계산해 APK 에 넘긴다 */
 }
 
 function rebuild() {
@@ -9125,9 +9140,10 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 18:23';
-var HN_SW = 'hn-puls-shell-v100';
+var HN_BUILD = '2026-12-18 18:45';
+var HN_SW = 'hn-puls-shell-v101';
 var SND_LIST = [
+  { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
   { id: 3, name: '부드러운 벨' },
@@ -9330,19 +9346,24 @@ function sndCueWav_(v, times) {
 }
 
 function sndOk(id) { var v = parseInt(id, 10); return (v >= 1 && v <= SND_MAX) ? v : 0; }
+/* v2.1.15 — '0' 은 핸드폰 기본 알림음(시스템 기본음). 다른 값은 1~30, 모르면 1 */
+function sndIsDefault(id) { return String(id == null ? '' : id).trim() === '0'; }
 function sndId() {
-  var v = 0;
-  try { v = sndOk(localStorage.getItem(LS_SND)); } catch (e) { v = 0; }
+  var raw = null;
+  try { raw = localStorage.getItem(LS_SND); } catch (e) { raw = null; }
+  if (sndIsDefault(raw)) return 0;
+  var v = sndOk(raw);
   return v || 1;
 }
 function sndSet(id) {
-  var v = sndOk(id) || 1;
+  var v = sndIsDefault(id) ? 0 : (sndOk(id) || 1);
   SND.id = v;
   try { localStorage.setItem(LS_SND, String(v)); } catch (e) {}
   hnNativeSync();                    /* 네이티브 알림 서비스의 알림음 번호도 함께 바꾼다 */
   return v;
 }
 function sndName(id) {
+  if (sndIsDefault(id)) return '폰 기본 알림음';
   var v = sndOk(id) || 1, i;
   for (i = 0; i < SND_LIST.length; i++) if (SND_LIST[i].id === v) return SND_LIST[i].name;
   return '';
@@ -9489,16 +9510,29 @@ function sndLong_(c, t0, v) {
   sndSeq_(c, t0, q);
   return q.length;
 }
-/* 알림음이 울릴 때 진동도 0.7초 × 3회(쉼 0.3초) 패턴으로 함께 — v2.1.6 지시. 무음 모드는 폰(OS)이 막는다 */
-function sndVibeLong_() {
+/* 설정 미리듣기·알림 진동 — 앱(WebView)에서는 네이티브 Vibrator(HnNative.vibratePattern) 를 먼저 쓰고,
+   브라우저에서는 지금처럼 navigator.vibrate 로 폴백한다(v2.1.15). 구형 Android WebView(Android 10 등)는
+   navigator.vibrate 를 무시하므로 노트9에서도 네이티브 진동이 확실히 울린다. */
+function hnVibrate(pattern) {
+  var arr = (pattern && pattern.length) ? pattern : [0, 700, 300, 700, 300, 700];
+  var n = hnNative();
+  if (n && typeof n.vibratePattern === 'function') {
+    try { n.vibratePattern(arr.join(',')); return true; } catch (e) {}
+  }
   try {
     if (typeof navigator !== 'undefined' && navigator && typeof navigator.vibrate === 'function') {
-      navigator.vibrate([0, 700, 300, 700, 300, 700]);
+      return !!navigator.vibrate(arr);
     }
-  } catch (e) {}
+  } catch (e2) {}
+  return false;
+}
+/* 알림음이 울릴 때 진동도 0.7초 × 3회(쉼 0.3초) 패턴으로 함께 — v2.1.6 지시. 무음 모드는 폰(OS)이 막는다 */
+function sndVibeLong_() {
+  hnVibrate([0, 700, 300, 700, 300, 700]);
 }
 /* 20가지 소리 + 3초 알람 10가지 — 하나하나 다른 세기·음높이·길이로 구분된다(21~30은 snd/v21~30.mp3) */
 function sndPlay(id, text) {
+  if (sndIsDefault(id)) return true;     /* v2.1.15 — 폰 기본 알림음: 자체 합성음은 끄고 시스템 알림음(silent:false)에 맡긴다 */
   var v = sndOk(id) || 1, c, t0;
   if (sndVoice(v)) return sndVoicePlay(v, text);
   if (v === 10) {                       /* 진동만 — 소리 없이 0.7초 × 3회(쉼 0.3초) 진동 */
@@ -9677,7 +9711,7 @@ function sndSync() {
   SND.id = v;
   if (sel) { try { sel.value = String(v); } catch (e) {} }
   if (st) st.textContent = (v === 10) ? '소리 없이 진동으로 알립니다'
-    : (sndVoice(v) ? '부드러운 3초 알람이 울립니다' : '배차 알림이 울릴 때 나는 소리');
+    : (sndIsDefault(v) ? '폰 기본 알림음(알림 설정 소리)으로 울립니다' : (sndVoice(v) ? '부드러운 3초 알람이 울립니다' : '배차 알림이 울릴 때 나는 소리'));
 }
 /* 고르는 순간 저장하고 그 소리를 바로 들려준다 */
 /* 미리듣기 — 네이티브 앱은 AudioTrack 합성음·내장 mp3 로, 브라우저는 Web Audio·snd/v*.mp3 로
@@ -9705,6 +9739,12 @@ function sndNativeAlarm30(n) {
 }
 function sndPreviewPlay(v) {
   var n = hnNative(), voice = sndVoice(v);
+  hnVibrate([0, 700, 300, 700, 300, 700]);   /* v2.1.15 — 미리듣기 진동(앱은 HnNative.vibratePattern, 웹은 navigator.vibrate) */
+  if (sndIsDefault(v)) {
+    /* v2.1.15 — 폰 기본 알림음 미리듣기: 앱은 네이티브가 기본 알림음(TYPE_NOTIFICATION)을 재생, 브라우저는 진동만 */
+    if (n && typeof n.playPreview === 'function') { try { n.playPreview('0'); return true; } catch (e) {} }
+    return true;
+  }
   if (voice) {
     /* 앱 v2.1.5+ — 앱에 내장된 같은 3초 알람 mp3 를 재생 */
     if (n && sndNativeAlarm30(n) && typeof n.playPreview === 'function') {
@@ -10337,12 +10377,14 @@ function vretNotiSet(on) {
   return !!on;
 }
 function vretSndId() {
-  var v = 0;
-  try { v = sndOk(localStorage.getItem(LS_VRET_SND)); } catch (e) { v = 0; }
+  var raw = null;
+  try { raw = localStorage.getItem(LS_VRET_SND); } catch (e) { raw = null; }
+  if (sndIsDefault(raw)) return 0;       /* v2.1.15 — 폰 기본 알림음 */
+  var v = sndOk(raw);
   return v || 1;
 }
 function vretSndSet(id) {
-  var v = sndOk(id) || 1;
+  var v = sndIsDefault(id) ? 0 : (sndOk(id) || 1);
   try { localStorage.setItem(LS_VRET_SND, String(v)); } catch (e) {}
   vretSync();
   return v;
@@ -10366,15 +10408,170 @@ function vretSync() {
   if (sel) {
     if (!sel.options || !sel.options.length || sel.options.length !== SND_LIST.length) {
       var html = [];
-      for (i = 0; i < SND_LIST.length; i++) html.push('<option value="' + SND_LIST[i].id + '">' + SND_LIST[i].id + '. ' + esc(SND_LIST[i].name) + '</option>');
+      for (i = 0; i < SND_LIST.length; i++) html.push('<option value="' + SND_LIST[i].id + '">' + (SND_LIST[i].id === 0 ? '' : SND_LIST[i].id + '. ') + esc(SND_LIST[i].name) + '</option>');
       sel.innerHTML = html.join('');
     }
     try { sel.value = String(v); } catch (e) {}
     sel.disabled = !on;
   }
   if (sst) sst.textContent = !on ? '복귀 알림이 꺼져 있어 소리를 내지 않습니다'
-    : (v === 10 ? '소리 없이 진동으로 알립니다' : (sndVoice(v) ? '부드러운 3초 알람이 울립니다' : '복귀 알림이 울릴 때 나는 소리'));
+    : (sndIsDefault(v) ? '폰 기본 알림음(알림 설정 소리)으로 울립니다' : (v === 10 ? '소리 없이 진동으로 알립니다' : (sndVoice(v) ? '부드러운 3초 알람이 울립니다' : '복귀 알림이 울릴 때 나는 소리')));
   hnNativeRetSync();                 /* 네이티브 백그라운드 감시에도 켜짐/꺼짐·복귀 알림음 전달 */
+}
+/* ═══ 3329 박대리 전용 기상 알람 (v2.1.15) ═════════════════════════════
+   · 설정 시트의 알림 칸(복귀 알림음) 아래, '대리' 직책에게만 보인다.
+   · 규칙은 안드로이드 MorningAlarmRule.kt 와 같다 —
+       알람 금지: 토·일 · 공휴일(M.holidays/HOLIDAYS) · 그 날 3329/박대리 연차
+       06:20: 화요일(1월·8월 방학 제외) 또는 그 날 3329 첫 배차 시각이 08:59 이하
+       07:20: 그 밖(09:00 이후 첫 배차 · 배차 없음 · 1·8월 화요일)
+   · 값(ds.morning.on.v1)과 계산한 다음 알람은 NativeBridge.syncMorningAlarm 으로 APK 에 바로 넘긴다. */
+var LS_MORNING_ON = 'ds.morning.on.v1';
+var MORNING_VEH = '3329', MORNING_DRV = '박대리';
+var MORNING_EARLY_MIN = 380, MORNING_LATE_MIN = 440;   /* 06:20 · 07:20 */
+function morningNotiOn() {
+  try { return localStorage.getItem(LS_MORNING_ON) !== '0'; } catch (e) { return true; }
+}
+function morningNotiSet(on) {
+  try { localStorage.setItem(LS_MORNING_ON, on ? '1' : '0'); } catch (e) {}
+  morningSync();
+  return !!on;
+}
+function morningHHMM(min) {
+  var h = Math.floor(min / 60), m = min % 60;
+  return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+}
+function morningDateLabel(iso) {
+  var p = dateParts(iso);
+  return p.m + '/' + p.d + '(' + p.w + ')';
+}
+/* 순수 규칙 — iso 날짜, 공휴일 이름(''), 박대리 연차 여부, 3329 첫 배차 분(-1/없음 = 배차 없음) */
+function morningRuleFor(iso, holidayName, leave, earliestMin) {
+  var p = dateParts(iso), dow = p.dow, e = (typeof earliestMin === 'number' && earliestMin >= 0) ? earliestMin : -1;
+  var out = { iso: iso, on: false, time: '', min: 0, reason: '', code: '' };
+  if (dow === 6 || dow === 0) { out.reason = '주말'; out.code = 'weekend'; return out; }
+  if (holidayName) { out.reason = String(holidayName); out.code = 'holiday'; return out; }
+  if (leave) { out.reason = '박대리 연차'; out.code = 'leave'; return out; }
+  var tue = (dow === 2) && !(p.m === 1 || p.m === 8);
+  var early = (e >= 0 && e <= 8 * 60 + 59);
+  out.on = true;
+  if (tue) { out.min = MORNING_EARLY_MIN; out.time = '06:20'; out.reason = '화요일'; out.code = 'tuesday'; return out; }
+  if (early) { out.min = MORNING_EARLY_MIN; out.time = '06:20'; out.reason = morningHHMM(e) + ' 배차'; out.code = 'dispatch8'; return out; }
+  out.min = MORNING_LATE_MIN; out.time = '07:20';
+  var vacTue = (dow === 2);   /* 1·8월 화요일(방학) */
+  var pre = vacTue ? '방학 화요일 · ' : '';
+  if (e < 0) { out.reason = pre + '일정 없음'; out.code = vacTue ? 'vacation_tuesday' : 'none'; return out; }
+  out.reason = pre + morningHHMM(e) + ' 배차';
+  out.code = vacTue ? 'vacation_tuesday' : 'dispatch9';
+  return out;
+}
+function morningHolidayOf(iso) {
+  var h = '';
+  try { if (M && M.holidays && M.holidays[iso]) h = M.holidays[iso]; } catch (e) { h = ''; }
+  if (!h) { try { h = HOLIDAYS[iso] || ''; } catch (e2) { h = ''; } }
+  return h;
+}
+/* 그 날 3329/박대리 연차 라벨(없으면 '') — 달력 연차(calLeaveLabels)에서 찾는다 */
+function morningLeaveOf(iso) {
+  var labs = [], i, j, names = [MORNING_DRV, MORNING_VEH];
+  try { labs = calLeaveLabels(iso) || []; } catch (e) { labs = []; }
+  try {
+    var d = String(driverOf(MORNING_VEH) || '').replace(/\s+/g, '');
+    if (d && indexOf(names, d) < 0) names.push(d);
+  } catch (e2) {}
+  for (i = 0; i < labs.length; i++) {
+    var lab = String(labs[i] || '').replace(/\s+/g, '');
+    for (j = 0; j < names.length; j++) {
+      var nm = String(names[j] || '').replace(/\s+/g, '');
+      if (nm && lab.indexOf(nm) >= 0) return String(labs[i]);
+    }
+  }
+  return '';
+}
+/* 그 날 3329 의 가장 이른 출발 시각(분) — 취소 건 제외, 없으면 -1 */
+function morningEarliestOf(iso) {
+  var d = null, i, j, best = -1;
+  try { d = (M && M.byId) ? M.byId[iso] : null; } catch (e) { d = null; }
+  if (!d || !d.vehicles) return -1;
+  for (i = 0; i < d.vehicles.length; i++) {
+    if (String(d.vehicles[i].no) !== MORNING_VEH) continue;
+    var runs = d.vehicles[i].runs || [];
+    for (j = 0; j < runs.length; j++) {
+      if (runs[j].cancel) continue;
+      var m = runMinutes(runs[j].time);
+      if (m >= 0 && (best < 0 || m < best)) best = m;
+    }
+  }
+  return best;
+}
+function morningPlanFor(iso) {
+  return morningRuleFor(iso, morningHolidayOf(iso), !!morningLeaveOf(iso), morningEarliestOf(iso));
+}
+function morningLine(plan) {
+  if (!plan) return '';
+  if (plan.on) return morningDateLabel(plan.iso) + ' ' + plan.time + ' · ' + plan.reason;
+  return morningDateLabel(plan.iso) + ' 알람 꺼짐 · ' + plan.reason;
+}
+/* 지금(today + nowMinutes) 이후 처음 울릴 알람 — 오늘 알람 시각이 아직 안 지났으면 오늘 */
+function morningNextAlarm() {
+  var today = todayISO(), nowMin = nowMinutes(), d = today, i, pl;
+  for (i = 0; i < 45; i++) {
+    pl = morningPlanFor(d);
+    if (pl.on && (d !== today || pl.min > nowMin)) {
+      return { date: d, time: pl.time, min: pl.min, reason: pl.reason, plan: pl };
+    }
+    d = addDays(d, 1);
+  }
+  return null;
+}
+/* 설정 미리보기 — 내일(다음 날)의 알람 상태. 꺼지는 날이면 그다음 실제 알람도 함께 보여 준다 */
+function morningPreview() {
+  var today = todayISO(), tmr = addDays(today, 1);
+  var plan = morningPlanFor(tmr), next = null, d, i, pl;
+  if (!plan.on) {
+    d = addDays(today, 2);
+    for (i = 0; i < 45; i++) {
+      pl = morningPlanFor(d);
+      if (pl.on) { next = pl; break; }
+      d = addDays(d, 1);
+    }
+  }
+  return { today: today, tomorrow: tmr, plan: plan, main: morningLine(plan),
+    next: next ? morningLine(next) : '', nextPlan: next };
+}
+/* 네이티브(APK)로 켜짐 여부와 계산한 다음 알람을 넘긴다 — v2.1.15+ 에만 있는 문(syncMorningAlarm) */
+function hnNativeMorningSync(n) {
+  n = n || hnNative();
+  if (!n || typeof n.syncMorningAlarm !== 'function') return false;
+  try {
+    var on = (roleNow() === '대리') && morningNotiOn();
+    var na = (on && M && M.byId) ? morningNextAlarm() : null;
+    n.syncMorningAlarm(on ? '1' : '0', na ? na.date : '', na && na.time ? na.time : '', na ? na.reason : '');
+    return true;
+  } catch (e) { return false; }
+}
+/* 설정 화면의 「3329 기상 알람」 줄 — '대리' 에게만 보인다 */
+function morningSync() {
+  var row = byId('set_morning'), btn = byId('set_morning_btn'), st = byId('set_morning_st'), nx = byId('set_morning_next');
+  var isD = roleNow() === '대리';
+  show(row, isD);
+  if (isD) {
+    var on = morningNotiOn();
+    if (btn) {
+      btn.textContent = on ? '켜짐' : '꺼짐';
+      btn.className = 'chip' + (on ? '' : ' off');
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    var pv = morningPreview();
+    if (!on) {
+      var na = morningNextAlarm();
+      if (st) st.textContent = '알람 꺼짐 · 켜면 ' + (na ? morningDateLabel(na.date) + ' ' + na.time + ' · ' + na.reason : '—');
+      show(nx, false);
+    } else {
+      if (st) st.textContent = pv.main || '—';
+      if (nx) { nx.textContent = pv.next ? ('다음 알람 ' + pv.next) : ''; show(nx, !!pv.next); }
+    }
+  }
+  hnNativeMorningSync();
 }
 function retVehs() {
   try {
@@ -12634,6 +12831,7 @@ function onAction(act, el) {
     notiSync();
     sndSync();
     vretSync();                       /* 「복귀 알림」 켜기/끄기·복귀 알림음(2026-12-16 별도 설정) */
+    morningSync();                    /* 3329 기상 알람 — '대리' 에게만 보인다(v2.1.15) */
     sndDiagSync();                    /* 음성 알림이 안 되는 폰에서 원인을 볼 수 있게 진단 줄을 채운다 */
     hnVerPaint_();                    /* 메뉴 맨 아래 「버전 정보」 — 웹 v·설치된 앱(APK) v */
     /* 서버가 푸시를 모르면 알림 줄은 숨긴다(알림음 줄은 그대로 — 앱이 켜져 있을 때는 그것만으로도 울린다) */
@@ -12662,6 +12860,7 @@ function onAction(act, el) {
   else if (act === 'noti') notiTap();
   else if (act === 'snd') sndPreview();
   else if (act === 'vretnoti') { var von = vretNotiSet(!vretNotiOn()); toast(von ? '복귀 알림을 켰습니다' : '복귀 알림을 껐습니다'); }
+  else if (act === 'morning') { var mon = morningNotiSet(!morningNotiOn()); toast(mon ? '3329 기상 알람을 켰습니다' : '3329 기상 알람을 껐습니다'); }
   else if (act === 'vretsnd') { if (!vretNotiOn()) { toast('복귀 알림이 꺼져 있습니다'); } else if (!sndPreviewPlay(vretSndId())) toast('이 폰에서는 소리를 낼 수 없습니다'); }
   else if (act === 'vdiag') sndDiagSync();
   else if (act === 'notitest') notiTest();

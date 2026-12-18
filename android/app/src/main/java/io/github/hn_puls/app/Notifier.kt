@@ -19,6 +19,7 @@ object Notifier {
     const val CH_DISPATCH = "hn_puls_dispatch_v3"
     private const val LEGACY_CH_DISPATCH = "hn_puls_dispatch_v2"
     const val CH_SERVICE = "hn_puls_service"
+    const val CH_ALARM = "hn_puls_alarm_v1"       // v2.1.15 — 3329 박대리 기상 알람(전체화면·소리 반복)
     const val SERVICE_NOTIF_ID = 7101
     const val NET_NOTIF_ID = 7102          // v2.1.13 연결 끊김 경고 알림(같은 ID 로 하나만 유지)
 
@@ -26,6 +27,8 @@ object Notifier {
     private val VIBE_PATTERN = longArrayOf(0, 700, 300, 700, 300, 700)
 
     fun ensureChannels(ctx: Context) {
+        /* v2.1.15 — 알림음 '0. 폰 기본 알림음' 은 SoundAlert.alert 가 RingtoneManager.getDefaultUri(TYPE_NOTIFICATION)
+           (없으면 TYPE_RINGTONE)로 재생한다. 이 채널은 무음 리소스라 기본음과 겹치지 않는다. */
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (Build.VERSION.SDK_INT >= 26) {
             // ── 배차·공지 알림: IMPORTANCE_HIGH + 소리(무음 리소스, 실제 소리는 AudioTrack 합성) + 진동 패턴
@@ -58,6 +61,18 @@ object Notifier {
             svc.setSound(null, null)
             svc.lockscreenVisibility = Notification.VISIBILITY_SECRET
             nm.createNotificationChannel(svc)
+
+            // ── 3329 기상 알람(대리 전용): IMPORTANCE_HIGH + 무음 리소스(실제 소리·진동은 MorningAlarmService 가 반복 재생)
+            val alarm = NotificationChannel(CH_ALARM, "기상 알람", NotificationManager.IMPORTANCE_HIGH)
+            alarm.description = "3329 박대리 전용 기상 알람"
+            alarm.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            alarm.enableVibration(true)
+            alarm.vibrationPattern = VIBE_PATTERN
+            alarm.enableLights(true)
+            alarm.lightColor = Color.rgb(30, 99, 214)
+            alarm.setShowBadge(true)
+            alarm.setSound(silentUri, attrs)
+            nm.createNotificationChannel(alarm)
         }
     }
 
@@ -204,13 +219,15 @@ object Notifier {
     fun postNotice(ctx: Context, text: String) {
         ensureChannels(ctx)
         val id = nextId(ctx)
+        /* v2.1.15 — 서버 증시 하락 알림(📉 코스피 … / 📉 간밤 미국장 …)은 '📢 공지사항' 이 아니라 전용 제목으로 */
+        val tb = NoticeRule.titleBody(text)
         val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .largeAppIcon(ctx)
             .setColor(ContextCompat.getColor(ctx, R.color.brand))
-            .setContentTitle("📢 공지사항")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentTitle(tb.first)
+            .setContentText(tb.second)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(tb.second))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -261,6 +278,48 @@ object Notifier {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm?.cancel(NET_NOTIF_ID)
         } catch (e: Exception) {}
+    }
+
+    /** ⏰ 3329 박대리 기상 알람 알림 (v2.1.15) — 고우선순위 · 전체화면 유도 · 「알람 해제」 액션 버튼.
+     *  소리·진동은 MorningAlarmService 가 직접 반복 재생한다(이 채널은 무음). */
+    fun alarmNotification(ctx: Context): Notification {
+        ensureChannels(ctx)
+        val p = Prefs.get(ctx)
+        val min = p.getInt(Prefs.KEY_MORNING_PMIN, -1)
+        val time = if (min >= 0) MorningAlarmRule.hhmm(min) else "--:--"
+        val reason = p.getString(Prefs.KEY_MORNING_PREASON, "").orEmpty()
+        val body = "3329 박대리 기상 알람" + (if (reason.isNotEmpty()) " · " + reason else "") +
+            " — 알람 해제를 누르면 멈춥니다"
+        val dismiss = PendingIntent.getService(
+            ctx, 7203,
+            Intent(ctx, MorningAlarmService::class.java).setAction(MorningAlarmService.ACTION_DISMISS),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val full = PendingIntent.getActivity(
+            ctx, 7204,
+            Intent(ctx, MorningAlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(ctx, CH_ALARM)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .largeAppIcon(ctx)
+            .setColor(ContextCompat.getColor(ctx, R.color.brand))
+            .setContentTitle("⏰ $time 3329 기상 알람")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setContentIntent(full)
+            .setFullScreenIntent(full, true)
+            .addAction(0, "알람 해제", dismiss)
+            .build()
+        return n
     }
 
     fun serviceNotification(ctx: Context, sleeping: Boolean = false): Notification {

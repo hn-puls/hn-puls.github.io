@@ -75,6 +75,8 @@ class MainActivity : Activity() {
             }
         }
         ensureServiceState()
+        /* v2.1.15 — 앱을 열면 캐시된 배차·연차로 3329 기상 알람 예약을 한 번 맞춘다 */
+        try { MorningAlarmManager.reschedule(this) } catch (e: Exception) {}
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -321,6 +323,7 @@ class MainActivity : Activity() {
         /* v2.1.14 — 폰 설정에서 알림을 켜고 돌아왔는지 다시 본다 */
         refreshNotifGate()
         ensureServiceState(true)
+        try { MorningAlarmManager.reschedule(this) } catch (e: Exception) {}
         try { webView.evaluateJavascript("window.HnNativeSync && window.HnNativeSync();", null) } catch (e: Exception) {}
     }
 

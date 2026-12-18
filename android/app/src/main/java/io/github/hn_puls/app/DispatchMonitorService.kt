@@ -12,6 +12,7 @@ import android.os.IBinder
 import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.util.concurrent.Executors
 
@@ -173,9 +174,21 @@ class DispatchMonitorService : Service() {
         val hols = Prefs.holidays(p)
         val fg = appForeground
         if (SleepPolicy.isSleeping(now, hols, fg)) {
-            /* 💤 완전 절전 — 서버 조회·알림 없음(다음 깨어날 시각에 다시 본다) */
+            /* 💤 완전 절전 — 서버 조회·알림 없음(다음 깨어날 시각에 다시 본다).
+               v2.1.15 예외: 대리 기기는 매일 08:00~08:10 KST 에 미국장 아침 알림(증시 하락)을
+               받도록 그 창에서만 ?action=notice 를 1회 확인한다. */
+            val sleepRole = p.getString(Prefs.KEY_ROLE, "").orEmpty()
+            if (MorningAlarmRule.usNoticeAllowed(now, sleepRole)) {
+                try {
+                    val verS = p.getInt(Prefs.KEY_VER, 0).toString()
+                    val devS = Prefs.devParams(this, BuildConfig.VERSION_NAME)
+                    val nt = ApiClient.get("notice", mapOf("auth" to auth, "ver" to verS) + devS)
+                    if (nt != null && !ApiClient.isUnauthorized(nt)) processNoticeJson(p, nt)
+                } catch (e: Exception) {}
+            }
             updateSleepUi(true)
-            val ms = SleepPolicy.sleepCheckDelayMs(now, hols, SLEEP_CHECK_MAX_MS)
+            val base = SleepPolicy.sleepCheckDelayMs(now, hols, SLEEP_CHECK_MAX_MS)
+            val ms = MorningAlarmRule.usSleepDelayMs(now, sleepRole, base)
             return if (ms < 30_000L) 30_000L else ms
         }
         updateSleepUi(false)
@@ -210,6 +223,8 @@ class DispatchMonitorService : Service() {
             else if (tabsText != null) {
                 processVretJson(p, tabsText, "vret", today.toString())
                 val tabs = parseTabs(tabsText)
+                /* v2.1.15 — tabs/read 조회 때마다(15분 한도) 내일/오늘 새벽 배차·연차로 3329 기상 알람을 재예약 */
+                try { maybeRefreshMorningAlarm(p, auth, ver, dev, tabs, now) } catch (eMA: Exception) {}
                 if (vehs.isNotEmpty()) {
                     val tab = DispatchParser.findTodayTab(tabs, today)
                     if (tab != null) {
@@ -491,6 +506,117 @@ class DispatchMonitorService : Service() {
         }
     }
 
+    /**
+     * ⏰ 3329 박대리 기상 알람 재예약 (v2.1.15)
+     *  · 대상은 `대리` 직책이고 알람이 켜진 기기뿐이다.
+     *  · 오늘부터 14일 안에서 처음 켜지는 날을 찾는다 — 주말·공휴일은 건너뛰고,
+     *    그 달 달력 탭으로 박대리 연차를, 그 날짜 탭으로 3329 첫 배차 시각을 읽어
+     *    웹·MorningAlarmRule 과 같은 규칙으로 06:20 / 07:20 을 정한다.
+     *  · 15분에 한 번만 계산한다(Prefs.morningDue). 실패해도 15분 뒤 다시 시도한다.
+     */
+    private fun maybeRefreshMorningAlarm(
+        p: SharedPreferences, auth: String, ver: String, dev: Map<String, String>,
+        tabs: List<String>, now: ZonedDateTime
+    ) {
+        val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
+        if (!MorningAlarmRule.isDaeri(role) || !p.getBoolean(Prefs.KEY_MORNING_ON, true)) {
+            MorningAlarmManager.cancel(this); return
+        }
+        val nowMs = now.toInstant().toEpochMilli()
+        if (!Prefs.morningDue(p, nowMs)) return
+        Prefs.markMorningTry(p, nowMs)
+        val hols = Prefs.holidays(p)
+        val earliest = LinkedHashMap<String, Int>()
+        val leave = LinkedHashMap<String, String>()
+        val calCache = HashMap<String, Map<Int, List<String>>>()
+        var target: MorningAlarmRule.Plan? = null
+        var d = now.toLocalDate()
+        for (i in 0 until 14) {
+            val iso = d.toString()
+            val dow = d.dayOfWeek.value
+            val hol = hols[iso]
+            if (dow == 6 || dow == 7 || !hol.isNullOrEmpty()) { d = d.plusDays(1); continue }
+            val lv = leaveForDay(p, auth, ver, dev, tabs, d, calCache)
+            val tab = findDateTab(tabs, d)
+            val e = if (tab != null) earliest3329(auth, ver, dev, tab) else -1
+            earliest[iso] = e
+            if (lv.isNotEmpty()) leave[iso] = lv
+            val pl = MorningAlarmRule.evaluate(d, hol, lv.isNotEmpty(), e)
+            if (pl.on && pl.atTime(now.zone).isAfter(now)) { target = pl; break }
+            d = d.plusDays(1)
+        }
+        Prefs.saveMorningData(p, earliest, leave)
+        if (target != null) MorningAlarmManager.schedule(this, target) else MorningAlarmManager.cancel(this)
+    }
+
+    /** 탭 이름에서 그 날짜(월·일)의 배차 탭 찾기 — '12/21' · '12-21' · '12.21' · '12월 21일' */
+    private fun findDateTab(tabs: List<String>, date: LocalDate): String? {
+        val re = Regex("(\\d{1,2})\\s*[-/.월]\\s*(\\d{1,2})\\s*일?")
+        for (raw in tabs) {
+            val nm = raw.trim()
+            if (nm.isEmpty() || nm.contains("사본") || nm.contains("달력")) continue
+            for (m in re.findAll(nm)) {
+                val mo = m.groupValues[1].toIntOrNull() ?: continue
+                val dd = m.groupValues[2].toIntOrNull() ?: continue
+                if (mo == date.monthValue && dd == date.dayOfMonth) return nm
+            }
+        }
+        return null
+    }
+
+    /** 그 날짜 탭 CSV → 3329 의 가장 이른 취소 아닌 출발 시각(분), 없으면 -1 */
+    private fun earliest3329(auth: String, ver: String, dev: Map<String, String>, tab: String): Int {
+        try {
+            val csv = ApiClient.get("read", mapOf("auth" to auth, "ver" to ver, "tab" to tab) + dev)
+            if (csv == null || ApiClient.isUnauthorized(csv)) return -1
+            val head = csv.trimStart()
+            if (head.isEmpty() || head.startsWith("{") || head.startsWith("<")) return -1
+            val grid = DispatchParser.parseCsv(csv)
+            if (!DispatchParser.isDispatch(grid)) return -1
+            val items = DispatchParser.runsForVehicles(grid, listOf(MorningAlarmRule.VEH))
+            var best = -1
+            for (it in items) {
+                if (it.cancel) continue
+                val m = ReminderRule.timeMinutes(it.time) ?: continue
+                if (m >= 0 && (best < 0 || m < best)) best = m
+            }
+            return best
+        } catch (e: Exception) { return -1 }
+    }
+
+    /** 그 날 박대리/3329 연차 라벨 — 그 달 달력 탭을 읽어 판단(월별 한 번만 읽는다) */
+    private fun leaveForDay(
+        p: SharedPreferences, auth: String, ver: String, dev: Map<String, String>,
+        tabs: List<String>, d: LocalDate, cache: HashMap<String, Map<Int, List<String>>>
+    ): String {
+        val mkey = d.year.toString() + "-" + d.monthValue
+        var days = cache[mkey]
+        if (days == null) {
+            days = loadCalendarMonth(auth, ver, dev, tabs, d.year, d.monthValue)
+            cache[mkey] = days
+        }
+        if (days.isEmpty()) {
+            return if (Prefs.morningLeave(p).contains(d.toString())) "박대리 연차" else ""
+        }
+        return SheetCalendar.leaveOn(days, d.dayOfMonth, listOf(MorningAlarmRule.DRIVER, MorningAlarmRule.VEH))
+    }
+
+    private fun loadCalendarMonth(
+        auth: String, ver: String, dev: Map<String, String>, tabs: List<String>, year: Int, month: Int
+    ): Map<Int, List<String>> {
+        try {
+            val nm = SheetCalendar.findTab(tabs, year, month) ?: return emptyMap()
+            val csv = ApiClient.get("read", mapOf("auth" to auth, "ver" to ver, "tab" to nm) + dev) ?: return emptyMap()
+            if (ApiClient.isUnauthorized(csv)) return emptyMap()
+            val head = csv.trimStart()
+            if (head.isEmpty() || head.startsWith("{") || head.startsWith("<")) return emptyMap()
+            val grid = DispatchParser.parseCsv(csv)
+            val ym = SheetCalendar.titleYM(grid)
+            if (ym.first != null && ym.second != null && (ym.first != year || ym.second != month)) return emptyMap()
+            return SheetCalendar.parseDays(grid)
+        } catch (e: Exception) { return emptyMap() }
+    }
+
     private fun processNotice(p: SharedPreferences, updatedAt: String, text: String) {
         val norm = text.replace(Regex("\\s+"), " ").trim()
         val sig = updatedAt + "|" + norm.take(300)
@@ -502,7 +628,11 @@ class DispatchMonitorService : Service() {
         if (sig == old) return
         p.edit().putString(Prefs.KEY_NOTICE_SIG, sig).apply()
         if (norm.isEmpty()) return
-        if (!Prefs.alertsAllowed(ZonedDateTime.now(Prefs.KST), Prefs.holidays(p))) return
+        val now = ZonedDateTime.now(Prefs.KST)
+        val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
+        /* v2.1.15 — 절전 시간(08:00~08:10)이라도 대리 기기의 증시 하락 알림은 그대로 울린다 */
+        val usMarket = NoticeRule.isMarket(norm) && MorningAlarmRule.usNoticeAllowed(now, role)
+        if (!Prefs.alertsAllowed(now, Prefs.holidays(p)) && !usMarket) return
         Notifier.postNotice(applicationContext, norm)
         val sid = Prefs.soundId(this)
         SoundAlert.alert(
