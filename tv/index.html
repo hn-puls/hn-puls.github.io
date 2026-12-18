@@ -50,11 +50,13 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 /* ── 관제 ── */
 .wrap{height:100vh;display:flex;flex-direction:column;padding:.9rem 1.1rem .8rem;gap:.55rem}
 .top{display:flex;align-items:center;gap:1rem;flex:0 0 auto;padding:.1rem .2rem .1rem;flex-wrap:nowrap;min-height:0}
-.clockbox{margin-left:auto;text-align:right;display:flex;align-items:center;gap:1.1rem;flex:0 0 auto}
-.wx{display:flex;align-items:center;gap:.55rem;padding:.45rem .9rem;border-radius:.85rem;background:var(--card);border:1px solid var(--ln2);box-shadow:var(--sh)}
-.wx b{font-size:clamp(22px,1.5vw,30px);font-weight:900;color:#0F172A;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
-.wx span{font-size:clamp(24px,1.7vw,34px);line-height:1}
-.wx i{font-style:normal;font-size:clamp(12px,.8vw,16px);font-weight:800;color:#475569;display:block;margin-top:-.1rem}
+/* 우측 상단 시계 묶음 — 날씨 배지를 살짝 더 크게(2026-12-18 지시) 하면서도 상단 바가 넘치지 않게
+   간격을 1.1rem → .75rem 으로 조금 줄였다(시계·날짜 카드·글씨 크기 버튼과 한 줄 유지). */
+.clockbox{margin-left:auto;text-align:right;display:flex;align-items:center;gap:.75rem;flex:0 0 auto}
+.wx{display:flex;align-items:center;gap:.62rem;padding:.55rem 1.05rem;border-radius:.95rem;background:var(--card);border:1px solid var(--ln2);box-shadow:var(--sh)}
+.wx b{font-size:clamp(26px,1.8vw,36px);font-weight:900;color:#0F172A;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.wx span{font-size:clamp(28px,2.05vw,41px);line-height:1}
+.wx i{font-style:normal;font-size:clamp(13px,.9vw,18px);font-weight:800;color:#475569;display:block;margin-top:-.1rem}
 /* 화면 글씨 크기 — TV 리모컨·마우스·터치로 누르기 쉽게 큰 버튼 */
 .fsz{flex:0 0 auto;display:flex;align-items:center;gap:.12rem;padding:.16rem;border-radius:.8rem;background:var(--card);border:1px solid var(--ln2);box-shadow:var(--sh)}
 .fsb{display:inline-flex;align-items:center;justify-content:center;min-width:clamp(40px,2.7vw,54px);height:clamp(32px,2.2vw,44px);border-radius:.62rem;font-size:clamp(14px,1.05vw,20px);font-weight:900;color:#334155;letter-spacing:-.02em}
@@ -1633,7 +1635,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261218T180117-e5682443a4';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261218T180721-ef5c9ba6ea';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
