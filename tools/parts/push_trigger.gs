@@ -153,6 +153,12 @@ function pushTick() {
     if ((r && (r.n || r.cancel)) || nn || Number(st.pending)) pushFlush_(false);
     /* 하루 한 번 — 내일 탭의 파란 장거리 3건 표를 맞춘다(하루 안에서는 캐시로 건너뛴다) */
     try { longTailDaily_({}); } catch (errT) { /* 알림과 무관 */ }
+    /* 새벽 5시가 지난 뒤 하루 한 번 — 예약현황의 지난 줄 숨김(04:10 트리거가 놓쳤을 때의 안전망) */
+    try { reserveHideSafety_(); } catch (errHd) { /* 알림과 무관 */ }
+    /* 하루 한 번 — 오래된 날짜 탭을 지난스케줄(앱연동)으로 이관 (v39, 캐시로 하루 한 번만 실제로 돈다) */
+    try { migratePastDateTabs_({ actor: '매일 자동' }); } catch (errPA2) { /* 알림과 무관 */ }
+    /* 자정 안전망 — 날짜가 바뀌면 어제 복귀중(veh.return.v1)을 1분 안에 지운다(2026-12-18 지시) */
+    try { vretPrune_(); } catch (errVR) { /* 알림과 무관 */ }
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
 }
@@ -163,6 +169,10 @@ function pushSetup() {
   var tr = pushEnsureTriggers_();
   var base = pushBaseline_();
   try { if (typeof noticeLoad === 'function') pushNoticeEmit_(noticeLoad(), false); } catch (err) {}
+  /* 예약현황 지난 날짜 줄 숨김 트리거(매일 04:10)도 설정 한 번에 함께 건다 */
+  try { reserveHideInstallTrigger(); } catch (errHT) { /* 못 걸어도 푸시 설정은 그대로 */ }
+  /* 지난 날짜 → 지난스케줄(앱연동) 이관 트리거(매일 03:40)도 함께 건다 (v39) */
+  try { installPastArchiveTrigger(); } catch (errAT) { /* 못 걸어도 푸시 설정은 그대로 */ }
   return { ok: true, pub: pushVapidPub(), triggers: tr, base: base, subs: pushLoadSubs_().length };
 }
 
@@ -173,6 +183,7 @@ function pushDiag() {
   var out = [], i;
   for (i = 0; i < subs.length; i++) out.push({ label: subs[i].label, role: subs[i].role, adm: !!subs[i].adm, veh: pushVehiclesFor_(subs[i]).join('·'), at: subs[i].at, seen: subs[i].seen, end: String(subs[i].end).slice(-18) });
   return { ok: true, subs: out, state: st, queue: { seq: q.seq, n: (q.list || []).length },
+    rules: pushRulesOut_(), vehicles: vehiclesLoad(),
     snap: (function () { var s = pushGetObj_(PUSH_SNAP_PROP, null); return s ? { tab: s.tab, date: s.date, n: (s.list || []).length, at: s.at } : null; })(),
     triggers: (function () { var t = ScriptApp.getProjectTriggers(), o = [], j; for (j = 0; j < t.length; j++) o.push(t[j].getHandlerFunction()); return o; })(),
     ttl: PUSH_TTL, gap: PUSH_GAP_MS, today: kstToday(), ver: VERSION, build: BUILD };
@@ -197,12 +208,115 @@ function pushMe_(auth, ver) {
   } catch (err) { return null; }
 }
 
+/* ── 공휴일 목록(앱 절전 판별용) · 기기 연결 현황 (v39, 2026-12-18) ───────────
+   · pushHolidaysOut_() — '공휴일' 탭 + 내장 목록(calHolidayMap_)에서 오늘−3일 ~ +400일 공휴일을
+     {'YYYY-MM-DD':'이름'} 로 돌려준다. 앱(APK)은 이 값을 받아 두고 주말·공휴일·평일 09:00~18:00 밖에는
+     백그라운드 감시를 절전한다(서버 API·트리거는 시간과 무관하게 24시간 그대로 돈다).
+   · devPing_() — 앱(APK)·웹 기기가 ?action=tabs·push_rules 등에 dev=기기ID, devk=apk|web, appv=앱버전,
+     devlbl=기기이름을 실어 오면 마지막 접속 시각을 남긴다(45초에 한 번만 씀).
+   · adminDevices_() — 관리자 화면 「폰별 알림 현황」이 읽는다: 웹 푸시 구독 + 기기 하트비트를 합쳐
+     기기별 직책·받는 차량·버전·마지막 접속 시각을 돌려준다. */
+var PUSH_HOL_CACHE = 'push.holidays.v1';
+var DEV_PROP = 'devices.v1';
+var DEV_KEEP_MS = 30 * 24 * 3600 * 1000;
+
+function pushHolidaysOut_() {
+  try {
+    var craw = CacheService.getScriptCache().get(PUSH_HOL_CACHE);
+    if (craw) return JSON.parse(craw);
+  } catch (errH1) {}
+  var out = {};
+  try {
+    var all = calHolidayMap_(), today = kstToday(), k, d0 = isoShiftDays_(today, -3), d1 = isoShiftDays_(today, 400);
+    for (k in all) if (all.hasOwnProperty(k) && k >= d0 && k <= d1) out[k] = all[k];
+  } catch (errH2) {}
+  try { CacheService.getScriptCache().put(PUSH_HOL_CACHE, JSON.stringify(out), 600); } catch (errH3) {}
+  return out;
+}
+
+function devPing_(p) {
+  try {
+    var id = normText(p.dev).replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 48);
+    if (!id) return false;
+    var tok = normText(p.auth);
+    var acc = accountByAuth(tok.toLowerCase());
+    var adm = !!(acc && acc.isAdmin) || adminOk(tok, p.ver);
+    if (!acc && !adm) return false;
+    var role = acc ? normText(acc.role) : ADMIN_ROLE;
+    var kind = normText(p.devk); if (kind !== 'apk' && kind !== 'web') kind = 'web';
+    var appv = normText(p.appv).slice(0, 24);
+    var label = normText(p.devlbl).slice(0, 40);
+    var o = pushGetObj_(DEV_PROP, { v: 1, list: {} });
+    if (!o || typeof o !== 'object') o = { v: 1, list: {} };
+    if (!o.list) o.list = {};
+    var now = Date.now(), prev = o.list[id] || null;
+    /* 알림 허용 여부 — 앱·웹 화면이 보내는 noti=1(허용)/0(미허용). 안 보내는 옛 하트비트(APK 서비스)는 이전 값을 유지 */
+    var nraw = normText(p.noti), noti = (nraw === '1') ? 1 : ((nraw === '0') ? 0 : null);
+    if (noti === null && prev && prev.noti != null) noti = prev.noti;
+    if (prev && prev.at && now >= prev.at && now - prev.at < 45000 && prev.role === role && prev.appv === appv && prev.kind === kind && prev.noti === noti) return false;
+    var rec = { id: id, kind: kind, label: label, role: role.slice(0, 24), adm: adm ? 1 : 0, appv: appv, at: now };
+    if (noti !== null) rec.noti = noti;
+    o.list[id] = rec;
+    var keys = [], k;
+    for (k in o.list) if (o.list.hasOwnProperty(k)) keys.push(k);
+    if (keys.length > 80) {
+      keys.sort(function (a, b) { return (o.list[a].at || 0) - (o.list[b].at || 0); });
+      while (keys.length > 80) { var oldK = keys.shift(); delete o.list[oldK]; }
+    }
+    for (k in o.list) if (o.list.hasOwnProperty(k) && now - (o.list[k].at || 0) > DEV_KEEP_MS) delete o.list[k];
+    pushSetObj_(DEV_PROP, o);
+    return true;
+  } catch (errD) { return false; }
+}
+
+function adminDevices_() {
+  var now = Date.now(), out = [], i, k, d;
+  var subs = pushLoadSubs_();
+  for (i = 0; i < subs.length; i++) {
+    var s = subs[i];
+    out.push({ id: 'sub:' + String(s.id || i), kind: 'webpush', label: normText(s.label), role: normText(s.role),
+      adm: !!s.adm, vehicles: pushVehiclesFor_(s), appv: '', at: normText(s.lastAt || s.at), lastMs: 0,
+      online: false, end: String(s.end || '').slice(-18), seen: Number(s.seen) || 0, noti: 1 });
+  }
+  var o = pushGetObj_(DEV_PROP, { v: 1, list: {} }), map = (o && o.list) || {};
+  for (k in map) {
+    if (!map.hasOwnProperty(k)) continue;
+    d = map[k]; if (!d) continue;
+    var devRec = { id: d.id, kind: d.kind || 'web', label: d.label || '', role: d.role || '', adm: !!d.adm,
+      vehicles: pushVehiclesFor_({ role: d.role, adm: !!d.adm }), appv: d.appv || '', at: d.at || 0,
+      lastMs: d.at || 0, online: !!(d.at && now - d.at <= 120000) };
+    if (d.noti === 0 || d.noti === 1) devRec.noti = d.noti;
+    out.push(devRec);
+  }
+  out.sort(function (a, b) { return (b.lastMs || 0) - (a.lastMs || 0); });
+  /* 직책별 비밀번호 변경 현황 — 비밀번호 원문·해시는 절대 싣지 않는다(상태·시각만) */
+  var accs = accountsLoad().list, pw = [], ai;
+  for (ai = 0; ai < accs.length; ai++) {
+    pw.push({ id: accs[ai].id, role: accs[ai].role, isAdmin: !!accs[ai].isAdmin, ro: !!accs[ai].ro,
+      pwState: accs[ai].pwState || 'unknown',
+      pwChangedAt: parseInt(accs[ai].pwChangedAt, 10) || 0,
+      pwDefaultSeenAt: parseInt(accs[ai].pwDefaultSeenAt, 10) || 0 });
+  }
+  return { ok: true, now: now, devices: out, count: out.length, rules: pushRulesOut_(), accounts: pw };
+}
+
 /* 폰 알림(Web Push) 요청의 문 — Code.gs 의 doGet 은 doGetMain 으로 이름만 바꾸었고,
    이 함수가 push 요청만 먼저 받아 처리한 뒤 나머지는 doGetMain 으로 넘긴다. */
 function doGet(e) {
   var p = (e && e.parameter) || {};
   try {
-    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver) });
+    /* 기기 하트비트 — 앱(APK)·웹이 dev 를 실어 보내면 마지막 접속·직책·버전을 남긴다(관리자 「폰별 알림 현황」) */
+    try { if (p.dev) devPing_(p); } catch (errDev) { /* 하트비트 실패가 본 요청을 막지 않는다 */ }
+    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver),
+      rules: (authOk(p.auth, p.ver) ? pushRulesOut_() : null), rulesAt: Date.now(),
+      holidays: (authOk(p.auth, p.ver) ? pushHolidaysOut_() : null) });
+    /* 앱이 차량–직책 알림 규칙만 가볍게 받아 가는 문 (v2.1.12) — 앱을 다시 깔지 않아도
+       새 차량·번호 변경·삭제가 그대로 반영된다. 응답은 push_key 의 rules·veh 와 같은 모양.
+       v39 — 공휴일 목록(holidays)도 함께 내려 앱이 주말·공휴일 절전을 정확히 판단한다. */
+    if (p.action === 'push_rules') {
+      if (!authOk(p.auth, p.ver)) return unauthorized();
+      return out({ ok: true, rules: pushRulesOut_(), veh: pushMe_(p.auth, p.ver), at: Date.now(), holidays: pushHolidaysOut_() });
+    }
     if (p.action === 'push_pull') return out(pushPullFor_(p.end || p.k));
     if (p.action === 'push_sub') {
       if (!authOk(p.auth, p.ver)) return unauthorized();

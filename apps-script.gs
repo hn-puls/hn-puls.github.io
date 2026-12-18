@@ -144,7 +144,8 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v39-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v40-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 이 글자로 시작하면 아직 초기 비번(2026-12-18 지시). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -226,7 +227,9 @@ function accountsLoad() {
       if (!a || !normText(a.role)) continue;
       list.push({ id: normText(a.id), role: normText(a.role), hash: normText(a.hash).toLowerCase(),
         auth: normText(a.auth).toLowerCase(), isAdmin: !!a.isAdmin, ro: !!a.ro,
-        ver: parseInt(a.ver, 10) || 0, kickedAt: normText(a.kickedAt), updatedAt: normText(a.updatedAt) });
+        ver: parseInt(a.ver, 10) || 0, kickedAt: normText(a.kickedAt), updatedAt: normText(a.updatedAt),
+        pwState: normText(a.pwState), pwChangedAt: parseInt(a.pwChangedAt, 10) || 0,
+        pwDefaultSeenAt: parseInt(a.pwDefaultSeenAt, 10) || 0 });
     }
     return { seq: parseInt(o && o.seq, 10) || list.length, list: list };
   } catch (err) { return { seq: 0, list: [] }; }
@@ -254,15 +257,41 @@ function accountsSave(st) {
   return list;
 }
 
-/* 관리자 화면에 내려보내는 계정 목록 — 해시·토큰은 절대 넣지 않는다 */
+/* 관리자 화면에 내려보내는 계정 목록 — 해시·토큰은 절대 넣지 않는다.
+   pwState: 'default'(초기 비번 8669 사용) / 'changed'(개인 비번으로 변경 완료) / 'unknown'(아직 모름).
+   비밀번호는 해시만 저장하므로 서버는 원문을 볼 수 없다 — 앱이 비밀번호 입력·변경 때 보낸
+   `pwdef`(1=8669로 시작, 0=아님)만 받아 상태·시각만 남긴다(원문·해시 값은 응답에 넣지 않는다). */
 function accountsPublic() {
   var list = accountsLoad().list, out = [], i;
   for (i = 0; i < list.length; i++) {
     out.push({ id: list[i].id, role: list[i].role, isAdmin: !!list[i].isAdmin, ro: !!list[i].ro,
       ver: parseInt(list[i].ver, 10) || 0, kickedAt: list[i].kickedAt || '',
-      updatedAt: list[i].updatedAt });
+      updatedAt: list[i].updatedAt,
+      pwState: list[i].pwState || 'unknown',
+      pwChangedAt: parseInt(list[i].pwChangedAt, 10) || 0,
+      pwDefaultSeenAt: parseInt(list[i].pwDefaultSeenAt, 10) || 0 });
   }
   return out;
+}
+
+/* 계정의 비밀번호 상태 기록 — pwdef 1(또는 true) = 8669로 시작하는 초기 비번, 0 = 개인 비번.
+   seen=true 면 '초기 비번으로 접속한 마지막 시각'(pwDefaultSeenAt)도 남긴다.
+   빈 값·그 밖의 값이면 상태를 건드리지 않는다(옛 앱과 호환). 비밀번호 값 자체는 저장하지 않는다. */
+function pwStateApply_(acct, pwdef, nowMs, seen) {
+  if (!acct) return '';
+  var v = normText(pwdef).toLowerCase();
+  var now = nowMs || Date.now();
+  if (v === '1' || v === 'true') {
+    acct.pwState = 'default';
+    if (seen !== false) acct.pwDefaultSeenAt = now;
+    return 'default';
+  }
+  if (v === '0' || v === 'false') {
+    if (acct.pwState !== 'changed' || !acct.pwChangedAt) acct.pwChangedAt = now;
+    acct.pwState = 'changed';
+    return 'changed';
+  }
+  return acct.pwState || '';
 }
 
 /* 직원 직책 목록(관리자 제외) — 작업 이력 필터·접속 로그 카드·계정 관리가 함께 쓴다 */
@@ -357,11 +386,17 @@ function adminOk(v, ver) {
 /* ═══════════ 로그인 (?action=login) — 비밀번호 토큰 하나로 직책을 돌려준다 ═══════════ */
 /* 로그인은 비밀번호를 다시 증명하는 문이다 — 강제 로그아웃된 계정도 새로 로그인하면
    지금 세대(ver)를 받아 다시 들어온다. (밀려나는 것은 예전 세대의 기기뿐이다.) */
-function loginRole(tok) {
+function loginRole(tok, pwdef) {
   var a = accountByAuth(tok);
   if (!a) return { ok: false, error: 'invalid_password' };
+  var pd = normText(pwdef);
+  if (pd !== '') {
+    /* 앱이 비밀번호 원문을 보고 알려 준 초기비번 여부(pwdef) — 상태와 시각만 계정에 남긴다 */
+    var st = accountsLoad(), acc = accountInList(st.list, a.id);
+    if (acc) { pwStateApply_(acc, pd, Date.now(), true); accountsSave(st); a = acc; }
+  }
   return { ok: true, role: a.role, isAdmin: !!a.isAdmin, ro: !!(a.ro && !a.isAdmin),
-    ver: parseInt(a.ver, 10) || 0, at: Date.now() };
+    ver: parseInt(a.ver, 10) || 0, at: Date.now(), pwState: a.pwState || 'unknown' };
 }
 
 /* 토큰 → 직책 이름(없으면 '') */
@@ -406,6 +441,7 @@ function adminAccount(b) {
     if (authTaken(auth, '')) return { ok: false, error: 'password_duplicate' };
     st.seq = (parseInt(st.seq, 10) || list.length) + 1;
     var acct = { id: 'a' + st.seq, role: role, hash: hash, auth: auth, isAdmin: false, updatedAt: now };
+    pwStateApply_(acct, b.pwdef, Date.now(), false);
     list.push(acct);
     res = { ok: true, op: op, id: acct.id, role: role };
     logKind = '계정 추가'; logWhere = role; logDetail = '새 직책 비밀번호 수여';
@@ -433,7 +469,8 @@ function adminAccount(b) {
     a3.auth = na;
     if (nh) a3.hash = nh;
     a3.updatedAt = now;
-    res = { ok: true, op: op, id: a3.id, role: a3.role, isAdmin: !!a3.isAdmin, relogin: true };
+    pwStateApply_(a3, b.pwdef, Date.now(), false);
+    res = { ok: true, op: op, id: a3.id, role: a3.role, isAdmin: !!a3.isAdmin, relogin: true, pwState: a3.pwState || 'unknown' };
     logKind = '계정 변경'; logWhere = a3.role; logDetail = '비밀번호 변경(그 직책 기기는 다시 로그인)';
   } else if (op === 'admin_account_delete') {
     var a4 = accountInList(list, b.id);
@@ -511,10 +548,11 @@ function selfPassword(b) {
   a.auth = na;
   if (nh) a.hash = nh;
   a.updatedAt = stampNow();
+  pwStateApply_(a, b.pwdef, Date.now(), true);
   accountsSave(st);
   try { appendLog(SpreadsheetApp.openById(SHEET_ID), a.role, '계정 변경', logText(a.role), '본인 비밀번호 변경(이 직책 기기 다시 로그인)'); } catch (err) {}
   return { ok: true, action: 'self_password', role: a.role, isAdmin: !!a.isAdmin,
-    ro: !!(a.ro && !a.isAdmin), ver: parseInt(a.ver, 10) || 0 };
+    ro: !!(a.ro && !a.isAdmin), ver: parseInt(a.ver, 10) || 0, pwState: a.pwState || 'unknown' };
 }
 
 /* ═══════════ 편집기 전용 — 처음 계정 심기 / 전체 초기화 ═══════════
@@ -625,7 +663,7 @@ function doGetMain(e) {
   var p = (e && e.parameter) || {};
   try {
     /* 로그인은 토큰이 아직 없는 상태에서 부르는 유일한 문이다 — 맞으면 그 직책을 돌려준다 */
-    if (p.action === 'login') return out(loginRole(p.auth));
+    if (p.action === 'login') return out(loginRole(p.auth, p.pwdef));
     if (!authOk(p.auth, p.ver)) return unauthorized();
     if (p.action === 'cal_ensure') {
       if (!adminOk(p.auth, p.ver) && !isServiceTok_(p.auth)) return out({ ok: false, error: 'forbidden' });
@@ -868,7 +906,7 @@ function presencePing(nick, tok, ver, editing) {
   var acc = accountByAuth(normText(tok).toLowerCase());
   var extra = { notice: noticeLoad(), vret: vehReturnToday_() };
   if (acc) { extra.ro = !!(acc.ro && !acc.isAdmin); extra.role = acc.role;
-    extra.ver = parseInt(acc.ver, 10) || 0; }
+    extra.ver = parseInt(acc.ver, 10) || 0; extra.pwState = acc.pwState || 'unknown'; }
   var res;
   if (adminOk(tok, ver)) {
     res = { ok: true, admin: true, online: presenceList(), editing: presenceEditing(), keep: PRES_KEEP, now: Date.now() };
@@ -887,6 +925,7 @@ function presencePing(nick, tok, ver, editing) {
   if (extra.ro != null) res.ro = extra.ro;
   if (extra.role) res.role = extra.role;
   if (extra.ver != null) res.ver = extra.ver;
+  res.pwState = extra.pwState || 'unknown';
   return res;
 }
 
@@ -1001,6 +1040,11 @@ function accessPing(role, tok) {
       list.push({ t: now, role: r });
       if (list.length > ACCESS_KEEP) list = list.slice(list.length - ACCESS_KEEP);
       var saved = accessWrite(list);
+      /* 초기 비밀번호(8669…) 사용 중인 계정이면 '미변경 상태로 마지막 접속한 시각'을 남긴다(2026-12-18) */
+      if (acc.pwState === 'default') {
+        var stA = accountsLoad(), accA = accountInList(stA.list, acc.id);
+        if (accA) { accA.pwDefaultSeenAt = now; accountsSave(stA); }
+      }
       res = { ok: true, logged: saved, at: now, role: r, count: list.length, saved: saved };
     }
   } catch (err3) {
@@ -3002,15 +3046,45 @@ function vretLoadAll_() {
   return o;
 }
 
-/* 오늘(KST) 것만 돌려준다 — 날짜가 바뀐 어제 값은 자동으로 빠진다 */
-function vehReturnToday_() {
-  var today = kstToday(), all = vretLoadAll_(), out = {}, k, e;
+/* 날짜가 지난(오늘 KST 가 아닌) 복귀 항목을 저장소에서도 지운다 — 2026-12-18 지시(자정 자동 해제).
+   지난 항목이 있을 때만 실제로 쓰며, 잠금을 잡고 다시 읽어 정리해 다른 set/clear 와 겹치지 않게 한다. */
+function vretPrune_(today) {
+  today = today || kstToday();
+  var all = vretLoadAll_(), dirty = false, k, e;
   for (k in all) {
     if (!all.hasOwnProperty(k)) continue;
     e = all[k];
-    if (!e || e.date !== today || !e.time) continue;
+    if (!e || e.date !== today || !e.time) { dirty = true; break; }
+  }
+  if (!dirty) return false;
+  var lock = null, got = false;
+  try { lock = LockService.getScriptLock(); got = lock.tryLock(2000); } catch (errL) { lock = null; got = false; }
+  try {
+    if (!got) return false;                    /* 다른 요청이 쓰는 중 — 다음 호출이 다시 지운다 */
+    var fresh = vretLoadAll_(), keep = {};
+    for (k in fresh) {
+      if (!fresh.hasOwnProperty(k)) continue;
+      e = fresh[k];
+      if (e && e.date === today && e.time) keep[k] = e;
+    }
+    var props = PropertiesService.getScriptProperties();
+    if (!Object.keys(keep).length) props.deleteProperty(VRET_PROP);
+    else props.setProperty(VRET_PROP, JSON.stringify(keep));
+    return true;
+  } catch (err) { return false; }
+  finally { if (lock && got) { try { lock.releaseLock(); } catch (errR) {} } }
+}
+
+/* 오늘(KST) 것만 돌려준다 — 날짜가 바뀐 어제 값은 자동으로 빠지고 저장소에서도 지운다 */
+function vehReturnToday_() {
+  var today = kstToday(), all = vretLoadAll_(), out = {}, k, e, stale = false;
+  for (k in all) {
+    if (!all.hasOwnProperty(k)) continue;
+    e = all[k];
+    if (!e || e.date !== today || !e.time) { stale = true; continue; }
     out[k] = { date: e.date, time: e.time, at: e.at || 0, by: e.by || '' };
   }
+  if (stale) { try { vretPrune_(today); } catch (errP) { /* 정리 실패해도 응답은 오늘 것만 */ } }
   return out;
 }
 
@@ -6192,6 +6266,8 @@ function pushTick() {
     try { reserveHideSafety_(); } catch (errHd) { /* 알림과 무관 */ }
     /* 하루 한 번 — 오래된 날짜 탭을 지난스케줄(앱연동)으로 이관 (v39, 캐시로 하루 한 번만 실제로 돈다) */
     try { migratePastDateTabs_({ actor: '매일 자동' }); } catch (errPA2) { /* 알림과 무관 */ }
+    /* 자정 안전망 — 날짜가 바뀌면 어제 복귀중(veh.return.v1)을 1분 안에 지운다(2026-12-18 지시) */
+    try { vretPrune_(); } catch (errVR) { /* 알림과 무관 */ }
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
 }
@@ -6283,8 +6359,13 @@ function devPing_(p) {
     if (!o || typeof o !== 'object') o = { v: 1, list: {} };
     if (!o.list) o.list = {};
     var now = Date.now(), prev = o.list[id] || null;
-    if (prev && prev.at && now >= prev.at && now - prev.at < 45000 && prev.role === role && prev.appv === appv && prev.kind === kind) return false;
-    o.list[id] = { id: id, kind: kind, label: label, role: role.slice(0, 24), adm: adm ? 1 : 0, appv: appv, at: now };
+    /* 알림 허용 여부 — 앱·웹 화면이 보내는 noti=1(허용)/0(미허용). 안 보내는 옛 하트비트(APK 서비스)는 이전 값을 유지 */
+    var nraw = normText(p.noti), noti = (nraw === '1') ? 1 : ((nraw === '0') ? 0 : null);
+    if (noti === null && prev && prev.noti != null) noti = prev.noti;
+    if (prev && prev.at && now >= prev.at && now - prev.at < 45000 && prev.role === role && prev.appv === appv && prev.kind === kind && prev.noti === noti) return false;
+    var rec = { id: id, kind: kind, label: label, role: role.slice(0, 24), adm: adm ? 1 : 0, appv: appv, at: now };
+    if (noti !== null) rec.noti = noti;
+    o.list[id] = rec;
     var keys = [], k;
     for (k in o.list) if (o.list.hasOwnProperty(k)) keys.push(k);
     if (keys.length > 80) {
@@ -6304,18 +6385,28 @@ function adminDevices_() {
     var s = subs[i];
     out.push({ id: 'sub:' + String(s.id || i), kind: 'webpush', label: normText(s.label), role: normText(s.role),
       adm: !!s.adm, vehicles: pushVehiclesFor_(s), appv: '', at: normText(s.lastAt || s.at), lastMs: 0,
-      online: false, end: String(s.end || '').slice(-18), seen: Number(s.seen) || 0 });
+      online: false, end: String(s.end || '').slice(-18), seen: Number(s.seen) || 0, noti: 1 });
   }
   var o = pushGetObj_(DEV_PROP, { v: 1, list: {} }), map = (o && o.list) || {};
   for (k in map) {
     if (!map.hasOwnProperty(k)) continue;
     d = map[k]; if (!d) continue;
-    out.push({ id: d.id, kind: d.kind || 'web', label: d.label || '', role: d.role || '', adm: !!d.adm,
+    var devRec = { id: d.id, kind: d.kind || 'web', label: d.label || '', role: d.role || '', adm: !!d.adm,
       vehicles: pushVehiclesFor_({ role: d.role, adm: !!d.adm }), appv: d.appv || '', at: d.at || 0,
-      lastMs: d.at || 0, online: !!(d.at && now - d.at <= 120000) });
+      lastMs: d.at || 0, online: !!(d.at && now - d.at <= 120000) };
+    if (d.noti === 0 || d.noti === 1) devRec.noti = d.noti;
+    out.push(devRec);
   }
   out.sort(function (a, b) { return (b.lastMs || 0) - (a.lastMs || 0); });
-  return { ok: true, now: now, devices: out, count: out.length, rules: pushRulesOut_() };
+  /* 직책별 비밀번호 변경 현황 — 비밀번호 원문·해시는 절대 싣지 않는다(상태·시각만) */
+  var accs = accountsLoad().list, pw = [], ai;
+  for (ai = 0; ai < accs.length; ai++) {
+    pw.push({ id: accs[ai].id, role: accs[ai].role, isAdmin: !!accs[ai].isAdmin, ro: !!accs[ai].ro,
+      pwState: accs[ai].pwState || 'unknown',
+      pwChangedAt: parseInt(accs[ai].pwChangedAt, 10) || 0,
+      pwDefaultSeenAt: parseInt(accs[ai].pwDefaultSeenAt, 10) || 0 });
+  }
+  return { ok: true, now: now, devices: out, count: out.length, rules: pushRulesOut_(), accounts: pw };
 }
 
 /* 폰 알림(Web Push) 요청의 문 — Code.gs 의 doGet 은 doGetMain 으로 이름만 바꾸었고,

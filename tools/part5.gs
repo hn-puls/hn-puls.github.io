@@ -36,42 +36,229 @@ var PUSH_KEEP_MS = 20 * 60 * 1000;   /* 이보다 오래된 알림은 폰에 띄
 var PUSH_GAP_MS = 12000;       /* 연달아 넣을 때 알림이 도배되지 않게 두 번 사이 간격 */
 var PUSH_CURVE = null;         /* P-256 곡선 상수(BigInt) — 처음 쓸 때 만든다 */
 
-/* ── 차량별 알림 대상 (직책) ──────────────────────────────────────────────
+/* ── 차량별 알림 대상 (직책) — 기본 표 ─────────────────────────────────
    예약·배차 알림은 그 차량을 맡은 계정에만 간다 — 다른 직책 폰은 울리지 않는다.
      3329 → 관리자(ADMIN_ROLE) 또는 대리
      5988 → 김팀장(직책에 '팀장' 이 들어가는 계정)
      3439 → 김주임(직책에 '김주임' 이 들어가는 계정)
-   여기 없는 차량은 아무에게도 알리지 않는다(새 차량이 생기면 이 표에 한 줄 더한다). */
+     5330 → 위주임(직책에 '위주임' 이 들어가는 계정)
+   이 표는 **기본값**이다. 실제로 쓰는 표는 pushVehRules_() 가 만든다 —
+   차량 관리(vehicles.v1)에 담당이 적힌 차량은 담당 이름에서 직책을 뽑아 자동으로 잇는다.
+   그래서 관리자가 [차량 관리]에서 차량을 새로 넣거나 담당을 고치면 앱을 다시 깔지 않아도
+   그 차의 알림이 담당 폰으로 간다. 차량 목록에서 지운 차는 알림도 함께 멈춘다. */
 var PUSH_VEH_RULES = [
   { no: '3329', role: '관리자' },
   { no: '3329', role: '대리' },
   { no: '5988', role: '팀장' },
-  { no: '3439', role: '김주임' }
+  { no: '3439', role: '김주임' },
+  { no: '5330', role: '위주임' }
 ];
+
+/* 실제 알림 규칙 — {no, roles:[직책패턴,…]} 목록. 한 실행에서는 한 번만 계산하고(memo),
+   실행이 바뀌어도 60초는 스크립트 캐시에서 꺼내 쓴다(구독 × 차량마다 다시 계산하지 않게).
+   차량 관리자가 차를 넣고·고치고·지우면 pushRulesBust_() 가 캐시를 지워 즉시 반영한다. */
+var PUSH_RULES_CACHE = 'push.rules.v1';
+var PUSH_RULES_MEMO = null;
+var PUSH_RULES_TTL = 60;          /* 초 — 캐시에 담아 두는 시간(관리자 수정은 bust 로 즉시) */
+
+function pushRulesBust_() {
+  PUSH_RULES_MEMO = null;
+  try { CacheService.getScriptCache().remove(PUSH_RULES_CACHE); } catch (err) { /* 캐시가 없어도 그냥 계산 */ }
+  return true;
+}
+
+/* 담당 이름 → 직책 패턴. 계정 직책 목록에 있는 이름을 먼저 찾고('박대리' → '대리', '위주임' → '위주임'),
+   맞는 직책이 없으면 이름 그대로 둔다(그 이름을 직책에 넣은 계정만 받는다). */
+function pushDriverRoles_(no, drv) {
+  var out = [], d = normText(drv).replace(/\s+/g, ''), rs, i, r;
+  if (!d) return out;
+  try { rs = roleNames(); } catch (err) { rs = []; }
+  for (i = 0; i < rs.length; i++) {
+    r = normText(rs[i]).replace(/\s+/g, '');
+    if (r && d.indexOf(r) >= 0 && out.indexOf(r) < 0) out.push(r);
+  }
+  /* 3439 담당의 다른 이름(김재성)도 직책표에 있으면 함께 본다 */
+  var alias = DRV_ALIAS[String(no == null ? '' : no)] || [];
+  for (i = 0; i < alias.length; i++) {
+    r = normText(alias[i]).replace(/\s+/g, '');
+    if (r && d.indexOf(r) >= 0 && out.indexOf(r) < 0) out.push(r);
+  }
+  if (!out.length) out.push(d);
+  return out;
+}
+
+/* ── 차량 알림 규칙의 보조 저장소 (차량 관리 화면과 함께 움직인다) ───────
+   veh.rules.v1   { '3333': ['관리자','대리'], … }   번호를 바꿔 온 차가 물려받은 직책
+   veh.retired.v1 ['3439', …]                        차량 목록에서 지운 번호(기본 표에 있어도 알리지 않는다)
+   차량 목록(vehicles.v1)은 앱·TV 가 그대로 읽으므로 건드리지 않고 따로 둔다. */
+var VEH_EXTRA_PROP = 'veh.rules.v1';
+var VEH_RETIRED_PROP = 'veh.retired.v1';
+
+function vehExtraLoad_() {
+  var out = {};
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(VEH_EXTRA_PROP);
+    if (!raw) return out;
+    var o = JSON.parse(raw), k, i, arr, list;
+    for (k in o) {
+      if (!o.hasOwnProperty(k) || !/^\d{4}$/.test(k)) continue;
+      arr = (Object.prototype.toString.call(o[k]) === '[object Array]') ? o[k] : [];
+      list = [];
+      for (i = 0; i < arr.length; i++) {
+        var r = normText(arr[i]).replace(/\s+/g, '');
+        if (r && list.indexOf(r) < 0) list.push(r);
+      }
+      if (list.length) out[k] = list;
+    }
+  } catch (err) { /* 없으면 빈 표 */ }
+  return out;
+}
+
+function vehExtraSave_(o) {
+  try { PropertiesService.getScriptProperties().setProperty(VEH_EXTRA_PROP, JSON.stringify(o || {})); } catch (err) { /* 무시 */ }
+  try { pushRulesBust_(); } catch (err2) { /* 무시 */ }
+}
+
+function vehRetiredLoad_() {
+  var out = [];
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(VEH_RETIRED_PROP);
+    if (raw) {
+      var o = JSON.parse(raw), i;
+      if (Object.prototype.toString.call(o) === '[object Array]') {
+        for (i = 0; i < o.length; i++) if (/^\d{4}$/.test(normText(o[i]))) out.push(normText(o[i]));
+      }
+    }
+  } catch (err) { /* 없으면 빈 목록 */ }
+  return out;
+}
+
+function vehRetiredSave_(list) {
+  try { PropertiesService.getScriptProperties().setProperty(VEH_RETIRED_PROP, JSON.stringify(list || [])); } catch (err) { /* 무시 */ }
+  try { pushRulesBust_(); } catch (err2) { /* 무시 */ }
+}
+
+/* 차량 목록에서 지운 번호 — 알림 규칙에서 뺀다(지운 차의 폰이 계속 울리지 않게) */
+function vehRetire_(no) {
+  no = vehNo_(no);
+  if (!no) return false;
+  var list = vehRetiredLoad_();
+  if (list.indexOf(no) < 0) { list.push(no); vehRetiredSave_(list); }
+  return true;
+}
+
+/* 다시 넣은 번호 — 지운 목록에서 빼 알림을 살린다 */
+function vehUnretire_(no) {
+  no = vehNo_(no);
+  if (!no) return false;
+  var list = vehRetiredLoad_(), out = [], i, ch = false;
+  for (i = 0; i < list.length; i++) {
+    if (list[i] === no) { ch = true; continue; }
+    out.push(list[i]);
+  }
+  if (ch) vehRetiredSave_(out);
+  return ch;
+}
+
+/* 번호 하나의 기본 표 규칙(관리자·대리 등) */
+function pushRulesOfNo_(no) {
+  var out = [], i, x;
+  for (i = 0; i < PUSH_VEH_RULES.length; i++) {
+    x = PUSH_VEH_RULES[i];
+    if (x.no === no && out.indexOf(x.role) < 0) out.push(x.role);
+  }
+  return out;
+}
+
+/* 지금 쓰는 알림 규칙 — 세 가지를 합친다.
+   ① 기본 표(PUSH_VEH_RULES)의 번호별 직책
+   ② 차량 목록(vehicles.v1)의 담당 이름에서 뽑은 직책('박대리' → '대리')
+   ③ 번호를 바꿔 온 차가 물려받은 직책(veh.rules.v1)  ← 번호만 바뀌고 담당·관리자 알림은 이어진다
+   · 차량 목록에서 지운 번호(veh.retired.v1)는 ①·③ 을 모두 거부한다 — 지운 차는 알림도 멈춘다.
+   · 목록에 없고 지운 적도 없는 기본 표 번호(예: 5330)는 그대로 살려 둔다 — 알림이 통째로 빠지지 않게
+   · 목록을 못 읽었을 때(빈 목록)는 기본 표를 그대로 쓴다. */
+function pushVehRules_() {
+  if (PUSH_RULES_MEMO) return PUSH_RULES_MEMO;
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (err) { cache = null; }
+  if (cache) {
+    try {
+      var raw = cache.get(PUSH_RULES_CACHE);
+      if (raw) {
+        var got = JSON.parse(raw);
+        if (got && got.list && got.list.length) { PUSH_RULES_MEMO = got.list; return PUSH_RULES_MEMO; }
+      }
+    } catch (err2) { /* 깨진 캐시는 무시하고 다시 만든다 */ }
+  }
+  var list = [], extra = {}, retired = [], i, j, x, pats;
+  try { list = vehiclesLoad(); } catch (err3) { list = []; }
+  try { extra = vehExtraLoad_(); } catch (err4) { extra = {}; }
+  try { retired = vehRetiredLoad_(); } catch (err5) { retired = []; }
+  var out = [], seen = {};
+  function addRule(no, roles) {
+    var k = 0, o = null;
+    for (k = 0; k < out.length; k++) if (out[k].no === no) o = out[k];
+    if (!o) { o = { no: no, roles: [] }; out.push(o); }
+    for (k = 0; k < roles.length; k++) if (roles[k] && o.roles.indexOf(roles[k]) < 0) o.roles.push(roles[k]);
+  }
+  for (i = 0; i < list.length; i++) {
+    var no = vehNo_(list[i] && list[i].no);
+    if (!no || seen[no]) continue;
+    seen[no] = 1;
+    if (retired.indexOf(no) >= 0) continue;      /* 지운 차 — 목록에 다시 생겼을 때만 산다 */
+    addRule(no, pushRulesOfNo_(no));
+    addRule(no, extra[no] || []);
+    pats = pushDriverRoles_(no, list[i] && list[i].driver);
+    addRule(no, pats);
+  }
+  /* 목록에 아직 없는 기본 표 번호 — 지운 적이 없으면 계속 알린다 */
+  for (j = 0; j < PUSH_VEH_RULES.length; j++) {
+    x = PUSH_VEH_RULES[j];
+    if (seen[x.no] || retired.indexOf(x.no) >= 0) continue;
+    seen[x.no] = 1;
+    addRule(x.no, pushRulesOfNo_(x.no));
+  }
+  if (!out.length) {                     /* 차량 목록도 기본 표도 못 읽었다 — 그래도 알림이 살아 있게 */
+    for (j = 0; j < PUSH_VEH_RULES.length; j++) addRule(PUSH_VEH_RULES[j].no, pushRulesOfNo_(PUSH_VEH_RULES[j].no));
+  }
+  PUSH_RULES_MEMO = out;
+  if (cache) { try { cache.put(PUSH_RULES_CACHE, JSON.stringify({ list: out, at: Date.now() }), PUSH_RULES_TTL); } catch (err6) { /* 무시 */ } }
+  return out;
+}
+
+/* 앱에 내려줄 모양(push_key · push_rules) — 목록은 그대로, 계산 도중 예외는 빈 배열 */
+function pushRulesOut_() {
+  try { return pushVehRules_(); } catch (err) { return []; }
+}
 
 /* 구독에 적힌 직책·관리자 여부 — 등록할 때 토큰으로 확인해 둔 값이다 */
 function pushSubRole_(sub) { return normText(sub && sub.role).replace(/\s+/g, ''); }
 
-/* 이 기기가 그 차량 알림을 받는가 */
+/* 이 기기가 그 차량 알림을 받는가 — 지금 쓰는 규칙(pushVehRules_)으로 본다 */
 function pushAllows_(sub, veh) {
-  var no = normText(veh).replace(/\s+/g, ''), r = pushSubRole_(sub), adm = !!(sub && sub.adm), i, x;
+  var no = normText(veh).replace(/\s+/g, ''), r = pushSubRole_(sub), adm = !!(sub && sub.adm), i, j, x, p, rules;
   if (!no || (!r && !adm)) return false;
-  for (i = 0; i < PUSH_VEH_RULES.length; i++) {
-    x = PUSH_VEH_RULES[i];
+  try { rules = pushVehRules_(); } catch (err) { rules = PUSH_VEH_RULES; }
+  for (i = 0; i < rules.length; i++) {
+    x = rules[i];
     if (x.no !== no) continue;
-    if (x.role === ADMIN_ROLE && adm) return true;
-    if (r && r.indexOf(x.role) >= 0) return true;
+    var rr = x.roles || (x.role ? [x.role] : []);
+    for (j = 0; j < rr.length; j++) {
+      p = rr[j];
+      if (p === ADMIN_ROLE && adm) return true;
+      if (r && r.indexOf(p) >= 0) return true;
+    }
   }
   return false;
 }
 
 /* 이 기기가 받는 차량 번호들 — 설정 화면 안내·진단에 쓴다 */
 function pushVehiclesFor_(sub) {
-  var out = [], seen = {}, i, no;
-  for (i = 0; i < PUSH_VEH_RULES.length; i++) {
-    no = PUSH_VEH_RULES[i].no;
-    if (seen[no]) continue;
-    if (pushAllows_(sub, no)) { seen[no] = 1; out.push(no); }
+  var out = [], seen = {}, i, rules;
+  try { rules = pushVehRules_(); } catch (err) { rules = PUSH_VEH_RULES; }
+  for (i = 0; i < rules.length; i++) {
+    if (seen[rules[i].no]) continue;
+    if (pushAllows_(sub, rules[i].no)) { seen[rules[i].no] = 1; out.push(rules[i].no); }
   }
   return out;
 }
@@ -425,7 +612,9 @@ function pushMessage_(evs) {
     if (pushIsCancel_(evs[j])) cxs.push(evs[j]); else adds.push(evs[j]);
   }
   function cxRoute(x) {
-    var r = normText(x.route || '').replace(/\s+/g, ' ');
+    /* 목적지 칸의 '취소' 표시는 빼고 구간만 — '취소' 한 단어면 빈칸 */
+    var r = normText(x.route || '').replace(/취소(?:됨)?/g, ' ').replace(/\s+/g, ' ');
+    r = r.replace(/^[\-–—~,·\/]+|[\-–—~,·\/]+$/g, '').replace(/^\s+|\s+$/g, '');
     return r ? r.replace(/\s*[-–—~]\s*/g, ' → ') : '';
   }
   function cxTitle(x) {
@@ -469,13 +658,16 @@ function pushTodayTab_(iso) {
 }
 
 function pushKeyOf_(e) {
-  return [e.veh || '', e.cancel ? '취소' : (e.time || ''), normKey(e.name), normKey(e.route)].join('|');
+  return [e.veh || '', e.cancel ? pushCancelTag_(e) : (e.time || ''), normKey(e.name), normKey(e.route)].join('|');
 }
+/* 취소 표시 — 시간 칸이 '취소'면 '취소', 목적지 칸에 '취소'면 시간을 살려 '취소@09:05' (같은 이름 여러 줄 구분) */
+function pushCancelTag_(e) { return '취소' + (e && e.time ? '@' + e.time : ''); }
 
 /* 차량 칸마다 (이름이 있는) 배차 줄을 뽑는다. 이름 없는 줄은 구분선·메모다.
-   시간 칸에 '취소'가 적힌 줄은 cancel:true · time:'' 로 남긴다(동승자 이름·메모로 읽지 않는다). */
+   취소 줄은 cancel:true 로 남긴다 — 시간 칸이 '취소'면 time:'', 목적지 칸에 '취소'가 들어갔으면 시간은 그대로 둔다.
+   취소 글자를 동승자 이름·메모로 읽지 않는다. */
 function pushEntriesFromGrid_(grid, tab) {
-  var hv = gridVehHeader(grid), out = [], i, r, c, no, name, rawTime, time, route, e, cancel;
+  var hv = gridVehHeader(grid), out = [], i, r, c, no, name, rawTime, time, rawRoute, route, e, cxTime, cancel;
   if (!hv) return out;
   for (i = 0; i < hv.cols.length; i++) {
     c = hv.cols[i];
@@ -485,11 +677,13 @@ function pushEntriesFromGrid_(grid, tab) {
       name = normText((grid[r] || [])[c]);
       if (!name) continue;
       rawTime = (grid[r] || [])[c + 1];
-      cancel = isCancelText(rawTime);
-      time = cancel ? '' : normTime(rawTime);
-      route = normText((grid[r] || [])[c + 2]);
+      rawRoute = (grid[r] || [])[c + 2];
+      cxTime = isCancelText(rawTime);
+      cancel = cxTime || isCancelText(rawRoute);
+      time = cxTime ? '' : normTime(rawTime);
+      route = normText(rawRoute);
       e = { tab: tab, veh: no, time: time, name: name, route: route, cancel: cancel };
-      if (cancel) e.ctime = normKey(rawTime);
+      if (cxTime) e.ctime = normKey(rawTime);
       e.key = pushKeyOf_(e);
       out.push(e);
     }
@@ -509,9 +703,9 @@ function pushIsNew_(e, prev) {
 }
 /* 기준선에 그 차량·그 이름의 줄이 이미 '취소'로 들어 있나(이미 취소 상태이던 건은 다시 알리지 않는다) */
 function pushWasCancel_(e, prev) {
-  var nm = normKey(e.name), i;
+  var nm = normKey(e.name), tag = pushCancelTag_(e), i;
   for (i = 0; i < prev.length; i++) {
-    if (prev[i].v === e.veh && prev[i].n === nm && prev[i].t === '취소') return true;
+    if (prev[i].v === e.veh && prev[i].n === nm && prev[i].t === tag) return true;
   }
   return false;
 }
@@ -552,10 +746,10 @@ function pushScan_(opt) {
   for (i = 0; i < entries.length; i++) {
     if (seen[entries[i].key]) continue;
     seen[entries[i].key] = 1;
-    keys.push({ v: entries[i].veh, t: entries[i].cancel ? '취소' : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
+    keys.push({ v: entries[i].veh, t: entries[i].cancel ? pushCancelTag_(entries[i]) : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
   }
   if (opt.add && !seen[opt.add.key]) {
-    keys.push({ v: opt.add.veh, t: opt.add.cancel ? '취소' : (opt.add.time || ''), n: normKey(opt.add.name), k: opt.add.key });
+    keys.push({ v: opt.add.veh, t: opt.add.cancel ? pushCancelTag_(opt.add) : (opt.add.time || ''), n: normKey(opt.add.name), k: opt.add.key });
   }
   pushSetObj_(PUSH_SNAP_PROP, { tab: loc.tab, date: iso, at: stampNow(), list: keys });
   if (added.length || canceled.length) pushEmit_(added.concat(canceled));
@@ -572,7 +766,7 @@ function pushBaseline_() {
   for (i = 0; i < entries.length; i++) {
     if (seen[entries[i].key]) continue;
     seen[entries[i].key] = 1;
-    keys.push({ v: entries[i].veh, t: entries[i].cancel ? '취소' : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
+    keys.push({ v: entries[i].veh, t: entries[i].cancel ? pushCancelTag_(entries[i]) : (entries[i].time || ''), n: normKey(entries[i].name), k: entries[i].key });
   }
   pushSetObj_(PUSH_SNAP_PROP, { tab: loc.tab, date: iso, at: stampNow(), list: keys });
   return { ok: true, tab: loc.tab, n: entries.length };
@@ -746,6 +940,12 @@ function pushTick() {
     if ((r && (r.n || r.cancel)) || nn || Number(st.pending)) pushFlush_(false);
     /* 하루 한 번 — 내일 탭의 파란 장거리 3건 표를 맞춘다(하루 안에서는 캐시로 건너뛴다) */
     try { longTailDaily_({}); } catch (errT) { /* 알림과 무관 */ }
+    /* 새벽 5시가 지난 뒤 하루 한 번 — 예약현황의 지난 줄 숨김(04:10 트리거가 놓쳤을 때의 안전망) */
+    try { reserveHideSafety_(); } catch (errHd) { /* 알림과 무관 */ }
+    /* 하루 한 번 — 오래된 날짜 탭을 지난스케줄(앱연동)으로 이관 (v39, 캐시로 하루 한 번만 실제로 돈다) */
+    try { migratePastDateTabs_({ actor: '매일 자동' }); } catch (errPA2) { /* 알림과 무관 */ }
+    /* 자정 안전망 — 날짜가 바뀌면 어제 복귀중(veh.return.v1)을 1분 안에 지운다(2026-12-18 지시) */
+    try { vretPrune_(); } catch (errVR) { /* 알림과 무관 */ }
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
 }
@@ -756,6 +956,10 @@ function pushSetup() {
   var tr = pushEnsureTriggers_();
   var base = pushBaseline_();
   try { if (typeof noticeLoad === 'function') pushNoticeEmit_(noticeLoad(), false); } catch (err) {}
+  /* 예약현황 지난 날짜 줄 숨김 트리거(매일 04:10)도 설정 한 번에 함께 건다 */
+  try { reserveHideInstallTrigger(); } catch (errHT) { /* 못 걸어도 푸시 설정은 그대로 */ }
+  /* 지난 날짜 → 지난스케줄(앱연동) 이관 트리거(매일 03:40)도 함께 건다 (v39) */
+  try { installPastArchiveTrigger(); } catch (errAT) { /* 못 걸어도 푸시 설정은 그대로 */ }
   return { ok: true, pub: pushVapidPub(), triggers: tr, base: base, subs: pushLoadSubs_().length };
 }
 
@@ -766,6 +970,7 @@ function pushDiag() {
   var out = [], i;
   for (i = 0; i < subs.length; i++) out.push({ label: subs[i].label, role: subs[i].role, adm: !!subs[i].adm, veh: pushVehiclesFor_(subs[i]).join('·'), at: subs[i].at, seen: subs[i].seen, end: String(subs[i].end).slice(-18) });
   return { ok: true, subs: out, state: st, queue: { seq: q.seq, n: (q.list || []).length },
+    rules: pushRulesOut_(), vehicles: vehiclesLoad(),
     snap: (function () { var s = pushGetObj_(PUSH_SNAP_PROP, null); return s ? { tab: s.tab, date: s.date, n: (s.list || []).length, at: s.at } : null; })(),
     triggers: (function () { var t = ScriptApp.getProjectTriggers(), o = [], j; for (j = 0; j < t.length; j++) o.push(t[j].getHandlerFunction()); return o; })(),
     ttl: PUSH_TTL, gap: PUSH_GAP_MS, today: kstToday(), ver: VERSION, build: BUILD };
@@ -790,12 +995,115 @@ function pushMe_(auth, ver) {
   } catch (err) { return null; }
 }
 
+/* ── 공휴일 목록(앱 절전 판별용) · 기기 연결 현황 (v39, 2026-12-18) ───────────
+   · pushHolidaysOut_() — '공휴일' 탭 + 내장 목록(calHolidayMap_)에서 오늘−3일 ~ +400일 공휴일을
+     {'YYYY-MM-DD':'이름'} 로 돌려준다. 앱(APK)은 이 값을 받아 두고 주말·공휴일·평일 09:00~18:00 밖에는
+     백그라운드 감시를 절전한다(서버 API·트리거는 시간과 무관하게 24시간 그대로 돈다).
+   · devPing_() — 앱(APK)·웹 기기가 ?action=tabs·push_rules 등에 dev=기기ID, devk=apk|web, appv=앱버전,
+     devlbl=기기이름을 실어 오면 마지막 접속 시각을 남긴다(45초에 한 번만 씀).
+   · adminDevices_() — 관리자 화면 「폰별 알림 현황」이 읽는다: 웹 푸시 구독 + 기기 하트비트를 합쳐
+     기기별 직책·받는 차량·버전·마지막 접속 시각을 돌려준다. */
+var PUSH_HOL_CACHE = 'push.holidays.v1';
+var DEV_PROP = 'devices.v1';
+var DEV_KEEP_MS = 30 * 24 * 3600 * 1000;
+
+function pushHolidaysOut_() {
+  try {
+    var craw = CacheService.getScriptCache().get(PUSH_HOL_CACHE);
+    if (craw) return JSON.parse(craw);
+  } catch (errH1) {}
+  var out = {};
+  try {
+    var all = calHolidayMap_(), today = kstToday(), k, d0 = isoShiftDays_(today, -3), d1 = isoShiftDays_(today, 400);
+    for (k in all) if (all.hasOwnProperty(k) && k >= d0 && k <= d1) out[k] = all[k];
+  } catch (errH2) {}
+  try { CacheService.getScriptCache().put(PUSH_HOL_CACHE, JSON.stringify(out), 600); } catch (errH3) {}
+  return out;
+}
+
+function devPing_(p) {
+  try {
+    var id = normText(p.dev).replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 48);
+    if (!id) return false;
+    var tok = normText(p.auth);
+    var acc = accountByAuth(tok.toLowerCase());
+    var adm = !!(acc && acc.isAdmin) || adminOk(tok, p.ver);
+    if (!acc && !adm) return false;
+    var role = acc ? normText(acc.role) : ADMIN_ROLE;
+    var kind = normText(p.devk); if (kind !== 'apk' && kind !== 'web') kind = 'web';
+    var appv = normText(p.appv).slice(0, 24);
+    var label = normText(p.devlbl).slice(0, 40);
+    var o = pushGetObj_(DEV_PROP, { v: 1, list: {} });
+    if (!o || typeof o !== 'object') o = { v: 1, list: {} };
+    if (!o.list) o.list = {};
+    var now = Date.now(), prev = o.list[id] || null;
+    /* 알림 허용 여부 — 앱·웹 화면이 보내는 noti=1(허용)/0(미허용). 안 보내는 옛 하트비트(APK 서비스)는 이전 값을 유지 */
+    var nraw = normText(p.noti), noti = (nraw === '1') ? 1 : ((nraw === '0') ? 0 : null);
+    if (noti === null && prev && prev.noti != null) noti = prev.noti;
+    if (prev && prev.at && now >= prev.at && now - prev.at < 45000 && prev.role === role && prev.appv === appv && prev.kind === kind && prev.noti === noti) return false;
+    var rec = { id: id, kind: kind, label: label, role: role.slice(0, 24), adm: adm ? 1 : 0, appv: appv, at: now };
+    if (noti !== null) rec.noti = noti;
+    o.list[id] = rec;
+    var keys = [], k;
+    for (k in o.list) if (o.list.hasOwnProperty(k)) keys.push(k);
+    if (keys.length > 80) {
+      keys.sort(function (a, b) { return (o.list[a].at || 0) - (o.list[b].at || 0); });
+      while (keys.length > 80) { var oldK = keys.shift(); delete o.list[oldK]; }
+    }
+    for (k in o.list) if (o.list.hasOwnProperty(k) && now - (o.list[k].at || 0) > DEV_KEEP_MS) delete o.list[k];
+    pushSetObj_(DEV_PROP, o);
+    return true;
+  } catch (errD) { return false; }
+}
+
+function adminDevices_() {
+  var now = Date.now(), out = [], i, k, d;
+  var subs = pushLoadSubs_();
+  for (i = 0; i < subs.length; i++) {
+    var s = subs[i];
+    out.push({ id: 'sub:' + String(s.id || i), kind: 'webpush', label: normText(s.label), role: normText(s.role),
+      adm: !!s.adm, vehicles: pushVehiclesFor_(s), appv: '', at: normText(s.lastAt || s.at), lastMs: 0,
+      online: false, end: String(s.end || '').slice(-18), seen: Number(s.seen) || 0, noti: 1 });
+  }
+  var o = pushGetObj_(DEV_PROP, { v: 1, list: {} }), map = (o && o.list) || {};
+  for (k in map) {
+    if (!map.hasOwnProperty(k)) continue;
+    d = map[k]; if (!d) continue;
+    var devRec = { id: d.id, kind: d.kind || 'web', label: d.label || '', role: d.role || '', adm: !!d.adm,
+      vehicles: pushVehiclesFor_({ role: d.role, adm: !!d.adm }), appv: d.appv || '', at: d.at || 0,
+      lastMs: d.at || 0, online: !!(d.at && now - d.at <= 120000) };
+    if (d.noti === 0 || d.noti === 1) devRec.noti = d.noti;
+    out.push(devRec);
+  }
+  out.sort(function (a, b) { return (b.lastMs || 0) - (a.lastMs || 0); });
+  /* 직책별 비밀번호 변경 현황 — 비밀번호 원문·해시는 절대 싣지 않는다(상태·시각만) */
+  var accs = accountsLoad().list, pw = [], ai;
+  for (ai = 0; ai < accs.length; ai++) {
+    pw.push({ id: accs[ai].id, role: accs[ai].role, isAdmin: !!accs[ai].isAdmin, ro: !!accs[ai].ro,
+      pwState: accs[ai].pwState || 'unknown',
+      pwChangedAt: parseInt(accs[ai].pwChangedAt, 10) || 0,
+      pwDefaultSeenAt: parseInt(accs[ai].pwDefaultSeenAt, 10) || 0 });
+  }
+  return { ok: true, now: now, devices: out, count: out.length, rules: pushRulesOut_(), accounts: pw };
+}
+
 /* 폰 알림(Web Push) 요청의 문 — Code.gs 의 doGet 은 doGetMain 으로 이름만 바꾸었고,
    이 함수가 push 요청만 먼저 받아 처리한 뒤 나머지는 doGetMain 으로 넘긴다. */
 function doGet(e) {
   var p = (e && e.parameter) || {};
   try {
-    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver) });
+    /* 기기 하트비트 — 앱(APK)·웹이 dev 를 실어 보내면 마지막 접속·직책·버전을 남긴다(관리자 「폰별 알림 현황」) */
+    try { if (p.dev) devPing_(p); } catch (errDev) { /* 하트비트 실패가 본 요청을 막지 않는다 */ }
+    if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver),
+      rules: (authOk(p.auth, p.ver) ? pushRulesOut_() : null), rulesAt: Date.now(),
+      holidays: (authOk(p.auth, p.ver) ? pushHolidaysOut_() : null) });
+    /* 앱이 차량–직책 알림 규칙만 가볍게 받아 가는 문 (v2.1.12) — 앱을 다시 깔지 않아도
+       새 차량·번호 변경·삭제가 그대로 반영된다. 응답은 push_key 의 rules·veh 와 같은 모양.
+       v39 — 공휴일 목록(holidays)도 함께 내려 앱이 주말·공휴일 절전을 정확히 판단한다. */
+    if (p.action === 'push_rules') {
+      if (!authOk(p.auth, p.ver)) return unauthorized();
+      return out({ ok: true, rules: pushRulesOut_(), veh: pushMe_(p.auth, p.ver), at: Date.now(), holidays: pushHolidaysOut_() });
+    }
     if (p.action === 'push_pull') return out(pushPullFor_(p.end || p.k));
     if (p.action === 'push_sub') {
       if (!authOk(p.auth, p.ver)) return unauthorized();
