@@ -263,8 +263,16 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        ensureServiceState()
+        /* v2.1.13 — 앱이 화면에 보이면(포그라운드) 절전 시간이라도 감시 서비스를 즉시 깨운다 */
+        DispatchMonitorService.appForeground = true
+        ensureServiceState(true)
         try { webView.evaluateJavascript("window.HnNativeSync && window.HnNativeSync();", null) } catch (e: Exception) {}
+    }
+
+    override fun onPause() {
+        /* 화면이 가려지면 다시 백그라운드 — 다음 확인부터 절전 시간(주말·공휴일·평일 09:00~18:00 밖)이면 쉰다 */
+        DispatchMonitorService.appForeground = false
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {

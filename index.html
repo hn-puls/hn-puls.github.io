@@ -869,6 +869,21 @@ html[data-theme="dark"] .toast{background:rgba(242,244,246,.96);color:#0F172A}
 /* ── 긴급 공지 배너 (헤더 바로 아래) ── */
 .notice{padding:0 .75rem .45rem}
 .notice:empty{display:none}
+.netbar{margin:.1rem .75rem .45rem;padding:.55rem .65rem;border-radius:.72rem;background:#c62828;color:#fff;display:flex;flex-direction:column;gap:.25rem;box-shadow:0 2px 8px rgba(198,40,40,.25)}
+html[data-theme="dark"] .netbar{background:#b71c1c}
+.netbar-t{font-size:.84rem;font-weight:800;letter-spacing:-.015em;line-height:1.35}
+.netbar-s{display:flex;align-items:center;gap:.5rem;justify-content:space-between}
+.netbar-s span{font-size:.78rem;opacity:.95}
+.netbar-b{flex:0 0 auto;border:0;border-radius:.55rem;padding:.28rem .6rem;font-size:.76rem;font-weight:700;background:rgba(255,255,255,.92);color:#b71c1c}
+.devrow{background:var(--card);border:1px solid var(--ln);border-radius:.85rem;padding:.62rem .72rem;margin-top:.4rem}
+.devhd{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.devkind{font-size:.68rem;font-weight:800;padding:.12rem .42rem;border-radius:.45rem;background:var(--acc-weak);color:var(--acc)}
+.devkind.webpush{background:rgba(26,115,232,.12);color:#1a73e8}
+.devkind.apk{background:rgba(16,185,129,.14);color:#047857}
+.devon{font-size:.68rem;font-weight:800;color:#047857;background:rgba(16,185,129,.14);padding:.1rem .4rem;border-radius:.4rem}
+.devoff{font-size:.68rem;color:var(--t3);font-weight:600}
+.devmeta{font-size:.78rem;color:var(--t2);margin-top:.22rem;line-height:1.45}
+.devmeta b{color:var(--t1)}
 .notice .ntc{display:flex;align-items:flex-start;gap:.45rem;padding:.5rem .6rem;border-radius:.72rem;background:linear-gradient(180deg,rgba(247,144,9,.13),rgba(240,68,82,.10));border:1px solid rgba(247,144,9,.28)}
 html[data-theme="dark"] .notice .ntc{background:linear-gradient(180deg,rgba(247,168,58,.16),rgba(255,107,115,.12));border-color:rgba(247,168,58,.34)}
 /* 긴급 공지 팝업 — 새 공지·바뀐 공지를 모두에게 크게 한 번 보여 준다 */
@@ -1325,6 +1340,11 @@ html[data-theme="dark"] .pchip.ed{color:#FFD79A}
     </div>
   </div>
   <div class="notice" id="notice" hidden aria-live="polite"></div>
+  <div class="netbar" id="netbar" hidden role="alert" aria-live="assertive">
+    <div class="netbar-t">⚠ 연결 끊김 — 최신 배차표를 받지 못했습니다</div>
+    <div class="netbar-s"><span id="netbar_t">마지막 수신: —</span>
+      <button class="netbar-b" data-act="netretry">다시 시도</button></div>
+  </div>
   <div class="notibar" id="noti_bar" hidden>
     <button id="noti_bar_btn" data-act="notihome" aria-label="배차 알림 켜기">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.9a5.5 5.5 0 0 0-5.5 5.5v3.5L5.1 16.2h13.8l-1.4-3.3V9.4A5.5 5.5 0 0 0 12 3.9z"/><path d="M9.9 18.6a2.2 2.2 0 0 0 4.2 0"/></svg>
@@ -2187,6 +2207,10 @@ var HOLIDAYS = {
 /* 달력 칸에 붙일 짧은 이름 — '대체공휴일(설날)' → '대체공휴일' */
 function holShort(name) {
   return String(name == null ? '' : name).replace(/\s*\([^)]*\)\s*$/, '').replace(/\s+/g, ' ').trim();
+}
+/* 공휴일 이름 비교용 키 — 괄호 설명을 뺀 짧은 이름에서 공백만 없앤다 ('대체공휴일(설날)' → '대체공휴일') */
+function holKeyOf(name) {
+  return String(holShort(name) || '').replace(/\s+/g, '');
 }
 
 /* ── CSV 그리드 ── */
@@ -3193,6 +3217,26 @@ function buildModel(map, order, todayIso) {
     var yy = parseInt(k.slice(0, 4), 10);
     if (yy === ty - 1 || yy === ty || yy === ty + 1) hol[k] = holidays[k];
   }
+  /* 달력 시트 날짜 칸에 이미 적힌 공휴일 이름('25 크리스마스'·'1 신정' 등)과 '공휴일' 탭 이름이
+     두 번 겹쳐 보이지 않게 한 번만 남긴다(v39). 공휴일 이름은 M.holidays 로 날짜 머리에 한 번 표시된다. */
+  for (i = 0; i < cals.length; i++) {
+    var cd = cals[i].days || {}, dk, dkList, di, hname, hkey, keepLabs;
+    for (dk in cd) {
+      if (!cd.hasOwnProperty(dk)) continue;
+      var ddNum = parseInt(dk, 10);
+      if (!(ddNum >= 1)) continue;
+      var isoC = isoOf(cals[i].year, cals[i].month, ddNum);
+      hname = hol[isoC] || '';
+      if (!hname) continue;
+      hkey = holKeyOf(hname);
+      dkList = cd[dk] || []; keepLabs = [];
+      for (di = 0; di < dkList.length; di++) {
+        if (holKeyOf(dkList[di]) === hkey) continue;
+        keepLabs.push(dkList[di]);
+      }
+      cd[dk] = keepLabs;
+    }
+  }
 
   var byName = {};
   var contacts = [];
@@ -3427,6 +3471,11 @@ var STARTED = false;
 var AUTH_LOST = false;           /* 서버가 인증을 거부해 잠금 화면으로 돌아간 상태(재로그인하면 풀림) */
 var LOADING = 0;                 /* 진행 중인 전체 읽기 수 (폴링이 겹치지 않게) */
 var LOADING_SINCE = 0;           /* 그 읽기를 시작한 시각 — 응답이 안 와 멈춘 읽기를 버리는 데 쓴다 */
+var NET = { ok: true, lastOk: 0, fails: 0, lastCnt: 0, since: 0, err: '' };   /* 연결 상태(끊김 경고·마지막 수신 시각, v39) */
+var LOADERR = { total: 0, failed: 0 };                                      /* 마지막 전체 읽기에서 실패한 탭 수 */
+var LS_NETOK = 'ds.net.ok.v1';
+var LS_DEV = 'ds.dev.id.v1';
+var DEV = { ok: false, busy: false, err: '', at: 0, list: [], now: 0 };    /* 관리자 폰별 알림 현황(admin_devices, v39) */
 var SHEET_OPEN = false;          /* 바텀시트(모달)가 열려 있는지 */
 /* 시트(모달) id — **한 곳**에만 적는다. 예전에는 closeSheets()·anySheetVisible() 이 각자
    목록을 들고 있어 'ceSheet'(연락처 입력)가 둘 다에서 빠졌고, 저장해도 창이 안 닫히고
@@ -3742,6 +3791,90 @@ function tabJsonpUrl(name, cbName) {
   return URL_JSONP + '?tqx=out:json;responseHandler:' + cbName + '&sheet=' + encodeURIComponent(name);
 }
 
+/* 처음 화면에서 읽지 않는 탭 — '복사용의 사본'(27년 02월의 작업용 사본)은 쓰지 않아서 나중에 필요할 때만 읽는다 (v39) */
+function lazyTab_(name) { return String(name == null ? '' : name).indexOf('복사용의 사본') >= 0; }
+
+/* 이 기기의 고유 ID — 관리자 「폰별 알림 현황」의 기기 하트비트(dev=)에 쓴다.
+   앱(APK) 안에서는 네이티브가 가진 ID(백그라운드 감시 서비스와 같은 값)를 쓴다 — 한 폰이 두 줄로 보이지 않게. */
+function devId_() {
+  try {
+    var n = hnNative();
+    if (n && typeof n.deviceId === 'function') { var nid = String(n.deviceId() || ''); if (nid) return nid; }
+  } catch (e0) {}
+  try {
+    var v = localStorage.getItem(LS_DEV);
+    if (!v) { v = 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); localStorage.setItem(LS_DEV, v); }
+    return v;
+  } catch (e) { return ''; }
+}
+/* 서버에 함께 보내는 기기 정보 — dev(기기 ID)·devk(apk|web)·appv(앱 버전)·devlbl(기기 이름) */
+function devParams_() {
+  var id = devId_();
+  if (!id) return '';
+  var nat = isNativeApp() ? hnNative() : null;
+  var kind = nat ? 'apk' : 'web';
+  var av = '';
+  try { if (nat && typeof nat.appVersion === 'function') av = String(nat.appVersion() || ''); } catch (e) {}
+  var lbl = '';
+  try { lbl = nat ? ('앱 ' + (nick() || '')) : ('브라우저 ' + (nick() || '')); } catch (e2) { lbl = kind; }
+  return '&dev=' + encodeURIComponent(id) + '&devk=' + kind + '&appv=' + encodeURIComponent(av) +
+    '&devlbl=' + encodeURIComponent(String(lbl).trim().slice(0, 30));
+}
+
+/* ═══ 연결 상태 — 마지막 수신 시각과 끊김 경고 (v39) ═══════════════════════
+   · 서버(Apps Script)에 닿아 데이터를 받으면 netGood_ — NET.lastOk 를 기기에도 남긴다(localStorage).
+   · 요청이 실패하면 netBad_ — 두 번 이어 실패하거나 브라우저가 오프라인이면 끊김으로 본다.
+     끊김 동안에는 헤더 아래 빨간 배너에 '마지막 수신 시각'과 「다시 시도」를 보여 주고,
+     다시 받아 오면 배너를 스스로 끄고 안내를 띄운다.
+   · 화면을 열 때(캐시로 먼저 그릴 때도) 기기에 남은 마지막 수신 시각을 먼저 읽어 둔다. */
+function netLoad_() {
+  try { NET.lastOk = parseInt(localStorage.getItem(LS_NETOK), 10) || 0; } catch (e) { NET.lastOk = 0; }
+}
+function netAgo_(ms) {
+  if (!(ms >= 0)) return '';
+  var m = Math.floor(ms / 60000);
+  if (m < 1) return '방금';
+  if (m < 60) return m + '분 전';
+  var h = Math.floor(m / 60);
+  if (h < 24) return h + '시간 ' + (m % 60) + '분 전';
+  return Math.floor(h / 24) + '일 전';
+}
+function netLastTxt_() {
+  if (!NET.lastOk) return '아직 받은 적 없음';
+  return '마지막 수신 ' + stampOf(NET.lastOk) + ' (' + netAgo_(Date.now() - NET.lastOk) + ')';
+}
+function renderNetBar() {
+  var box = byId('netbar');
+  if (!box) return;
+  if (NET.ok !== false) { show(box, false); return; }
+  var tx = byId('netbar_t');
+  if (tx) tx.textContent = netLastTxt_();
+  show(box, true);
+}
+function netAlert_() {
+  try { toast('연결이 끊겼습니다 · 최신 배차표를 받지 못했습니다'); } catch (e) {}
+  try { if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate([300, 120, 300]); } catch (e2) {}
+}
+function netGood_() {
+  var was = (NET.ok === false);
+  NET.ok = true; NET.fails = 0; NET.lastCnt = 0; NET.since = 0; NET.err = '';
+  NET.lastOk = Date.now();
+  try { localStorage.setItem(LS_NETOK, String(NET.lastOk)); } catch (e) {}
+  renderNetBar();
+  if (was) { try { toast('연결이 회복되었습니다 · 최신 배차표를 받았습니다'); } catch (e2) {} }
+}
+function netBad_(why) {
+  var now = Date.now();
+  if (!NET.lastCnt || now - NET.lastCnt > 2500) { NET.fails++; NET.lastCnt = now; }
+  NET.err = why || '';
+  var offline = false;
+  try { offline = !!(typeof navigator !== 'undefined' && navigator && navigator.onLine === false); } catch (e) {}
+  if (NET.ok !== false && (NET.fails >= 2 || offline)) {
+    NET.ok = false; NET.since = now; renderNetBar(); netAlert_(); return;
+  }
+  renderNetBar();
+}
+
 /* Apps Script 웹 앱(버전 2)에서 직접 읽기 — 구글 gviz CSV·/edit 의 1분 캐시를 건너뛴다.
    실패(미설정·에러 JSON·빈 응답)면 cb(null) → 호출한 쪽이 기존 경로로 폴백한다. */
 function scriptGet(action, tab, cb) {
@@ -3749,12 +3882,31 @@ function scriptGet(action, tab, cb) {
   var tok = authToken();
   if (!tok) { cb(null); return; }        /* 로그인 전에는 Apps Script 로 아무것도 보내지 않는다 */
   var url = SCRIPT_URL + '?action=' + action + (tab == null ? '' : '&tab=' + encodeURIComponent(tab)) +
-    '&auth=' + encodeURIComponent(tok) + verParam() +
+    '&auth=' + encodeURIComponent(tok) + verParam() + devParams_() +
     '&_=' + (Date.now ? Date.now() : 0);
   xhrText(url, function (text) {
     if (isUnauthorized(text)) { authLost(); cb(null); return; }
+    if (text) netGood_(); else netBad_('script');
     cb(text || null);
   });
+}
+/* 탭 여러 개를 한 번에(?action=read_many) — 응답 {ok:true, tabs:{'탭':CSV,…}}. 안 되면 cb(null) */
+function scriptGetMany(names, cb) {
+  if (!SCRIPT_URL) { cb(null); return; }
+  var tok = authToken();
+  if (!tok) { cb(null); return; }
+  var url = SCRIPT_URL + '?action=read_many&tabs=' + encodeURIComponent(names.join('|')) +
+    '&auth=' + encodeURIComponent(tok) + verParam() + devParams_() +
+    '&_=' + (Date.now ? Date.now() : 0);
+  xhrText(url, function (text) {
+    if (isUnauthorized(text)) { authLost(); cb(null); return; }
+    if (!text) { netBad_('read_many'); cb(null); return; }
+    var j = null;
+    try { j = JSON.parse(text); } catch (e) { j = null; }
+    if (!j || !j.ok || !j.tabs) { cb(null); return; }
+    netGood_();
+    cb(j.tabs);
+  }, 25000);
 }
 /* 서버가 인증을 거부한 응답({ok:false, error:'unauthorized'})인지 */
 function isUnauthorized(text) {
@@ -3776,19 +3928,21 @@ function fetchTab(name, cb) {
   if (!authToken()) { cb(null, new Error('locked'), ''); return; }   /* 로그인 전에는 시트도 읽지 않는다 */
   scriptGet('read', name, function (text) {
     if (isCsvBody(text)) {
+      netGood_();
       cb(gridFromCsv(text), null, 'script');
       return;
     }
     xhrText(tabCsvUrl(name), function (t2, err) {
       if (t2) {
+        netGood_();
         var grid = gridFromCsv(t2);
         cb(grid, null, 'csv');
         return;
       }
       var cbn = '__dsq' + (++jsonpSeq);
       jsonp(tabJsonpUrl(name, cbn), function (obj, e2) {
-        if (obj && obj.table) cb(gridFromGvizJson(obj), null, 'json');
-        else cb(null, e2 || err || new Error('empty'), 'json');
+        if (obj && obj.table) { netGood_(); cb(gridFromGvizJson(obj), null, 'json'); }
+        else { netBad_('read'); cb(null, e2 || err || new Error('empty'), 'json'); }
       });
     });
   });
@@ -3817,6 +3971,7 @@ function fetchTabNames(force, cb) {
       }
       if (out.length >= 2) {
         lsSet(LS_TABS, JSON.stringify({ ts: Date.now(), names: out }));
+        netGood_();
         cb(out, 'script');
         return;
       }
@@ -3835,8 +3990,10 @@ function fetchTabNamesHtml(cached, cb) {
     }
     if (names.length >= 2) {
       lsSet(LS_TABS, JSON.stringify({ ts: Date.now(), names: names }));
+      netGood_();
       cb(names, 'live');
     } else {
+      netBad_('tabs');
       cb((cached && cached.names && cached.names.length) ? cached.names : FALLBACK_TABS.slice(), 'fallback');
     }
   });
@@ -3872,6 +4029,7 @@ function paintFromCache() {
   if (raw) { try { var o = JSON.parse(raw); if (o && o.names) names = o.names; } catch (e) {} }
   var probe = names.length ? names : FALLBACK_TABS;
   for (i = 0; i < probe.length; i++) {
+    if (lazyTab_(probe[i])) continue;
     var c = cacheTab(probe[i]);
     if (c) { map[probe[i]] = { kind: c.kind, data: c.data, ts: c.ts || 0, sig: c.kind + '|' + JSON.stringify(c.data) }; order.push(probe[i]); }
   }
@@ -3884,6 +4042,30 @@ function paintFromCache() {
   return order.length > 0;
 }
 
+/* 다 읽은 탭 하나를 모델 저장소에 넣는다 — 뭉치거나 깨진 응답은 쓰지 않는다(마지막 정상 값 유지) */
+function applyLoadedTab_(nm, grid) {
+  var kind = grid ? classifyGrid(grid) : '';
+  /* v44: 뭉치거나 깨진 응답(병합이 풀린 gviz CSV 등)은 쓰지 않는다 — 마지막 정상 값 유지 */
+  if (grid && !gridDefect(kind, grid, (LD.map[nm] || {}).kind)) {
+    var data = parseByKind(kind, grid);
+    LD.map[nm] = putTab(nm, kind, data);
+    storeTab(nm, kind, data);
+  } else {
+    LOADERR.failed++;
+    if (!LD.map[nm]) { LD.map[nm] = { kind: 'other', data: { rows: 0 }, ts: 0, fail: 1, sig: '' }; }
+  }
+}
+function loadTabsIndividual_(need, done) {
+  var left = need.length, i;
+  for (i = 0; i < need.length; i++) {
+    (function (nm) {
+      fetchTab(nm, function (grid) {
+        applyLoadedTab_(nm, grid);
+        if (--left === 0 && done) done();
+      });
+    })(need[i]);
+  }
+}
 function loadAll(force) {
   /* 캐시는 '먼저 그려 주는 용도'만 하고, 탭 목록과 모든 탭을 매번 네트워크에서 새로 읽는다. */
   LOADING++;
@@ -3902,27 +4084,26 @@ function loadAll(force) {
     var need = [], i, name;
     for (i = 0; i < names.length; i++) {
       name = names[i];
+      if (lazyTab_(name)) continue;      /* 복사용의 사본 — 첫 화면에서 읽지 않는다 (v39) */
       need.push(name);
     }
+    LOADERR = { total: need.length, failed: 0 };
     if (!need.length) { finishLoad(); return; }
-    var left = need.length, errs = 0;
-    for (i = 0; i < need.length; i++) {
-      (function (nm) {
-        fetchTab(nm, function (grid, err, via) {
-          var kind = grid ? classifyGrid(grid) : '';
-          /* v44: 뭉치거나 깨진 응답(병합이 풀린 gviz CSV 등)은 쓰지 않는다 — 마지막 정상 값 유지 */
-          if (grid && !gridDefect(kind, grid, (LD.map[nm] || {}).kind)) {
-            var data = parseByKind(kind, grid);
-            LD.map[nm] = putTab(nm, kind, data);
-            storeTab(nm, kind, data);
-          } else {
-            errs++;
-            if (!LD.map[nm]) { LD.map[nm] = { kind: 'other', data: { rows: 0 }, ts: 0, fail: 1, sig: '' }; }
-          }
-          if (--left === 0) finishLoad();
-        });
-      })(need[i]);
+    /* v39 — 탭 여러 개를 ?action=read_many 한 번으로 묶어 읽는다(시작할 때 탭마다 11번 → 1번).
+       묶어 읽기가 안 되면(옛 서버·오류) 예전처럼 탭마다 따로 읽는다. */
+    if (need.length >= 2) {
+      scriptGetMany(need, function (tabMap) {
+        if (!tabMap) { loadTabsIndividual_(need, finishLoad); return; }
+        for (var k = 0; k < need.length; k++) {
+          var csv = tabMap[need[k]];
+          var grid = (typeof csv === 'string' && isCsvBody(csv)) ? gridFromCsv(csv) : null;
+          applyLoadedTab_(need[k], grid);
+        }
+        finishLoad();
+      });
+      return;
     }
+    loadTabsIndividual_(need, finishLoad);
   });
 }
 
@@ -3946,6 +4127,8 @@ function finishLoad() {
   var any = 0;
   for (var i = 0; i < M.days.length; i++) any++;
   if (!any && !M.contacts.length) LD.failed = true;
+  /* v39 — 이번 전체 읽기에서 탭이 전부 실패했으면(오프라인·서버 장애) 곧바로 연결 끊김 경고를 띄운다 */
+  if (LOADERR.total > 0 && LOADERR.failed >= LOADERR.total) { NET.fails = Math.max(NET.fails, 2); NET.lastCnt = 0; netBad_('load'); }
   if (!S.date || (S.date && !M.byId[S.date] && !PROBED[S.date])) S.date = defaultDate();
   renderAll();
 }
@@ -5085,10 +5268,30 @@ function anySheetVisible() {
   for (i = 0; i < ids.length; i++) { var s = byId(ids[i]); if (s && !s.hidden) return true; }
   return false;
 }
+/* ═══ 절전 시간 판정 (v39) — 주말(토·일) · 공휴일 · 평일 09:00~18:00 밖 (KST) ═══
+   · 웹 화면은 **포그라운드(화면이 보임)일 때 항상 깨어 있다** — 절전 시간이라도 앱을 열거나
+     화면으로 돌아오면 즉시 최신 배차를 읽는다(loadAll·pollTick·presenceTick 모두 visibilityState==='visible' 일 때만 돈다).
+   · 화면이 가려진 **백그라운드일 때만** 절전한다(폴링 자체를 하지 않는다 — 아래 pollTick 첫 줄).
+   · 서버(Apps Script)의 API·트리거는 시간·요일·공휴일과 무관하게 24시간 그대로 돈다. */
+function sleepNow_(date) {
+  var d = date || new Date();
+  var dow = d.getDay();
+  if (dow === 0 || dow === 6) return true;                         /* 토·일 */
+  var iso = isoOf(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  var hol = '';
+  try { hol = (M && M.holidays && M.holidays[iso]) || HOLIDAYS[iso] || ''; } catch (e) { hol = HOLIDAYS[iso] || ''; }
+  if (hol) return true;                                            /* 공휴일(공휴일 탭 + 내장 목록) */
+  var m = d.getHours() * 60 + d.getMinutes();
+  return !(m >= 540 && m <= 1080);                                 /* 평일 09:00~18:00 밖 */
+}
+function isForeground_() {
+  return !(typeof document === 'undefined' || document.visibilityState !== 'visible');
+}
 function pollTick() {
   if (!STARTED || !M.loaded) return;
-  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+  if (!isForeground_()) return;                /* 백그라운드 — 절전(서버 조회 안 함). 보이면 즉시 깨어난다 */
   var now = Date.now();
+  if (NET.ok === false) renderNetBar();        /* 끊김 배너의 '몇 분 전' 글자를 맞춘다 */
   wxLoad(false);                    /* 10분마다 날씨를 새로 받아 헤더 배지를 맞춘다 */
   groupTick();                      /* 정오(12:00)가 지나면 오전/오후 순서를 스스로 바꾼다 */
   if (POLL.n % 120 === 0) loadVehicles(true);
@@ -5108,7 +5311,7 @@ function pollTick() {
     fetchTabNames(true, function (names) {
       if (!names || !names.length) { POLL.busy = false; return; }
       var before = LD.names.join('|'), added = [], gone = [], want = [], seen = {}, i, nm;
-      for (i = 0; i < names.length; i++) if (!LD.map[names[i]]) added.push(names[i]);
+      for (i = 0; i < names.length; i++) if (!LD.map[names[i]] && !lazyTab_(names[i])) added.push(names[i]);
       for (i = 0; i < LD.names.length; i++) if (indexOf(names, LD.names[i]) < 0) gone.push(LD.names[i]);
       for (i = 0; i < gone.length; i++) {          /* 시트에서 지워진 탭은 모델·캐시에서도 지운다 */
         delete LD.map[gone[i]];
@@ -5117,7 +5320,7 @@ function pollTick() {
       LD.names = names;
       var namesChanged = (before !== names.join('|'));
       var hadDate = !!M.byId[S.date];
-      if (full) want = names.slice(0);
+      if (full) { for (i = 0; i < names.length; i++) if (!lazyTab_(names[i])) want.push(names[i]); }
       else {
         want = added.slice(0);
         nm = tabOfDay(S.date);
@@ -5189,7 +5392,8 @@ function presenceTick() {
     if (isUnauthorized(text)) { authLost(); return; }   /* 강제 로그아웃된 기기 — 바로 잠금 화면 */
     var j = null, list = [], i, nm, seen = {};
     if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
-    if (!j || !j.ok || !j.online) return;          /* 실패하면 지금 목록을 그대로 둔다 */
+    if (!j || !j.ok || !j.online) { netBad_('presence'); return; }   /* 실패하면 지금 목록을 그대로 둔다 */
+    netGood_();
     applyPresMeta(j);
     var vch = applyVRet(j.vret);                   /* 차량 복귀 상태(같은 5초 응답에 실려 온다) */    for (i = 0; i < j.online.length; i++) {
       nm = cleanNick(j.online[i]);
@@ -5430,7 +5634,8 @@ var ADM_ICON = {
   car: '<svg viewBox="0 0 24 24"><path d="M4.6 15.4h14.8M6.6 15.4V11l1.8-3.4h7.2L17.4 11v4.4"/><circle cx="8.4" cy="17.4" r="1.2"/><circle cx="15.6" cy="17.4" r="1.2"/></svg>',
   key: '<svg viewBox="0 0 24 24"><circle cx="8.6" cy="12" r="3.6"/><path d="M12.2 12H20M17.4 12v2.6M14.6 12v2"/></svg>',
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.6v2.2M12 18.2v2.2M4.2 12h2.2M17.6 12h2.2M6.4 6.4 8 8M16 16l1.6 1.6M17.6 6.4 16 8M8 16l-1.6 1.6"/></svg>',
-  fix: '<svg viewBox="0 0 24 24"><path d="M19.4 12a7.4 7.4 0 0 1-12.6 5.2"/><path d="M6.6 20.4v-3.4h3.4"/><path d="M4.6 12a7.4 7.4 0 0 1 12.6-5.2"/><path d="M17.4 3.6V7h-3.4"/><path d="M12 8.8v3.4l2.2 1.3"/></svg>'
+  fix: '<svg viewBox="0 0 24 24"><path d="M19.4 12a7.4 7.4 0 0 1-12.6 5.2"/><path d="M6.6 20.4v-3.4h3.4"/><path d="M4.6 12a7.4 7.4 0 0 1 12.6-5.2"/><path d="M17.4 3.6V7h-3.4"/><path d="M12 8.8v3.4l2.2 1.3"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path d="M6.2 9.4a5.8 5.8 0 0 1 11.6 0c0 3.6 1.2 5.2 2 6.2H4.2c.8-1 2-2.6 2-6.2Z"/><path d="M9.8 18.4a2.4 2.4 0 0 0 4.4 0"/></svg>'
 };
 
 function admSecList() {
@@ -5446,6 +5651,7 @@ function admSecList() {
     { v: 'cal', t: '달력 시트', s: '규격·다음 달', ic: 'cal' },
     { v: 'veh', t: '차량 관리', s: '번호·색·담당', ic: 'car' },
     { v: 'acct', t: '계정 관리', s: '직책·비밀번호', ic: 'key', n: (ADM.accounts || []).length },
+    { v: 'devices', t: '폰별 알림 현황', s: '기기·차량 연결', ic: 'bell', n: (DEV.ok ? (DEV.list || []).length : 0) },
     { v: 'fix', t: '고정 운행 불러오기', s: '요일별 고정 운행을 한 번에', ic: 'fix' },
     { v: 'ops', t: '운영', s: '날짜 숨김 · 동기화 · TV 주소', ic: 'gear' }
   ];
@@ -5547,6 +5753,7 @@ function admBodyHtml() {
   if (sec === 'sheets') return sheetsAdmHtml();
   if (sec === 'veh') return vehAdmHtml();
   if (sec === 'cal') return calAdmHtml();
+  if (sec === 'devices') return devicesAdmHtml();
   if (sec === 'stat') return reportHtml() + statsHtml();
   if (sec === 'audit') return auditAdmHtml();
   if (sec === 'ops') return opsAdmHtml();
@@ -5603,6 +5810,8 @@ function opsAdmHtml() {
   out.push('<div class="admnote">시트와 TV를 손보는 동작입니다.</div>');
   out.push('<div class="strow"><button class="chip" data-act="shhide">지난 날짜 숨김 실행</button>' +
     '<button class="chip" data-act="stsync">' + (ST.busy ? '동기화 중…' : '시트 지금 동기화') + '</button></div>');
+  out.push('<div class="strow"><button class="chip" data-act="pastarch">오래된 날짜 이관 실행</button>' +
+    '<span class="admnote" style="margin:0;padding:0">7일 넘은 지난 날짜 탭을 <b>지난스케줄(앱연동)</b> 시트로 옮깁니다(매일 자동).</span></div>');
   out.push('<div class="strow"><button class="chip" data-act="tvlink">TV 관제 주소 복사</button>' +
     '<button class="chip" data-act="noticeset">긴급 공지 ' + (String(NOTICE.text || '').trim() ? '고치기' : '쓰기') + '</button></div>');
   out.push('<div class="strow"><button class="chip" data-act="calensure">달력 시트 준비</button>' +
@@ -6532,6 +6741,7 @@ function pastAdmHtml() {
       '<b class="shn">' + p.m + '/' + p.d + ' (' + p.w + ')</b>' +
       '<span class="shd">' + (r.runs ? r.runs + '건' : '') + (r.tab ? ' · ' + esc(r.tab) : '') + '</span>' +
       (r.hidden ? '<i class="shh">숨김</i>' : '') + (r.source === 'snap' ? '<i class="shp">스냅샷</i>' : '') +
+      (r.source === 'archive' ? '<i class="shp">보관</i>' : '') +
       '<svg class="cv" viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>');
   }
   out.push('</div>');
@@ -6553,7 +6763,8 @@ function pastDayHtml() {
   var d = PST.day;
   if (!d) { out.push('<div class="acnone">불러오는 중…</div>'); return out.join(''); }
   out.push('<div class="admnote">' + (PST.source === 'snap' ? '탭이 지워져 <b>저장된 배차 스냅샷</b>으로 되살린 표입니다.' :
-    '시트 날짜 탭 <b>' + esc(PST.tab || '') + '</b> 을(를) 그대로 보여 줍니다.') +
+    (PST.source === 'archive' ? '<b>지난스케줄(앱연동)</b> 보관 시트의 날짜 탭 <b>' + esc(PST.tab || '') + '</b> 을(를) 그대로 보여 줍니다.' :
+    '시트 날짜 탭 <b>' + esc(PST.tab || '') + '</b> 을(를) 그대로 보여 줍니다.')) +
     (PST.hidden ? ' <i class="shh">숨김 탭</i>' : '') + ' · <b>읽기 전용</b> · <b>' + d.total + '</b>건</div>');
   var c = dayCounts(d);
   out.push('<div class="strow pschips"><button class="chip' + (PST.fs === 'all' ? ' on' : '') + '" data-act="pastfs" data-v="all">전체 <b>' + c.total + '</b></button>');
@@ -6818,6 +7029,74 @@ function sheetDelTap(tab) {
       renderAdmin();
     });
 }
+/* ═══ 관리자 — 폰별 알림 연결 현황 (v39) ═════════════════════════════════════
+   서버 ?action=admin_devices 가 돌려주는 기기 목록(웹 푸시 구독 + 앱(APK)·웹 하트비트)을 카드로 보여 준다.
+   각 카드: 종류 · 직책 · 받는 차량 · 앱 버전 · 마지막 접속(온라인이면 초록 배지). */
+function loadDevices(force) {
+  if (!isAdmin() || !SCRIPT_URL || !authToken()) return;
+  if (DEV.busy) return;
+  if (!force && DEV.ok && (Date.now() - DEV.at) < 15000) return;
+  DEV.busy = true; DEV.err = '';
+  scriptGet('admin_devices', null, function (text) {
+    DEV.busy = false; DEV.at = Date.now();
+    var j = null;
+    if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
+    if (j && j.ok) { DEV.ok = true; DEV.err = ''; DEV.list = j.devices || []; DEV.now = j.now || Date.now(); }
+    else { DEV.ok = false; DEV.err = (j && j.error) ? String(j.error) : '응답 없음'; }
+    if (S.tab === 'admin' && ADM.seg === 'devices') renderAdmin();
+  }, 20000);
+}
+function devAtText_(d) {
+  if (d.kind === 'webpush') { var s = String(d.at || ''); return s ? admStamp(s) : '기록 없음'; }
+  if (d.lastMs) return stampOf(d.lastMs);
+  var s2 = String(d.at || '');
+  return s2 ? admStamp(s2) : '기록 없음';
+}
+function devicesAdmHtml() {
+  var out = [], list = DEV.list || [], i;
+  if (DEV.err) out.push('<div class="admnote bad">기기 현황을 불러오지 못했습니다 (' + esc(DEV.err) + ')</div>');
+  else if (!DEV.ok) out.push('<div class="admnote">' + (DEV.busy ? '기기를 불러오는 중…' : '오른쪽 위 ↻ 를 눌러 기기 현황을 불러오세요.') + '</div>');
+  if (!DEV.ok && !list.length) return out.join('');
+  out.push('<div class="admnote">배차 알림을 받도록 연결된 기기 <b>' + list.length + '</b>대 · 앱(APK)은 2분 안에 연락이 있으면 <b>온라인</b>으로 표시됩니다.</div>');
+  if (!list.length) { out.push('<div class="acnone">연결된 기기가 없습니다. 폰에서 「배차 알림 켜기」를 누르거나 앱을 설치하면 여기에 나타납니다.</div>'); return out.join(''); }
+  for (i = 0; i < list.length; i++) {
+    var d = list[i];
+    var kindTx = d.kind === 'apk' ? '앱(APK)' : (d.kind === 'webpush' ? '웹 푸시' : '웹 화면');
+    var kindCls = d.kind === 'apk' ? 'apk' : (d.kind === 'webpush' ? 'webpush' : 'web');
+    var veh = (d.vehicles && d.vehicles.length) ? d.vehicles.join(' · ') : '없음';
+    var who = (d.role || '—') + (d.adm ? ' (관리자)' : '');
+    var title = d.label ? (d.label + ' · ' + who) : who;
+    var badge = '';
+    if (d.kind === 'apk' || d.kind === 'web') {
+      badge = d.online ? '<span class="devon">온라인</span>' : '<span class="devoff">오프라인</span>';
+    } else badge = '<span class="devon">구독 중</span>';
+    out.push('<div class="devrow">' +
+      '<div class="devhd"><span class="devkind ' + kindCls + '">' + esc(kindTx) + '</span><b>' + esc(title) + '</b>' + badge + '</div>' +
+      '<div class="devmeta">직책 <b>' + esc(who) + '</b> · 받는 차량 <b class="devveh">' + esc(veh) + '</b>' +
+      (d.appv ? ' · 앱 v' + esc(d.appv) : '') + '</div>' +
+      '<div class="devmeta">' + (d.kind === 'webpush' ? '마지막 등록/확인 ' : '마지막 접속 ') + esc(devAtText_(d)) +
+      (d.end ? ' · <span style="color:var(--t3)">…' + esc(d.end) + '</span>' : '') + '</div>' +
+      '</div>');
+  }
+  return out.join('');
+}
+/* 관리자 [운영] — 오래된 날짜 탭을 지금 바로 지난스케줄(앱연동)으로 옮긴다(서버가 복사·검증·삭제). */
+function pastArchiveRun() {
+  if (!isAdmin() || SHT.busy) return;
+  SHT.busy = true; renderAdmin();
+  postScript({ secret: SCRIPT_SECRET, action: 'admin', op: 'past_archive', actor: nick() || ADMIN_ROLE }, function (state, res) {
+    SHT.busy = false;
+    if (state === 'ok' && res && res.ok) {
+      var mv = (res.moved && res.moved.length) ? ('지난 날짜 ' + res.moved.length + '개를 지난스케줄(앱연동)으로 옮겼습니다 · ' + res.moved.join(', ')) : '옮길 오래된 날짜가 없습니다 (최근 ' + (res.keepDays || 7) + '일은 본 시트에 남김)';
+      SHT.good = true; SHT.msg = mv; toast(mv);
+      SHT.ok = false; loadSheets(true); loadAll(true);
+      return;
+    }
+    SHT.good = false; SHT.msg = '이관하지 못했습니다' + (res && res.error ? ' (' + res.error + ')' : '');
+    toast(SHT.msg); renderAdmin();
+  });
+}
+
 function hidePastRun() {
   if (!isAdmin() || SHT.busy) return;
   SHT.busy = true;
@@ -8124,8 +8403,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 09:17';
-var HN_SW = 'hn-puls-shell-v81';
+var HN_BUILD = '2026-12-18 11:39';
+var HN_SW = 'hn-puls-shell-v82';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -9091,6 +9370,7 @@ function renderAll() {
   renderTabs();
   renderPresence();
   renderNotice();
+  renderNetBar();
   renderVBar();
   renderAdmin();
   show(byId('seg'), S.tab === 'bus');
@@ -11474,7 +11754,7 @@ function onAction(act, el) {
   else if (act === 'aseg') {
     v = el.getAttribute('data-v');
     ADM.seg = (v === 'acc' || v === 'acct' || v === 'stat' || v === 'cal' || v === 'search' || v === 'past' ||
-      v === 'trash' || v === 'sheets' || v === 'veh' || v === 'audit' || v === 'ops' || v === 'fix') ? v : 'log';
+      v === 'trash' || v === 'sheets' || v === 'veh' || v === 'audit' || v === 'ops' || v === 'fix' || v === 'devices') ? v : 'log';
     ADM.open = '';
     if (ADM.seg === 'fix') { FXRUN.date = S.date || M.today || todayISO(); FXRUN.msg = ''; }   /* 배차 탭에서 보던 날짜로 시작 */
     if (ADM.seg === 'past') loadPastList(false);
@@ -11487,6 +11767,7 @@ function onAction(act, el) {
     if (ADM.seg === 'trash') loadTrash(false);
     if (ADM.seg === 'sheets') loadSheets(false);
     if (ADM.seg === 'veh') loadVehicles(true);
+    if (ADM.seg === 'devices') loadDevices(false);
     renderAdmin();
   }
   else if (act === 'rpm') stepRpMonth(parseInt(el.getAttribute('data-d'), 10) || 1);
@@ -11522,6 +11803,8 @@ function onAction(act, el) {
   else if (act === 'shadd') sheetAddRun();
   else if (act === 'shdel') sheetDelTap(el.getAttribute('data-t'));
   else if (act === 'shhide') hidePastRun();
+  else if (act === 'pastarch') pastArchiveRun();
+  else if (act === 'netretry') { toast('다시 연결하는 중…'); loadAll(true); pollSoon(); }
   else if (act === 'shref') loadSheets(true);
   else if (act === 'vcol') vehColorSet(el.getAttribute('data-no'), el.getAttribute('data-c'));
   else if (act === 'vnum') vehRename(el.getAttribute('data-no'));
@@ -11570,7 +11853,7 @@ function onAction(act, el) {
     ADM.open = (ADM.open === v) ? '' : v;
     renderAdmin();
   }
-  else if (act === 'arefr') loadAdmin();
+  else if (act === 'arefr') { loadAdmin(); if (ADM.seg === 'devices') loadDevices(true); }
   else if (act === 'fxtoday') { FXRUN.date = M.today || todayISO(); FXRUN.msg = ''; renderAdmin(); }
   else if (act === 'fxveh') {
     var fk = el.getAttribute('data-k') || '', fv = el.getAttribute('data-v') || '';
@@ -11691,6 +11974,14 @@ function bindEvents() {
   var veil = byId('veil');
   if (veil) veil.addEventListener('click', function () { closeSheets(); }, false);
 
+  /* 인터넷이 끊기거나 돌아오면 — 끊김 배너를 바로 띄우고, 돌아오면 즉시 다시 읽는다 (v39) */
+  try {
+    window.addEventListener('offline', function () { netBad_('offline'); }, false);
+    window.addEventListener('online', function () {
+      try { toast('인터넷에 다시 연결되었습니다'); } catch (e) {}
+      if (STARTED) loadAll(true);
+    }, false);
+  } catch (eNet) {}
   /* 앱으로 다시 돌아오면(화면이 보이면) 3초 간격을 두고 무조건 최신 시트를 다시 읽는다 */
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
@@ -12026,6 +12317,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
 }
 
 function boot() {
+  netLoad_();                         /* 기기에 남은 마지막 수신 시각을 먼저 읽는다 */
   loadPrefs();
   bindEvents();
   permGateCheck();                    /* 처음 열었으면 알림 허용부터 묻는다(잠금 화면 위에도) */

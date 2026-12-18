@@ -20,6 +20,7 @@ object Notifier {
     private const val LEGACY_CH_DISPATCH = "hn_puls_dispatch_v2"
     const val CH_SERVICE = "hn_puls_service"
     const val SERVICE_NOTIF_ID = 7101
+    const val NET_NOTIF_ID = 7102          // v2.1.13 연결 끊김 경고 알림(같은 ID 로 하나만 유지)
 
     /** v2.1.6 — 짧은 울림 패턴 → 0.7초 × 3회(쉼 0.3초) */
     private val VIBE_PATTERN = longArrayOf(0, 700, 300, 700, 300, 700)
@@ -226,13 +227,50 @@ object Notifier {
         nm?.notify(id, n)
     }
 
-    fun serviceNotification(ctx: Context): Notification {
+    /** ⚠ 연결 끊김 경고 (v2.1.13) — 「서버 연결 끊김 · 마지막 수신 12-18 09:17 (3분 전)」
+     *  같은 NET_NOTIF_ID 로 하나만 유지하고, 연결이 돌아오면 cancelNet 으로 지운다(복구 시 자동 해제). */
+    fun postNetDown(ctx: Context, lastText: String, detail: String = "") {
         ensureChannels(ctx)
+        val body = (if (detail.isNotEmpty()) detail + " · " else "") + lastText +
+            " — 최신 배차표를 받지 못하고 있습니다"
+        val n = NotificationCompat.Builder(ctx, CH_DISPATCH)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .largeAppIcon(ctx)
+            .setColor(ContextCompat.getColor(ctx, R.color.brand))
+            .setContentTitle("⚠ 서버 연결 끊김")
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(VIBE_PATTERN)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(false)
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setContentIntent(contentIntent(ctx, NET_NOTIF_ID))
+            .build()
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm?.notify(NET_NOTIF_ID, n)
+    }
+
+    /** 연결이 다시 되면 경고 알림을 지운다(복구 시 자동 해제) */
+    fun cancelNet(ctx: Context) {
+        try {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm?.cancel(NET_NOTIF_ID)
+        } catch (e: Exception) {}
+    }
+
+    fun serviceNotification(ctx: Context, sleeping: Boolean = false): Notification {
+        ensureChannels(ctx)
+        val txt = if (sleeping) "절전 중 · 평일 09:00~18:00 밖·주말·공휴일" else "배차 알림 대기 중"
         return NotificationCompat.Builder(ctx, CH_SERVICE)
             .setSmallIcon(R.drawable.ic_stat_notify)
             .largeAppIcon(ctx)
             .setContentTitle(ctx.getString(R.string.app_name))
-            .setContentText("배차 알림 대기 중")
+            .setContentText(txt)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)

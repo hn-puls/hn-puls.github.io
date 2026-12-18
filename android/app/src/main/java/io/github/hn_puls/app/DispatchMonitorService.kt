@@ -1,5 +1,6 @@
 package io.github.hn_puls.app
 
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -38,7 +39,10 @@ class DispatchMonitorService : Service() {
         const val ACTION_STOP = "io.github.hn_puls.app.action.STOP"
         const val POLL_MS = 30_000L
         const val UNAUTH_BACKOFF_MS = 300_000L
+        const val SLEEP_CHECK_MAX_MS = 15 * 60 * 1000L   // 절전 중에는 로컬 시계만 최대 15분마다 다시 본다(서버 조회 없음)
         @Volatile var isRunning = false
+        /** 앱 화면이 보고 있는 중인가 — true 면 절전 시간이라도 서버 조회를 멈추지 않는다(v2.1.13) */
+        @Volatile var appForeground = false
 
         fun start(ctx: Context) {
             val i = Intent(ctx, DispatchMonitorService::class.java).setAction(ACTION_START)
@@ -68,6 +72,7 @@ class DispatchMonitorService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val exec = Executors.newSingleThreadExecutor()
     @Volatile private var active = false
+    @Volatile private var sleepShown: Boolean? = null      /* 지금 알림 문구가 '절전 중'인지 */
 
     private val tick: Runnable = object : Runnable {
         override fun run() {
@@ -117,7 +122,7 @@ class DispatchMonitorService : Service() {
     }
 
     private fun ensureForeground() {
-        val n = Notifier.serviceNotification(this)
+        val n = Notifier.serviceNotification(this, sleepShown == true)
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 startForeground(Notifier.SERVICE_NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
@@ -137,7 +142,26 @@ class DispatchMonitorService : Service() {
         super.onDestroy()
     }
 
-    /** 한 번 읽고 다음에 기다릴 간격(ms)을 돌려준다 */
+    /** 상시 알림 문구를 '절전 중'/'대기 중'으로 바꾼다(바뀔 때만) */
+    private fun updateSleepUi(sleeping: Boolean) {
+        if (sleepShown == sleeping) return
+        sleepShown = sleeping
+        try {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.notify(Notifier.SERVICE_NOTIF_ID, Notifier.serviceNotification(this, sleeping))
+        } catch (e: Exception) {}
+    }
+
+    /**
+     * 한 번 읽고 다음에 기다릴 간격(ms)을 돌려준다.
+     *  v2.1.13 —
+     *   · 💤 절전: 백그라운드(appForeground=false)이고 주말·공휴일·평일 09:00~18:00 밖이면
+     *     서버를 조회하지 않고 알림도 울리지 않는다. 다음 깨어날 시각(최대 15분 뒤)에 로컬 시계만 다시 본다.
+     *   · 포그라운드(앱 화면을 보고 있음)면 절전 시간과 무관하게 즉시 깨어 정상 조회한다.
+     *   · 🚗 차량–직책 규칙과 공휴일 목록(holidays)은 5분에 한 번(?action=push_rules) 서버에서 받아 담아 둔다.
+     *   · 📡 연속 2번 실패하면 「서버 연결 끊김」 알림(마지막 수신 시각), 다시 되면 알림을 지운다.
+     *   · 📱 모든 요청에 기기 ID·앱 버전(dev·devk·appv·devlbl)을 실어 관리자 「폰별 알림 현황」에 남는다.
+     */
     private fun pollOnce(): Long {
         val p = Prefs.get(this)
         val auth = p.getString(Prefs.KEY_AUTH, "").orEmpty().trim()
@@ -146,23 +170,42 @@ class DispatchMonitorService : Service() {
             return POLL_MS
         }
         val now = ZonedDateTime.now(Prefs.KST)
-        val inWindow = Prefs.inAlertWindow(now)   // 09:00~18:00 — 배차·공지·미리 알림 창
+        val hols = Prefs.holidays(p)
+        val fg = appForeground
+        if (SleepPolicy.isSleeping(now, hols, fg)) {
+            /* 💤 완전 절전 — 서버 조회·알림 없음(다음 깨어날 시각에 다시 본다) */
+            updateSleepUi(true)
+            val ms = SleepPolicy.sleepCheckDelayMs(now, hols, SLEEP_CHECK_MAX_MS)
+            return if (ms < 30_000L) 30_000L else ms
+        }
+        updateSleepUi(false)
+        /* 일하는 시간(평일·공휴일 아님·09:00~18:00)에만 배차·공지·미리 알림을 본다.
+           포그라운드라 깨어 있지만 시간 밖이면 복귀(vret)만 가볍게 본다. */
+        val workWindow = SleepPolicy.inWorkWindow(now) && !SleepPolicy.isRestDay(now.toLocalDate(), hols)
         val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
         val ver = p.getInt(Prefs.KEY_VER, 0).toString()
         val today = now.toLocalDate()
+        val dev = Prefs.devParams(this, BuildConfig.VERSION_NAME)
         var vehs = Prefs.allowedVehicles(p, role)
         var unauthorized = false
+        var anyOk = false
+        var anyFail = false
 
-        /* 🚗 차량–직책 규칙 — 5분에 한 번(또는 앱을 열었을 때) 서버에서 새로 받는다.
-           실패해도 지난번 규칙(없으면 앱 기본 표) 그대로 알린다. */
+        /* 🚗 차량–직책 규칙·공휴일 — 5분에 한 번(또는 앱을 열었을 때) 서버에서 새로 받는다.
+           실패해도 지난번 규칙(없으면 앱 기본 표)과 내장 공휴일 그대로 알린다. */
         if (Prefs.rulesDue(p)) {
             Prefs.markRulesTry(p)
-            refreshRules(p, auth, ver)
+            when (refreshRules(p, auth, ver, dev)) {
+                0 -> { anyOk = true; vehs = Prefs.allowedVehicles(p, role) }
+                1 -> anyFail = true
+                else -> {}
+            }
         }
 
-        if (inWindow) {
+        if (workWindow) {
             // 1) 탭 목록(+vret) → 오늘 날짜 탭 → 그 탭 CSV 읽기
-            val tabsText = ApiClient.get("tabs", mapOf("auth" to auth, "ver" to ver))
+            val tabsText = ApiClient.get("tabs", mapOf("auth" to auth, "ver" to ver) + dev)
+            if (tabsText == null) anyFail = true else anyOk = true
             if (ApiClient.isUnauthorized(tabsText)) unauthorized = true
             else if (tabsText != null) {
                 processVretJson(p, tabsText, "vret", today.toString())
@@ -170,7 +213,8 @@ class DispatchMonitorService : Service() {
                 if (vehs.isNotEmpty()) {
                     val tab = DispatchParser.findTodayTab(tabs, today)
                     if (tab != null) {
-                        val csv = ApiClient.get("read", mapOf("auth" to auth, "ver" to ver, "tab" to tab))
+                        val csv = ApiClient.get("read", mapOf("auth" to auth, "ver" to ver, "tab" to tab) + dev)
+                        if (csv == null) anyFail = true else anyOk = true
                         if (ApiClient.isUnauthorized(csv)) unauthorized = true
                         else if (csv != null) {
                             val head = csv.trimStart()
@@ -179,10 +223,10 @@ class DispatchMonitorService : Service() {
                                 if (DispatchParser.isDispatch(grid)) {
                                     /* 탭 머리글에 규칙에 없는 차량이 보이면 규칙이 낡았다 — 바로 새로 받는다
                                        (관리자가 차를 새로 넣은 날, 30초 안에 그 차 알림이 살아난다) */
-                                    val head = DispatchParser.headerVehicles(grid)
-                                    if (!VehRules.covers(Prefs.vehRules(p), head) && Prefs.rulesDue(p)) {
+                                    val headV = DispatchParser.headerVehicles(grid)
+                                    if (!VehRules.covers(Prefs.vehRules(p), headV) && Prefs.rulesDue(p)) {
                                         Prefs.markRulesTry(p)
-                                        if (refreshRules(p, auth, ver)) vehs = Prefs.allowedVehicles(p, role)
+                                        if (refreshRules(p, auth, ver, dev) == 0) vehs = Prefs.allowedVehicles(p, role)
                                     }
                                     val items = DispatchParser.runsForVehicles(grid, vehs)
                                     processDispatch(p, today.toString(), items)
@@ -196,16 +240,32 @@ class DispatchMonitorService : Service() {
 
             // 2) 긴급 공지 — 직책과 무관하게 모든 계정
             if (!unauthorized) {
-                val noticeText = ApiClient.get("notice", mapOf("auth" to auth, "ver" to ver))
+                val noticeText = ApiClient.get("notice", mapOf("auth" to auth, "ver" to ver) + dev)
+                if (noticeText == null) anyFail = true else anyOk = true
                 if (ApiClient.isUnauthorized(noticeText)) unauthorized = true
                 else if (noticeText != null) processNoticeJson(p, noticeText)
             }
         } else {
-            // 09:00~18:00 밖 — 배차·공지는 쉬지만, 복귀 알림은 퇴근길 등 18시 이후에도 온다.
-            // vret 만 가볍게 읽어 새 복귀 출발을 알린다(웹 정책과 같다 — 시간 제한 없음).
-            val vretText = ApiClient.get("vret", mapOf("auth" to auth, "ver" to ver))
+            // 포그라운드이지만 업무시간 밖 — 복귀 출발(vret)만 가볍게 읽는다(배차·공지는 다음 업무시간/포그라운드에서)
+            val vretText = ApiClient.get("vret", mapOf("auth" to auth, "ver" to ver) + dev)
+            if (vretText == null) anyFail = true else anyOk = true
             if (ApiClient.isUnauthorized(vretText)) unauthorized = true
             else if (vretText != null) processVretJson(p, vretText, "returns", today.toString())
+        }
+
+        /* 📡 연결 상태 — 연속 실패면 한 번만 경고 알림(마지막 수신 시각), 다시 되면 자동 해제 */
+        val prevNet = Prefs.netState(p)
+        val nowMs = System.currentTimeMillis()
+        if (anyOk) {
+            val (ns, act) = NetWatchRule.step(prevNet, true, nowMs)
+            Prefs.saveNetState(p, ns)
+            if (act == NetWatchRule.Action.ALERT_UP) Notifier.cancelNet(this)
+        } else if (anyFail) {
+            val (ns, act) = NetWatchRule.step(prevNet, false, nowMs)
+            Prefs.saveNetState(p, ns)
+            if (act == NetWatchRule.Action.ALERT_DOWN) {
+                Notifier.postNetDown(this, NetWatchRule.lastOkText(prevNet.lastOkAt, nowMs))
+            }
         }
         return if (unauthorized) UNAUTH_BACKOFF_MS else POLL_MS
     }
@@ -264,22 +324,33 @@ class DispatchMonitorService : Service() {
     }
 
     /**
-     * 🚗 차량–직책 알림 규칙을 서버에서 받아 SharedPreferences 에 넣는다 (v2.1.12)
-     *  · `?action=push_rules` → {ok, rules:[{no, roles:[…]}, …], veh:[…], at}
+     * 🚗 차량–직책 알림 규칙과 공휴일 목록을 서버에서 받아 SharedPreferences 에 넣는다 (v2.1.12 → v2.1.13)
+     *  · `?action=push_rules` → {ok, rules:[{no, roles:[…]}, …], veh:[…], at, holidays:{'YYYY-MM-DD':'이름'}}
      *  · 그 문이 아직 없는 서버(예전 배포)면 push_key 의 rules 를 본다 — 둘 다 같은 모양이다.
-     *  · 성공: 받은 규칙을 담고 true. 실패·빈 응답: **담아 둔 규칙을 지우지 않는다** (기본 표로 계속 알림).
-     *  · 무인증 응답이면 담지 않는다 — 로그아웃된 토큰의 응답으로 덮어쓰지 않게.
+     *  · holidays(공휴일 탭 기준)는 SleepPolicy 가 주말·공휴일 절전을 판단하는 데 쓴다(빈 응답이면 안 지운다).
+     *  · 돌려주는 값: 0 성공 · 1 네트워크 실패(응답 없음) · 2 응답은 왔지만 규칙 없음(무인증·빈 응답)
      */
-    private fun refreshRules(p: SharedPreferences, auth: String, ver: String): Boolean {
+    private fun refreshRules(p: SharedPreferences, auth: String, ver: String, dev: Map<String, String>): Int {
         try {
-            var rules = parseRules(ApiClient.get("push_rules", mapOf("auth" to auth, "ver" to ver)))
-            if (rules.isEmpty()) {
-                rules = parseRules(ApiClient.get("push_key", mapOf("auth" to auth, "ver" to ver)))
+            var netOk = false
+            var netFail = false
+            val q = mapOf("auth" to auth, "ver" to ver) + dev
+            val t1 = ApiClient.get("push_rules", q)
+            if (t1 == null) netFail = true else netOk = true
+            if (t1 != null && !ApiClient.isUnauthorized(t1)) {
+                Prefs.saveHolidays(p, SleepPolicy.parseHolidaysJson(t1))
             }
-            if (rules.isEmpty()) return false
+            var rules = parseRules(t1)
+            if (rules.isEmpty()) {
+                val t2 = ApiClient.get("push_key", q)
+                if (t2 == null) netFail = true else netOk = true
+                if (t2 != null) Prefs.saveHolidays(p, SleepPolicy.parseHolidaysJson(t2))
+                rules = parseRules(t2)
+            }
+            if (rules.isEmpty()) return if (netOk) 2 else 1
             Prefs.saveVehRules(p, VehRules.encode(rules))
-            return true
-        } catch (e: Exception) { return false }
+            return 0
+        } catch (e: Exception) { return 1 }
     }
 
     /** 서버 응답(JSON) → 규칙 목록. 4자리 번호가 아닌 줄·중복 번호는 버린다. */
@@ -359,7 +430,7 @@ class DispatchMonitorService : Service() {
         val fresh = DispatchDeltaRule.fresh(distinct, old)
         p.edit().putString(Prefs.KEY_SNAP_DATE, date).putString(Prefs.KEY_SNAP_KEYS, arr.toString()).apply()
         if (fresh.isEmpty()) return
-        if (!Prefs.inAlertWindow()) return
+        if (!Prefs.alertsAllowed(ZonedDateTime.now(Prefs.KST), Prefs.holidays(p))) return
 
         val added = fresh.filter { !it.cancel }
         val canceled = fresh.filter { it.cancel }
@@ -387,6 +458,7 @@ class DispatchMonitorService : Service() {
      *  - 건별 고유 notificationId 라서 알림창에 배차마다 따로 남는다.
      */
     private fun processReminders(p: SharedPreferences, date: String, nowMin: Int, items: List<RunItem>) {
+        if (!Prefs.alertsAllowed(ZonedDateTime.now(Prefs.KST), Prefs.holidays(p))) return
         var fired = false
         var first: RunItem? = null
         var firstLead = 0
@@ -430,7 +502,7 @@ class DispatchMonitorService : Service() {
         if (sig == old) return
         p.edit().putString(Prefs.KEY_NOTICE_SIG, sig).apply()
         if (norm.isEmpty()) return
-        if (!Prefs.inAlertWindow()) return
+        if (!Prefs.alertsAllowed(ZonedDateTime.now(Prefs.KST), Prefs.holidays(p))) return
         Notifier.postNotice(applicationContext, norm)
         val sid = Prefs.soundId(this)
         SoundAlert.alert(

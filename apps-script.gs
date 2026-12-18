@@ -104,6 +104,13 @@
  */
 
 var SHEET_ID = '1266ULhomx3moh3rtH8zAMsT_NxbiVw6tKK8FsCrYe8k';
+/* 지난 날짜 배차표 보관 시트 (2026-12-18 v39) — 기준일에서 PAST_KEEP_DAYS 가 지난 날짜 탭을 이 시트로 옮긴다.
+   본 시트(일정표 및 달력)는 최근 며칠만 남아 가볍게 돌고, 과거 조회(admin_past·admin_search·ride_stats)가
+   이 시트까지 함께 읽는다. Drive 폴더는 본 시트와 같다(내 드라이브). */
+var PAST_SHEET_ID = '1Ze4Q0PxckSX12bdtB5PyxwUzGUfuJQsu_QdP7V8Cypk';
+var PAST_SHEET_PROP = 'past.sheet.v1';   /* 시트 ID 를 바꿀 때 속성으로 덮어쓸 수 있다 */
+var PAST_KEEP_DAYS = 7;                  /* 오늘 포함 최근 7일은 본 시트에 남긴다(운행일지·장거리 3건·시트 복사) */
+var PAST_ARCHIVE_CACHE = 'past.archive.v1';  /* 하루 한 번만 이관하도록 적어 두는 날짜 */
 var SECRET = 'pickle-bus-2026';
 var AUTH_SALT = ':hn-puls-auth-2026';   /* 앱(src/app.js AUTH_SALT)과 같은 글자 — 이 파일에 토큰 목록은 없다 */
 var AUTH_PROP = 'auth.v1';             /* 스크립트 속성 키 — {"tokens":["<64 hex>",…]} */
@@ -137,7 +144,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v38-2026-12-18b';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v39-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
 var LOG_HEAD = ['시각', '작성자', '구분', '날짜/탭', '내용'];
@@ -662,6 +669,35 @@ function doGetMain(e) {
       if (__ttl > 0 && __k) { try { CacheService.getScriptCache().put(__k, __csv, __ttl); } catch (errPut) { /* 100KB 초과 등 — 담지 않고 그냥 돌려준다 */ } }
       return ContentService.createTextOutput(__csv).setMimeType(ContentService.MimeType.CSV);
     }
+    if (p.action === 'read_many') {
+      /* 탭 여러 개를 한 번에 — 앱 첫 화면이 탭마다 따로 부르던 것을 1번으로 줄인다 (v39).
+         p.tabs = '12/18|12월달력|…' (| 로 구분, 최대 20개). 응답 {ok:true, tabs:{'탭':CSV,…}} */
+      var __rn = String(p.tabs == null ? '' : p.tabs).split('|'), __ro = {}, __ri, __rnm, __rttl, __rk, __rc, __rcc, __rg, __rcsv;
+      if (__rn.length > 20) __rn = __rn.slice(0, 20);
+      for (__ri = 0; __ri < __rn.length; __ri++) {
+        __rnm = normText(__rn[__ri]);
+        if (!__rnm) continue;
+        __rttl = readCacheSec_(__rnm); __rk = ''; __rc = null; __rcc = null;
+        if (__rttl > 0) {
+          try {
+            __rcc = CacheService.getScriptCache();
+            __rk = READ_CACHE_PREFIX + readGen_() + '.' + __rnm;
+            __rc = __rcc.get(__rk);
+          } catch (errRM1) { __rc = null; }
+        }
+        if (__rc != null) { __ro[__rnm] = __rc; continue; }
+        __rg = null;
+        try { __rg = tabGrid(__rnm); } catch (errRM2) { __rg = null; }
+        if (__rg === null) continue;
+        try { statMaybeSave(__rnm, __rg); } catch (errRM3) {}
+        __rcsv = csvFromGrid(__rg);
+        if (__rttl > 0 && __rk) {
+          try { (__rcc || CacheService.getScriptCache()).put(__rk, __rcsv, __rttl); } catch (errRM4) {}
+        }
+        __ro[__rnm] = __rcsv;
+      }
+      return out({ ok: true, tabs: __ro, at: Date.now() });
+    }
     if (p.action === 'presence') return out(presencePing(p.nick, p.auth, p.ver, p.editing));
     if (p.action === 'access') return out(accessPing(p.role, p.auth));
     if (p.action === 'notice') return out({ ok: true, notice: noticeLoad() });
@@ -697,6 +733,11 @@ function doGetMain(e) {
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
       return out(adminSheets());
     }
+    if (p.action === 'admin_devices') {
+      /* 관리자 — 폰별 알림 연결 현황 (웹 푸시 구독 + 앱·웹 기기 하트비트, v39) */
+      if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
+      return out(adminDevices_());
+    }
     if (p.action === 'admin_past') {
       /* 지난 날짜 스케줄표 — 목록·하루 배차표 모두 관리자 토큰만(일반 직책 forbidden, 무인증 unauthorized) */
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
@@ -707,9 +748,9 @@ function doGetMain(e) {
       return out(hidePastDateTabs_(true));
     }
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
-      auth: true, actions: ['login', 'tabs', 'read', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
+      auth: true, actions: ['login', 'tabs', 'read', 'read_many', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
         'vehicles', 'cal_ensure', 'admin_logs', 'admin_stats', 'admin_trash', 'admin_search', 'admin_sheets',
-        'admin_hidepast', 'admin_past', 'reserve', 'admin_month', 'admin_year', 'vret', 'ride_stats'],
+        'admin_devices', 'admin_hidepast', 'admin_past', 'reserve', 'admin_month', 'admin_year', 'vret', 'ride_stats'],
       writes: ['dispatch', 'calendar', 'vehicle', 'admin', 'reserve', 'contact', 'self_password', 'veh_return'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
@@ -1062,8 +1103,12 @@ function doPost(e) {
       if (body.op === 'restore_trash' || body.op === 'sheet_add' || body.op === 'sheet_del' ||
           body.op === 'hide_past' || body.op === 'vehicles_add' || body.op === 'vehicles_update' ||
           body.op === 'vehicles_del' || body.op === 'vehicles_driver' || body.op === 'cal_del' ||
-          body.op === 'trash_clear' || body.op === 'reserve_reseed') {
-        return out(adminExtra(body));
+          body.op === 'trash_clear' || body.op === 'reserve_reseed' || body.op === 'past_archive') {
+        var ares = adminExtra(body);
+        /* v39 수정 — 예전에는 여기서 바로 돌려줘 아래 readCacheBust_ 를 건너뛰었다.
+           관리자 작업(시트 추가·삭제·달력 삭제·휴지통 복구 등)이 성공하면 읽기 캐시 세대를 바꾼다. */
+        if (ares && ares.ok) { try { readCacheBust_(); } catch (errAB) { /* 캐시를 못 비워도 작업은 끝났다 */ } }
+        return out(ares);
       }
       return out(adminAccount(body));
     }
@@ -1652,7 +1697,133 @@ function hidePastDateTabs_(force) {
   }
   if (out.hidden.length) { try { readCacheBust_(); } catch (errHB) { /* 목록 캐시는 15초짜리라 곧 맞는다 */ } }
   if (cache) { try { cache.put(HIDE_CACHE, String(Date.now()), HIDE_EVERY_SEC); } catch (err7) { /* 무시 */ } }
+  /* v39 — 오래된 날짜 탭은 지난스케줄(앱연동)으로 옮긴다(하루 한 번 — 캐시로 거른다) */
+  try { migratePastDateTabs_({}); } catch (errPA) { /* 이관 실패해도 숨김 결과는 그대로 */ }
   return out;
+}
+
+
+/* ═══════════ 지난 날짜 시트 이관 (v39, 2026-12-18) — 지난스케줄(앱연동) ═══════════
+   · 본 시트(일정표 및 달력)에서 오늘 포함 최근 PAST_KEEP_DAYS(7)일보다 오래된 날짜 배차 탭을
+     새 시트 '지난스케줄(앱연동)'(PAST_SHEET_ID)으로 옮긴다.
+   · 옮기기 전에 그 날짜 스냅샷(stats.snap.v1.<날짜>)을 먼저 남긴다 — 통계·과거 검색이 그대로 살아 있다.
+   · 이관은 '복사 → 내용이 글자까지 같은지 확인 → 본 시트에서 삭제' 순서로만 한다. 조금이라도 다르면 본 시트에 둔다.
+   · 최근 7일은 본 시트에 남긴다(3329호 운행일지·장거리 3건 표·관리자 날짜 시트 복사가 지금처럼 동작).
+   · 하루 한 번만 돈다(pushTick 1분 트리거 안, 그리고 hidePastDateTabs_ 가 부를 때 캐시로 거른다).
+   · 편집기에서 migratePastDateTabs() 를 직접 실행해 즉시 돌릴 수도 있고, 관리자 [운영]의 버튼(past_archive)도 있다. */
+
+function pastSheetId_() {
+  try {
+    var v = PropertiesService.getScriptProperties().getProperty(PAST_SHEET_PROP);
+    if (v) return v;
+  } catch (err) {}
+  return PAST_SHEET_ID;
+}
+
+/* 지난스케줄(앱연동) 스프레드시트 — 못 열면 null */
+function pastBook_() {
+  try { return SpreadsheetApp.openById(pastSheetId_()); } catch (err) { return null; }
+}
+
+/* 그 스프레드시트에서 그 날짜의 배차 탭 이름 (없으면 '') */
+function dateTabInBook_(book, iso) {
+  if (!book) return '';
+  var shs = book.getSheets(), i, d;
+  for (i = 0; i < shs.length; i++) {
+    if (sheetProtected_(shs[i].getName())) continue;
+    d = dateFromTabName(shs[i].getName());
+    if (d && d === iso) return shs[i].getName();
+  }
+  return '';
+}
+
+/* 보관 시트의 날짜 탭을 날짜순으로 정리(가볍게 — 옮긴 탭을 제자리에 둔다) */
+function archiveOrder_(book, sh) {
+  try {
+    var d = dateFromTabName(sh.getName());
+    if (!d) return;
+    var shs = book.getSheets(), i, dd, pos = 0;
+    for (i = 0; i < shs.length; i++) {
+      dd = dateFromTabName(shs[i].getName());
+      if (!dd) continue;
+      if (dd < d) pos++;
+    }
+    if (typeof book.setActiveSheet === 'function') book.setActiveSheet(sh);
+    if (typeof book.moveActiveSheet === 'function') book.moveActiveSheet(pos + 1);
+  } catch (err) {}
+}
+
+/* 매일 새벽 트리거에 쓰는 이름 (인자를 받아도 강제 실행) */
+function migratePastDateTabs(e) { return migratePastDateTabs_({ force: true, actor: '매일 자동' }); }
+
+/* 매일 새벽 03:40 트리거 — 편집기에서 한 번 실행(또는 pushSetup)으로 걸어 둔다 */
+function installPastArchiveTrigger() {
+  var trs = ScriptApp.getProjectTriggers(), i, has = false;
+  for (i = 0; i < trs.length; i++) if (trs[i].getHandlerFunction() === 'migratePastDateTabs') has = true;
+  if (has) return { ok: true, existing: true };
+  ScriptApp.newTrigger('migratePastDateTabs').timeBased().atHour(3).nearMinute(40).everyDays(1).create();
+  return { ok: true, installed: true };
+}
+
+function migratePastDateTabs_(opts) {
+  opts = opts || {};
+  var today = kstToday();
+  var keepFrom = isoShiftDays_(today, -(PAST_KEEP_DAYS - 1));
+  var res = { ok: true, today: today, keepFrom: keepFrom, keepDays: PAST_KEEP_DAYS,
+    moved: [], kept: [], skipped: [], failed: [], cached: false };
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (err) { cache = null; }
+  if (!opts.force && cache) {
+    try { if (cache.get(PAST_ARCHIVE_CACHE) === today) { res.cached = true; return res; } } catch (err2) {}
+  }
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var arc = pastBook_();
+  if (!arc) { res.ok = false; res.error = 'archive_unavailable'; return res; }
+  var shs = ss.getSheets().slice(0), i;
+  for (i = 0; i < shs.length; i++) {
+    var sh = shs[i], nm = sh.getName();
+    if (sheetProtected_(nm)) continue;
+    var d = dateFromTabName(nm);
+    if (!d) continue;
+    if (d >= keepFrom) { res.kept.push(nm); continue; }
+    var grid = null;
+    try { grid = sh.getDataRange().getDisplayValues(); } catch (errG) { res.skipped.push([nm, 'read_failed']); continue; }
+    if (!gridVehHeader(grid)) { res.skipped.push([nm, 'not_dispatch']); continue; }
+    /* 1) 스냅샷을 먼저 남긴다 — 통계·검색이 탭 없이도 살아 있게 */
+    try { statMaybeSave(nm, grid); } catch (errS) {}
+    /* 2) 보관 시트로 복사 */
+    var copy = null;
+    try { copy = sh.copyTo(arc); } catch (errC) { res.failed.push([nm, 'copy_failed']); continue; }
+    /* 3) 복사본 내용이 원본과 같은지 글자까지 확인 — 다르면 본 시트에서 지우지 않는다 */
+    var cgrid = null;
+    try { cgrid = copy.getDataRange().getDisplayValues(); } catch (errV) { cgrid = null; }
+    if (!cgrid || JSON.stringify(cgrid) !== JSON.stringify(grid)) {
+      try { arc.deleteSheet(copy); } catch (errD) {}
+      res.failed.push([nm, 'verify_mismatch']);
+      continue;
+    }
+    /* 4) 같은 날짜의 옛 보관 탭이 있으면 지우고(방금 복사본이 최신), 이름을 맞춘다 */
+    try {
+      var ash = arc.getSheets().slice(0), j, an;
+      for (j = 0; j < ash.length; j++) {
+        an = ash[j].getName();
+        if (an === copy.getName()) continue;
+        if (dateFromTabName(an) === d) { try { arc.deleteSheet(ash[j]); } catch (errAD) {} }
+      }
+      if (copy.getName() !== nm) { try { copy.setName(nm); } catch (errR) { /* 이름이 겹치면 복사본 이름 그대로 */ } }
+      archiveOrder_(arc, copy);
+    } catch (errK) { /* 이름·순서 정리는 실패해도 내용은 보관됐다 */ }
+    /* 5) 확인된 원본 탭을 본 시트에서 지운다 */
+    try {
+      ss.deleteSheet(sh);
+      res.moved.push(nm);
+      try { appendLog(ss, normText(opts.actor) || '시스템', '지난 날짜 이관', nm,
+        '지난스케줄(앱연동)로 이동 (배차 ' + gridRunCount_(grid) + '건)'); } catch (errL) {}
+    } catch (errDel) { res.failed.push([nm, 'delete_failed']); }
+  }
+  if (res.moved.length) { try { readCacheBust_(); } catch (errB) {} }
+  if (cache) { try { cache.put(PAST_ARCHIVE_CACHE, today, 21600); } catch (errP) {} }
+  return res;
 }
 
 /* ═══════════ 관리자 날짜 시트 관리 (생성·삭제) ═══════════ */
@@ -1935,6 +2106,13 @@ function longTailTripsOf_(sh) {
 
 /* 그 날짜보다 앞선 가장 최근 날짜 탭 (너무 오래된 탭은 보지 않는다) */
 function longTailPrevTab_(ss, iso) {
+  var r = longTailPrevInBook_(ss, iso);
+  if (r) return r;
+  /* 본 시트에 없으면 지난스케줄(앱연동) 보관 시트도 본다 (v39) */
+  var arc = pastBook_();
+  return arc ? longTailPrevInBook_(arc, iso) : null;
+}
+function longTailPrevInBook_(ss, iso) {
   var shs = ss.getSheets(), i, d, best = null, bestD = '';
   for (i = 0; i < shs.length; i++) {
     if (sheetProtected_(shs[i].getName())) continue;
@@ -2128,6 +2306,35 @@ function adminSearch(q, opt) {
       }
     }
   }
+  /* 지난스케줄(앱연동) 보관 시트 — 스냅샷이 없는 날짜 탭만 직접 읽어 찾는다 (v39) */
+  var arcSr = null;
+  try { arcSr = pastBook_(); } catch (errArcS) { arcSr = null; }
+  if (arcSr) {
+    var snapSeen = {}, ashS = arcSr.getSheets(), anmS, adS, iS;
+    for (iS = 0; iS < dates.length; iS++) snapSeen[dates[iS]] = 1;
+    for (iS = 0; iS < ashS.length; iS++) {
+      anmS = ashS[iS].getName();
+      if (sheetProtected_(anmS)) continue;
+      adS = dateFromTabName(anmS);
+      if (!adS || snapSeen[adS]) continue;
+      var agridS = null;
+      try { agridS = ashS[iS].getDataRange().getDisplayValues(); } catch (errAGS) { agridS = null; }
+      if (!agridS) continue;
+      var s3 = statSnapFromGrid(anmS, agridS);
+      if (!s3 || !s3.v) continue;
+      for (var k3 in s3.v) {
+        if (!s3.v.hasOwnProperty(k3)) continue;
+        runs = s3.v[k3] || [];
+        for (r = 0; r < runs.length; r++) {
+          nm = normText(runs[r] && runs[r][1]);
+          rt = normText(runs[r] && runs[r][2]);
+          if (searchHit_(key, low, nm, rt, k3)) {
+            pushSearchRow(rows, seen, adS, k3, normTime(runs[r][0]), nm, rt, 'archive');
+          }
+        }
+      }
+    }
+  }
   rows.sort(function (a, b) {
     if (a[0] !== b[0]) return a[0] < b[0] ? 1 : -1;          /* 날짜 최신순 */
     var ta = normTime(a[2]), tb = normTime(b[2]);
@@ -2185,6 +2392,24 @@ function adminPastList_() {
     }
     out[d] = { d: d, tab: nm, hidden: hid, runs: runs, source: 'tab' };
   }
+  /* 지난스케줄(앱연동) 보관 시트의 지난 날짜 탭도 함께 목록에 올린다 (v39) */
+  var arcList = null;
+  try { arcList = pastBook_(); } catch (errArcL) { arcList = null; }
+  if (arcList) {
+    var ashL = arcList.getSheets(), anmL, adL, ahidL, asnapL, arunsL;
+    for (i = 0; i < ashL.length; i++) {
+      anmL = ashL[i].getName();
+      if (sheetProtected_(anmL)) continue;
+      adL = dateFromTabName(anmL);
+      if (!adL || adL >= today || out[adL]) continue;
+      ahidL = false;
+      try { ahidL = (typeof ashL[i].isSheetHidden === 'function') ? !!ashL[i].isSheetHidden() : false; } catch (errAH) { ahidL = false; }
+      asnapL = statSnapLoad(adL);
+      if (asnapL && asnapL.v) arunsL = parseInt(asnapL.n, 10) || 0;
+      else { try { arunsL = gridRunCount_(ashL[i].getDataRange().getDisplayValues()); } catch (errAG) { arunsL = 0; } }
+      out[adL] = { d: adL, tab: anmL, hidden: ahidL, runs: arunsL, source: 'archive' };
+    }
+  }
   for (i = 0; i < idx.dates.length; i++) {
     d = idx.dates[i];
     if (!d || d >= today || out[d]) continue;
@@ -2205,6 +2430,23 @@ function adminPastDay_(iso) {
     try { hidden = !!(sh && typeof sh.isSheetHidden === 'function' && sh.isSheetHidden()); } catch (errH) { hidden = false; }
     try { grid = tabGrid(tab); } catch (errR) { grid = null; }
     src = 'tab';
+  }
+  /* 본 시트에 없으면 지난스케줄(앱연동) 보관 시트에서 찾는다 (v39) */
+  if (!grid || !grid.length) {
+    var arcDay = null;
+    try { arcDay = pastBook_(); } catch (errArcD) { arcDay = null; }
+    if (arcDay) {
+      var atab = dateTabInBook_(arcDay, iso);
+      if (atab) {
+        var ashD = arcDay.getSheetByName(atab);
+        try { hidden = !!(ashD && typeof ashD.isSheetHidden === 'function' && ashD.isSheetHidden()); } catch (errAH2) { hidden = false; }
+        try {
+          var argD = ashD.getDataRange();
+          grid = (argD.getNumRows() < 1) ? [] : argD.getDisplayValues();
+        } catch (errAR) { grid = null; }
+        if (grid && grid.length) { tab = atab; src = 'archive'; }
+      }
+    }
   }
   var snap = null;
   if (!grid || !grid.length) {
@@ -2283,6 +2525,7 @@ function adminExtra(b) {
   if (op === 'vehicles_add' || op === 'vehicles_update' || op === 'vehicles_del' ||
       op === 'vehicles_driver') return vehicleAdmin(b);
   if (op === 'reserve_reseed') return reserveReseed(b);
+  if (op === 'past_archive') return migratePastDateTabs_({ force: true, actor: normText(b && b.actor) || '관리자' });
   return { ok: false, error: 'op' };
 }
 
@@ -4522,8 +4765,21 @@ function rideStats_() {
     if (!dt) continue;
     hid = false;
     try { hid = (typeof shs[i].isSheetHidden === 'function') ? !!shs[i].isSheetHidden() : false; } catch (errH) { hid = false; }
-    if (hid) hidTabs.push({ nm: nm, date: dt });
+    if (hid) hidTabs.push({ nm: nm, date: dt, sh: shs[i] });
     else { visTabs.push({ nm: nm, date: dt }); visDate[dt] = 1; }
+  }
+  /* 지난스케줄(앱연동) 보관 시트의 날짜 탭도 숨긴 날짜 탭처럼 본다 (스냅샷이 있으면 1)에서 이미 셌다) */
+  var arcRs = null;
+  try { arcRs = pastBook_(); } catch (errArcR) { arcRs = null; }
+  if (arcRs) {
+    var ashR = arcRs.getSheets(), rnm, rdt;
+    for (i = 0; i < ashR.length; i++) {
+      rnm = ashR[i].getName();
+      if (sheetProtected_(rnm)) continue;
+      rdt = dateFromTabName(rnm);
+      if (!rdt) continue;
+      hidTabs.push({ nm: rnm, date: rdt, sh: ashR[i], arc: 1 });
+    }
   }
   /* 1) 스냅샷 — 지금 보이는 날짜 탭이 아닌 날짜(숨긴 지난 날짜·지워진 탭)만. 보이는 날짜는 아래 3)에서 최신 내용으로 센다. */
   for (i = 0; i < dates.length; i++) {
@@ -4545,9 +4801,9 @@ function rideStats_() {
   /* 2) 숨긴 날짜 탭 — 스냅샷이 없는 탭만 직접 읽어 더한다(스냅샷이 있으면 1)에서 이미 셌다) */
   for (i = 0; i < hidTabs.length; i++) {
     d = hidTabs[i].date;
-    if (snapDate[d]) continue;
+    if (visDate[d] || snapDate[d]) continue;
     grid = null;
-    try { grid = tabGrid(hidTabs[i].nm); } catch (errG) { grid = null; }
+    try { grid = hidTabs[i].sh ? hidTabs[i].sh.getDataRange().getDisplayValues() : tabGrid(hidTabs[i].nm); } catch (errG) { grid = null; }
     if (!grid) continue;
     snapDate[d] = 1;
     rideStatsFromGrid_(st, d, grid, false);
@@ -5934,6 +6190,8 @@ function pushTick() {
     try { longTailDaily_({}); } catch (errT) { /* 알림과 무관 */ }
     /* 새벽 5시가 지난 뒤 하루 한 번 — 예약현황의 지난 줄 숨김(04:10 트리거가 놓쳤을 때의 안전망) */
     try { reserveHideSafety_(); } catch (errHd) { /* 알림과 무관 */ }
+    /* 하루 한 번 — 오래된 날짜 탭을 지난스케줄(앱연동)으로 이관 (v39, 캐시로 하루 한 번만 실제로 돈다) */
+    try { migratePastDateTabs_({ actor: '매일 자동' }); } catch (errPA2) { /* 알림과 무관 */ }
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
 }
@@ -5946,6 +6204,8 @@ function pushSetup() {
   try { if (typeof noticeLoad === 'function') pushNoticeEmit_(noticeLoad(), false); } catch (err) {}
   /* 예약현황 지난 날짜 줄 숨김 트리거(매일 04:10)도 설정 한 번에 함께 건다 */
   try { reserveHideInstallTrigger(); } catch (errHT) { /* 못 걸어도 푸시 설정은 그대로 */ }
+  /* 지난 날짜 → 지난스케줄(앱연동) 이관 트리거(매일 03:40)도 함께 건다 (v39) */
+  try { installPastArchiveTrigger(); } catch (errAT) { /* 못 걸어도 푸시 설정은 그대로 */ }
   return { ok: true, pub: pushVapidPub(), triggers: tr, base: base, subs: pushLoadSubs_().length };
 }
 
@@ -5981,18 +6241,99 @@ function pushMe_(auth, ver) {
   } catch (err) { return null; }
 }
 
+/* ── 공휴일 목록(앱 절전 판별용) · 기기 연결 현황 (v39, 2026-12-18) ───────────
+   · pushHolidaysOut_() — '공휴일' 탭 + 내장 목록(calHolidayMap_)에서 오늘−3일 ~ +400일 공휴일을
+     {'YYYY-MM-DD':'이름'} 로 돌려준다. 앱(APK)은 이 값을 받아 두고 주말·공휴일·평일 09:00~18:00 밖에는
+     백그라운드 감시를 절전한다(서버 API·트리거는 시간과 무관하게 24시간 그대로 돈다).
+   · devPing_() — 앱(APK)·웹 기기가 ?action=tabs·push_rules 등에 dev=기기ID, devk=apk|web, appv=앱버전,
+     devlbl=기기이름을 실어 오면 마지막 접속 시각을 남긴다(45초에 한 번만 씀).
+   · adminDevices_() — 관리자 화면 「폰별 알림 현황」이 읽는다: 웹 푸시 구독 + 기기 하트비트를 합쳐
+     기기별 직책·받는 차량·버전·마지막 접속 시각을 돌려준다. */
+var PUSH_HOL_CACHE = 'push.holidays.v1';
+var DEV_PROP = 'devices.v1';
+var DEV_KEEP_MS = 30 * 24 * 3600 * 1000;
+
+function pushHolidaysOut_() {
+  try {
+    var craw = CacheService.getScriptCache().get(PUSH_HOL_CACHE);
+    if (craw) return JSON.parse(craw);
+  } catch (errH1) {}
+  var out = {};
+  try {
+    var all = calHolidayMap_(), today = kstToday(), k, d0 = isoShiftDays_(today, -3), d1 = isoShiftDays_(today, 400);
+    for (k in all) if (all.hasOwnProperty(k) && k >= d0 && k <= d1) out[k] = all[k];
+  } catch (errH2) {}
+  try { CacheService.getScriptCache().put(PUSH_HOL_CACHE, JSON.stringify(out), 600); } catch (errH3) {}
+  return out;
+}
+
+function devPing_(p) {
+  try {
+    var id = normText(p.dev).replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 48);
+    if (!id) return false;
+    var tok = normText(p.auth);
+    var acc = accountByAuth(tok.toLowerCase());
+    var adm = !!(acc && acc.isAdmin) || adminOk(tok, p.ver);
+    if (!acc && !adm) return false;
+    var role = acc ? normText(acc.role) : ADMIN_ROLE;
+    var kind = normText(p.devk); if (kind !== 'apk' && kind !== 'web') kind = 'web';
+    var appv = normText(p.appv).slice(0, 24);
+    var label = normText(p.devlbl).slice(0, 40);
+    var o = pushGetObj_(DEV_PROP, { v: 1, list: {} });
+    if (!o || typeof o !== 'object') o = { v: 1, list: {} };
+    if (!o.list) o.list = {};
+    var now = Date.now(), prev = o.list[id] || null;
+    if (prev && prev.at && now >= prev.at && now - prev.at < 45000 && prev.role === role && prev.appv === appv && prev.kind === kind) return false;
+    o.list[id] = { id: id, kind: kind, label: label, role: role.slice(0, 24), adm: adm ? 1 : 0, appv: appv, at: now };
+    var keys = [], k;
+    for (k in o.list) if (o.list.hasOwnProperty(k)) keys.push(k);
+    if (keys.length > 80) {
+      keys.sort(function (a, b) { return (o.list[a].at || 0) - (o.list[b].at || 0); });
+      while (keys.length > 80) { var oldK = keys.shift(); delete o.list[oldK]; }
+    }
+    for (k in o.list) if (o.list.hasOwnProperty(k) && now - (o.list[k].at || 0) > DEV_KEEP_MS) delete o.list[k];
+    pushSetObj_(DEV_PROP, o);
+    return true;
+  } catch (errD) { return false; }
+}
+
+function adminDevices_() {
+  var now = Date.now(), out = [], i, k, d;
+  var subs = pushLoadSubs_();
+  for (i = 0; i < subs.length; i++) {
+    var s = subs[i];
+    out.push({ id: 'sub:' + String(s.id || i), kind: 'webpush', label: normText(s.label), role: normText(s.role),
+      adm: !!s.adm, vehicles: pushVehiclesFor_(s), appv: '', at: normText(s.lastAt || s.at), lastMs: 0,
+      online: false, end: String(s.end || '').slice(-18), seen: Number(s.seen) || 0 });
+  }
+  var o = pushGetObj_(DEV_PROP, { v: 1, list: {} }), map = (o && o.list) || {};
+  for (k in map) {
+    if (!map.hasOwnProperty(k)) continue;
+    d = map[k]; if (!d) continue;
+    out.push({ id: d.id, kind: d.kind || 'web', label: d.label || '', role: d.role || '', adm: !!d.adm,
+      vehicles: pushVehiclesFor_({ role: d.role, adm: !!d.adm }), appv: d.appv || '', at: d.at || 0,
+      lastMs: d.at || 0, online: !!(d.at && now - d.at <= 120000) });
+  }
+  out.sort(function (a, b) { return (b.lastMs || 0) - (a.lastMs || 0); });
+  return { ok: true, now: now, devices: out, count: out.length, rules: pushRulesOut_() };
+}
+
 /* 폰 알림(Web Push) 요청의 문 — Code.gs 의 doGet 은 doGetMain 으로 이름만 바꾸었고,
    이 함수가 push 요청만 먼저 받아 처리한 뒤 나머지는 doGetMain 으로 넘긴다. */
 function doGet(e) {
   var p = (e && e.parameter) || {};
   try {
+    /* 기기 하트비트 — 앱(APK)·웹이 dev 를 실어 보내면 마지막 접속·직책·버전을 남긴다(관리자 「폰별 알림 현황」) */
+    try { if (p.dev) devPing_(p); } catch (errDev) { /* 하트비트 실패가 본 요청을 막지 않는다 */ }
     if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver),
-      rules: (authOk(p.auth, p.ver) ? pushRulesOut_() : null), rulesAt: Date.now() });
+      rules: (authOk(p.auth, p.ver) ? pushRulesOut_() : null), rulesAt: Date.now(),
+      holidays: (authOk(p.auth, p.ver) ? pushHolidaysOut_() : null) });
     /* 앱이 차량–직책 알림 규칙만 가볍게 받아 가는 문 (v2.1.12) — 앱을 다시 깔지 않아도
-       새 차량·번호 변경·삭제가 그대로 반영된다. 응답은 push_key 의 rules·veh 와 같은 모양 */
+       새 차량·번호 변경·삭제가 그대로 반영된다. 응답은 push_key 의 rules·veh 와 같은 모양.
+       v39 — 공휴일 목록(holidays)도 함께 내려 앱이 주말·공휴일 절전을 정확히 판단한다. */
     if (p.action === 'push_rules') {
       if (!authOk(p.auth, p.ver)) return unauthorized();
-      return out({ ok: true, rules: pushRulesOut_(), veh: pushMe_(p.auth, p.ver), at: Date.now() });
+      return out({ ok: true, rules: pushRulesOut_(), veh: pushMe_(p.auth, p.ver), at: Date.now(), holidays: pushHolidaysOut_() });
     }
     if (p.action === 'push_pull') return out(pushPullFor_(p.end || p.k));
     if (p.action === 'push_sub') {

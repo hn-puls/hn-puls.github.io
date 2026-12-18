@@ -23,6 +23,13 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
     @JavascriptInterface
     fun appVersion(): String = BuildConfig.VERSION_NAME
 
+    /** 이 폰의 기기 ID — 웹 화면의 기기 하트비트(dev=)와 백그라운드 서비스가 같은 값을 쓴다 (v2.1.13) */
+    @JavascriptInterface
+    fun deviceId(): String = Prefs.deviceId(act)
+
+    @JavascriptInterface
+    fun deviceLabel(): String = Prefs.deviceLabel()
+
     /** 웹앱이 로그인·알림음 변경·로그아웃 때마다 부른다. 토큰이 비면 상시 서비스를 멈춘다. */
     @JavascriptInterface
     fun syncAuth(auth: String?, role: String?, soundId: String?, ver: String?) {

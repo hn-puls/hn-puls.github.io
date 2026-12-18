@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.UUID
 
 /** 네이티브 앱이 기억하는 값 — 로그인 토큰·직책·알림음·감시 스냅샷 */
 object Prefs {
@@ -41,6 +42,19 @@ object Prefs {
     const val KEY_VEH_RULES_AT = "veh_rules_at"    // 마지막으로 서버에서 **받은** 시각(ms)
     const val KEY_VEH_RULES_TRY = "veh_rules_try"  // 마지막으로 **시도한** 시각(ms) — 실패해도 이 값은 남긴다
 
+    /** 💤 절전·공휴일 (v2.1.13) — 서버 push_rules/push_key 의 holidays({'YYYY-MM-DD':'이름'})를 담는다 */
+    const val KEY_HOLIDAYS = "holidays"            // "2026-12-25=크리스마스;2027-01-01=신정"
+    const val KEY_HOLIDAYS_AT = "holidays_at"      // 마지막으로 공휴일 목록을 **받은** 시각(ms)
+
+    /** 📡 연결 끊김 감시 (v2.1.13) — 연속 실패 횟수·끊김 여부·알림 띄움 여부·마지막 성공 시각 */
+    const val KEY_NET_FAILS = "net_fails"
+    const val KEY_NET_DOWN = "net_down"
+    const val KEY_NET_NOTI = "net_noti"
+    const val KEY_LAST_OK_AT = "last_ok_at"
+
+    /** 📱 기기 하트비트 (v2.1.13) — 관리자 「폰별 알림 현황」에 이 폰을 한 줄로 남긴다 */
+    const val KEY_DEV_ID = "dev_id"
+
     /** 규칙을 새로 받는 간격 — 5분. 그 사이에도 앱을 열거나(syncAuth) 새 차량이 탭에 보이면 바로 받는다 */
     const val RULES_EVERY_MS = 5 * 60 * 1000L
     /** 서버에 닿지 못했을 때 다시 시도하는 간격 — 1분(30초 폴링마다 매번 두드리지 않게) */
@@ -64,6 +78,64 @@ object Prefs {
     fun inAlertWindow(now: ZonedDateTime = ZonedDateTime.now(KST)): Boolean {
         val m = now.hour * 60 + now.minute
         return m in 540..1080
+    }
+
+    /** 알림을 울려도 되는 때인가 — 평일(토·일 아님) · 공휴일 아님 · 09:00~18:00 */
+    fun alertsAllowed(
+        now: ZonedDateTime = ZonedDateTime.now(KST),
+        holidays: Map<String, String> = emptyMap()
+    ): Boolean = inAlertWindow(now) && !SleepPolicy.isRestDay(now.toLocalDate(), holidays)
+
+    /** 이 기기에 담아 둔 공휴일(서버 공휴일 탭 캐시) — 내장 표(SleepPolicy.DEFAULT_HOLIDAYS)와 합친다 */
+    fun holidays(p: SharedPreferences): Map<String, String> =
+        SleepPolicy.holidaysWith(p.getString(KEY_HOLIDAYS, null))
+
+    fun holidays(ctx: Context): Map<String, String> = holidays(get(ctx))
+
+    /** 서버가 준 공휴일 목록(holidays)을 담아 둔다 — 빈 응답이면 지우지 않는다 */
+    fun saveHolidays(p: SharedPreferences, map: Map<String, String>, at: Long = System.currentTimeMillis()) {
+        if (map.isEmpty()) return
+        p.edit().putString(KEY_HOLIDAYS, SleepPolicy.encodeHolidays(map)).putLong(KEY_HOLIDAYS_AT, at).apply()
+    }
+
+    /** 이 기기의 고유 ID — 처음 한 번 만들고 계속 쓴다(앱 서비스와 웹 화면이 같은 값을 본다) */
+    fun deviceId(ctx: Context): String {
+        val p = get(ctx)
+        var v = p.getString(KEY_DEV_ID, null).orEmpty().trim()
+        if (v.isEmpty()) {
+            v = "a" + UUID.randomUUID().toString().replace("-", "").take(20)
+            p.edit().putString(KEY_DEV_ID, v).apply()
+        }
+        return v
+    }
+
+    /** 기기 이름(모델명) — 못 읽으면 'Android' */
+    fun deviceLabel(): String {
+        return try { (Build.MODEL ?: "").trim().ifEmpty { "Android" } } catch (e: Exception) { "Android" }
+    }
+
+    /** 관리자 「폰별 알림 현황」 하트비트로 함께 보내는 값들 */
+    fun devParams(ctx: Context, appVersion: String): Map<String, String> = mapOf(
+        "dev" to deviceId(ctx),
+        "devk" to "apk",
+        "appv" to appVersion,
+        "devlbl" to deviceLabel()
+    )
+
+    fun netState(p: SharedPreferences): NetWatchRule.State = NetWatchRule.State(
+        fails = p.getInt(KEY_NET_FAILS, 0),
+        down = p.getBoolean(KEY_NET_DOWN, false),
+        notified = p.getBoolean(KEY_NET_NOTI, false),
+        lastOkAt = p.getLong(KEY_LAST_OK_AT, 0L)
+    )
+
+    fun saveNetState(p: SharedPreferences, s: NetWatchRule.State) {
+        p.edit()
+            .putInt(KEY_NET_FAILS, s.fails)
+            .putBoolean(KEY_NET_DOWN, s.down)
+            .putBoolean(KEY_NET_NOTI, s.notified)
+            .putLong(KEY_LAST_OK_AT, s.lastOkAt)
+            .apply()
     }
 
     /** 내 직책이 받는 차량 — **서버가 내려준 규칙**으로 본다. 규칙이 없으면 앱 기본 표(VehRules.DEFAULT_RULES) */
