@@ -54,10 +54,29 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
    온도 57.6px · 이모티콘 64.3px@1920. 커진 날씨만큼 시계 묶음 간격(.55rem)·상단 바 간격(.65rem)을
    줄여 제목·요약 알약·날짜 카드와 한 줄을 유지한다(낮은 화면은 @media max-height:860px 에서 같이 줄임). */
 .clockbox{margin-left:auto;text-align:right;display:flex;align-items:center;gap:.55rem;flex:0 0 auto}
-.wx{display:flex;align-items:center;gap:.45rem;padding:.45rem .85rem;border-radius:.95rem;background:var(--card);border:1px solid var(--ln2);box-shadow:var(--sh)}
+/* 날씨 배지 — 날씨별 컬러 아이콘·색상 테마(2026-12-18 지시: "날씨 색상 입혀라").
+   이모지는 기기·TV 글꼴에 따라 흑백 선처럼 보여서, 어디서나 같은 컬러로 보이는 인라인 SVG 아이콘(#wxE)을 쓴다.
+   테마는 #wx[data-wx] 로 고르고(맑음 골드·비/눈 블루·흐림 스카이블루그레이·천둥 바이올렛·안개 슬레이트),
+   온도·라벨 글자색도 테마에 맞춰 큰 굵은 글씨 기준 대비(3:1 이상)를 넉넉히 넘긴다. */
+.wx{display:flex;align-items:center;gap:.35rem;padding:.45rem .5rem;border-radius:.95rem;background:var(--card);border:1px solid var(--ln2);box-shadow:var(--sh);transition:background .35s,border-color .35s}
+.wx .wxi{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:clamp(42px,3.35vw,66px);height:clamp(42px,3.35vw,66px);line-height:1}
+.wx .wxi svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 2px 2px rgba(15,23,42,.16))}
 .wx b{font-size:clamp(36px,3vw,58px);font-weight:900;color:#0F172A;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
-.wx span{font-size:clamp(42px,3.35vw,66px);line-height:1}
 .wx i{font-style:normal;font-size:clamp(14px,.95vw,19px);font-weight:800;color:#475569;display:block;margin-top:-.1rem}
+.wx[data-wx="clear"]{background:linear-gradient(135deg,#FFF9E6 0%,#FFE9B8 100%);border-color:rgba(245,158,11,.46)}
+.wx[data-wx="clear"] b{color:#B45309}.wx[data-wx="clear"] i{color:#92400E}
+.wx[data-wx="partly"]{background:linear-gradient(135deg,#FFFBF0 0%,#FFEED0 100%);border-color:rgba(245,158,11,.38)}
+.wx[data-wx="partly"] b{color:#B45309}.wx[data-wx="partly"] i{color:#92400E}
+.wx[data-wx="cloudy"]{background:linear-gradient(135deg,#F6F9FD 0%,#E4EBF5 100%);border-color:rgba(100,116,139,.34)}
+.wx[data-wx="cloudy"] b{color:#334155}.wx[data-wx="cloudy"] i{color:#475569}
+.wx[data-wx="rain"]{background:linear-gradient(135deg,#F0F7FF 0%,#D9EAFF 100%);border-color:rgba(49,130,246,.42)}
+.wx[data-wx="rain"] b{color:#1D4ED8}.wx[data-wx="rain"] i{color:#1E40AF}
+.wx[data-wx="snow"]{background:linear-gradient(135deg,#F4FBFF 0%,#DDF1FF 100%);border-color:rgba(14,165,233,.38)}
+.wx[data-wx="snow"] b{color:#0369A1}.wx[data-wx="snow"] i{color:#075985}
+.wx[data-wx="thunder"]{background:linear-gradient(135deg,#F6F3FF 0%,#E4DDFF 100%);border-color:rgba(124,92,246,.40)}
+.wx[data-wx="thunder"] b{color:#4C1D95}.wx[data-wx="thunder"] i{color:#5B21B6}
+.wx[data-wx="fog"]{background:linear-gradient(135deg,#F4F7F8 0%,#E5ECF0 100%);border-color:rgba(100,116,139,.30)}
+.wx[data-wx="fog"] b{color:#334155}.wx[data-wx="fog"] i{color:#475569}
 /* 화면 글씨 크기 — TV 리모컨·마우스·터치로 누르기 쉽게 큰 버튼 */
 .fsz{flex:0 0 auto;display:flex;align-items:center;gap:.12rem;padding:.16rem;border-radius:.8rem;background:var(--card);border:1px solid var(--ln2);box-shadow:var(--sh)}
 .fsb{display:inline-flex;align-items:center;justify-content:center;min-width:clamp(40px,2.7vw,54px);height:clamp(32px,2.2vw,44px);border-radius:.62rem;font-size:clamp(14px,1.05vw,20px);font-weight:900;color:#334155;letter-spacing:-.02em}
@@ -350,9 +369,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
   .vhd{padding:.55rem .8rem}
   .clk .hm{font-size:clamp(1.8rem,2.3vw,2.4rem)}
   /* 낮은 화면에서도 날씨는 현재 시간보다 크게 — 720p: 시간 29.4px · 온도 33.3px · 이모티콘 38.4px */
-  .wx{gap:.4rem;padding:.35rem .7rem}
+  .wx{gap:.35rem;padding:.3rem .5rem}
   .wx b{font-size:clamp(30px,2.6vw,40px)}
-  .wx span{font-size:clamp(32px,3vw,46px)}
+  .wx .wxi{width:clamp(32px,3vw,46px);height:clamp(32px,3vw,46px)}
   .wx i{font-size:clamp(12px,.8vw,16px)}
   .prow{font-size:clamp(13px,.95vw,16px)}
 }
@@ -405,7 +424,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
       </div>
       <div class="sched" id="sched" hidden><b id="schedD">–</b><span class="sbd" id="schedB" hidden>내일</span></div>
       <div class="clk"><div class="dt" id="dt">–</div><div class="hm" id="clk">--:--</div></div>
-      <div class="wx" id="wx" hidden><span id="wxE">☀️</span><i id="wxL">해남</i><b id="wxT">–°</b></div>
+      <div class="wx" id="wx" hidden><span id="wxE" class="wxi" aria-hidden="true"></span><i id="wxL">해남</i><b id="wxT">–°</b></div>
     </div>
   </div>
   <div class="cols n3" id="cols"></div>
@@ -1622,9 +1641,22 @@ var FS_STEPS = [['-25%', 0.75], ['-20%', 0.80], ['-15%', 0.85], ['-10%', 0.90], 
   ['+5%', 1.05], ['+10%', 1.10], ['+15%', 1.15], ['+20%', 1.20], ['+25%', 1.25], ['+30%', 1.30], ['+35%', 1.35]];
 var FS_BASE = 5;               /* 1.00(기본) 자리 */
 var WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=34.5735&longitude=126.5992&current=temperature_2m,weather_code&timezone=Asia%2FSeoul';
-var WX_CODE = { 0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️', 48: '🌫️', 51: '🌦️', 53: '🌦️', 55: '🌦️',
-  56: '🌧️', 57: '🌧️', 61: '🌧️', 63: '🌧️', 65: '🌧️', 66: '🌧️', 67: '🌧️', 71: '❄️', 73: '❄️', 75: '❄️',
-  77: '❄️', 80: '🌦️', 81: '🌧️', 82: '⛈️', 85: '🌨️', 86: '🌨️', 95: '⛈️', 96: '⛈️', 99: '⛈️' };
+var WX_TYPE = { 0: 'clear', 1: 'partly', 2: 'partly', 3: 'cloudy', 45: 'fog', 48: 'fog',
+  51: 'rain', 53: 'rain', 55: 'rain', 56: 'rain', 57: 'rain', 61: 'rain', 63: 'rain', 65: 'rain', 66: 'rain', 67: 'rain',
+  71: 'snow', 73: 'snow', 75: 'snow', 77: 'snow', 80: 'rain', 81: 'rain', 82: 'thunder', 85: 'snow', 86: 'snow',
+  95: 'thunder', 96: 'thunder', 99: 'thunder' };
+var WX_LABEL = { clear: '맑음', partly: '구름 조금', cloudy: '흐림', rain: '비', snow: '눈', thunder: '천둥·번개', fog: '안개', unknown: '날씨' };
+/* 날씨별 컬러 인라인 SVG 아이콘(64×64) — OS·TV 글꼴과 상관없이 항상 같은 컬러로 보인다. */
+var WX_SVG = {
+  clear: '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs><radialGradient id="wxgSun" cx="38%" cy="34%" r="72%"><stop offset="0" stop-color="#FFF4B8"/><stop offset=".55" stop-color="#FFD23F"/><stop offset="1" stop-color="#FF9A00"/></radialGradient></defs><g stroke="#FFB020" stroke-width="4.4" stroke-linecap="round"><path d="M32 4.5v6.2M32 53.3v6.2M4.5 32h6.2M53.3 32h6.2M12.9 12.9l4.4 4.4M46.7 46.7l4.4 4.4M12.9 51.1l4.4-4.4M46.7 17.3l4.4-4.4"/></g><circle cx="32" cy="32" r="13.6" fill="url(#wxgSun)"/><circle cx="27.4" cy="27.4" r="4.2" fill="#FFF9D8" opacity=".65"/></svg>',
+  partly: '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs><radialGradient id="wxgSun2" cx="38%" cy="34%" r="72%"><stop offset="0" stop-color="#FFF4B8"/><stop offset=".55" stop-color="#FFD23F"/><stop offset="1" stop-color="#FF9A00"/></radialGradient><linearGradient id="wxgCl2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6FBFF"/><stop offset=".55" stop-color="#CFE2F7"/><stop offset="1" stop-color="#9DBADD"/></linearGradient></defs><g stroke="#FFB020" stroke-width="3.6" stroke-linecap="round"><path d="M20 5.5v3.8M5.5 20h3.8M9.7 9.7l2.7 2.7M30.3 9.7l-2.7 2.7M9.7 30.3l2.7-2.7"/></g><circle cx="20" cy="20" r="9.6" fill="url(#wxgSun2)"/><g fill="url(#wxgCl2)"><circle cx="25" cy="40" r="10.5"/><circle cx="38" cy="33" r="14"/><circle cx="49.5" cy="41" r="8.5"/><rect x="18" y="39" width="38" height="11" rx="5.5"/></g><path d="M27 27.5a11.5 11.5 0 0 1 15.5-.8" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" opacity=".8"/></svg>',
+  cloudy: '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs><linearGradient id="wxgCl3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DDE9F6"/><stop offset=".55" stop-color="#B3C7DF"/><stop offset="1" stop-color="#8199B8"/></linearGradient></defs><g fill="#C9DAEC" opacity=".9"><circle cx="40" cy="24" r="9"/><circle cx="48" cy="27" r="6.5"/><rect x="34" y="26" width="20" height="8" rx="4"/></g><g fill="url(#wxgCl3)"><circle cx="21" cy="40" r="11"/><circle cx="34" cy="34" r="14"/><circle cx="46.5" cy="41" r="9.5"/><rect x="14" y="40" width="41" height="11" rx="5.5"/></g><path d="M23 28a11.5 11.5 0 0 1 16-1" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" opacity=".75"/></svg>',
+  rain: '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs><linearGradient id="wxgCl4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#BFD9FA"/><stop offset=".55" stop-color="#6F9BE0"/><stop offset="1" stop-color="#3F6FC0"/></linearGradient></defs><g fill="url(#wxgCl4)"><circle cx="21" cy="29" r="10.5"/><circle cx="34" cy="23" r="13.5"/><circle cx="46" cy="30" r="9"/><rect x="14" y="29" width="41" height="11" rx="5.5"/></g><path d="M23 17.5a11 11 0 0 1 15-.8" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" opacity=".7"/><g stroke="#2E8BFF" stroke-width="4.6" stroke-linecap="round"><path d="M22 45.5 19.6 53.5"/><path d="M33 45.5 30.6 53.5"/><path d="M44 45.5 41.6 53.5"/></g></svg>',
+  snow: '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs><linearGradient id="wxgCl5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E8F6FF"/><stop offset=".55" stop-color="#B4DAF5"/><stop offset="1" stop-color="#6FAEDF"/></linearGradient></defs><g fill="url(#wxgCl5)"><circle cx="21" cy="26" r="10"/><circle cx="34" cy="20" r="13"/><circle cx="46" cy="27" r="8.5"/><rect x="15" y="26" width="39" height="10.5" rx="5.2"/></g><path d="M23 15a10.5 10.5 0 0 1 14.5-.8" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" opacity=".8"/><g stroke="#1E9BE0" stroke-width="2.8" stroke-linecap="round" fill="none"><g transform="translate(21 47)"><path d="M0-7V7M-6-3.5 6 3.5M-6 3.5 6-3.5"/></g><g transform="translate(34 52)"><path d="M0-6V6M-5.2-3 5.2 3M-5.2 3 5.2-3"/></g><g transform="translate(47 46.5)"><path d="M0-6.5V6.5M-5.6-3.25 5.6 3.25M-5.6 3.25 5.6-3.25"/></g></g></svg>',
+  thunder: '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs><linearGradient id="wxgCl6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A9B6D6"/><stop offset=".55" stop-color="#6F7FA6"/><stop offset="1" stop-color="#48557A"/></linearGradient><linearGradient id="wxgBolt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF176"/><stop offset="1" stop-color="#FFB300"/></linearGradient></defs><g fill="url(#wxgCl6)"><circle cx="21" cy="28" r="10.5"/><circle cx="34" cy="22" r="13.5"/><circle cx="46" cy="29" r="9"/><rect x="14" y="28" width="41" height="11" rx="5.5"/></g><path d="M23 16.5a11 11 0 0 1 15-.8" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" opacity=".55"/><path d="M35.5 34 24 50h8l-3.5 12L44 45h-8.5l3-11z" fill="url(#wxgBolt)" stroke="#E69A00" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+  fog: '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs><linearGradient id="wxgCl7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D7E1E8"/><stop offset="1" stop-color="#9FB0BF"/></linearGradient></defs><g fill="url(#wxgCl7)" opacity=".92"><circle cx="23" cy="25" r="9.5"/><circle cx="35" cy="20" r="12"/><circle cx="46" cy="26" r="8"/><rect x="16" y="25" width="37" height="10" rx="5"/></g><g stroke="#7C93A6" stroke-width="4" stroke-linecap="round"><path d="M12 41h30" opacity=".95"/><path d="M20 49h32"/><path d="M14 57h26" opacity=".75"/></g></svg>',
+  unknown: '<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><rect x="27" y="8" width="10" height="36" rx="5" fill="#E2E8F0" stroke="#94A3B8" stroke-width="2.5"/><circle cx="32" cy="47" r="10" fill="#F04452"/><rect x="29.5" y="26" width="5" height="20" rx="2.5" fill="#F04452"/><circle cx="32" cy="47" r="5" fill="#FF8A95" opacity=".55"/></svg>'
+};
 /* '지금' 창(v50) — 배차 **한 건(이용자)씩** 그 줄의 구간으로 정한다.
    해남 관내는 출발 전후 **15분**, 관외·장거리(목포·광주·영암 은광 등)는 전후 **60분**.
    판정은 core.js 의 nowWinMin()·longPlaceHit() 하나만 쓴다(앱·피클 미니앱과 100% 같은 기준). */
@@ -1641,7 +1673,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261218T181233-4af945864f';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261218T181606-8b5b8647e8';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -1915,24 +1947,30 @@ function getJson(url, cb) {
 }
 
 /* ── 날씨 ── */
-function wxEmoji(code) {
+function wxType(code) {
   var k = parseInt(code, 10);
-  if (isNaN(k)) return '🌡️';
-  if (WX_CODE.hasOwnProperty(k)) return WX_CODE[k];
-  if (k >= 95) return '⛈️';
-  if (k >= 80) return '🌧️';
-  if (k >= 71) return '❄️';
-  if (k >= 61) return '🌧️';
-  if (k >= 45) return '🌫️';
-  return '☀️';
+  if (isNaN(k)) return 'unknown';
+  if (WX_TYPE.hasOwnProperty(k)) return WX_TYPE[k];
+  if (k >= 95) return 'thunder';
+  if (k >= 80) return 'rain';
+  if (k >= 71) return 'snow';
+  if (k >= 61) return 'rain';
+  if (k >= 45) return 'fog';
+  return 'clear';
 }
 function wxRender() {
   var box = $('wx');
   if (!box) return;
   if (T.wx.t == null) { box.hidden = true; return; }
   box.hidden = false;
-  $('wxE').textContent = wxEmoji(T.wx.code);
-  $('wxT').textContent = Math.round(Number(T.wx.t)) + '°';
+  var type = wxType(T.wx.code);
+  var deg = Math.round(Number(T.wx.t)) + '°';
+  box.setAttribute('data-wx', type);
+  $('wxE').innerHTML = WX_SVG[type] || WX_SVG.unknown;
+  $('wxT').textContent = deg;
+  var al = '해남 날씨 ' + (WX_LABEL[type] || '날씨') + ' ' + deg;
+  box.setAttribute('title', al);
+  box.setAttribute('aria-label', al);
 }
 function wxLoad() {
   var raw = lsGet(LS_WX), o = null;
