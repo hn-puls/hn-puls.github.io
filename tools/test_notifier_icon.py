@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-🔔 알림 왼쪽 큰 원 아이콘 정적 검증 (앱 v2.1.11)
+🔔 알림 왼쪽 큰 원 아이콘 정적 검증 (앱 v2.1.12)
 
 이 환경에는 JDK·안드로이드 SDK 가 없어 APK 빌드(`gradlew`)를 돌릴 수 없다.
 그래서 빌드가 도는 곳(지니/chris님 쪽)에서 바로 실패할 수 있는 것들을 소스·리소스 수준에서 미리 본다.
@@ -12,7 +12,7 @@
   · 갈래(standard/admin)마다 `mipmap-*/ic_launcher.png` 가 5밀도 모두 있고, 실제로 그릴 수 있는 그림인지
   · Kotlin 이 R 로 참조하는 리소스가 전부 있는지(빌드에서 R 상수가 없으면 컴파일 실패)
   · 적응형 아이콘 자르기 계산(108 중 72)이 맞는지 — `AdaptiveFitTest` 와 같은 값을 파이썬으로 다시 센다
-  · 버전이 두 갈래 함께 올라갔는지, 웹의 앱 버전 판정(`sndNativeAlarm30`)이 2.1.11 을 읽는지
+  · 버전이 두 갈래 함께 올라갔는지, 웹의 앱 버전 판정(`sndNativeAlarm30`)이 2.1.12 을 읽는지
 
 사용: python3 tools/test_notifier_icon.py
 """
@@ -365,8 +365,8 @@ check("class AdaptiveFitTest" in test, "AdaptiveFitTest 클래스")
 # ── 8. 버전 ────────────────────────────────────────────────────────────
 vc = re.search(r"versionCode\s*=\s*(\d+)", gradle)
 vn = re.search(r'versionName\s*=\s*"([\d.]+)"', gradle)
-check(vc is not None and int(vc.group(1)) == 15, "versionCode 15 (찾은 값 %s)" % (vc.group(1) if vc else "없음"))
-check(vn is not None and vn.group(1) == "2.1.11", "versionName 2.1.11 (찾은 값 %s)" % (vn.group(1) if vn else "없음"))
+check(vc is not None and int(vc.group(1)) == 16, "versionCode 16 (찾은 값 %s)" % (vc.group(1) if vc else "없음"))
+check(vn is not None and vn.group(1) == "2.1.12", "versionName 2.1.12 (찾은 값 %s)" % (vn.group(1) if vn else "없음"))
 # 갈래가 버전을 따로 정하지 않는다(두 APK 는 늘 같은 버전)
 def flavor_block(text, fl):
     """`create("<갈래>") { ... }` 블록만 떼어 낸다(중괄호 짝 세기)."""
@@ -392,17 +392,17 @@ for fl in ("standard", "admin"):
     check("versionCode" not in seg and "versionName" not in seg, "%s 갈래는 버전을 따로 정하지 않음" % fl)
 check("checkApkPair" in gradle and "publishApks" in gradle, "두 APK 짝 검사·함께 내보내기 유지")
 
-# 웹이 앱 버전을 읽는 방식(semver 3자리) → 2.1.11 이 알림음 30번(3초) 조건을 만족해야 한다
+# 웹이 앱 버전을 읽는 방식(semver 3자리) → 2.1.12 이 알림음 30번(3초) 조건을 만족해야 한다
 html = read(os.path.join(ROOT, "index.html"))
 m = re.search(r"function sndNativeAlarm30\(n\) \{.*?\n\}", html, re.S)
 check(m is not None, "index.html 에 앱 버전 판정 함수가 있음")
 if m:
     mm = re.match(r"^(\d+)\.(\d+)\.(\d+)", vn.group(1) if vn else "")
-    check(mm is not None, "2.1.11 이 3자리 버전으로 읽힘")
+    check(mm is not None, "2.1.12 이 3자리 버전으로 읽힘")
     if mm:
         a, b, c = int(mm.group(1)), int(mm.group(2)), int(mm.group(3))
         good = (a > 2) or (a == 2 and (b > 1 or (b == 1 and c >= 5)))
-        check(good, "2.1.11 이 21~30번 내장 mp3 조건(>=2.1.5)을 만족")
+        check(good, "2.1.12 이 21~30번 내장 mp3 조건(>=2.1.5)을 만족")
         check("c >= 5" in m.group(0) or ">= 5" in m.group(0), "웹 판정식이 2.1.x 3번째 자리를 본다")
 
 print()
