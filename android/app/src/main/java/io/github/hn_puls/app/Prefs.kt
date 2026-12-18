@@ -59,6 +59,11 @@ object Prefs {
     const val KEY_MORNING_SND = "morning_snd"
     /** 지금 울리는 기상 알람이 10초 테스트인가 — 알림·전체화면 문구에 쓴다 */
     const val KEY_MORNING_TEST = "morning_test"
+    /** v103 — 예약된 +10분·+20분 추가 알람의 기준 날짜(YYYY-MM-DD)와 기준 시각(분) */
+    const val KEY_MORNING_FDATE = "morning_fdate"
+    const val KEY_MORNING_FMIN = "morning_fmin"
+    /** v103 — 지금 울리는 기상 알람이 +10/+20 추가 알람이면 그 분(10·20), 정규·테스트면 0 */
+    const val KEY_MORNING_FOLLOW = "morning_follow"
     /** 기상 알람 자료를 새로 계산하는 간격 — 15분 */
     const val MORNING_EVERY_MS = 15 * 60 * 1000L
 

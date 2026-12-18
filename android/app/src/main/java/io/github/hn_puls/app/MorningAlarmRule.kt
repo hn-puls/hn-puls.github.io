@@ -26,6 +26,8 @@ object MorningAlarmRule {
     const val DRIVER = "박대리"
     const val TIME_EARLY = 6 * 60 + 20    // 06:20
     const val TIME_LATE = 7 * 60 + 20     // 07:20
+    /** v103 — 3329 배차가 없는 평일의 기상 알람 시각 09:00 */
+    const val TIME_NONE = 9 * 60
     const val US_FROM_MIN = 8 * 60        // 08:00 KST — 미국장 아침 알림 창 시작
     const val US_TO_MIN = 8 * 60 + 10     // 08:10 KST — 미국장 아침 알림 창 끝(분 포함)
     val KST: ZoneId = ZoneId.of("Asia/Seoul")
@@ -66,6 +68,15 @@ object MorningAlarmRule {
     /** 「10초 뒤 테스트」 지연(초) — 0 이하면 10초, 너무 길면 1시간으로 자른다 (v2.1.16) */
     fun testDelaySec(v: Int): Int = if (v <= 0) 10 else v.coerceIn(1, 3600)
 
+    /** v103 — 기상 알람 뒤 추가 알람 간격(분): +10분 · +20분 */
+    val FOLLOW_OFFSETS = intArrayOf(10, 20)
+
+    /** v103 — 기준 알람 시각(분)에 간격(분)을 더한 시각(분) — 06:20 + 10 = 06:30, 07:20 + 20 = 07:40 */
+    fun followMinute(base: Int, offset: Int): Int = ((base + offset) % 1440 + 1440) % 1440
+
+    /** v103 — 추가 알람 시각 문자열 목록 (예: 380 → ["06:30", "06:40"]) */
+    fun followTimes(base: Int): List<String> = FOLLOW_OFFSETS.map { hhmm(followMinute(base, it)) }
+
     /**
      * 그 날 하루의 알람 계획.
      * @param holidayName 그 날 공휴일 이름(없으면 ""/null)
@@ -80,15 +91,14 @@ object MorningAlarmRule {
         if (leave) return Plan(date, false, 0, "", "박대리 연차", "leave")
         val month = date.monthValue
         val tue = dow == 2 && month != 1 && month != 8
+        val vacTue = dow == 2 && (month == 1 || month == 8)   // 1월·8월 화요일(방학)
         val e = earliest3329 ?: -1
-        val early = e >= 0 && e <= 8 * 60 + 59          // 08:59 이하(08:00~08:59 · 8시 이전 포함)
+        /* v103 최종 규칙 — 모두 3329 배차 연동. 배차가 없는 평일(화요일 포함)은 09:00 · 배차 없음 */
+        if (e < 0) return Plan(date, true, TIME_NONE, "09:00", "배차 없음", "none")
+        val early = e <= 8 * 60 + 59                    // 08:59 이하(08:00~08:59 · 8시 이전 포함)
         if (tue) return Plan(date, true, TIME_EARLY, "06:20", "화요일", "tuesday")
         if (early) return Plan(date, true, TIME_EARLY, "06:20", hhmm(e) + " 배차", "dispatch8")
-        val vacTue = dow == 2                            // 1월·8월 화요일(방학)
         val pre = if (vacTue) "방학 화요일 · " else ""
-        if (e < 0) {
-            return Plan(date, true, TIME_LATE, "07:20", pre + "일정 없음", if (vacTue) "vacation_tuesday" else "none")
-        }
         return Plan(date, true, TIME_LATE, "07:20", pre + hhmm(e) + " 배차", if (vacTue) "vacation_tuesday" else "dispatch9")
     }
 

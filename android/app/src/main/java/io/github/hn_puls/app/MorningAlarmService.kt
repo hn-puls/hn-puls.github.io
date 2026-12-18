@@ -28,30 +28,45 @@ import android.os.VibratorManager
  *        1~9·11~20 → SoundAlert 와 같은 합성음(SoundSynth)을 USAGE_ALARM 스트림으로 반복
  *        10     → 진동만(소리 없음)
  *        21~30  → 내장 3초 알람 mp3(res/raw/v21~v30)를 USAGE_ALARM 스트림으로 반복
- *  · 사용자가 「알람 해제」를 누르거나 최대 60분이 지나면 멈춘다.
+ *  · 자동 종료 시간이 없다 — 사용자가 「알람 해제」·「모두 끄기」를 누를 때까지 소리·진동이 끝없이 반복된다 (v2.1.16 무제한).
+ *  · v103 — 「알람 해제」는 지금 알람만(오늘의 +10분·+20분 후속 알람 유지), 「모두 끄기」(ACTION_DISMISS_ALL)는
+ *    지금 알람 + 오늘의 후속 알람까지 모두 취소한다.
+ *  · 시작할 때 PARTIAL_WAKE_LOCK 을 획득해 화면이 꺼진 상태에서도 CPU 가 잠들지 않게 하고,
+ *    「알람 해제」·서비스 종료(onDestroy) 때 안전하게 해제한다.
  *  · 알림 권한 없는 폰(알림 미허용)이라도 소리·진동은 그대로 울린다.
  */
 class MorningAlarmService : Service() {
 
     companion object {
         const val ACTION_START = "io.github.hn_puls.app.action.MORNING_START"
+        /** 「알람 해제」 — 지금 울리는 알람만 멈춘다 (+10분·+20분 후속 알람은 그대로 남는다) */
         const val ACTION_DISMISS = "io.github.hn_puls.app.action.MORNING_DISMISS"
+        /** v103 「모두 끄기」 — 지금 알람을 멈추고 오늘의 +10분·+20분 후속 알람까지 전부 취소한다 */
+        const val ACTION_DISMISS_ALL = "io.github.hn_puls.app.action.MORNING_DISMISS_ALL"
         const val EXTRA_TEST = "morning_test"
         const val ALARM_ID = 7202
-        const val MAX_RING_MS = 60 * 60 * 1000L      // 최대 1시간(60분) 울린다
         @Volatile var ringing = false
 
-        fun start(ctx: Context, test: Boolean = false) {
+        fun start(ctx: Context, test: Boolean = false, followMin: Int = 0) {
             val i = Intent(ctx, MorningAlarmService::class.java).setAction(ACTION_START)
             if (test) i.putExtra(EXTRA_TEST, true)
+            if (followMin > 0) i.putExtra(MorningAlarmManager.EXTRA_FOLLOW, followMin)
             try {
                 if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
             } catch (e: Exception) {}
         }
 
+        /** 「알람 해제」 — 지금 울리는 알람만 정지 (후속 알람 유지) */
         fun dismiss(ctx: Context) {
             try {
                 ctx.startService(Intent(ctx, MorningAlarmService::class.java).setAction(ACTION_DISMISS))
+            } catch (e: Exception) {}
+        }
+
+        /** v103 「모두 끄기」 — 지금 알람 정지 + 오늘의 +10분·+20분 후속 알람 전부 취소 */
+        fun dismissAll(ctx: Context) {
+            try {
+                ctx.startService(Intent(ctx, MorningAlarmService::class.java).setAction(ACTION_DISMISS_ALL))
             } catch (e: Exception) {}
         }
     }
@@ -62,7 +77,15 @@ class MorningAlarmService : Service() {
     private var vibrator: Vibrator? = null
     private var wake: PowerManager.WakeLock? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val stopRun = Runnable { stopRinging() }
+    /* Ringtone 폴백 경로(API 28 미만 등 반복 재생을 못 하는 경우)도 「알람 해제」까지 끊기지 않게 다시 재생한다 */
+    private val ringRepeat = object : Runnable {
+        override fun run() {
+            if (!ringing) return
+            val r = ringtone ?: return
+            try { if (!r.isPlaying()) r.play() } catch (e: Exception) {}
+            handler.postDelayed(this, 4000L)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -76,6 +99,12 @@ class MorningAlarmService : Service() {
             stopRinging()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_DISMISS_ALL) {
+            /* 「모두 끄기」 — 오늘 남은 +10분·+20분 후속 알람까지 취소하고 다음 정규 알람은 그대로 잡아 둔다 */
+            try { MorningAlarmManager.cancelTodayMorningAlarms(this) } catch (e: Exception) {}
+            stopRinging()
+            return START_NOT_STICKY
+        }
         val p = Prefs.get(this)
         val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
         val isTest = intent?.getBooleanExtra(EXTRA_TEST, false) == true
@@ -83,8 +112,14 @@ class MorningAlarmService : Service() {
             stopRinging()
             return START_NOT_STICKY
         }
-        /* 알림·전체화면 문구가 테스트인지 구분하도록 표시해 둔다 */
-        try { p.edit().putBoolean(Prefs.KEY_MORNING_TEST, isTest).apply() } catch (e0: Exception) {}
+        /* 알림·전체화면 문구가 테스트인지 · +10/+20 후속 알람인지 구분하도록 표시해 둔다 */
+        val followMin = if (isTest) 0 else (intent?.getIntExtra(MorningAlarmManager.EXTRA_FOLLOW, 0) ?: 0)
+        try {
+            p.edit()
+                .putBoolean(Prefs.KEY_MORNING_TEST, isTest)
+                .putInt(Prefs.KEY_MORNING_FOLLOW, followMin)
+                .apply()
+        } catch (e0: Exception) {}
         val notif = Notifier.alarmNotification(this)
         try {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -97,20 +132,26 @@ class MorningAlarmService : Service() {
         }
         if (!ringing) {
             ringing = true
+            acquireWake()
             startSound()
             startVibe()
-            acquireWake()
-            handler.removeCallbacks(stopRun)
-            handler.postDelayed(stopRun, MAX_RING_MS)
+            if (ringtone != null) {
+                handler.removeCallbacks(ringRepeat)
+                handler.postDelayed(ringRepeat, 4000L)
+            }
         }
         return START_STICKY
     }
 
+    /** 화면이 꺼져 있어도 소리·진동이 끊기지 않도록 알람 시작부터 「알람 해제」까지 CPU 를 깨워 둔다(시간 제한 없음) */
     private fun acquireWake() {
         try {
-            val pm = getSystemService(PowerManager::class.java)
-            wake = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hnpuls:morning-alarm")
-            wake?.acquire(MAX_RING_MS)
+            val pm = getSystemService(PowerManager::class.java) ?: return
+            val w = wake ?: pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hnpuls:morning-alarm").also {
+                try { it.setReferenceCounted(false) } catch (e0: Exception) {}
+            }
+            wake = w
+            if (!w.isHeld) w.acquire()
         } catch (e: Exception) {}
     }
 
@@ -270,9 +311,9 @@ class MorningAlarmService : Service() {
         vibrator = null
     }
 
-    /** 소리·진동을 멈추고 서비스를 끝낸다 — 알람 해제·60분 경과·역할/설정 변경 시 */
+    /** 소리·진동을 멈추고 서비스를 끝낸다 — 「알람 해제」·역할/설정 변경 시 (자동 종료 없음) */
     private fun stopRinging() {
-        handler.removeCallbacks(stopRun)
+        handler.removeCallbacks(ringRepeat)
         releasePlayer()
         try { ringtone?.stop() } catch (e: Exception) {}
         ringtone = null
@@ -280,17 +321,27 @@ class MorningAlarmService : Service() {
         try { if (wake?.isHeld == true) wake?.release() } catch (e: Exception) {}
         wake = null
         ringing = false
-        try { Prefs.get(this).edit().putBoolean(Prefs.KEY_MORNING_TEST, false).apply() } catch (eT: Exception) {}
+        try {
+            Prefs.get(this).edit()
+                .putBoolean(Prefs.KEY_MORNING_TEST, false)
+                .putInt(Prefs.KEY_MORNING_FOLLOW, 0)
+                .apply()
+        } catch (eT: Exception) {}
         try { stopForeground(true) } catch (e: Exception) {}
         try { stopSelf() } catch (e: Exception) {}
-        /* 알람을 해제했으면 오늘 알람은 지난 것이니 다음 켜지는 날을 다시 잡아 둔다 */
-        try { MorningAlarmManager.reschedule(applicationContext) } catch (e: Exception) {}
+        /* 「알람 해제」는 지금 알람만 멈춘다 — 다음 정규 알람은 Receiver 가 정규·후속 알람 때마다 잡아 두고,
+           오늘의 +10분·+20분 후속 알람(REQ_ALARM_10/20)은 여기서 건드리지 않고 그대로 둔다. */
     }
 
     override fun onDestroy() {
-        handler.removeCallbacks(stopRun)
+        handler.removeCallbacks(ringRepeat)
         releasePlayer()
-        try { Prefs.get(this).edit().putBoolean(Prefs.KEY_MORNING_TEST, false).apply() } catch (eT: Exception) {}
+        try {
+            Prefs.get(this).edit()
+                .putBoolean(Prefs.KEY_MORNING_TEST, false)
+                .putInt(Prefs.KEY_MORNING_FOLLOW, 0)
+                .apply()
+        } catch (eT: Exception) {}
         try { ringtone?.stop() } catch (e: Exception) {}
         ringtone = null
         releaseVibe()

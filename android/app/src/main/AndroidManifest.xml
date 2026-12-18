@@ -52,7 +52,7 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
-        <!-- v2.1.15 — 3329 박대리 기상 알람 (Foreground Service · 소리·진동 반복 · 알람 해제까지 최대 60분) -->
+        <!-- v2.1.15 — 3329 박대리 기상 알람 (Foreground Service · 소리·진동 반복 · 「알람 해제」까지 자동 종료 없이 무제한) -->
         <service
             android:name=".MorningAlarmService"
             android:exported="false"

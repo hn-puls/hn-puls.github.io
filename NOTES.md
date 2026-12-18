@@ -1,3 +1,38 @@
+## v105 (2026-12-18 19:53) — **3329 기상 알람 최종 규칙(배차 없는 평일 09:00) · 무제한 반복·화면 꺼짐 대응 · +10분/+20분 추가 알람 · 「모두 끄기」 · 10초/2분/5분 테스트 · 개인 복귀 버튼 크기** (앱 v2.1.16 코드 · 웹 sw v102→**v103** · 화면 2026-12-18 19:53 · APK v2.1.16 빌드 대기)
+
+사용자 추가 지시 4건을 v2.1.16(versionCode 20)에 최종 반영.
+1. "알람은 끄기 전까지 무제한 계속 울림" 2. "화면 꺼진·잠금 상태에서도 확실히 깨어나 울림"
+3. "`5분 뒤 테스트` 버튼 추가" → 추가로 "`2분 뒤` 테스트(120초)" 와 "화면 꺼진 상태 테스트"까지.
+4. "차량 복귀버튼을 차량 메모 크기 버튼과 비슷하게 — 개인별 복귀버튼만 / 관리자 복귀버튼 말고".
+5. "해당 날짜 +10분·+20분 추가 알람 · 모두 끄기 버튼 · 오늘 알람 모두 끄기".
+6. 최종 규칙 확정: "모두 3329 배차 연동, 연차·공휴일·토·일 안 울림 / 배차가 없는 평일은 09:00(화요일 포함), 연차면 꺼짐(달력 연동)".
+
+### 1) Android 네이티브 (`android/app`, v2.1.16)
+- **무제한 반복 (`MorningAlarmService.kt`)**: `MAX_RING_MS`(60분) 자동 종료 타이머(`stopRun`·`postDelayed`) 제거 — 「알람 해제」·「모두 끄기」 전까지 소리·진동이 끝없이 반복. Ringtone 폴백 경로(API 28 미만)도 `ringRepeat` 4초마다 `isPlaying` 확인 후 다시 재생.
+- **화면 꺼짐·잠금 대응**:
+  · `MorningAlarmService`: 알람 시작 시 `PowerManager.PARTIAL_WAKE_LOCK`(`hnpuls:morning-alarm`)을 **시간 제한 없이**(`setReferenceCounted(false)` · `acquire()`) 획득, `stopRinging()`·`onDestroy()` 에서 안전하게 해제.
+  · `MorningAlarmReceiver`: `onReceive` 직후 15초짜리 `PARTIAL_WAKE_LOCK`(`hnpuls:morning-rx`, `acquire(15000L)`)을 잡아 서비스가 자기 WakeLock 을 잡을 때까지 CPU 유지.
+  · `MorningAlarmActivity`: Android 8.1+ `setShowWhenLocked(true)`/`setTurnScreenOn(true)` + 모든 버전에서 `FLAG_SHOW_WHEN_LOCKED | FLAG_TURN_SCREEN_ON | FLAG_DISMISS_KEYGUARD | FLAG_KEEP_SCREEN_ON` + `KeyguardManager.requestDismissKeyguard`(API 26+, 잠금 중일 때) — `onNewIntent` 에서도 재적용. 볼륨 키를 알람 스트림으로.
+- **+10분·+20분 추가 알람 (`MorningAlarmManager.kt`)**: 정규 알람(REQ_ALARM=7201) 예약 시 같은 날짜 `+10분`(REQ_ALARM_10=7202) · `+20분`(REQ_ALARM_20=7203) 후속 알람 2건도 함께 예약(`EXTRA_FOLLOW`=10/20). OFF · 대리 아님 · 알람 꺼지는 날이면 세 요청 모두 취소. 오늘 후속 알람이 아직 진행 창(T~T+20분)에 있으면 다음 날 정규를 잡을 때 `REQ_ALARM_10/20` 슬롯을 덮어쓰지 않는다(`followUpsInFlight`). 진행 창이 끝나거나 「모두 끄기」 때 다음 날 +10/+20 을 새로 잡는다.
+- **알람 해제 vs 모두 끄기**: `ACTION_DISMISS`(알람 해제)는 지금 알람만 정지(후속 유지, `stopRinging` 에서 reschedule 제거). `ACTION_DISMISS_ALL`(모두 끄기)은 지금 정지 + `cancelTodayMorningAlarms()` — 오늘 남은 +10/+20(아직 안 울린 오늘 정규 포함) 취소 후 내일부터 다음 켜지는 날 정규·추가 알람 재예약. 알림(`Notifier.alarmNotification`)에 「알람 해제」·「모두 끄기」 두 액션, +10/+20 제목·문구. `activity_morning.xml` 에 `morningDismissAll`(「모두 끄기」) 버튼 + `morningFollowNote` 추가, `MorningAlarmActivity` 가 `MorningAlarmService.dismissAll()` 호출. `Prefs.KEY_MORNING_FDATE/FMIN/FOLLOW` 추가, `NativeBridge.cancelTodayMorningAlarms(): Boolean`(@JavascriptInterface).
+- **최종 규칙 (`MorningAlarmRule.kt`)**: `TIME_NONE = 9*60`. 3329 배차가 없는 평일(화요일·방학 화요일 포함)은 **09:00 · "배차 없음" · code `none`**. 배차가 있으면 — 비방학 화요일 06:20 · 08:59 이하 첫 배차 06:20 · 09:00 이상 첫 배차 07:20(방학 화요일 09:00+ 포함, 08:59 이하는 06:20). 토·일·공휴일·박대리/3329 연차는 꺼짐. `followMinute`/`followTimes`(+10·+20분) 추가.
+- 단위 시험 `MorningAlarmRuleTest.kt`: 09:00 규칙(화요일·방학 화요일·금요일) · `followUpTimesAddTenAndTwentyMinutes` · testDelaySec 120/300 추가.
+
+### 2) 웹 (`index.html`, sw v103)
+- **테스트 버튼 3종**: `#set_morning` 에 `10초 뒤 테스트`(#set_morning_test) · `2분 뒤 테스트`(#set_morning_test120 · data-sec=120) · `5분 뒤 테스트`(#set_morning_test300 · data-sec=300), 한 줄 3등분. `#morningSheet` 도 `#ms_test` / `#ms_test120` / `#ms_test300` 나란히 3등분. `morningTestTap(sec)` — 앱은 `HnNative.testMorningAlarm(120/300/10, sndId)`, 웹은 미리듣기 + **"2분/5분/10초 뒤에 기상 알람이 울립니다"** 안내·토스트.
+- **추가 알람·모두 끄기**: `morningLine` 에 **`(+10분·+20분)`** 표시(예: `12/21(월) 09:00 (+10분·+20분) · 배차 없음`). `#morningSheet` 에 `#ms_follow_note`(+10분·+20분 안내) · **`오늘 알람 모두 끄기`(#ms_cancel_all)** 버튼 → 앱은 `HnNative.cancelTodayMorningAlarms()` 호출 후 결과 안내, 웹은 "앱에서만 됩니다" 안내.
+- **최종 규칙 (`morningRuleFor`)**: `MORNING_NONE_MIN = 540`. 배차 없으면 09:00 · `배차 없음` · `none`(화요일 포함), 배차 있으면 기존(화요일 06:20 / 08:59 이하 06:20 / 그 외 07:20). 토·일·공휴일·달력 연차(`calLeaveLabels` → `morningLeaveOf`) 꺼짐.
+- **개인별 복귀 버튼 크기**: 390px 이하에서 `.vretbar:not(.multi) .vretb` 만 `height:28px; min-width:2.9rem; justify-content:center; padding:0 .5rem; gap:.24rem; border-radius:9px; font-size:min(.72rem,11.5px); font-weight:750` — 차량 메모·⏰ 알람·📉 증시 버튼과 같은 높이·글씨·굵기. 관리자 4대 `.multi` 는 그대로(10.2px·28px·padding 3px). 369px 도 동일 크기 유지.
+- `HN_SW` · `sw.js` CACHE = `hn-puls-shell-v103`, `build.json` `sw` v103 · `build` 2026-12-18 19:53. `build.json` `apk` 는 v2.1.15 유지(지니 v2.1.16 빌드 대기).
+
+### 3) 검증
+- **Kotlin**: JDK17+kotlinc17+스텁으로 컴파일 성공(변경 파일 전부 · 전체 main 중 VoiceAlert/SoundAlert 스텁 제외) · 단위 시험 **13클래스 79 tests OK** (`/workspace/tmpwork/alarmcheck/out_v103`).
+- **Python 전체 30파일 0 실패**: `test_morning_alarm.py` **149** (v103 케이스 추가) · `test_back_sheet` 40 · `test_v39_web` 77 · `test_market_sheet` 26 · 나머지 전부 통과.
+- **Playwright 390px**: `tmpwork/v103/verify_v103.py` 로컬 22/22 — 3버튼 나란히·겹침 0 · `오늘 알람 모두 끄기` · `(+10분·+20분)` · 개인 복귀 버튼 28px/11.5px/750 · 369px · 관리자 `.multi` 유지.
+- 라이브 스크린샷: `downloads/v103-morning-5min-test-390.png` · `downloads/v103-daeri-main-390.png`.
+
+---
+
 ## v104 (2026-12-18 19:50) — **3329 기상 알람음 선택 + 10초 뒤 테스트 · 대리 전용 메인 ⏰ 알람/📉 증시 버튼과 확인창 · Apps Script `?action=market`(90초 캐시)** (앱 v2.1.16 · 웹 sw v101→**v102** · 화면 2026-12-18 19:50 · Apps Script v45→**v46** `BUILD v46-2026-12-18a` · APK v2.1.16 빌드 대기)
 
 사용자 지시(추가): "대리 앱에만 주식 코스피 코스닥 확인창도 버튼으로 눌러서 확인하게해라 / 알람도 버튼이 있게해라".

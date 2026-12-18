@@ -142,6 +142,17 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         } catch (e: Exception) {}
     }
 
+    /** v103 — 앱 「오늘 알람 모두 끄기」: 오늘 예약된 정규 알람(아직 안 울렸으면)과 +10분·+20분 후속 알람을
+     *  모두 취소하고 내일(다음 켜지는 날) 정규 알람·추가 알람은 그대로 새로 잡아 둔다.
+     *  오늘 예약된 알람이 없으면 false. */
+    @JavascriptInterface
+    fun cancelTodayMorningAlarms(): Boolean {
+        return try {
+            val ctx = act.applicationContext
+            MorningAlarmManager.cancelTodayMorningAlarms(ctx)
+        } catch (e: Exception) { false }
+    }
+
     /** 내가 방금 누른 복귀 차량 — 이 기기 백그라운드 감시가 그 차 알림을 2분 건너뛴다 */
     @JavascriptInterface
     fun noteReturnTap(veh: String?) {

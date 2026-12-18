@@ -1022,6 +1022,14 @@ html[data-theme="dark"] #bMarket{color:#FF9AA0;background:rgba(240,68,82,.14);bo
 #set_morning_sndrow .sndfw{flex:0 0 auto;min-width:0;margin-left:auto}
 #set_morning_snd_sel{height:2rem;max-width:8.8rem;padding:0 .42rem;border-radius:.6rem;border:1px solid transparent;background:var(--fill);color:var(--t1);font-size:.78rem;font-weight:650;letter-spacing:-.01em}
 #set_morning_snd_sel:disabled{opacity:.55}
+#ms_cancel_all{color:#B42318}
+html[data-theme="dark"] #ms_cancel_all{color:#FF8A90}
+/* v103 — 기상 알람 시험 버튼 3개(10초·2분·5분 뒤) — 설정 줄은 한 줄 가득 3등분, 알람 시트도 나란히 3등분 */
+#set_morning_testrow{flex-wrap:wrap;row-gap:.5rem}
+.mtestbtns{display:flex;gap:.3rem;width:100%}
+.mtestbtns .chip{flex:1 1 0;min-width:0;padding:0 .2rem;font-size:.78rem}
+.mtestrow3{display:flex;gap:.35rem;margin-top:.8rem}
+.mtestrow3 .btn{flex:1 1 0;min-width:0;margin-top:0;padding:0 .2rem;font-size:.82rem;white-space:nowrap}
 /* v2.1.16 — ⏰ 기상 알람 시트 (대리 전용) */
 .msrow{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.72rem 0;border-bottom:1px solid var(--ln);flex-wrap:wrap;row-gap:.5rem}
 .msrow:last-of-type{border-bottom:0}
@@ -1070,7 +1078,8 @@ html[data-theme="dark"] .mkrow.down .mkpct,html[data-theme="dark"] .mkrow.down .
   .vretbar{gap:2px;flex-wrap:wrap}
   .vretb{height:28px;border-radius:9px;flex:0 0 auto;padding:0 3px;gap:2px;font-size:min(.64rem,10.2px)}
   .vretbar.multi .vretb{padding:0 3px;gap:2px;font-size:min(.64rem,10.2px)}
-  .vretbar:not(.multi) .vretb{height:28px;padding:0 3px;gap:2px;border-radius:9px;font-size:min(.64rem,10.2px);font-weight:650}
+  /* v103 (2026-12-18 지시) — 개인별 복귀 버튼만 차량 메모·⏰ 알람·📉 증시 버튼과 같은 크기로 (관리자 4대 .multi 는 그대로) */
+  .vretbar:not(.multi) .vretb{height:28px;min-width:2.9rem;justify-content:center;padding:0 .5rem;gap:.24rem;border-radius:9px;font-size:min(.72rem,11.5px);font-weight:750}
   .vretb .vri{width:3px;height:3px}
   .vretbn{padding:.55rem .7rem;gap:.45rem;font-size:1.08rem;border-radius:.72rem}
   .vretbn-ic{width:.62rem;height:.62rem}
@@ -1088,7 +1097,7 @@ html[data-theme="dark"] .mkrow.down .mkpct,html[data-theme="dark"] .mkrow.down .
   .vchip svg{width:11px;height:11px}
   .vretb{padding:0 2px;font-size:min(.6rem,9.8px)}
   .vretbar.multi .vretb{padding:0 2px;font-size:min(.6rem,9.8px)}
-  .vretbar:not(.multi) .vretb{padding:0 2px;gap:2px;font-size:min(.6rem,9.8px)}
+  .vretbar:not(.multi) .vretb{padding:0 .5rem;gap:.24rem;font-size:min(.72rem,11.5px)}
   .vretb .vri{width:3px;height:3px}
   .vretbn{padding:.5rem .6rem;gap:.4rem;font-size:1rem}
   .vbar .dmbtn{font-size:min(.66rem,10.5px);padding:0 3px}
@@ -1834,8 +1843,12 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
       </div>
     </div>
     <div class="setrow" id="set_morning_testrow">
-      <div><div class="sl">알람 시험</div><div class="sd" id="set_morning_test_st">10초 뒤에 실제 알람처럼 울립니다</div></div>
-      <button class="chip" id="set_morning_test" data-act="morningtest">10초 뒤 테스트</button>
+      <div><div class="sl">알람 시험</div><div class="sd" id="set_morning_test_st">10초·2분·5분 뒤에 실제 알람처럼 울립니다</div></div>
+      <div class="mtestbtns">
+        <button class="chip" id="set_morning_test" data-act="morningtest">10초 뒤 테스트</button>
+        <button class="chip" id="set_morning_test120" data-act="morningtest" data-sec="120">2분 뒤 테스트</button>
+        <button class="chip" id="set_morning_test300" data-act="morningtest" data-sec="300">5분 뒤 테스트</button>
+      </div>
     </div>
   </div>
 
@@ -1972,7 +1985,7 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
   <div class="sub" id="ms_st">—</div>
   <div class="sub" id="ms_next" hidden></div>
   <div class="msrow">
-    <div><div class="sl">기상 알람</div><div class="sd" id="ms_on_st">첫 배차 시각에 맞춰 깨웁니다</div></div>
+    <div><div class="sl">기상 알람</div><div class="sd" id="ms_on_st">3329 배차 시각에 맞춰 깨웁니다 · +10분·+20분 추가 알람</div></div>
     <button class="chip" id="ms_on" data-act="morning">켜짐</button>
   </div>
   <div class="msrow">
@@ -1982,9 +1995,15 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
       <button class="chip" data-act="morningsnd">미리듣기</button>
     </div>
   </div>
-  <div class="msmsg" id="ms_test_st">10초 뒤에 실제 알람처럼 울립니다</div>
+  <div class="msmsg" id="ms_follow_note">기상 알람이 울린 뒤 +10분·+20분에 추가 알람이 이어서 울립니다 · 「알람 해제」는 지금 알람만, 「모두 끄기」는 오늘 추가 알람까지</div>
+  <div class="msmsg" id="ms_test_st">10초·2분·5분 뒤에 실제 알람처럼 울립니다</div>
+  <div class="mtestrow3">
+    <button class="btn pri" id="ms_test" data-act="morningtest">10초 뒤 테스트</button>
+    <button class="btn" id="ms_test120" data-act="morningtest" data-sec="120">2분 뒤 테스트</button>
+    <button class="btn" id="ms_test300" data-act="morningtest" data-sec="300">5분 뒤 테스트</button>
+  </div>
   <div class="blk">
-    <button class="btn pri wide" id="ms_test" data-act="morningtest">10초 뒤 테스트</button>
+    <button class="btn wide" id="ms_cancel_all" data-act="morningcancelall">오늘 알람 모두 끄기</button>
     <button class="btn wide" data-act="close">닫기</button>
   </div>
 </section>
@@ -9241,8 +9260,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 19:50';
-var HN_SW = 'hn-puls-shell-v102';
+var HN_BUILD = '2026-12-18 19:53';
+var HN_SW = 'hn-puls-shell-v103';
 var SND_LIST = [
   { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
   { id: 1, name: '맑은 차임' },
@@ -10529,7 +10548,8 @@ function vretSync() {
 var LS_MORNING_ON = 'ds.morning.on.v1';
 var LS_MORNING_SND = 'ds.morning.snd.v1';   /* v2.1.16 — 기상 알람음: '0' 폰 기본 알람음 · 1~30 알림음 목록 (기본 '0') */
 var MORNING_VEH = '3329', MORNING_DRV = '박대리';
-var MORNING_EARLY_MIN = 380, MORNING_LATE_MIN = 440;   /* 06:20 · 07:20 */
+var MORNING_EARLY_MIN = 380, MORNING_LATE_MIN = 440, MORNING_NONE_MIN = 540;   /* 06:20 · 07:20 · 09:00(배차 없는 평일) */
+var MORNING_FOLLOW_TAG = '(+10분·+20분)';   /* v103 — 추가 알람 안내 문구 */
 function morningNotiOn() {
   try { return localStorage.getItem(LS_MORNING_ON) !== '0'; } catch (e) { return true; }
 }
@@ -10581,18 +10601,27 @@ function morningSndPick(val) {
   morningSync();
   if (!sndPreviewPlay(v)) toast('이 폰에서는 소리를 낼 수 없습니다');
 }
-/* 「10초 뒤 테스트」 — 앱은 HnNative.testMorningAlarm(10, sndId) 로 실제 알람을 예약하고,
-   웹 브라우저에서는 선택한 소리를 미리 들려주고 안내만 한다. */
+/* 「10초 · 2분 · 5분 뒤 테스트」 (v103) — 앱은 HnNative.testMorningAlarm(sec, sndId) 로 실제 알람을 예약하고,
+   웹 브라우저에서는 선택한 소리를 미리 들려주고 안내만 한다. (sec 기본 10초 · 화면이 꺼져 있어도 울린다) */
 function morningTestNote_(text) {
   var a = byId('set_morning_test_st'), b = byId('ms_test_st');
   if (a) a.textContent = text;
   if (b) b.textContent = text;
 }
-function morningTestTap() {
+function morningTestSec_(v) {
+  var n = parseInt(v, 10);
+  if (!n || n <= 0) n = 10;
+  return n;
+}
+function morningTestMsg_(sec) {
+  if (sec >= 60 && sec % 60 === 0) return (sec / 60) + '분 뒤에 기상 알람이 울립니다';
+  return sec + '초 뒤에 기상 알람이 울립니다';
+}
+function morningTestTap(secArg) {
   if (roleNow() !== '대리') return;
-  var id = morningSndId(), n = hnNative(), msg = '10초 뒤에 기상 알람이 울립니다';
+  var sec = morningTestSec_(secArg), id = morningSndId(), n = hnNative(), msg = morningTestMsg_(sec);
   if (n && typeof n.testMorningAlarm === 'function') {
-    try { n.testMorningAlarm(10, id); } catch (e) {}
+    try { n.testMorningAlarm(sec, id); } catch (e) {}
     morningTestNote_(msg + ' · 알람 해제를 누르면 멈춥니다');
     toast(msg);
     return;
@@ -10617,14 +10646,15 @@ function morningRuleFor(iso, holidayName, leave, earliestMin) {
   if (holidayName) { out.reason = String(holidayName); out.code = 'holiday'; return out; }
   if (leave) { out.reason = '박대리 연차'; out.code = 'leave'; return out; }
   var tue = (dow === 2) && !(p.m === 1 || p.m === 8);
-  var early = (e >= 0 && e <= 8 * 60 + 59);
+  var vacTue = (dow === 2) && (p.m === 1 || p.m === 8);   /* 1·8월 화요일(방학) */
   out.on = true;
+  /* v103 최종 규칙 — 모두 3329 배차 연동. 배차가 없는 평일(화요일 포함)은 09:00 · 배차 없음 */
+  if (e < 0) { out.min = MORNING_NONE_MIN; out.time = '09:00'; out.reason = '배차 없음'; out.code = 'none'; return out; }
+  var early = (e <= 8 * 60 + 59);
   if (tue) { out.min = MORNING_EARLY_MIN; out.time = '06:20'; out.reason = '화요일'; out.code = 'tuesday'; return out; }
   if (early) { out.min = MORNING_EARLY_MIN; out.time = '06:20'; out.reason = morningHHMM(e) + ' 배차'; out.code = 'dispatch8'; return out; }
   out.min = MORNING_LATE_MIN; out.time = '07:20';
-  var vacTue = (dow === 2);   /* 1·8월 화요일(방학) */
   var pre = vacTue ? '방학 화요일 · ' : '';
-  if (e < 0) { out.reason = pre + '일정 없음'; out.code = vacTue ? 'vacation_tuesday' : 'none'; return out; }
   out.reason = pre + morningHHMM(e) + ' 배차';
   out.code = vacTue ? 'vacation_tuesday' : 'dispatch9';
   return out;
@@ -10673,7 +10703,8 @@ function morningPlanFor(iso) {
 }
 function morningLine(plan) {
   if (!plan) return '';
-  if (plan.on) return morningDateLabel(plan.iso) + ' ' + plan.time + ' · ' + plan.reason;
+  /* v103 — 기상 알람 뒤 +10분 · +20분 추가 알람이 이어서 울린다 */
+  if (plan.on) return morningDateLabel(plan.iso) + ' ' + plan.time + ' ' + MORNING_FOLLOW_TAG + ' · ' + plan.reason;
   return morningDateLabel(plan.iso) + ' 알람 꺼짐 · ' + plan.reason;
 }
 /* 지금(today + nowMinutes) 이후 처음 울릴 알람 — 오늘 알람 시각이 아직 안 지났으면 오늘 */
@@ -10748,7 +10779,7 @@ function morningSync() {
     var msSt = byId('ms_st'), msNx = byId('ms_next');
     if (!on) {
       var na = morningNextAlarm();
-      var offLine = '알람 꺼짐 · 켜면 ' + (na ? morningDateLabel(na.date) + ' ' + na.time + ' · ' + na.reason : '—');
+      var offLine = '알람 꺼짐 · 켜면 ' + (na ? morningDateLabel(na.date) + ' ' + na.time + ' ' + MORNING_FOLLOW_TAG + ' · ' + na.reason : '—');
       if (st) st.textContent = offLine;
       if (msSt) msSt.textContent = offLine;
       show(nx, false);
@@ -10861,6 +10892,19 @@ function morningSheetOpen() {
   if (roleNow() !== '대리') return;
   morningSync();
   openSheet('morningSheet');
+}
+/* v103 — 「오늘 알람 모두 끄기」: 오늘 남은 +10분·+20분 후속 알람(과 아직 안 울린 오늘 정규 알람)을 앱에서 끈다.
+   내일(다음 켜지는 날) 정규 알람은 그대로 유지된다. 웹 브라우저에서는 앱에서만 가능하다고 안내한다. */
+function morningCancelAllTap() {
+  if (roleNow() !== '대리') return;
+  var n = hnNative(), ok = false;
+  if (n && typeof n.cancelTodayMorningAlarms === 'function') {
+    try { ok = n.cancelTodayMorningAlarms(); } catch (e) { ok = false; }
+    toast(ok ? '오늘 알람을 모두 껐습니다 · 다음 알람은 그대로입니다' : '오늘 남은 알람이 없습니다');
+    morningSync();
+    return;
+  }
+  toast('오늘 알람 모두 끄기는 앱에서만 됩니다');
 }
 function retVehs() {
   try {
@@ -13157,7 +13201,8 @@ function onAction(act, el) {
   else if (act === 'vretnoti') { var von = vretNotiSet(!vretNotiOn()); toast(von ? '복귀 알림을 켰습니다' : '복귀 알림을 껐습니다'); }
   else if (act === 'morning') { var mon = morningNotiSet(!morningNotiOn()); toast(mon ? '3329 기상 알람을 켰습니다' : '3329 기상 알람을 껐습니다'); }
   else if (act === 'morningsheet') morningSheetOpen();
-  else if (act === 'morningtest') morningTestTap();
+  else if (act === 'morningtest') morningTestTap(el && el.getAttribute ? el.getAttribute('data-sec') : 10);
+  else if (act === 'morningcancelall') morningCancelAllTap();
   else if (act === 'morningsnd') { if (!sndPreviewPlay(morningSndId())) toast('이 폰에서는 소리를 낼 수 없습니다'); }
   else if (act === 'marketsheet') marketSheetOpen();
   else if (act === 'marketrefresh') marketLoad(true);

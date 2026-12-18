@@ -315,7 +315,7 @@ object SoundSynth {
 
     /** PCM 을 알람 스트림(기본 USAGE_ALARM)으로 반복 재생한다 — 3329 기상 알람(1~9·11~20번)용 (v2.1.16)
      *  · SoundAlert 와 똑같은 합성 음원(SoundSynth.render)을 쓰되 스트림만 USAGE_ALARM 이다.
-     *  · 「알람 해제」를 누를 때까지(최대 60분) 끊이지 않게 이어서 울린다. */
+     *  · 「알람 해제」를 누를 때까지(자동 종료 없음) 끊이지 않게 이어서 울린다. */
     fun playLoop(ctx: Context, samples: ShortArray, usage: Int = AudioAttributes.USAGE_ALARM): PcmLoop? {
         if (samples.isEmpty()) return null
         val track = try {

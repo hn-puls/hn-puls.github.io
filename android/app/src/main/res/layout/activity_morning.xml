@@ -27,14 +27,35 @@
         android:textColor="@color/gate_msg"
         android:textSize="17sp" />
 
+    <TextView
+        android:id="@+id/morningFollowNote"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:gravity="center"
+        android:text="알람 해제: 지금 알람만 · 모두 끄기: 오늘 +10분·+20분 추가 알람까지"
+        android:textColor="@color/gate_msg"
+        android:textSize="13sp" />
+
     <Button
         android:id="@+id/morningDismiss"
         android:layout_width="match_parent"
         android:layout_height="64dp"
-        android:layout_marginTop="36dp"
+        android:layout_marginTop="22dp"
         android:backgroundTint="@color/brand"
         android:text="알람 해제"
         android:textColor="#FFFFFF"
         android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <Button
+        android:id="@+id/morningDismissAll"
+        android:layout_width="match_parent"
+        android:layout_height="58dp"
+        android:layout_marginTop="12dp"
+        android:backgroundTint="#E5482C"
+        android:text="모두 끄기"
+        android:textColor="#FFFFFF"
+        android:textSize="20sp"
         android:textStyle="bold" />
 </LinearLayout>
