@@ -1,3 +1,32 @@
+## v96 (2026-12-18 17:06) — **관리자 모드에서 「배차 알림 켜기」 단추 숨김** (커밋 `2723acf` · 웹 sw v92→v93 · 화면 2026-12-18 17:05 · Apps Script·TV 변경 없음)
+
+사용자 직접 지시: "관리자 모드애 알림켜기 버툰 없애라".
+
+### 1) 수정 — `index.html`
+- 첫 화면 파란 단추 `#noti_bar`(`🔔 배차 알림 켜기`, `data-act="notihome"`)를 `관리자` 직책(`isAdmin()`)에서는 그리지 않는다.
+  - `notiHomeShow(on)` — `isAdmin()` 이면 `on=false` 로 강제(어느 경로에서 불러도 관리자에게는 hidden).
+  - `notiHomeSync()` — 숨김·버튼 문구 초기화 뒤 `if (isAdmin()) return;` 으로 바로 끝내 권한·구독 조회로 가지 않는다. 앱(APK·WebView)의 네이티브 경로(권한 default → 단추 표시)에도 같은 가드가 먼저 걸려 관리자 앱에서도 안 보인다.
+- 직원 직책(`대리`·`김주임`·`위주임`·`팀장` 등)은 기존 그대로 — 알림 미구독·권한 미허용이면 표시, 구독 중·허용됨이면 숨김.
+- 관리자 탭 「폰별 알림 현황」의 `관리자 · 알림 꺼짐` 등 상태 표시(`devicesAdmHtml`·`devRoleNoti_`)는 그대로 유지.
+- 저장소에 `#pushbtn` 같은 다른 알림 켜기 버튼은 없음을 확인 — `배차 알림 켜기` 단추는 상단 `#noti_bar` 한 곳뿐이다. 설정(⚙️)의 「배차 알림」 줄(`#set_noti`, 「켜기」 칩)과 첫 실행 허용 팝업(`#permask`)은 손대지 않았다(이번 지시는 첫 화면 단추 제거).
+
+### 2) 버전
+- `sw.js` CACHE `hn-puls-shell-v92` → **`hn-puls-shell-v93`**, `build.json` `2026-12-18 16:45` → **`2026-12-18 17:05`**, `index.html` `HN_SW`·`HN_BUILD` 동일. Apps Script·TV 변경 없음.
+
+### 3) 시험 — 전체 20개 스위트 **1207항목 통과 / 실패 0** (웹·서버 19개 871 + `test_notifier_icon.py` 336)
+- `test_v39_web.py` 61 → **77 (+16)**: 정적(단추 마크업 유지, `notiHomeShow`·`notiHomeSync` 의 `isAdmin()` 가드), 관리자(앱 native default·granted, `notiHomeShow(true)` 직접 호출, 웹 미구독) 모두 `hidden`, 직원 `대리`·`김주임`·`위주임`·`팀장` 표시, 직원 granted·구독 중 숨김, 관리자 탭 `관리자 · 알림 꺼짐` 표시 유지. v93 반영.
+- 나머지 19개 스위트 전부 0 실패.
+
+### 4) 배포·라이브 검증
+- `main` 커밋 `2723acf` 푸시(기존 GitHub 연결 사용 — vault에 별도 PAT 없음).
+- **GitHub Pages**: `index.html`·`sw.js`·`build.json` 라이브 SHA-256 = 로컬 일치(푸시 후 약 1분). 라이브 `HN_SW hn-puls-shell-v93` · `HN_BUILD 2026-12-18 17:05` · `hn-puls-shell-v93`.
+- **Playwright 라이브 검증 13 OK / 0 FAIL**(`tmpwork/v93check/verify_v93_ui.py`, 390px):
+  - 관리자 — `#noti_bar` hidden, 화면에 `배차 알림 켜기` 없음; 앱 조건 시뮬레이션(권한 default)에서도 숨김; `notiHomeShow(true)` 를 불러도 숨김.
+  - 관리자 탭 폰별 현황 — 직책 행 `관리자`에 `알림 꺼짐` 유지, `앱 관리자` 기기 카드 온라인+`알림 꺼짐` 배지 유지.
+  - 직원 `대리`·`김주임`·`위주임`·`팀장` — `배차 알림 켜기` 단추 그대로 표시; `대리`는 앱 알림 허용 상태면 숨김(기존과 동일).
+  - 콘솔 오류 0.
+- **스크린샷(`/workspace/downloads/`)**: `v93-admin-no-pushbtn-390.png`(관리자 — 상단 단추 없음), `v93-employee-pushbtn-390.png`(대리 — 단추 그대로 보임, 대조용).
+
 ## v95 (2026-12-18 16:55) — **관제용 초기비번 오표시 수정(전 계정 해시 1회 재검증·초기비번 8669+숫자4자리로 일치) · 복귀중(vret) 2시간(120분) 자동 해제** (커밋 `3ebcf10` · Apps Script **v43** `BUILD v43-2026-12-18a` · 웹 sw v91→v92 · 화면 2026-12-18 16:45 · TV `tv261214-20261218T164500-bd36ee16b6`)
 
 지니(@chrischan 님 개인비서) 요청: ① `관제용`이 개인 비번으로 바꿨는데도 관리자 화면에 `초기비번(8669)`로 표시 ② `복귀중`(`vret`) 2시간 경과 자동 해제(자정 해제와 먼저 오는 쪽).
