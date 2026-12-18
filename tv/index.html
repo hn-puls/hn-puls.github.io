@@ -412,12 +412,31 @@ function longPlaceHit(text) {
   return '';
 }
 
-/* '지금' 창 — 해남 관내는 출발 전후 **15분**, 관외·장거리는 전후 **60분** (앱·TV·피클 미니앱 공통).
-   배차 한 건의 구간(route)으로 판정한다 — 같은 시각에 여러 명이면 그 창 안의 이용자가 전부 '지금'이다. */
-var NOW_WIN_IN = 15;             /* 관내: 출발 -15분 ~ +15분 */
-var NOW_WIN_OUT = 60;            /* 관외·장거리: 출발 -60분 ~ +60분 */
+/* '지금' 창 — 출발 전후 몇 분을 '지금'으로 강조할지 구간(route)으로 정한다 (앱·TV 공통 5단계 · 2026-12-18 지시).
+   배차 한 건의 구간으로 판정하며, 같은 시각에 여러 명이면 그 창 안의 이용자가 전부 '지금'이다.
+   ① 해남 읍내(기본) ±15  ② 해남 면단위 ±20 (면 이름 또는 '~면')
+   ③ 영암(은광학교·영암 포함)·강진·완도·진도·장흥 ±50  ④ 목포·무안·신안·나주·함평 ±60
+   ⑤ 광주·화순(전대·조대·보훈·밝은안과·보라안과·시립요양원 등)·순천·여수 등 전남 중장거리와 그 밖의 장거리 ±90
+   여러 곳이 함께 적혀 있으면 더 넓은 창을 고른다(예: '현산 - 목포치과' 60, '문내 - 광주보훈병원' 90).
+   Seoul 등 타 시도는 운행하지 않아 최대 ±90분. (longRunHit 의 은광학교 제외는 longPlaceHit 그대로 — 건드리지 않는다) */
+var NOW_WIN_IN = 15, NOW_WIN_MYEON = 20, NOW_WIN_NEAR = 50, NOW_WIN_MOKPO = 60, NOW_WIN_FAR = 90;
+var NOW_MYEON_PLACES = ['삼산', '화산', '현산', '송지', '북평', '북일', '옥천', '계곡', '마산', '황산', '산이', '문내', '화원'];
+var NOW_NEAR_PLACES = ['영암', '은광', '강진', '완도', '진도', '장흥'];
+var NOW_MOKPO_PLACES = ['목포', '무안', '신안', '나주', '함평'];
+var NOW_FAR_PLACES = ['광주', '화순', '전대', '조대', '보훈', '밝은안과', '보라안과', '시립요양원', '순천', '여수'];
 function nowWinMin(route) {
-  return longPlaceHit(route) ? NOW_WIN_OUT : NOW_WIN_IN;
+  var s = String(route == null ? '' : route).replace(/\s+/g, ''), i;
+  var hit = function (list) { for (var k = 0; k < list.length; k++) if (s.indexOf(list[k]) >= 0) return true; return false; };
+  if (!s) return NOW_WIN_IN;
+  if (hit(NOW_FAR_PLACES)) return NOW_WIN_FAR;
+  for (i = 0; i < LONG_PLACES.length; i++) {
+    if (s.indexOf(LONG_PLACES[i]) >= 0 && NOW_NEAR_PLACES.indexOf(LONG_PLACES[i]) < 0 &&
+        NOW_MOKPO_PLACES.indexOf(LONG_PLACES[i]) < 0) return NOW_WIN_FAR;   /* 그 밖의 장거리(전남 중장거리 포함) 기본 ±90 */
+  }
+  if (hit(NOW_MOKPO_PLACES)) return NOW_WIN_MOKPO;
+  if (hit(NOW_NEAR_PLACES)) return NOW_WIN_NEAR;
+  if (s.indexOf('면') >= 0 || hit(NOW_MYEON_PLACES)) return NOW_WIN_MYEON;
+  return NOW_WIN_IN;
 }
 
 /* 관내/장거리 — 사람이 고른 값(kind)이 있으면 그것을 먼저 믿는다 */
@@ -1571,7 +1590,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261218T140948-ca8dff9486';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261218T142943-e4bcd9cf7a';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2212,7 +2231,7 @@ function drawCols() {
     /* 오전(12:00 전)·오후(12:00 이후) 두 묶음 — 묶음마다 지난 → 지금 → 예정 순서는 예전 그대로 */
     var am = { past: [], nows: [], up: [] }, pm = { past: [], nows: [], up: [] };
     var none = [], cx = [], upAll = [], nxt = null;
-    /* 지금 = **그 줄의 구간**으로 정한 창(관내 ±15분 · 관외·장거리 ±60분).
+    /* 지금 = **그 줄의 구간**으로 정한 창(해남 읍내 ±15 · 면 ±20 · 인근 시군 ±50 · 목포권 ±60 · 광주권·장거리 ±90).
        같은 시간대 배차가 여러 건(같은 차량이든 다른 차량이든)이면 **모두** 지금으로 강조한다 */
     for (j = 0; j < runs.length; j++) {
       var m = minOf(runs[j].time);

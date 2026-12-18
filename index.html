@@ -966,6 +966,38 @@ html[data-theme="dark"] .notibar>button{box-shadow:0 2px 8px rgba(0,0,0,.34)}
 html[data-theme="dark"] .vretb{background:var(--card);border-color:var(--ln2);color:var(--t2)}
 html[data-theme="dark"] .vretb.on{background:linear-gradient(180deg,rgba(233,176,31,.20),rgba(233,176,31,.10));border-color:#C99A1C;color:#F2C879}
 html[data-theme="dark"] .vretb.arm{color:#FF8A90;border-color:rgba(255,107,115,.5);background:rgba(255,107,115,.10)}
+/* 390px 이하 좁은 폰 — 관리자 복귀 칩 4대 + 차량 메모 + 오른쪽 문서·＋ 버튼을 줄바꿈 없이 둘째 줄 한 줄에.
+   2026-12-18: 5330 복귀만 다음 줄로 내려가던 것 수정. 차량 메모는 한 줄 유지(nowrap), 복귀 칩 줄은
+   복귀중(「14:30 복귀중」)처럼 길어질 때만 자기 안에서 접히게 둔다(글자 잘림·겹침 없음). */
+@media (max-width:430px){
+  /* 369px 이하 .hdrow{flex-wrap:wrap} 보다 우선 — 둘째 줄은 늘 한 줄(넘치면 복귀 칩 줄 안에서만 접힘) */
+  .hdrow.hdact2{padding-left:6px;padding-right:6px;gap:3px;flex-wrap:nowrap}
+  .hact2{gap:2px}
+  .hdrow.hdact2 .ico{width:23px;height:23px;border-radius:8px}
+  .hdrow.hdact2 .ico svg{width:14px;height:14px}
+  .hdrow.hdact2 .ico.add{width:24px;height:24px;margin-left:1px;border-radius:8px}
+  .vbar{gap:2px;flex-wrap:nowrap}
+  .vchip{height:28px;padding:0 3px;gap:2px;border-radius:9px;font-size:min(.64rem,10.2px)}
+  .vchip svg{width:11px;height:11px}
+  .vchip .vd{width:4px;height:4px;margin-left:1px}
+  .vretbar{gap:2px;flex-wrap:wrap}
+  .vretb{height:28px;border-radius:9px;flex:0 0 auto;padding:0 3px;gap:2px;font-size:min(.64rem,10.2px)}
+  .vretbar.multi .vretb{padding:0 3px;gap:2px;font-size:min(.64rem,10.2px)}
+  .vretb .vri{width:3px;height:3px}
+}
+@media (max-width:369px){
+  .hdrow.hdact2{padding-left:4px;padding-right:4px;gap:3px}
+  .hact2{gap:1px}
+  .hdrow.hdact2 .ico{width:23px;height:23px}
+  .hdrow.hdact2 .ico svg{width:14px;height:14px}
+  .hdrow.hdact2 .ico.add{width:24px;height:24px;margin-left:1px}
+  .vbar{gap:2px}
+  .vchip{padding:0 2px;gap:2px;font-size:min(.6rem,9.8px)}
+  .vchip svg{width:11px;height:11px}
+  .vretb{padding:0 2px;font-size:min(.6rem,9.8px)}
+  .vretbar.multi .vretb{padding:0 2px;font-size:min(.6rem,9.8px)}
+  .vretb .vri{width:3px;height:3px}
+}
 
 /* ── 자주 가는 곳 칩 (배차 입력) ── */
 .favwrap{margin:.7rem 0 0}
@@ -1959,12 +1991,31 @@ function longPlaceHit(text) {
   return '';
 }
 
-/* '지금' 창 — 해남 관내는 출발 전후 **15분**, 관외·장거리는 전후 **60분** (앱·TV·피클 미니앱 공통).
-   배차 한 건의 구간(route)으로 판정한다 — 같은 시각에 여러 명이면 그 창 안의 이용자가 전부 '지금'이다. */
-var NOW_WIN_IN = 15;             /* 관내: 출발 -15분 ~ +15분 */
-var NOW_WIN_OUT = 60;            /* 관외·장거리: 출발 -60분 ~ +60분 */
+/* '지금' 창 — 출발 전후 몇 분을 '지금'으로 강조할지 구간(route)으로 정한다 (앱·TV 공통 5단계 · 2026-12-18 지시).
+   배차 한 건의 구간으로 판정하며, 같은 시각에 여러 명이면 그 창 안의 이용자가 전부 '지금'이다.
+   ① 해남 읍내(기본) ±15  ② 해남 면단위 ±20 (면 이름 또는 '~면')
+   ③ 영암(은광학교·영암 포함)·강진·완도·진도·장흥 ±50  ④ 목포·무안·신안·나주·함평 ±60
+   ⑤ 광주·화순(전대·조대·보훈·밝은안과·보라안과·시립요양원 등)·순천·여수 등 전남 중장거리와 그 밖의 장거리 ±90
+   여러 곳이 함께 적혀 있으면 더 넓은 창을 고른다(예: '현산 - 목포치과' 60, '문내 - 광주보훈병원' 90).
+   Seoul 등 타 시도는 운행하지 않아 최대 ±90분. (longRunHit 의 은광학교 제외는 longPlaceHit 그대로 — 건드리지 않는다) */
+var NOW_WIN_IN = 15, NOW_WIN_MYEON = 20, NOW_WIN_NEAR = 50, NOW_WIN_MOKPO = 60, NOW_WIN_FAR = 90;
+var NOW_MYEON_PLACES = ['삼산', '화산', '현산', '송지', '북평', '북일', '옥천', '계곡', '마산', '황산', '산이', '문내', '화원'];
+var NOW_NEAR_PLACES = ['영암', '은광', '강진', '완도', '진도', '장흥'];
+var NOW_MOKPO_PLACES = ['목포', '무안', '신안', '나주', '함평'];
+var NOW_FAR_PLACES = ['광주', '화순', '전대', '조대', '보훈', '밝은안과', '보라안과', '시립요양원', '순천', '여수'];
 function nowWinMin(route) {
-  return longPlaceHit(route) ? NOW_WIN_OUT : NOW_WIN_IN;
+  var s = String(route == null ? '' : route).replace(/\s+/g, ''), i;
+  var hit = function (list) { for (var k = 0; k < list.length; k++) if (s.indexOf(list[k]) >= 0) return true; return false; };
+  if (!s) return NOW_WIN_IN;
+  if (hit(NOW_FAR_PLACES)) return NOW_WIN_FAR;
+  for (i = 0; i < LONG_PLACES.length; i++) {
+    if (s.indexOf(LONG_PLACES[i]) >= 0 && NOW_NEAR_PLACES.indexOf(LONG_PLACES[i]) < 0 &&
+        NOW_MOKPO_PLACES.indexOf(LONG_PLACES[i]) < 0) return NOW_WIN_FAR;   /* 그 밖의 장거리(전남 중장거리 포함) 기본 ±90 */
+  }
+  if (hit(NOW_MOKPO_PLACES)) return NOW_WIN_MOKPO;
+  if (hit(NOW_NEAR_PLACES)) return NOW_WIN_NEAR;
+  if (s.indexOf('면') >= 0 || hit(NOW_MYEON_PLACES)) return NOW_WIN_MYEON;
+  return NOW_WIN_IN;
 }
 
 /* 관내/장거리 — 관내 우선 지명(은광)은 무엇보다 먼저, 그 밖에는 사람이 고른 값(kind)을 먼저 믿는다 */
@@ -8422,8 +8473,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 14:14';
-var HN_SW = 'hn-puls-shell-v85';
+var HN_BUILD = '2026-12-18 14:29';
+var HN_SW = 'hn-puls-shell-v86';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -10024,8 +10075,8 @@ function callList(r) {
 }
 
 /* ═══ 지금 배차 (v50) — TV 관제와 **같은 규칙** ═════════════════════════
-   배차 **한 건(이용자)씩** 그 줄의 구간으로 창을 정한다 — 해남 관내는 출발 전후 15분,
-   관외·장거리(목포·광주·영암 은광 등)는 전후 60분. 창 안에 있으면 전부 지금이다.
+   배차 **한 건(이용자)씩** 그 줄의 구간으로 창을 정한다 — 해남 읍내 15분 · 면 20분 ·
+   영암/강진/완도/진도/장흥 50분 · 목포/무안/신안/나주/함평 60분 · 광주/화순/순천/여수 등 장거리 90분.
    같은 15:10 에 김성님·전예은처럼 여러 건이 있으면 **모두** 강조한다(한 건만 고르지 않는다).
    오늘 탭을 보고 있을 때만 강조한다 — 다른 날짜의 '지금'은 뜻이 없다. */
 function nowMinutes() {
@@ -10042,7 +10093,7 @@ function nowKeys(day, nowMin) {
       if (runs[j].cancel) continue;                /* 취소 건은 '지금'·미리 알림에서 뺀다 */
       m = runMinutes(runs[j].time);
       if (m < 0) continue;                        /* 시간 없는 줄(노래교실)은 지금이 아니다 */
-      win = nowWinMin(runs[j].route);             /* 관내 ±15분 · 관외·장거리 ±60분 */
+      win = nowWinMin(runs[j].route);             /* 해남 읍내 ±15 · 면 ±20 · 인근 시군 ±50 · 목포권 ±60 · 광주권·장거리 ±90 */
       if (m >= nowMin - win && m <= nowMin + win && runs[j].key) out[runs[j].key] = 1;
     }
   }

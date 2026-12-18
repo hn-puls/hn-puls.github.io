@@ -52,7 +52,7 @@ def main():
     W.check('관리자 — 전 차량에 복귀 버튼(4개)', bar_vehs(bar) == ['3329', '5988', '3439', '5330'], bar)
     W.check('관리자 — 여러 대는 번호를 붙인 칩(「3329 복귀」)', '3329 복귀' in bar and '5988 복귀' in bar
             and '3439 <b>13:40</b> 복귀중' in bar and '5330 복귀' in bar, bar)
-    W.check('관리자 — 여러 칩은 multi 클래스(줄바꿈 CSS)', 'class="vretbar multi"' in bar, bar)
+    W.check('관리자 — 여러 칩은 multi 클래스(모바일 한 줄 컴팩트 CSS 적용)', 'class="vretbar multi"' in bar, bar)
     W.check('관리자 — 복귀중 칩은 해제 버튼(data-act=vret, on)', 'class="vretb on" data-act="vret" data-v="3439"' in bar, bar)
 
     # 관리자 — 차량 목록이 비어도 시트·배차표 차량은 모두 보인다
@@ -135,6 +135,34 @@ def main():
     m3 = re.search(r'\.hdrow\.hdact2\{[^}]*\}', src)
     W.check('CSS — 헤더 둘째 줄 높이는 최소값(늘어난 칩 줄을 담게 height:auto)',
             m3 is not None and 'height:auto' in m3.group(0) and 'min-height:2.5rem' in m3.group(0), m3 and m3.group(0))
+
+    # ── ④-2 390px 이하 모바일 — 4대 복귀 칩 + 차량 메모 + 문서·＋ 한 줄 배치 ──
+    mq = re.search(r'@media \(max-width:430px\)\{(.*?)\n\}', src, re.S)
+    blk = mq.group(1) if mq else ''
+    W.check('CSS — 430px 이하 컴팩트 규칙 블록 존재', mq is not None, '')
+    W.check('CSS — 둘째 줄(.hdrow.hdact2)을 430px 이하에서도 한 줄 고정(nowrap·좁은 좌우 패딩 6px)',
+            re.search(r'\.hdrow\.hdact2\{[^}]*flex-wrap:nowrap[^}]*\}', blk) is not None and
+            re.search(r'\.hdrow\.hdact2\{[^}]*padding-left:6px[^}]*\}', blk) is not None, blk[:300])
+    W.check('CSS — 차량 메모 줄(.vbar)은 한 줄 유지(nowrap) — 복귀 칩 줄(.vretbar)만 자기 안에서 접힘(wrap)',
+            re.search(r'\.vbar\{[^}]*flex-wrap:nowrap[^}]*\}', blk) is not None and
+            re.search(r'\.vretbar\{[^}]*flex-wrap:wrap[^}]*\}', blk) is not None, '')
+    m4 = re.search(r'\.vretbar\.multi \.vretb\{([^}]*)\}', blk)
+    W.check('CSS — 430px 이하 복귀 칩 컴팩트(패딩 3px·글자 10.2px 상한·간격 2px)',
+            m4 is not None and 'padding:0 3px' in m4.group(1) and 'min(.64rem,10.2px)' in m4.group(1)
+            and 'gap:2px' in m4.group(1), m4 and m4.group(1))
+    W.check('CSS — 430px 이하 칩 높이 28px(터치 가능) · 점 3px · 오른쪽 문서/＋ 아이콘 23·24px',
+            '.vchip{height:28px' in blk and '.vretb{height:28px' in blk and
+            '.vretb .vri{width:3px;height:3px}' in blk and
+            '.hdrow.hdact2 .ico{width:23px;height:23px' in blk and
+            '.hdrow.hdact2 .ico.add{width:24px;height:24px' in blk, blk[:400])
+    base_b = re.search(r'\n\.vretb\{[^}]*\}', src)
+    W.check('CSS — 복귀 칩 flex:0 0 auto(찌그러짐 없음) · 글자 줄바꿈 금지(white-space:nowrap) 유지',
+            '.vretb{height:28px;border-radius:9px;flex:0 0 auto' in blk and
+            base_b is not None and 'white-space:nowrap}' in base_b.group(0), base_b and base_b.group(0))
+    small = [b for b in re.findall(r'@media \(max-width:369px\)\{(.*?)\n\}', src, re.S) if '9.8px' in b]
+    W.check('CSS — 369px 이하(360px 폰까지) 더 좁힌 규칙 존재(글자 9.8px 상한·패딩 2px)',
+            len(small) == 1 and 'min(.6rem,9.8px)' in small[0] and 'padding:0 2px' in small[0],
+            small and small[0][:300])
 
     # ── ⑤ 서버 권한 ─────────────────────────────────────────
     can = re.search(r'function vehReturnCan_\(a, no\)\s*\{(.*?)\n\}', GS, re.S)
