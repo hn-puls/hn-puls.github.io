@@ -1,3 +1,38 @@
+## v88 (2026-12-18 14:2x) — **고정 운행 요일 태그 항상 표시(웹·TV·관리자) · 달력 칸 순서 연차→회사일정→장거리·중간 7자·말줄임표 제거 · 관리자 차량 복귀 전 차량 버튼** (커밋 `0a91279`·`ed34fc0`·`c7a72bc` · sw v85 · 화면 2026-12-18 14:14 · tv-ver `tv261214-20261218T140948-ca8dff9486`)
+
+지니(@chrischan 님 개인비서) 요청 3건.
+
+### 1) 고정 운행 요일 태그 항상 표시 — 웹·앱·TV·관리자 전수 점검
+- **원인**: 요일 태그를 `fx.today`(오늘 요일 여부)·`f.today === false` 조건으로 감춰 오늘 요일 줄에는 `(월,금)` 이 보이지 않았다.
+- `index.html` `fixedListHtml()` — 예약 탭 고정 운행 줄은 **오늘 요일 줄도 맨 앞에 `<span class="fxd">(월,금)</span>`** 를 그대로 표시(다른 요일 줄은 흐림 off·오늘 줄은 done/`1/2` 유지). `fixedTodayList()` 의 태그 추출은 `f.raw`(trim 된 원문) 기준 — 시트 줄 앞 공백이 있어도 읽는다.
+- `index.html` 관리자 「요일별 고정 운행 불러오기」 — `fixPlan()` 항목에 `dayTag` 를 넣고 `fixAdmHtml()` 의 넣을 목록·건너뜀 목록 각 줄 앞에 태그(`span.fxtg`, CSS 추가)를 표시.
+- `tv.html` / `tv/index.html` `reserveHtml()` 고정 운행 줄 — 왼쪽 첫 칸(`.rd`)은 **언제나 요일 태그**(`(월,금)`·`(매일)` 등, 없으면 sheetLabel), 오늘 요일 줄의 `배차됨` 은 구간 오른쪽 배지(`<i class="b-done">`)로, `1/2` 은 그대로 `b-pre` 로. `reserveModel()` 태그 추출도 `f.raw` 기준.
+- 그 밖에 고정 운행을 그리는 곳: 「고정운행·전달사항」 시트(`m_fixed`)·관리자 지난 날짜(`admnote`)는 시트 원문 그대로라 괄호 태그가 늘 있음. `apps-script.gs` 는 시트 O~R 원문을 그대로 `read` CSV 로 내려 주고 `daysLabel` 류로 조건부 생략하는 곳이 없다(`fixedRunEntries_`·`fixedLinesFromGrid_` 는 참조 없는 유틸). **서버 코드 변경 없음.**
+
+### 2) 달력 날짜 칸 — 표시 순서 · 글자 수(8/7/5) · 말줄임표 제거 (`index.html`)
+- **순서**: `calCellLabels()` 가 시트 라벨을 ① 연차(`calKindOf === 'lv'`) → ② 회사일정(출장 `bs`·행사 `ev`·일반, 같은 묶음 안 시트 차례) → ③ 장거리 예약(`rv`, 시간순) 으로 합친다. 시트에 회사일정이 연차보다 위에 적혀 있어도 연차가 맨 위. 공휴일 이름은 예전처럼 첫 줄(개수와 별개). 3줄 제한(`CAL_CELL_MAX 3`)은 이 우선순위대로 앞에서 3건 + `외 N건`.
+- **글자 수**: `CAL_LAB_CHARS = { sm: 8, md: 7, lg: 5 }` (중간 6 → 7). `calCut()` 은 **`…` 를 붙이지 않고** 정해진 수만큼만 남기고 끝 공백만 뺀다(이모지도 1글자).
+- **CSS**: `.gd .labs .lb` 의 `text-overflow:ellipsis` → `clip` (CSS 말줄임 강제 없음). 중간 모드 7자가 390·360px 칸에 들어가게 `html[data-fs="md"] .gd .labs` `.44rem` → `.39rem`, 좁은 폰(≤340px) md `.38rem` → `.33rem` (작게 .40/.34, 크게 .42/.37 그대로 — 8·7·5자가 들어가는 크기).
+
+### 3) 관리자 모드 차량 복귀 버튼 전 차량 표시·동작 (`index.html`)
+- **원인**: `vretBarHtml()`·`vretTap()` 이 서버 `push_key.ret` 로 온 `retVehs()`(localStorage `ds.ret.veh.v1`)만 봤다 — 옛 서버·캐시·부분 응답이면 관리자도 일부 차량만 보이거나 누를 수 없었다.
+- `vretList()` 신규 — **관리자(`isAdmin()`)는 담당 제한 없이** `VEH.list` + `M.vehicles` + 지금 날짜 차량(`M.byId[S.date].vehicles`) + `retVehs()` + 지금 복귀중(`RET.map`)을 합친 전 차량(비면 기본 3329·5988·3439). 직원은 예전처럼 `retVehs()` 만.
+- `vretBarHtml()` 는 `vretList()` 를 그리고 여러 대면 `vretbar multi` (번호 붙은 칩). `vretTap()` 의 허용 검사도 `vretList()` 기준 → 관리자는 어느 차량이든 `veh_return` set/clear 요청(두 번 눌러 해제 포함)이 나간다.
+- CSS: `.vbar`·`.vretbar` 를 `flex-wrap:wrap`(overflow hidden 제거), `.hdrow.hdact2` `height:auto;min-height:2.5rem` — 390px 에서 4대 칩이 두 줄로 접혀 모두 보인다(직원 한 줄은 예전 그대로).
+- **서버 확인(변경 없음)**: `apps-script.gs` `vehReturnCan_()` 은 `a.isAdmin` 이면 전 차량 true, `vehReturnMine_()`(`push_key.ret`)은 관리자에게 `vehiclesLoad()` 전 차량을 주도록 이미 되어 있고(`a5ed47b`, v39 배포 포함), `veh_return` → `vehReturnApply()` 로 연결된다. 라이브 계정 로그인은 하지 않아 실서버 응답 대신 코드·단위시험으로 확인.
+
+### 시험·배포·검증
+- `tools/test_calendar_cell.py` **114/114** — 순서(연차→회사일정→장거리, 시트 역순·공휴일·3줄 초과·모드별)·8/7/5자·`…` 없음·CSS clip·중간 글자 크기 검증, 기존 기대값 8/7/5·말줄임표 없음으로 갱신.
+- `tools/test_tv_fixed.py` **29/29** · `tools/test_past_web.py` **69/69** · `tools/test_v39_web.py` **61/61** (v85) — 오늘 요일 `(월,금)`·`(매일)` 도 태그 맨 앞, TV `배차됨` 은 `b-done` 배지.
+- `tools/test_vret_admin.py` **20/20** 신규 — 관리자 전 차량(`ret` 부분 응답·VEH 비어도)·직원 제한 유지·관리자 5988 set/clear·직원 담당 밖 거절·줄바꿈 CSS·서버 `vehReturnCan_`/`vehReturnMine_` 확인.
+- 기존 13개 시험 모두 통과(합계 신규 포함 14개): test_eungwang 25 · test_eungwang_web 19 · test_notifier_icon 336 · test_past_admin 37 · test_past_archive 29 · test_push_rules 25 · test_read_cache 12 · test_tv_5330 18 · test_year_rollover 38.
+- **라이브**: `main` 푸시 `0a91279` → `ed34fc0` → `c7a72bc`. `index.html`·`sw.js`·`build.json`·`tv.html`·`tv/index.html`·`tv-ver.json` 모두 HTTP 200, 라이브 `HN_SW=hn-puls-shell-v85`·`HN_BUILD=2026-12-18 14:14`·`CACHE=hn-puls-shell-v85`·`TV_VER`=`tv-ver.json`=`tv261214-20261218T140948-ca8dff9486`(build_tv.py 규칙: `TV_VER` 를 `@@TVVER@@` 로 바꾼 sha256 앞10, `c7a72bc` 에서 해시 규칙 교정).
+- Playwright(라이브 프런트 + 시트·API 응답만 스냅샷 목으로 대체, 로그인 없음): 픽스처 `tmpwork/fixed-daytag-check/` — 12/18 시트에 다른 요일 고정 줄 `(화) 이성근 09:00 해산 - 화산`·`(수,목) 김주임 08:00 현산 - 우리병원` 추가, 12월달력 18일에 회사일정 `전남지부행운권라이브` 를 연차 `박대리 연차` 위에 두고 장거리 예약 김일호(실데이터)와 함께 배치. `push_key.ret` 은 `['3329']` 만 주는 부분 응답으로 가정.
+  - 웹 390px: 예약 탭 고정 4줄 모두 맨 앞 태그 `(월,금)`·`(매일)`·`(화)`·`(수,목)`(오늘 줄 done·다른 줄 off), 관리자 배차 탭에 4대 복귀 버튼(3329·5988·3439·5330) 두 줄로 모두 보임, 5988 누름 → `veh_return set` POST·`14:30 복귀중` 표시 → 두 번 눌러 `clear` POST·원복, 콘솔·페이지 오류 0, 가로 넘침 없음.
+  - 달력 390px: 18일 칸 `박대리 연차(lv) → 전남지부행운권(일반, 중간 7자) → 김일호(rv)` 순서·`…` 없음·`text-overflow:clip`·7자 `scrollWidth 44 = clientWidth 44`(잘림 0), 12월 모든 라벨 넘침 0. 크게(5자 `박대리 연`·`전남지부행`)·작게(8자 `전남지부행운권라`)도 순서·넘침 없음.
+  - TV 1920×1080·1280×720: 고정 운행 4줄 첫 칸이 `(월,금)`·`(매일)`·`(화)`·`(수,목)`, 오늘 줄 구간 오른쪽 `배차됨` 배지, 줄 넘침 없음·오류 0.
+  - 스크린샷: `tmpwork/fixed-daytag-check/web-res-fixed-390.png`(전체 `web-res-fixed-full-390.png`) · `web-cal-390.png`(전체 `web-cal-full-390.png`, 18일 칸 `web-cal-cell-18-390.png`) · `web-admin-vret-390.png`(전체 `web-admin-vret-full-390.png`, 누른 뒤 `web-admin-vret-set-390.png`) · `tv-fixed-1920.png`(`tv-rescol-1920.png`) · `tv-fixed-1280.png`(`tv-rescol-1280.png`).
+
 ## v87 (2026-12-18 13:5x) — **달력 칸 장거리 예약 라벨 표시 · 메뉴 하단 버전 정보(웹 v83 · 설치 APK v)** (커밋 `da68abe` · sw v83 · 화면 2026-12-18 13:45 · 앱 v2.1.14)
 
 지니(@chrischan 님 개인비서) 요청 2건. 달력 날짜 칸에 `예약현황` 장거리 예약이 주황 점만 보이고 글씨가 없던 버그와, 메뉴(설정) 맨 아래 현재 버전 표시.
