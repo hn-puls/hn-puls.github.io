@@ -1,3 +1,32 @@
+## v94 (2026-12-18 16:35) — **전체 직책 비번 상태 서버 대조(unknown 즉시 판정) · 구버전 APK 구독 표시 보완 · TV 관제용 자동 로그인(12/18 하루) + 로그아웃 버튼** (커밋 `9b9db97` · Apps Script **v42** `BUILD v42-2026-12-18a` · 웹 sw v90→v91 · 화면 2026-12-18 16:21 · TV `tv261214-20261218T162126-1d9951b330`)
+
+지니(@chrischan 님 개인비서) 긴급 요청(김주임 등이 `미확인`·`기록 없음`으로 뜸) + 추가 지시(TV 관제용 자동 로그인 · 12/18 하루 제한 · 기존 세션 유지 · 로그아웃 버튼).
+
+### 1) 원인 — 서버 로그·저장소 대조 (16:16 편집기 실행, 비번 원문·해시 비노출)
+- `accounts.v1` 8개: 관리자·대리 `changed`, 관제용 `default`(16:14:32 계정 변경), **센터장·국장·팀장·김주임·위주임은 `pwState` 빈 값(unknown)** 이었다. 서버 대조 결과 **김주임의 비번 해시는 86690000~86699999 밖(개인 비번으로 바뀜)** → `changed(비번 바뀜 완료)`가 맞았고, 센터장·국장·팀장·위주임은 8669 범위 안(`default`)이었다.
+- `devices.v1` 5대: 대리(apk SM-G986N 2.1.13, noti 1) · 관리자(apk 2.1.13, noti 0) · **김주임(apk `앱 김주임` 2.1.10, 15:51 접속, `noti` 없음)** · 관리자 구기기(apk 2.1.11, `noti` 없음) · 관제용(웹푸시 구독, noti 1). **김주임 기기는 devices.v1에 정상 존재**했고(직전 보고의 '김주임 없음'은 정리 오류·오기), 구버전 APK가 `noti`를 안 보내 `devRoleNoti_`가 `none(기록 없음)`으로 처리한 것이 원인이었다.
+- `push.subs.v1` 1건(관제용, 웹푸시).
+
+### 2) 서버 `apps-script.gs` (v42)
+- **`pwBackfill_()` / `pwDefaultHashes_()`** — `pwState` 가 unknown(빈 값)인 계정만 저장된 비밀번호 해시를 86690000~86699999 해시와 대조해 `default`(초기비번)/`changed`(개인 비번)로 채워 `accounts.v1` 에 저장. 이미 `changed`/`default` 인 계정은 건드리지 않음(관제용 default 유지). `adminDevices_()` 가 부를 때마다 자동 수행(할 일 없으면 0건·빠름). 16:28 편집기 실행: scanned 5 → 센터장·국장·팀장·위주임 `default`, 김주임 `changed` 저장. 10,000회 대조는 처음 한 번 약 7~10초, 결과엔 상태·시각만(해시·원문 없음).
+- **TV 자동 로그인 세션(`tv.sess.v1`) · `?action=tv_login`** — KST 날짜가 `2026-12-18` 일 때만 새 토큰(64자리 hex)을 내주고, `2026-12-19` 부터는 `{ok:false,error:'tv_login_closed'}`. 발급 토큰은 `accountByAuth` 가 가상 계정 `{id:'tv', role:'관제용', ro:true, isAdmin:false, tv:true}` 로 인식 → `TV_ACTIONS`(tabs·read·read_many·notice·vehicles·vnotes·cal_owners·vret)만 허용, `admin_*`·`presence`·`access`·`ride_stats`·`reserve`·`push_rules/sub/unsub/added` 와 **모든 POST(쓰기·admin·self_password)** 는 `forbidden`. 한 번 발급한 토큰은 날짜가 바뀌어도 유효(로그아웃 전까지)하고, `accounts.v1`(관제용 비밀번호·pwState)은 건드리지 않는다.
+- `devPing_` 은 TV 가상 계정을 기기로 남기지 않음. `BUILD v42-2026-12-18a`.
+
+### 3) 웹 `index.html` (sw v91 · 화면 2026-12-18 16:21) — 구독 표시 보완
+- `devRoleNoti_`: 구버전 APK(v2.1.10·2.1.11)는 `noti` 가 없으므로, 그 직책에 확실한 기록(`noti` 0/1·웹푸시)이 없으면 살아 있는 APK 기기를 `on(구독중)`으로 본다. 확실한 기록이 있으면 그쪽 우선(관리자: 새 기기 `noti:0` → `알림 꺼짐`, 구기기 카드는 구독 배지 없음).
+- 김주임 구버전 APK 카드에도 `구독중` 배지. Android `Prefs.devParams` 에 `noti`(알림 허용 1/0) 추가 — 다음 APK 빌드부터 네이티브 하트비트도 보고.
+
+### 4) TV `tv.html`·`tv/index.html` (TV_VER `tv261214-20261218T162126-1d9951b330`, 바이트 동일)
+- **자동 로그인**: `boot()` 에 저장된 `tv.auth.v1` 이 없고 오늘(KST)이 2026-12-18 이며 `tv.logout.v1` 이 없으면 `?action=tv_login&_=…` 로 관제용 토큰을 받아 저장(`auto:1`)하고 바로 시작. 12-19 부터는 호출하지 않고 비밀번호 잠금 화면. 저장된 토큰이 있으면 날짜와 무관하게 그대로 연다.
+- **「로그아웃」 버튼**: 화면 아래 오른쪽 「접속 직책 · 관제용」 옆(.foot .tvlogout). 누르면 `tv.auth.v1` 삭제 + `tv.logout.v1='1'` 저장 + 폴링 정지 + 잠금 화면 → 그날 다시 자동 로그인하지 않음. 비밀번호로 직접 로그인하면 플래그 삭제.
+
+### 5) 시험·배포·라이브 검증
+- **전체 20 스위트 1161 항목 통과**(신규 `test_pw_backfill.py` 19 · `test_tv_autologin.py` 42 포함, 실패 0).
+- **Apps Script v42(16:29)** 기존 웹앱 URL·배포 ID 유지 배포, 트리거 3종(pushTick 16:30:30 0% · pushOnChange · reserveHidePastRows) 유지. 라이브 `tv_login` → 토큰 200(관제용·ro·auto), tabs/notice/vehicles/vnotes OK, admin_devices·presence·access·admin_logs·ride_stats·push_rules·reserve `forbidden`, POST self_password/admin/dispatch `forbidden`, 반복 호출 같은 토큰.
+- **GitHub Pages**(`9b9db97`): `index.html`·`sw.js`·`build.json`·`tv.html`·`tv/index.html`·`tv-ver.json` HTTP 200·로컬과 SHA-256 동일. `HN_BUILD 2026-12-18 16:21`·`hn-puls-shell-v91`·TV_VER 일치.
+- **Playwright 라이브 검증 24 OK/0 FAIL**(`tmpwork/v42deploy/verify_v42_ui.py`): 관리자 390px — 직책 8행 전부 로드·`미확인` 0, 김주임 `비번 바뀜 완료`+`구독중`, 관리자 `16:05 변경`+`알림 꺼짐`, 대리 `16:04 변경`+`구독중`, 센터장·국장·팀장·위주임 `초기비번(8669)`+`기록 없음`, 관제용 `초기비번(8669)`+`구독중`, 김주임 v2.1.10 카드 `구독중`; TV 1920×1080 — 자동 로그인으로 관제용 화면·우측 하단 로그아웃 버튼 → 클릭 시 잠금 화면·재접속 자동로그인 없음.
+- **스크린샷(`/workspace/downloads/`)**: `v42-admin-devices-390.png` · `v42-admin-devices-full-390.png` · `v42-admin-pwsum-390.png` · `v42-tv-autologin-logout-1920.png` · `v42-tv-logout-btn.png` · `v42-tv-lock-after-logout-1920.png`.
+
 ## v93 (2026-12-18 16:10) — **복귀중(vret) 자정 자동 해제 · 초기 비번(8669) 경고·자동 대조·비번 변경 창 간소화(두 칸) · 관리자 직책별 비번/알림 현황 + APK 구독 배지** (커밋 `6020b79`·`662317e`·`2091fae` · Apps Script **v40→v41** `BUILD v41-2026-12-18a` · 웹 sw v88→v90 · 화면 2026-12-18 16:07 · TV `tv261214-20261218T155700-c33b30b4ce`)
 
 지니(@chrischan 님 개인비서) 요청 + 추가 지시 5건 반영.
