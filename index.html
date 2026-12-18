@@ -7221,18 +7221,23 @@ function devAtText_(d) {
   var s2 = String(d.at || '');
   return s2 ? admStamp(s2) : '기록 없음';
 }
-/* 그 직책의 알림 허용 상태 — 허용된 기기(웹 푸시 구독 포함)가 있으면 'on', 기록은 있는데 모두 미허용이면 'off', 기록 없으면 'none' */
+/* 그 직책의 알림 허용 상태 — 허용된 기기(웹 푸시 구독 포함)가 있으면 'on', 기록은 있는데 모두 미허용이면 'off', 기록 없으면 'none'
+   · 2026-12-18 보완: 구버전 APK(v2.1.10·v2.1.11 등)는 알림 허용(noti)을 아직 서버에 보내지 않는다.
+     그 직책에 확실한 기록(알림 꺼짐 등)이 없고 살아 있는 구버전 APK 기기가 있으면 'on'(구독중)으로 본다.
+     새 앱이 보낸 확실한 기록(noti 0/1)이나 웹 푸시 구독이 하나라도 있으면 그쪽을 우선한다(관리자 구버전 기기 오표시 방지). */
 function devRoleNoti_(role, adm) {
-  var list = DEV.list || [], i, d, any = false, known = false, r = String(role || '');
+  var list = DEV.list || [], i, d, any = false, known = false, legacy = false, r = String(role || '');
   for (i = 0; i < list.length; i++) {
     d = list[i];
     if (!d || String(d.role || '') !== r || (!!d.adm) !== (!!adm)) continue;
     if (d.kind === 'webpush') { any = true; known = true; continue; }
     if (d.noti === 1) { any = true; known = true; }
     else if (d.noti === 0) { known = true; }
+    else if (d.kind === 'apk') { legacy = true; }
   }
   if (any) return 'on';
   if (known) return 'off';
+  if (legacy) return 'on';
   return 'none';
 }
 /* 그 직책 기기들의 마지막 접속 시각(ms) — 계정에 시각이 없을 때 대신 보여 준다 */
@@ -7313,9 +7318,11 @@ function devicesAdmHtml() {
     var badge = '';
     if (d.kind === 'apk' || d.kind === 'web') {
       badge = d.online ? '<span class="devon">온라인</span>' : '<span class="devoff">오프라인</span>';
-      /* 앱(APK)·웹 기기도 알림 허용(등록) 상태에 따라 구독 배지를 함께 — 2026-12-18 지시 */
+      /* 앱(APK)·웹 기기도 알림 허용(등록) 상태에 따라 구독 배지를 함께 — 2026-12-18 지시
+         구버전 APK(noti 미보고)는 그 직책이 구독중으로 판정될 때만 구독중 배지를 단다 */
       if (d.noti === 1) badge += '<span class="devon devsub">구독중</span>';
       else if (d.noti === 0) badge += '<span class="devoff devsub">알림 꺼짐</span>';
+      else if (d.kind === 'apk' && devRoleNoti_(d.role, !!d.adm) === 'on') badge += '<span class="devon devsub">구독중</span>';
     } else badge = '<span class="devon">구독중</span>';
     out.push('<div class="devrow">' +
       '<div class="devhd"><span class="devkind ' + kindCls + '">' + esc(kindTx) + '</span><b>' + esc(title) + '</b>' + badge + '</div>' +
@@ -8836,8 +8843,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 16:07';
-var HN_SW = 'hn-puls-shell-v90';
+var HN_BUILD = '2026-12-18 16:21';
+var HN_SW = 'hn-puls-shell-v91';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },

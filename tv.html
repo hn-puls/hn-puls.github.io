@@ -322,6 +322,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 /* 판 이름(tv261214) — 화면 아래 상태 줄 맨 끝, 눈에 거슬리지 않게 */
 .foot .tver{font-size:.86em;font-weight:700;color:#94A3B8;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .foot .tver:empty{display:none}
+/* TV 로그아웃 버튼 (2026-12-18 지시) — 화면 아래 오른쪽 「접속 직책」 옆, 누르기 쉽게 */
+.foot .tvlogout{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;padding:.5rem 1.15rem;border-radius:.75rem;
+  border:1px solid rgba(100,116,139,.4);background:#fff;color:#334155;font:inherit;font-weight:800;font-size:1em;line-height:1.1;
+  cursor:pointer;box-shadow:0 2px 8px rgba(15,23,42,.08);min-height:2.3rem;-webkit-tap-highlight-color:transparent}
+.foot .tvlogout:hover{background:#F1F5F9}
+.foot .tvlogout:active{transform:translateY(1px)}
 /* 한 단 더 조이는 단계는 없앴다(2026-12-14 지시) — 어떤 경우에도 **모든 배차를 다 보여 주고**
    칸에 맞게 글씨·간격을 자동으로 줄인다(fitCol). 지난 줄을 숨기는 lvl2 같은 규칙은 두지 않는다. */
 /* 반응형 ──
@@ -399,6 +405,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
     <span id="upd"></span>
     <span class="tver" id="tver" title="TV 판 이름"></span>
     <span class="sp" id="role"></span>
+    <button type="button" class="tvlogout" id="tvlogout" aria-label="로그아웃" title="로그아웃하고 비밀번호 잠금 화면으로">로그아웃</button>
   </div>
   <div class="notice" id="notice" hidden><svg viewBox="0 0 24 24"><path d="M12 4.5 21 19.5H3z"/><path d="M12 10v4M12 17h.01"/></svg><span id="noticeTx"></span></div>
 </div>
@@ -1592,6 +1599,8 @@ function digitsOf(s) { return String(s == null ? '' : s).replace(/[^0-9]/g, '');
 var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r/exec';
 var AUTH_SALT = ':hn-puls-auth-2026';
 var LS_AUTH = 'tv.auth.v1';
+var LS_TVOUT = 'tv.logout.v1';      /* 로그아웃 버튼을 누르면 '1' — 그날 다시 자동 로그인하지 않는다(비번으로 직접 로그인하면 지운다) */
+var TV_AUTO_DATE = '2026-12-18';     /* 비번 없이 관제용 세션을 새로 받는 날 — 하루만(서버 tv_login 도 같은 날짜로 막는다) */
 /* 마지막 정상 화면(배차·공지·차량 메모·날씨)을 기기에 저장해 둔다 —
    첫 로딩이나 갱신 중에 script.google.com 이 끊겨도 벽 화면이 빈 화면으로 바뀌지 않는다(v33). */
 var LS_CACHE = 'tv.data.v1';
@@ -1622,7 +1631,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261218T155700-c33b30b4ce';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261218T162126-1d9951b330';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -1900,10 +1909,36 @@ function login() {
     if (!j) { $('lkmsg').textContent = '서버에 연결하지 못했습니다'; return; }
     if (!j.ok) { $('lkmsg').textContent = '비밀번호가 맞지 않습니다'; return; }
     T.auth = tok; T.role = j.role || ''; T.isAdmin = !!j.isAdmin; T.ver = parseInt(j.ver, 10) || 0;
+    lsDel(LS_TVOUT);      /* 직접 비밀번호로 로그인했으면 로그아웃 플래그를 지운다 */
     lsSet(LS_AUTH, JSON.stringify({ role: T.role, auth: T.auth, ver: T.ver, isAdmin: T.isAdmin }));
     $('lkmsg').textContent = '';
     start();
   }, 15000);
+}
+/* TV 자동 로그인 — 2026-12-18 하루만. 서버 ?action=tv_login 이 관제용 읽기 전용 토큰을 내준다.
+   · 받은 토큰은 tv.auth.v1 에 저장돼 날짜가 바뀌어도(로그아웃 전까지) 그대로 유지된다.
+   · 로그아웃 버튼을 누르면 tv.logout.v1='1' 을 남겨 다시 자동 로그인하지 않고 비밀번호 화면으로 간다. */
+function tvAutoLogin() {
+  if (todayISO() !== TV_AUTO_DATE || lsGet(LS_TVOUT) === '1') { showLock(''); return; }
+  showLock('자동 로그인 중…');
+  getJson(SCRIPT_URL + '?action=tv_login&_=' + Date.now(), function (j, err) {
+    if (j && j.ok && j.auth) {
+      T.auth = String(j.auth); T.role = j.role || '관제용'; T.isAdmin = !!j.isAdmin; T.ver = parseInt(j.ver, 10) || 0;
+      lsSet(LS_AUTH, JSON.stringify({ role: T.role, auth: T.auth, ver: T.ver, isAdmin: T.isAdmin, auto: 1 }));
+      $('lkmsg').textContent = '';
+      start();
+    } else {
+      showLock('');
+    }
+  }, 15000);
+}
+function tvLogout() {
+  lsDel(LS_AUTH);
+  lsSet(LS_TVOUT, '1');
+  T.auth = ''; T.role = ''; T.isAdmin = false; T.ver = 0; T.lock = true;
+  if (T.pollTimer) { clearInterval(T.pollTimer); T.pollTimer = null; }
+  var inp = $('lk'); if (inp) { try { inp.value = ''; } catch (e) {} }
+  showLock('');
 }
 function relock(msg) {
   lsDel(LS_AUTH);
@@ -3434,6 +3469,8 @@ function boot() {
   if (raw) { try { o = JSON.parse(raw); } catch (e) { o = null; } }
   var btn = $('lkbtn'), inp = $('lk');
   if (btn) btn.onclick = login;
+  var lgo = $('tvlogout');
+  if (lgo) lgo.onclick = tvLogout;
   /* 판 이름 — TV 구석에 tv261214 처럼 보인다. 빌드마다 바뀌는 값(TV_VER)의 앞자리다 */
   var tvn = $('tver');
   if (tvn) { tvn.textContent = String(TV_VER).split('-')[0]; tvn.title = String(TV_VER); }
@@ -3455,7 +3492,7 @@ function boot() {
     T.auth = o.auth; T.role = o.role || ''; T.isAdmin = !!o.isAdmin; T.ver = parseInt(o.ver, 10) || 0;
     start();
   } else {
-    showLock('');
+    tvAutoLogin();
   }
   verStart();        /* 잠금 화면이든 관제 화면이든 60초마다 새 버전 확인 — 새 판이면 스스로 새로고침 */
 }

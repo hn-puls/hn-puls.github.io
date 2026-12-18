@@ -144,7 +144,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v41-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v42-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 이 글자로 시작하면 아직 초기 비번(2026-12-18 지시). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
@@ -294,6 +294,102 @@ function pwStateApply_(acct, pwdef, nowMs, seen) {
   return acct.pwState || '';
 }
 
+/* ═══════════ 서버 측 비밀번호 상태 대조 (v42, 2026-12-18) ═══════════
+   왜 — 앱이 알려 준 pwdef(초기비번 8669… 여부)만 기억하다 보니, 오늘 기능이 생기기 전에
+   이미 개인 비번으로 바꿔 둔 계정(김주임 등)과 아직 로그인 전인 계정이 계속 unknown(미확인)으로 남았다.
+   서버에는 계정의 비밀번호 해시 SHA-256(비번) 이 이미 있으므로, unknown 인 계정에 한해
+   86690000~86699999 의 해시와 직접 대조해 default(초기비번) / changed(개인 비번)를 판정해 저장한다.
+   비밀번호 원문·해시 값은 응답·로그·계정 현황 어디에도 싣지 않는다(상태만). */
+function pwDefaultHashes_(wanted) {
+  var need = {}, n = 0, i, h;
+  for (i = 0; i < wanted.length; i++) {
+    h = normText(wanted[i]).toLowerCase();
+    if (h && !need[h]) { need[h] = 1; n++; }
+  }
+  var found = {};
+  if (!n) return found;
+  var hit = 0;
+  for (var num = 86690000; num <= 86699999; num++) {
+    h = hexSha_(String(num));
+    if (need[h]) { found[h] = 1; hit++; if (hit >= n) break; }
+  }
+  return found;
+}
+
+/* unknown(빈 값) 계정만 판정해 pwState 를 채운다. 이미 changed/default 인 계정은 건드리지 않는다.
+   한 번 채우면 다음부터는 할 일이 없어 빠르고, 처음 한 번만 10,000개 대조(약 10초)가 든다. */
+function pwBackfill_() {
+  try {
+    var st = accountsLoad(), list = st.list, i, a, s, wanted = [];
+    for (i = 0; i < list.length; i++) {
+      a = list[i]; s = a ? normText(a.pwState).toLowerCase() : '';
+      if (a && a.hash && s !== 'changed' && s !== 'default') wanted.push(a.hash);
+    }
+    if (!wanted.length) return 0;
+    var found = pwDefaultHashes_(wanted), n = 0;
+    for (i = 0; i < list.length; i++) {
+      a = list[i]; s = a ? normText(a.pwState).toLowerCase() : '';
+      if (!a || !a.hash || s === 'changed' || s === 'default') continue;
+      a.pwState = found[a.hash] ? 'default' : 'changed';
+      n++;
+    }
+    if (n) accountsSave(st);
+    return n;
+  } catch (errPB) { return 0; }
+}
+
+/* ═══════════ TV 관제 화면 전용 자동 로그인 세션 (v42, 2026-12-18 지시) ═══════════
+   · ?action=tv_login 은 2026-12-18(KST) 하루만 새 토큰을 내준다(그날이 지나면 tv_login_closed).
+   · 토큰은 관제용 읽기 전용 계정처럼 동작한다(accountByAuth 가 가상 계정 {id:'tv', ro:true, tv:true} 을 돌려준다).
+     → admin_devices·admin·쓰기(POST)·self_password 는 모두 거부되고, TV 가 쓰는 읽기(tabs·read·notice·vehicles·vnotes)만 허용.
+   · 계정(accounts.v1)의 관제용 비밀번호·토큰은 건드리지 않으므로 관제용 pwState·관리자 현황도 그대로다.
+   · 한 번 발급한 토큰은 tv.sess.v1 에 남아 날짜가 바뀌어도(로그아웃 전까지) 계속 열린다 — 오늘 발급된 세션 유지. */
+var TV_ROLE = '관제용';
+var TV_AUTO_DATE = '2026-12-18';
+var TV_SESS_PROP = 'tv.sess.v1';
+var TV_ACTIONS = ['tabs', 'read', 'read_many', 'notice', 'vehicles', 'vnotes', 'cal_owners', 'vret'];
+
+function tvSessList_() {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(TV_SESS_PROP);
+    if (!raw) return [];
+    var o = JSON.parse(raw), src = (o && o.list) ? o.list : [], out = [], i;
+    for (i = 0; i < src.length; i++) {
+      if (src[i] && isToken(src[i].tok)) out.push(src[i]);
+    }
+    return out;
+  } catch (errTV1) { return []; }
+}
+function tvSessSave_(list) {
+  var keep = [], i;
+  for (i = 0; i < (list || []).length; i++) if (list[i] && isToken(list[i].tok)) keep.push(list[i]);
+  if (keep.length > 8) keep = keep.slice(keep.length - 8);
+  PropertiesService.getScriptProperties().setProperty(TV_SESS_PROP, JSON.stringify({ v: 1, list: keep }));
+  return keep;
+}
+function tvSessGet_(tok) {
+  var t = normText(tok).toLowerCase();
+  if (!t) return null;
+  var list = tvSessList_(), i;
+  for (i = 0; i < list.length; i++) if (String(list[i].tok) === t) return list[i];
+  return null;
+}
+function isTvTok_(v) { return !!tvSessGet_(v); }
+
+function tvLoginIssue() {
+  var today = kstToday();
+  if (today !== TV_AUTO_DATE) return { ok: false, error: 'tv_login_closed', date: today };
+  var list = tvSessList_(), i, sess = null;
+  for (i = list.length - 1; i >= 0; i--) { if (list[i].role === TV_ROLE) { sess = list[i]; break; } }
+  if (!sess) {
+    sess = { tok: hexSha_([Utilities.getUuid(), Utilities.getUuid(), String(Date.now()), String(Math.random()), 'hn-puls-tv-readonly'].join('|')),
+      role: TV_ROLE, at: Date.now() };
+    list.push(sess);
+    tvSessSave_(list);
+  }
+  return { ok: true, auth: sess.tok, role: TV_ROLE, isAdmin: false, ro: true, ver: 0, auto: true, date: today };
+}
+
 /* 직원 직책 목록(관리자 제외) — 작업 이력 필터·접속 로그 카드·계정 관리가 함께 쓴다 */
 function roleNames() {
   var list = accountsLoad().list, out = [], i;
@@ -307,6 +403,8 @@ function accountByAuth(tok) {
   var t = normText(tok).toLowerCase(), list = accountsLoad().list, i;
   if (!t) return null;
   for (i = 0; i < list.length; i++) if (list[i].auth === t) return list[i];
+  var tv = tvSessGet_(t);
+  if (tv) return { id: 'tv', role: tv.role || TV_ROLE, hash: '', auth: t, isAdmin: false, ro: true, ver: 0, pwState: '', tv: true };
   return null;
 }
 
@@ -661,7 +759,10 @@ function doGetMain(e) {
   try {
     /* 로그인은 토큰이 아직 없는 상태에서 부르는 유일한 문이다 — 맞으면 그 직책을 돌려준다 */
     if (p.action === 'login') return out(loginRole(p.auth, p.pwdef));
+    if (p.action === 'tv_login') return out(tvLoginIssue());
     if (!authOk(p.auth, p.ver)) return unauthorized();
+    /* TV 자동 로그인 토큰은 TV 가 쓰는 읽기만 — 그 밖의 모든 action(관리자·presence·access·push… )은 거부 */
+    if (TV_ACTIONS.indexOf(String(p.action || '')) < 0 && isTvTok_(p.auth)) return out({ ok: false, error: 'forbidden' });
     if (p.action === 'cal_ensure') {
       if (!adminOk(p.auth, p.ver) && !isServiceTok_(p.auth)) return out({ ok: false, error: 'forbidden' });
       return out(calEnsure({ year: p.year, month: p.month }));
@@ -785,7 +886,7 @@ function doGetMain(e) {
     return out({ ok: true, service: 'haenam-bus dispatch writer', version: VERSION, build: BUILD,
       auth: true, actions: ['login', 'tabs', 'read', 'read_many', 'presence', 'access', 'notice', 'vnotes', 'cal_owners',
         'vehicles', 'cal_ensure', 'admin_logs', 'admin_stats', 'admin_trash', 'admin_search', 'admin_sheets',
-        'admin_devices', 'admin_hidepast', 'admin_past', 'reserve', 'admin_month', 'admin_year', 'vret', 'ride_stats'],
+        'admin_devices', 'admin_hidepast', 'admin_past', 'reserve', 'admin_month', 'admin_year', 'vret', 'ride_stats', 'tv_login'],
       writes: ['dispatch', 'calendar', 'vehicle', 'admin', 'reserve', 'contact', 'self_password', 'veh_return'], log: LOG_TAB });
   } catch (err) {
     return out({ ok: false, error: String(err) });
@@ -1137,6 +1238,8 @@ function doPost(e) {
   try {
     var body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (!authOk(body.auth, body.ver)) return unauthorized();
+    /* TV 자동 로그인 토큰(읽기 전용)은 쓰기·관리·self_password 어디에도 쓸 수 없다 */
+    if (isTvTok_(body.auth)) return out({ ok: false, error: 'forbidden' });
     if (body.secret !== SECRET) return out({ ok: false, error: 'secret' });
     /* 계정 관리는 관리자 토큰만 — 일반 직원·서비스 토큰이면 forbidden */
     if (body.action === 'admin') {
@@ -6346,6 +6449,7 @@ function devPing_(p) {
     if (!id) return false;
     var tok = normText(p.auth);
     var acc = accountByAuth(tok.toLowerCase());
+    if (acc && acc.tv) return false;       /* TV 읽기 전용 세션은 기기 하트비트로 남기지 않는다 */
     var adm = !!(acc && acc.isAdmin) || adminOk(tok, p.ver);
     if (!acc && !adm) return false;
     var role = acc ? normText(acc.role) : ADMIN_ROLE;
@@ -6376,6 +6480,7 @@ function devPing_(p) {
 }
 
 function adminDevices_() {
+  try { pwBackfill_(); } catch (errPB2) {}     /* unknown 비밀번호 상태를 서버 해시로 한 번 대조(v42) */
   var now = Date.now(), out = [], i, k, d;
   var subs = pushLoadSubs_();
   for (i = 0; i < subs.length; i++) {
@@ -6413,6 +6518,8 @@ function doGet(e) {
   try {
     /* 기기 하트비트 — 앱(APK)·웹이 dev 를 실어 보내면 마지막 접속·직책·버전을 남긴다(관리자 「폰별 알림 현황」) */
     try { if (p.dev) devPing_(p); } catch (errDev) { /* 하트비트 실패가 본 요청을 막지 않는다 */ }
+    /* TV 자동 로그인 토큰(읽기 전용)은 push_rules·push_sub·push_unsub·push_added 문도 쓸 수 없다(v42) */
+    if ((p.action === 'push_rules' || p.action === 'push_sub' || p.action === 'push_unsub' || p.action === 'push_added') && isTvTok_(p.auth)) return out({ ok: false, error: 'forbidden' });
     if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver),
       rules: (authOk(p.auth, p.ver) ? pushRulesOut_() : null), rulesAt: Date.now(),
       holidays: (authOk(p.auth, p.ver) ? pushHolidaysOut_() : null) });

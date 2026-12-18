@@ -1027,6 +1027,7 @@ function devPing_(p) {
     if (!id) return false;
     var tok = normText(p.auth);
     var acc = accountByAuth(tok.toLowerCase());
+    if (acc && acc.tv) return false;       /* TV 읽기 전용 세션은 기기 하트비트로 남기지 않는다 */
     var adm = !!(acc && acc.isAdmin) || adminOk(tok, p.ver);
     if (!acc && !adm) return false;
     var role = acc ? normText(acc.role) : ADMIN_ROLE;
@@ -1057,6 +1058,7 @@ function devPing_(p) {
 }
 
 function adminDevices_() {
+  try { pwBackfill_(); } catch (errPB2) {}     /* unknown 비밀번호 상태를 서버 해시로 한 번 대조(v42) */
   var now = Date.now(), out = [], i, k, d;
   var subs = pushLoadSubs_();
   for (i = 0; i < subs.length; i++) {
@@ -1094,6 +1096,8 @@ function doGet(e) {
   try {
     /* 기기 하트비트 — 앱(APK)·웹이 dev 를 실어 보내면 마지막 접속·직책·버전을 남긴다(관리자 「폰별 알림 현황」) */
     try { if (p.dev) devPing_(p); } catch (errDev) { /* 하트비트 실패가 본 요청을 막지 않는다 */ }
+    /* TV 자동 로그인 토큰(읽기 전용)은 push_rules·push_sub·push_unsub·push_added 문도 쓸 수 없다(v42) */
+    if ((p.action === 'push_rules' || p.action === 'push_sub' || p.action === 'push_unsub' || p.action === 'push_added') && isTvTok_(p.auth)) return out({ ok: false, error: 'forbidden' });
     if (p.action === 'push_key') return out({ ok: true, key: pushVapidPub(), veh: pushMe_(p.auth, p.ver), ret: vehReturnMine_(p.auth, p.ver),
       rules: (authOk(p.auth, p.ver) ? pushRulesOut_() : null), rulesAt: Date.now(),
       holidays: (authOk(p.auth, p.ver) ? pushHolidaysOut_() : null) });

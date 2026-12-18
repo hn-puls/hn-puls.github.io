@@ -114,12 +114,13 @@ object Prefs {
         return try { (Build.MODEL ?: "").trim().ifEmpty { "Android" } } catch (e: Exception) { "Android" }
     }
 
-    /** 관리자 「폰별 알림 현황」 하트비트로 함께 보내는 값들 */
+    /** 관리자 「폰별 알림 현황」 하트비트로 함께 보내는 값들 — noti(알림 허용 1/미허용 0)도 함께 보낸다(v42) */
     fun devParams(ctx: Context, appVersion: String): Map<String, String> = mapOf(
         "dev" to deviceId(ctx),
         "devk" to "apk",
         "appv" to appVersion,
-        "devlbl" to deviceLabel()
+        "devlbl" to deviceLabel(),
+        "noti" to (if (notifGranted(ctx)) "1" else "0")
     )
 
     fun netState(p: SharedPreferences): NetWatchRule.State = NetWatchRule.State(
