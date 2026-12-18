@@ -1571,7 +1571,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261218T085703-f1c83f681f';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261218T091038-7d92aeb40b';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -2142,14 +2142,36 @@ function leaveToday() {
 }
 /* 차량 보이는 순서 — 차량 목록(vehicles.v1: 3329 · 5988 · 3439) 순서, 없으면 기본 순서.
    요약 배지도 컬럼과 같은 순서로 놓는다(파서가 번호순으로 정렬해도 화면 자리가 흔들리지 않게). */
+var TV_MAX_COLS = 3;          /* TV 차량 칸은 **최대 3칸** — 예약·전달 칸 폭을 그대로 지킨다(2026-12-18 지시) */
+var TV_DEF_ORDER = ['3329', '5988', '3439'];
+/* 차량 보이는 순서·칸 수.
+   · 차량이 3대 이하면 그대로 3칸(예전과 같다).
+   · 4대 이상이면 **배차가 있는 차량**을 앞에서 3대까지 고르고, 모자란 칸은 기본 3대(3329·5988·3439)로 채운다
+     — 0건 차량(예: 새 차량이 들어와 배차가 없는 3329)을 빼고 실제 배차가 있는 3대만 보여 준다.
+   · 칸 수는 절대 3칸을 넘지 않는다(오른쪽 예약·전달 칸이 좁아져 글씨가 잘리는 일이 없다). */
 function orderVehs(day, vehs) {
-  var order = [], seen = {}, i, no;
-  var nums = [], DEF_ORDER = ['3329', '5988', '3439'];
+  var order = [], seen = {}, i, j, no, runs, cnt;
+  var nums = [], DEF_ORDER = TV_DEF_ORDER;
   for (i = 0; i < (vehs || []).length; i++) nums.push(String(vehs[i].no));
   if (!nums.length) nums = DEF_ORDER.slice();
   for (i = 0; i < nums.length; i++) { no = nums[i]; if (no && !seen[no]) { seen[no] = 1; order.push(no); } }
-  for (i = 0; i < day.vehs.length; i++) { no = String(day.vehs[i]); if (!seen[no]) { seen[no] = 1; order.push(no); } }
-  return order.length ? order : DEF_ORDER.slice();
+  for (i = 0; i < day.vehs.length; i++) { no = String(day.vehs[i]); if (no && !seen[no]) { seen[no] = 1; order.push(no); } }
+  if (!order.length) return DEF_ORDER.slice();
+  if (order.length <= TV_MAX_COLS) return order;
+  var out = [], used = {}, n;
+  for (i = 0; i < order.length && out.length < TV_MAX_COLS; i++) {
+    runs = day.byVeh[order[i]] || [];
+    cnt = 0;
+    for (j = 0; j < runs.length; j++) if (!runs[j].cancel) cnt++;
+    if (!cnt) continue;                       /* 배차 0건 — 이 칸을 비우고 배차 있는 차량을 넣는다 */
+    out.push(order[i]); used[order[i]] = 1;
+  }
+  for (i = 0; i < DEF_ORDER.length && out.length < TV_MAX_COLS; i++) {
+    n = DEF_ORDER[i];
+    if (used[n]) continue;
+    out.push(n); used[n] = 1;
+  }
+  return out.length ? out : DEF_ORDER.slice(0, TV_MAX_COLS);
 }
 function drawSummary() {
   var day = dayRuns(), lv = leaveToday(), out = [], i;
