@@ -3651,6 +3651,10 @@ var PWS = { state: -1, busy: false };    /* 내 비밀번호 상태: 1 초기비
 var PW_SCAN_FROM = 86690000, PW_SCAN_TO = 86699999;   /* 예전 자동 로그인 기기 대조용 초기비번 후보(8669 + 4자리) */
 var PW_SCAN = { busy: false, hash: '' };
 var SHEET_OPEN = false;          /* 바텀시트(모달)가 열려 있는지 */
+/* 뒤로 가기로 시트 닫기 (2026-12-18 지시) — 시트를 열 때마다 history 상태를 한 칸씩 쌓는다.
+   stack: 연 순서대로의 시트 id(맨 뒤가 가장 위 시트) · seq: pushState 토큰 · skip: 직접 닫으며
+   history.go(-N) 로 되돌린 뒤 돌아오는 popstate 를 건너뛰는 수. */
+var SHEET_HIST = { stack: [], seq: 0, skip: 0 };
 /* 시트(모달) id — **한 곳**에만 적는다. 예전에는 closeSheets()·anySheetVisible() 이 각자
    목록을 들고 있어 'ceSheet'(연락처 입력)가 둘 다에서 빠졌고, 저장해도 창이 안 닫히고
    취소·배경 탭도 먹지 않았다(2026-12-15 제보). shell.html 의 <section class="sheet" id="..."> 와
@@ -9121,8 +9125,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 18:03';
-var HN_SW = 'hn-puls-shell-v99';
+var HN_BUILD = '2026-12-18 18:23';
+var HN_SW = 'hn-puls-shell-v100';
 var SND_LIST = [
   { id: 1, name: '맑은 차임' },
   { id: 2, name: '딩동 2음' },
@@ -11760,8 +11764,52 @@ function renderTabs() {
 }
 
 /* ── 시트 열기/닫기 ── */
+/* 시트를 열 때 히스토리 상태를 한 칸 쌓는다 — 이미 열린 시트면 쌓지 않는다(중첩은 쌓은 만큼 뒤로 닫힌다) */
+function sheetHistPush_(id) {
+  if (!id) return;
+  if (indexOf(SHEET_HIST.stack, id) >= 0) return;
+  var h = null;
+  try { h = (typeof window !== 'undefined') ? window.history : null; } catch (e0) { h = null; }
+  if (!h || typeof h.pushState !== 'function') return;
+  try {
+    SHEET_HIST.seq++;
+    h.pushState({ hnSheet: SHEET_HIST.seq, id: id }, '');
+    SHEET_HIST.stack.push(id);
+  } catch (e) {}
+}
+/* 직접 닫았을 때(닫기·저장·배경 탭·Esc) 쌓아 둔 칸만큼 되돌린다 — 그때 오는 popstate 는 sheetHistPop_ 이 건너뛴다 */
+function sheetHistBack_(n) {
+  if (!(n > 0)) return;
+  var h = null;
+  try { h = (typeof window !== 'undefined') ? window.history : null; } catch (e0) { h = null; }
+  if (!h || typeof h.go !== 'function') return;
+  try {
+    SHEET_HIST.skip++;
+    var sk = SHEET_HIST.skip;
+    h.go(-n);
+    /* 혹시 popstate 가 끝내 오지 않아도 다음 진짜 뒤로 가기를 삼키지 않게 시간이 지나면 푼다 */
+    try { setTimeout(function () { if (SHEET_HIST.skip === sk) SHEET_HIST.skip = sk - 1; }, 1500); } catch (eT) {}
+  } catch (e) { if (SHEET_HIST.skip > 0) SHEET_HIST.skip--; }
+}
+/* 폰 뒤로 가기(popstate) — 맨 위 시트 하나만 닫는다. 아래 시트가 남아 있으면 배경·스크롤 잠금은 그대로 */
+function sheetHistPop_() {
+  if (SHEET_HIST.skip > 0) { SHEET_HIST.skip--; return; }   /* 직접 닫으며 우리가 되돌린 칸 */
+  if (!SHEET_HIST.stack.length) return;                     /* 열린 시트 없음 — 원래 하던 대로(앱 종료·이동) */
+  var id = SHEET_HIST.stack.pop();
+  show(byId(id), false);
+  if (SHEET_HIST.stack.length) return;
+  sheetCloseDone_();
+}
+function sheetHistBind_() {
+  try {
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      window.addEventListener('popstate', sheetHistPop_, false);
+    }
+  } catch (e) {}
+}
 function openSheet(id) {
   SHEET_OPEN = true;
+  sheetHistPush_(id);
   var veil = byId('veil');
   show(veil, true);
   if (veil) veil.className = 'veil on';
@@ -11771,7 +11819,8 @@ function openSheet(id) {
   if (id === 'eSheet') setTimeInput(byId('e_time'), EDIT.time);
   try { if (document.body && document.body.style) document.body.style.overflow = 'hidden'; } catch (e) {}
 }
-function closeSheets() {
+/* 시트가 모두 닫힌 뒤 정리 — 열기 전 없던 상태(배경·잠금·편집 표시)를 되돌린다 */
+function sheetCloseDone_() {
   SHEET_OPEN = false;
   var ids = SHEET_IDS, i;
   for (i = 0; i < ids.length; i++) show(byId(ids[i]), false);
@@ -11785,6 +11834,12 @@ function closeSheets() {
   if (wasEditing) { PRES.editing = []; renderPresence(); presenceTick(); }
   if (PENDING_RENDER) { PENDING_RENDER = false; renderAll(); }
   pollSoon();                     /* 시트가 막고 있던 시트 변경을 닫자마자 맞춘다 */
+}
+function closeSheets() {
+  var n = SHEET_HIST.stack.length;
+  SHEET_HIST.stack = [];
+  sheetCloseDone_();
+  if (n > 0) sheetHistBack_(n);
 }
 
 function findRun(key) {
@@ -12879,6 +12934,9 @@ function bindEvents() {
 
   var veil = byId('veil');
   if (veil) veil.addEventListener('click', function () { closeSheets(); }, false);
+
+  /* 폰 뒤로 가기(popstate) — 열린 시트가 있으면 맨 위 시트만 닫는다 (2026-12-18 지시) */
+  sheetHistBind_();
 
   /* 인터넷이 끊기거나 돌아오면 — 끊김 배너를 바로 띄우고, 돌아오면 즉시 다시 읽는다 (v39) */
   try {
