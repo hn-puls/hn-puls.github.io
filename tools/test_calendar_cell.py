@@ -135,7 +135,7 @@ lb = rule('.gd .labs .lb')
 labs = rule('.gd .labs')
 W.check('.lb 는 한 줄 고정(white-space:nowrap)', 'white-space:nowrap' in lb, lb)
 W.check('.lb 는 넘치면 숨긴다(overflow:hidden)', 'overflow:hidden' in lb, lb)
-W.check('.lb 는 넘치면 말줄임(text-overflow:ellipsis) — 아주 좁은 폰 안전장치', 'text-overflow:ellipsis' in lb, lb)
+W.check('.lb 는 CSS 말줄임(ellipsis)을 쓰지 않는다 — 글자 수로 이미 잘랐으므로 clip', 'text-overflow:ellipsis' not in lb and 'text-overflow:clip' in lb, lb)
 W.check('.lb 는 더 이상 두 줄로 꺾지 않는다(keep-all·anywhere 없음)',
         'word-break:keep-all' not in lb and 'overflow-wrap:anywhere' not in lb, lb)
 W.check('.labs 는 세로로 쌓는 상자다', 'flex-direction:column' in labs, labs)
@@ -153,10 +153,10 @@ def rem(decl):
 W.check('작게 모드 글자 크기가 따로 있다', rem(sm_fs) is not None, sm_fs)
 W.check('중간 모드 글자 크기가 따로 있다', rem(md_fs) is not None, md_fs)
 W.check('크게 모드 글자 크기가 따로 있다', rem(lg_fs) is not None, lg_fs)
-# 한 줄 글자 수(8·6·5)가 360px 폰 칸(안쪽 41.6·40.2·37.4px)에 들어가는 크기인지
+# 한 줄 글자 수(8·7·5)가 360px 폰 칸(안쪽 41.6·40.2·37.4px)에 들어가는 크기인지
 # 글자당 폭은 Pretendard 실측 ≈ 글자크기 × 0.91 (한글 + letter-spacing -0.03em)
 CAL_ADV = 0.91
-for mode, fs_decl, chars, inner in (('sm', sm_fs, 8, 41.64), ('md', md_fs, 6, 40.16), ('lg', lg_fs, 5, 37.44)):
+for mode, fs_decl, chars, inner in (('sm', sm_fs, 8, 41.64), ('md', md_fs, 7, 40.16), ('lg', lg_fs, 5, 37.44)):
     root_px = {'sm': 14, 'md': 16, 'lg': 19}[mode]
     px = rem(fs_decl) * root_px
     W.check('%s 모드 %d자가 360px 칸 한 줄에 들어간다(글자 %.2fpx · 폭 %.1f ≤ %.1f)' % (
@@ -166,8 +166,8 @@ W.check('좁은 폰(≤340px)용으로 한 단계 더 줄인다',
 W.check('좁은 폰 보정은 8자(작게 모드)까지 들어간다',
         rem(media_rule(340, 'html[data-fs="sm"] .gd .labs')) * 14 * CAL_ADV * 8 <= 35.64,
         rem(media_rule(340, 'html[data-fs="sm"] .gd .labs')))
-W.check('좁은 폰 보정은 6자(중간 모드)까지 들어간다',
-        rem(media_rule(340, 'html[data-fs="md"] .gd .labs')) * 16 * CAL_ADV * 6 <= 34.16,
+W.check('좁은 폰 보정은 7자(중간 모드)까지 들어간다',
+        rem(media_rule(340, 'html[data-fs="md"] .gd .labs')) * 16 * CAL_ADV * 7 <= 34.16,
         rem(media_rule(340, 'html[data-fs="md"] .gd .labs')))
 W.check('좁은 폰 보정은 5자(크게 모드)까지 들어간다',
         rem(media_rule(340, 'html[data-fs="lg"] .gd .labs')) * 19 * CAL_ADV * 5 <= 32.44,
@@ -178,23 +178,25 @@ W.check('.gd 에서 아래로 밀어 붙이지 않는다(margin-top:auto 없음)
 W.check('.gd 는 칸 밖으로 넘치지 않는다(min-width:0)', 'min-width:0' in gd, gd)
 W.check('7열은 minmax(0,1fr) 로 칸 폭을 넘지 않는다', 'minmax(0,1fr)' in rule('.grid7'), rule('.grid7'))
 
-# ── 2) 글자 수 제한 — 모드별 8 · 6 · 5 ────────────────────────
-W.check('소스에 모드별 글자 수표가 있다(8·6·5)',
-        re.search(r'CAL_LAB_CHARS\s*=\s*\{\s*sm:\s*8,\s*md:\s*6,\s*lg:\s*5\s*\}', SRC) is not None, '')
-long_text = '체육회 송년의 밤 행사'
-for fs, n, want in (('sm', 8, '체육회 송년의…'), ('md', 6, '체육회 송…'), ('lg', 5, '체육회…')):
+# ── 2) 글자 수 제한 — 모드별 8 · 7 · 5, 말줄임표 없음 ───────────
+W.check('소스에 모드별 글자 수표가 있다(8·7·5)',
+        re.search(r'CAL_LAB_CHARS\s*=\s*\{\s*sm:\s*8,\s*md:\s*7,\s*lg:\s*5\s*\}', SRC) is not None, '')
+long_text = '체육회송년의밤행사'
+for fs, n, want in (('sm', 8, '체육회송년의밤행'), ('md', 7, '체육회송년의밤'), ('lg', 5, '체육회송년')):
     got = cut(long_text, fs)
-    W.check('%s 모드 — 최대 %d자로 자른다(%s)' % (fs, n, got), got == want and len(got) <= n, got)
+    W.check('%s 모드 — 최대 %d자로 말줄임표 없이 자른다(%s)' % (fs, n, got), got == want and len(got) <= n and '…' not in got, got)
 short_text = '송년회'          # 3자 — 자를 필요 없음
 W.check('짧은 글은 그대로 둔다(말줄임 없음)', cut(short_text, 'md') == short_text, cut(short_text, 'md'))
-W.check('딱 맞는 길이도 그대로 둔다(6자)', cut('체육회송년회', 'md') == '체육회송년회', cut('체육회송년회', 'md'))
-W.check('이모지도 한 글자로 센다', len(cut('🎄🎄🎄🎄🎄🎄🎄', 'md')) == 6, cut('🎄🎄🎄🎄🎄🎄🎄', 'md'))
+W.check('딱 맞는 길이도 그대로 둔다(7자)', cut('체육회송년의밤', 'md') == '체육회송년의밤', cut('체육회송년의밤', 'md'))
+W.check('이모지도 한 글자로 센다', len(cut('🎄🎄🎄🎄🎄🎄🎄🎄', 'md')) == 7, cut('🎄🎄🎄🎄🎄🎄🎄🎄', 'md'))
 W.check('앞뒤 공백·줄바꿈은 정리한다', cut('  송년회\n  ', 'md') == '송년회', cut('  송년회\n  ', 'md'))
-W.check('자를 때 낱말 사이 공백이 … 앞에 남지 않는다', cut('관광협회 출장', 'md') == '관광협회…', cut('관광협회 출장', 'md'))
+W.check('자를 때 끝에 남는 공백은 뺀다(말줄임표 없음)', cut('해남군청 앞 청소', 'md') == '해남군청 앞', cut('해남군청 앞 청소', 'md'))
+W.check('칸 글 어디에도 말줄임표(…)를 붙이지 않는다',
+        all('…' not in cut(t, f) for t in (long_text, '광주전대병원환자', '체육회 송년의 밤 행사') for f in ('sm', 'md', 'lg')), '')
 
 # ── 3) 칸 — 최대 3건 + 외 N건, 모드별로 잘린 글 ───────────────
 days3 = {'17': ['3329 박대리 연차', '체육회 송년의 밤', '관광협회 출장']}
-for fs, n in (('sm', 8), ('md', 6), ('lg', 5)):
+for fs, n in (('sm', 8), ('md', 7), ('lg', 5)):
     html = render({'17': days3['17']}, fs=fs)
     c17 = cell_of(html, 17)
     texts = re.findall(r'class="lb[^"]*">([^<]*)<', c17)
@@ -222,7 +224,7 @@ W.check('공휴일 줄은 헤더(.hd) 클래스를 쓰지 않는다 — 앱 헤�
         'lb hd' not in c25 and '.gd .labs .lb.hd{' not in CSS and '.gd .labs .lb.hol{' in CSS, '')
 W.check('공휴일 이름도 5자로 자른다(크게 모드)', '>기독탄신일<' in c25, c25)
 html = render({'25': []}, holidays={'2026-12-25': '현충일 기념식 및 추모'}, fs='lg')
-W.check('긴 공휴일 이름도 5자 이하로 줄인다', '>현충일…<' in html, html[html.find('class="lb hol"') - 40:])
+W.check('긴 공휴일 이름도 5자 이하로 자른다(말줄임표 없음)', '>현충일 기<' in html and '>현충일…<' not in html, html[html.find('class="lb hol"') - 40:])
 W.check('공휴일 칸은 빨간 숫자 클래스를 유지한다', 'hday' in c25, c25)
 
 # ── 5) 하루 6건 — 시트 그리드에서 6건을 모두 읽는다 ──────────────
@@ -332,9 +334,9 @@ c11 = cell_of(html, 11, '2027-01')
 W.check('일정 3 + 장거리 3 = 6건이면 3줄 + 외 3건',
         lb_texts(c11) == ['연차', '행사', '출장', '외 3건'], lb_texts(c11))
 
-# 글씨 크기 모드별 1줄 글자 수 제한(작게 8 · 중간 6 · 크게 5)이 장거리 예약에도 적용된다
+# 글씨 크기 모드별 1줄 글자 수 제한(작게 8 · 중간 7 · 크게 5)이 장거리 예약에도 적용된다
 long_name = '광주전대병원환자'
-for fs, n, want in (('sm', 8, '광주전대병원환자'), ('md', 6, '광주전대병…'), ('lg', 5, '광주전대…')):
+for fs, n, want in (('sm', 8, '광주전대병원환자'), ('md', 7, '광주전대병원환'), ('lg', 5, '광주전대병')):
     html = render({'20': []}, reserves=[resv('2027-01-20', long_name)], fs=fs, year=2027, month=1)
     c20 = cell_of(html, 20, '2027-01')
     t = lb_texts(c20)
@@ -354,5 +356,51 @@ W.check('장거리 예약 줄은 일정·연차 목록에 섞이지 않는다', 
 # 이름이 빈 줄은 라벨을 만들지 않는다
 html = render({'20': []}, reserves=[resv('2027-01-20', '  ', '09:00')], year=2027, month=1)
 W.check('이름 없는 장거리 줄은 빈 라벨을 만들지 않는다', 'class="labs"' not in cell_of(html, 20, '2027-01'), cell_of(html, 20, '2027-01'))
+
+# ── 12) 달력 칸 표시 순서 — ① 연차(lv) → ② 회사일정 → ③ 장거리 예약(rv) ──
+# 시트에 회사일정이 연차보다 먼저 적혀 있어도 연차가 맨 위, 장거리 예약은 맨 아래
+html = render({'18': ['체육회 송년의 밤', '박대리 연차']}, reserves=[resv('2026-12-18', '김석', '09:00')])
+c18p = cell_of(html, 18)
+t18p = lb_texts(c18p)
+W.check('시트에 회사일정이 먼저여도 연차 → 회사일정 → 장거리 예약 순서',
+        t18p == ['박대리 연차', '체육회 송년의', '김석'], t18p)
+W.check('순서대로 색 클래스도 lv → ev → rv',
+        c18p.find('class="lb lv">박대리 연차<') >= 0 and
+        c18p.find('class="lb lv">') < c18p.find('class="lb ev">') < c18p.find('class="lb rv">'), c18p)
+
+# 일반 회사일정·출장·행사 같은 묶음 안에서는 시트에 적힌 차례대로
+html = render({'18': ['노래교실', '관광협회 출장', '행사 준비', '박대리 연차']}, reserves=[resv('2026-12-18', '양기호', '08:30')])
+c18q = cell_of(html, 18)
+W.check('연차 → 회사일정(시트 차례) → 장거리, 3줄 넘으면 우선순위대로 앞 3줄 + 외 N건',
+        lb_texts(c18q) == ['박대리 연차', '노래교실', '관광협회 출장', '외 2건'], lb_texts(c18q))
+W.check('3줄 제한에 밀린 장거리 예약은 칸에 넣지 않는다', '양기호' not in c18q and '행사 준비' not in c18q, c18q)
+W.check('순서를 바꿔도 점 표시는 그대로(연차 점 lv · 장거리 점 rv)',
+        '<i class="lv"></i>' in c18q and '<i class="rv"></i>' in c18q, c18q)
+
+# 연차·회사일정·장거리 예약이 모두 있고 자리가 있으면 그대로 세 줄
+html = render({'18': ['노래교실', '박대리 연차']}, reserves=[resv('2026-12-18', '김석', '09:00')])
+W.check('세 종류가 다 있으면 연차 → 일반 일정 → 장거리 순',
+        lb_texts(cell_of(html, 18)) == ['박대리 연차', '노래교실', '김석'], lb_texts(cell_of(html, 18)))
+
+# 공휴일 이름은 그대로 첫 줄 — 그 뒤에도 연차가 회사일정보다 먼저, 장거리는 맨 뒤
+html = render({'25': ['체육회 송년의 밤', '박대리 연차']}, holidays={'2026-12-25': '크리스마스'},
+              reserves=[resv('2026-12-25', '김석', '09:00')])
+c25p = cell_of(html, 25)
+W.check('공휴일 첫 줄 유지 + 그 뒤 연차 → 회사일정 → 장거리 순서',
+        lb_texts(c25p) == ['크리스마스', '박대리 연차', '체육회 송년의', '김석'], lb_texts(c25p))
+
+# 글씨 크기 모드(작게·중간·크게)에서도 우선순위 유지, 각 줄은 모드별 글자 수 이하
+for fs, n, sched_want in (('sm', 8, '체육회송년의밤행'), ('md', 7, '체육회송년의밤'), ('lg', 5, '체육회송년')):
+    html = render({'18': ['체육회송년의밤행사', '박대리 연차']}, fs=fs,
+                  reserves=[resv('2026-12-18', '김석', '09:00')])
+    tt = lb_texts(cell_of(html, 18))
+    W.check('%s 모드 — 연차 → 회사일정 → 장거리 순서 유지 · %d자 이하' % (fs, n),
+            tt == [('박대리 연' if fs == 'lg' else '박대리 연차'), sched_want, '김석'] and all(len(x) <= n for x in tt), tt)
+
+# 2027년 1월 11일 — 시트에 행사가 연차보다 먼저 적혀 있어도 연차 → 행사 → 장거리(시간순)
+html = render({'11': ['행사', '박대리 연차']}, reserves=jan_res11, year=2027, month=1)
+c11p = cell_of(html, 11, '2027-01')
+W.check('11일 — 연차 → 행사 → 장거리 시간순(양기호 → 홍영묘)',
+        lb_texts(c11p) == ['박대리 연차', '행사', '양기호', '외 1건'], lb_texts(c11p))
 
 sys.exit(W.report())

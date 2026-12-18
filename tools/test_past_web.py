@@ -200,6 +200,28 @@ def main():
     W.check('앱 — 머리 글이 요일 무관 전체', '요일 무관 전체' in h6, h6[:300])
     W.check('앱 — 다른 요일 줄도 왕복 1줄', h6.count('<li class="fxr') == 2 and '10:00, 15:40' in h6, h6)
 
+    # ── ⑦ 요일 태그 항상 표시 — 오늘 요일 줄도 시트에 적힌 태그를 맨 앞에 ──
+    W.check('앱 — 오늘 요일(금) 줄 앞에도 요일 태그 (월,금)',
+            '<li class="fxr done"><span class="fxd">(월,금)</span><span class="ftm">10:00, 15:40</span>' in h6, h6)
+    W.check('앱 — 오늘 요일 줄에 배차됨 배지도 그대로',
+            '<li class="fxr done">' in h6 and '<span class="fdn">배차됨</span>' in h6, h6)
+    # (매일) 도 시트에 적힌 그대로 — 오늘 요일(금)이라도 맨 앞에 표시
+    w.set("""M.byId['2026-12-18'].fixed = ['(매일) 박찬영 오후 13:05 복지관 - 집'];
+      M.byId['2026-12-18'].vehicles = [{no:'3439', runs:[]}];""")
+    fx7 = w.val('fixedTodayList("2026-12-18")')
+    W.check('앱 — (매일) 줄은 금요일에도 today=true · dayTag=(매일)',
+            fx7 and fx7[0]['today'] is True and fx7[0]['dayTag'] == '(매일)', fx7)
+    h7 = w.html('fixedListHtml("2026-12-18")')
+    W.check('앱 — 오늘 요일(금)인 (매일) 줄 앞에도 태그 (매일)',
+            '<li class="fxr"><span class="fxd">(매일)</span><span class="ftm">13:05</span>' in h7, h7)
+    # 시트 줄 앞에 공백이 있어도 태그를 읽는다
+    w.set("M.byId['2026-12-18'].fixed = ['  (월,금) 박일수 10시,15:40 화산 월호-우리병원'];")
+    fx8 = w.val('fixedTodayList("2026-12-18")')
+    W.check('앱 — 앞 공백이 있어도 dayTag (월,금)', fx8 and fx8[0]['dayTag'] == '(월,금)', fx8)
+    h8 = w.html('fixedListHtml("2026-12-18")')
+    W.check('앱 — 앞 공백 줄도 태그 (월,금) 맨 앞 표시',
+            '<li class="fxr"><span class="fxd">(월,금)</span>' in h8, h8)
+
     return W.report()
 
 

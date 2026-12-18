@@ -48,6 +48,10 @@ def main():
     W.check('TV 화면 — 시간이 「10:00, 15:40」 한 칸', 'class="rtm">10:00, 15:40<' in h, h)
     W.check('TV 화면 — 방향 반전 줄(우리병원 - 화산)이 없다', '우리병원 - 화산' not in h, h)
     W.check('TV 화면 — 배차됨 표시', '배차됨' in h and '1/2' not in h, h)
+    W.check('TV 화면 — 오늘 요일(금) 줄 앞에도 요일 태그 (금,월) 를 맨 앞 칸에',
+            '<span class="rd">(금,월)</span><span class="rtm">10:00, 15:40</span>' in h, h)
+    W.check('TV 화면 — 배차됨은 구간 오른쪽 배지(b-done)로 그대로',
+            '<i class="b-done">배차됨</i>' in h, h)
 
     # ── ② 내부 판정은 두 건 그대로 ──────────────────────────
     W.check('내부 — fixedRunDone 10:00 참', w.val('fixedRunDone(__D1,"박일수","10:00")') is True)
@@ -64,6 +68,8 @@ def main():
             and fx2[0]['part'] is True, fx2)
     h2 = w.html('reserveHtml(reserveModel(__D2))')
     W.check('한 시각만 — 「1/2」 표시', 'b-pre">1/2<' in h2, h2)
+    W.check('한 시각만 — 오늘 요일 줄에도 요일 태그 (금,월) 맨 앞',
+            '<span class="rd">(금,월)</span>' in h2, h2)
     W.check('내부 — fixedMissing 이 15:40 한 건', w.val('fixedMissing(__D2, 5)') == [
         {'name': '박일수', 'time': '15:40', 'route': '우리병원 - 화산 월호', 'raw': FIXED_LINE}],
         w.val('fixedMissing(__D2, 5)'))
@@ -74,12 +80,28 @@ def main():
     W.check('다른 요일 — today=false, 배차됨 아님', fx3 and fx3[0]['today'] is False and fx3[0]['done'] is False, fx3)
     W.check('다른 요일 — 요일 태그 (금,월)', fx3 and fx3[0]['dayTag'] == '(금,월)', fx3 and fx3[0].get('dayTag'))
     W.check('다른 요일 — 화면 왼쪽 칸에 요일 태그', '(금,월)' in w.html('reserveHtml(reserveModel(__D3))'), w.html('reserveHtml(reserveModel(__D3))')[:300])
+    W.check('다른 요일 — 요일 태그가 맨 앞 칸에 그대로',
+            '<span class="rd">(금,월)</span><span class="rtm">10:00, 15:40</span>' in w.html('reserveHtml(reserveModel(__D3))'),
+            w.html('reserveHtml(reserveModel(__D3))'))
+
+    # ── ④b 오늘 요일 (매일) 줄도 태그를 그대로 보여 준다 · 앞 공백 허용 ──
+    w.set('var __D5 = %s;' % json.dumps(day(both=False, one=True, extra_fixed=['(매일) 박찬영 오후 13:05 복지관 - 집']), ensure_ascii=False))
+    fx5 = w.val('reserveModel(__D5)')['fixed']
+    daily = [x for x in fx5 if x['name'] == '박찬영']
+    W.check('TV (매일) 줄 — 금요일에 today=true · dayTag=(매일)',
+            daily and daily[0]['today'] is True and daily[0]['dayTag'] == '(매일)', daily)
+    h5 = w.html('reserveHtml(reserveModel(__D5))')
+    W.check('TV (매일) 줄 화면 — 태그 (매일) 맨 앞 칸',
+            '<span class="rd">(매일)</span><span class="rtm">13:05</span>' in h5, h5)
 
     # ── ⑤ 여러 줄이면 줄 수만큼 ─────────────────────────────
     w.set('var __D4 = %s;' % json.dumps(day(extra_fixed=['(금) 이성근 9시 해남-화산']), ensure_ascii=False))
     fx4 = w.val('reserveModel(__D4)')['fixed']
     W.check('고정 운행 2줄이면 2항목', len(fx4) == 2, fx4)
     W.check('한 시각짜리는 times 하나', fx4 and fx4[1]['times'] == ['09:00'], fx4 and fx4[1].get('times'))
+    h4 = w.html('reserveHtml(reserveModel(__D4))')
+    W.check('TV 2줄 모두 요일 태그를 앞 칸에 (금,월)·(금)',
+            '<span class="rd">(금,월)</span>' in h4 and '<span class="rd">(금)</span>' in h4, h4)
 
     return W.report()
 
