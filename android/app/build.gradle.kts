@@ -50,16 +50,20 @@ android {
     flavorDimensions += "edition"
     productFlavors {
         // 일반용 — 이미 깔린 앱(io.github.hn_puls.twa)을 덮어쓰는 업데이트. 배포 파일 이름 app.apk
+        // ADMIN_EDITION=false — 알림을 허용하지 않으면 앱을 쓸 수 없다(관리자 예외 아님, v2.1.14)
         create("standard") {
             dimension = "edition"
             applicationId = "io.github.hn_puls.twa"
             resValue("string", "app_name", "hn-puls")
+            buildConfigField("boolean", "ADMIN_EDITION", "false")
         }
         // 관리자용 — 같은 폰에 나란히 설치되는 별도 앱. 배포 파일 이름 admin.apk
+        // ADMIN_EDITION=true — 알림 허용을 강제하지 않는 관리자 예외(알림이 꺼져 있어도 그대로 쓴다, v2.1.14)
         create("admin") {
             dimension = "edition"
             applicationId = "io.github.hn_puls.admin"
             resValue("string", "app_name", "hn-puls 관리자")
+            buildConfigField("boolean", "ADMIN_EDITION", "true")
         }
     }
 

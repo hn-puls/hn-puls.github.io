@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -189,15 +190,22 @@ object Prefs {
         e.apply()
     }
 
-    /** 앱 알림 상태: granted / denied / default */
+    /** 앱 알림 상태: granted / denied / default
+     *  v2.1.14 — Android 12 이하(알림 런타임 권한이 없는 기기)도 NotificationManagerCompat 으로
+     *  알림 꺼짐 여부를 같은 기준으로 본다(알림 허용 관문 NotifGateRule 이 이 값을 쓴다). */
     fun notifStatus(ctx: Context): String {
         val p = get(ctx)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             return if (p.getBoolean(KEY_PERM_DENIED, false)) "denied" else "default"
         }
+        val enabled = try {
+            NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+        } catch (e: Exception) {
+            ctx.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() ?: true
+        }
+        if (!enabled) return "denied"
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return "granted"
-        if (!nm.areNotificationsEnabled()) return "denied"
         val ch = nm.getNotificationChannel(Notifier.CH_DISPATCH)
         if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) return "denied"
         return "granted"

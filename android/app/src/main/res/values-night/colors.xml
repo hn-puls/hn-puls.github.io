@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bg">#0F1216</color>
+
+    <!-- v2.1.14 알림 허용 관문 화면 (어두운 테마) -->
+    <color name="gate_title">#F3F4F6</color>
+    <color name="gate_msg">#CBD5E1</color>
+    <color name="gate_hint">#94A3B8</color>
+    <color name="gate_deny_bg">#27303B</color>
+    <color name="gate_deny_t">#E5E7EB</color>
 </resources>

@@ -1,13 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.swiperefreshlayout.widget.SwipeRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/swipe"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg">
 
-    <WebView
-        android:id="@+id/web"
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipe"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/bg" />
-</androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+        android:background="@color/bg">
+
+        <WebView
+            android:id="@+id/web"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/bg" />
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+    <!-- v2.1.14 — 알림이 허용되지 않았으면(관리자 제외) 앱 화면을 가리고 「알림 허용하겠습니다」를 보여 준다.
+         허용 안 함·뒤로 가기 → 앱 종료(finishAffinity) -->
+    <LinearLayout
+        android:id="@+id/notifGate"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="28dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/gate_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="알림 허용이 필요합니다"
+            android:textColor="@color/gate_title"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/gate_msg"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.25"
+            android:text="배차 알림을 받으려면 알림 허용이 필요합니다.\n알림을 허용해야 앱을 사용할 수 있습니다."
+            android:textColor="@color/gate_msg"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/gate_allow"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginTop="28dp"
+            android:backgroundTint="@color/brand"
+            android:text="알림 허용하겠습니다"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/gate_deny"
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="@color/gate_deny_bg"
+            android:text="허용 안 함 (앱 종료)"
+            android:textColor="@color/gate_deny_t"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/gate_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:gravity="center"
+            android:text="이전에 알림을 거부해 시스템 창이 열리지 않으면\n폰 설정의 알림 화면으로 이동합니다."
+            android:textColor="@color/gate_hint"
+            android:textSize="13sp" />
+    </LinearLayout>
+</FrameLayout>

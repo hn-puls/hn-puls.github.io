@@ -76,7 +76,12 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
                담아 둔 규칙은 그대로 두고 다음 감시에서 서버 것과 맞춘다 — 관리자가 차를
                새로 넣었거나 번호를 바꿨으면 앱을 다시 깔지 않아도 열자마자 반영된다. */
             if (a.isNotEmpty()) Prefs.markRulesDue(p)
-            act.runOnUiThread { act.ensureServiceState(true) }
+            /* v2.1.14 — 로그인·로그아웃·직책 변경 직후 알림 허용 관문을 다시 본다.
+               관리자에서 직원으로 바뀌었는데 알림이 꺼져 있으면 바로 「알림 허용하겠습니다」 화면으로 막는다. */
+            act.runOnUiThread {
+                act.refreshNotifGate()
+                act.ensureServiceState(true)
+            }
         } catch (e: Exception) {}
     }
 

@@ -1,3 +1,31 @@
+## v97 (2026-12-18 17:20) — **Android 앱 알림 허용 관문 — 「허용 안 함」이면 앱 종료 · 다시 열면 「알림 허용하겠습니다」 · 관리자(관리자용 APK·직책 관리자) 예외** (앱 소스 `v2.1.14` · versionCode 18 그대로 · 웹·서버·TV 변경 없음 · APK 빌드는 지니 쪽)
+
+사용자 직접 지시: "앱설치후 알림허용 표시되는데 허용안함 누르면 앱꺼지게하고 다시 앱실행시 알림허용하겠습니다 표시 나오게해" + "알림허용 안하면 앱사용 못하게해 / 관리자 빼고".
+
+### 1) 순수 판단 규칙 — `android/.../NotifGateRule.kt` 신규
+- `isAdminExempt(adminEdition, role)` — **관리자용 APK 이거나 저장된 직책이 `관리자`** 이면 관리자 예외(같은 폰에서 직책이 바뀌어도 매번 다시 판단).
+- `mustGate(adminEdition, role, notifGranted)` — 관리자가 아니고 알림이 허용되지 않았으면 참(안내 화면·앱 종료).
+- `canAskSystem(sdkInt, deniedBefore, canShowRationale)` — Android 13(API 33)+ 에서 첫 요청이거나, 거부 이력이 있어도 OS 가 다시 물을 수 있으면 시스템 창. Android 12 이하이거나 영구 거부(`deniedBefore && !canShowRationale`)면 설정 화면.
+- `nextStep(...)` → `ASK_SYSTEM`(POST_NOTIFICATIONS 시스템 창) 또는 `OPEN_SETTINGS`(앱 알림 설정 화면 — OS 권한은 있는데 알림·채널이 꺼진 경우 포함).
+- `resultAction(adminEdition, role, granted)` → 비관리자가 거부하면 `EXIT_APP`, 허용했거나 관리자면 `USE_APP`.
+
+### 2) `MainActivity.kt` — 안내 화면·앱 종료·설정 이동
+- `activity_main.xml` 루트를 `FrameLayout` 으로 바꾸고 `notifGate` 안내 화면을 WebView(`swipe`/`web`) 위에 겹쳤다 — 문구 「배차 알림을 받으려면 알림 허용이 필요합니다」 · 버튼 **「알림 허용하겠습니다」**(`gate_allow`) · **「허용 안 함 (앱 종료)」**(`gate_deny`). 기본 숨김, 색은 `values`/`values-night` 양쪽.
+- `refreshNotifGate()` — `NotifGateRule.mustGate(BuildConfig.ADMIN_EDITION, role, Prefs.notifGranted(this))` 로 `notifGate` 표시/숨김. **onCreate**(앱 실행)·**onResume**(폰 설정에서 돌아왔을 때)·**NativeBridge.syncAuth**(로그인·로그아웃·직책 변경)에서 부른다.
+- 첫 실행: onCreate 에서 안내 화면을 먼저 띄우고 기존처럼 700ms 뒤 `requestNotifPermission()` 로 시스템 권한 창을 한 번 띄운다. **거부(허용 안 함) → `finishAffinity()` 로 앱 종료**(`KEY_PERM_DENIED=true` 기록, 짧은 토스트).
+- 다시 실행하면 알림이 아직 미허용이므로 안내 화면이 뜨고 「알림 허용하겠습니다」를 누르면 `NotifGateRule.nextStep` 으로: 시스템 창을 띄울 수 있으면 `requestPermissions(POST_NOTIFICATIONS)`, OS 가 창을 막았으면(영구 거부) `Settings.ACTION_APP_NOTIFICATION_SETTINGS`(`EXTRA_APP_PACKAGE`)로 이동 → 설정에서 돌아온 onResume 에서 허용됐으면 통과, 아니면 안내 화면 유지.
+- Android 12 이하(API < 33): `Prefs.notifStatus` 가 `NotificationManagerCompat.from(ctx).areNotificationsEnabled()` 로 알림 꺼짐을 보고 안내 화면 → 「알림 허용하겠습니다」 → 앱 알림 설정 화면. 채널(`CH_DISPATCH`) importance NONE 도 denied.
+- 안내 화면에서 뒤로 가기 → `finishAffinity()`(WebView 뒤로 가기보다 먼저). `permInFlight` 로 권한 창 중복 요청 방지.
+- **관리자 예외**: `build.gradle.kts` 갈래에 `buildConfigField("boolean", "ADMIN_EDITION", ...)` — `standard=false`, `admin=true`. 관리자용 APK(`ADMIN_EDITION=true`)이거나 Prefs 직책이 `관리자` 면 안내 화면을 띄우지 않고, 권한을 거부해도 종료하지 않는다(기존처럼 첫 실행에 한 번 묻기만 함). 직책이 `관리자`→직원으로 바뀌거나 로그아웃하면 syncAuth 직후 관문이 다시 걸리고, 직원 로그인 뒤 알림이 꺼져 있으면 onResume 마다 막는다.
+- 웹 쪽 `#permask` 팝업은 네이티브 앱에서 이미 열리지 않는다(`permAskable()` 의 `isNativeApp()` 가드) — 손대지 않았다.
+
+### 3) 시험
+- Kotlin 단위 시험 `NotifGateRuleTest.kt` 신규 6개 — 관리자용 APK 예외 · 직책 `관리자` 예외(공백 포함) · 직원 직책/직책 없음 관문 · 시스템 창 가능 조건(API 33+ 첫 요청/재요청/영구 거부, API 32 이하) · nextStep · 거부 → EXIT_APP(관리자 예외). JDK17 + kotlinc 2.0.21 실제 컴파일·실행 **50/50 통과**(기존 44 + 신규 6).
+- `MainActivity.kt`·`NativeBridge.kt`·`Prefs.kt`·`NotifGateRule.kt` 도 kotlinc + 안드로이드 스텁으로 컴파일 확인(오류 0).
+- `tools/test_notif_gate.py` 신규 **83항목** — 규칙·단위시험·MainActivity 연결(finishAffinity·onResume·onCreate 순서)·관리자 갈래 buildConfigField·레이아웃/문구/색(밤·낮)·NativeBridge syncAuth·NotificationManagerCompat·웹 팝업 비겹침.
+- 전체 Python 시험 21개 스위트 **1295항목 통과 / 실패 0** (`test_notifier_icon.py` 336→341 — 새 Kotlin 2파일 tree-sitter 문법·R id 3개 포함).
+- **남은 것**: APK(v2.1.14 / versionCode 18) 빌드는 지니 쪽(`gradle publishApks`). 실기기 확인은 빌드 뒤(설치 → 권한 창 「허용 안 함」 → 종료 → 재실행 「알림 허용하겠습니다」 → 허용/설정 이동, 관리자용 APK 는 막히지 않음).
+
 ## v96 (2026-12-18 17:06) — **관리자 모드에서 「배차 알림 켜기」 단추 숨김** (커밋 `2723acf` · 웹 sw v92→v93 · 화면 2026-12-18 17:05 · Apps Script·TV 변경 없음)
 
 사용자 직접 지시: "관리자 모드애 알림켜기 버툰 없애라".

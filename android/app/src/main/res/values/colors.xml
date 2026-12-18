@@ -2,4 +2,11 @@
 <resources>
     <color name="bg">#F4F5F7</color>
     <color name="brand">#1E63D6</color>
+
+    <!-- v2.1.14 알림 허용 관문 화면 -->
+    <color name="gate_title">#111827</color>
+    <color name="gate_msg">#4B5563</color>
+    <color name="gate_hint">#6B7280</color>
+    <color name="gate_deny_bg">#E5E7EB</color>
+    <color name="gate_deny_t">#374151</color>
 </resources>

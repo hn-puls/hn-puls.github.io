@@ -33,6 +33,8 @@ class MainActivity : Activity() {
     private lateinit var webView: WebView
     private lateinit var swipe: SwipeRefreshLayout
     private lateinit var bridge: NativeBridge
+    private lateinit var gate: View          // v2.1.14 — 알림 허용 전 앱 화면을 가리는 안내 화면
+    private var permInFlight = false         // 시스템 알림 권한 창이 떠 있는 동안 중복 요청 방지
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,6 +45,9 @@ class MainActivity : Activity() {
 
         webView = findViewById(R.id.web)
         swipe = findViewById(R.id.swipe)
+        gate = findViewById(R.id.notifGate)
+        findViewById<View>(R.id.gate_allow).setOnClickListener { requestNotifPermission() }
+        findViewById<View>(R.id.gate_deny).setOnClickListener { exitByNotifDenied() }
 
         setupWebView()
 
@@ -56,6 +61,10 @@ class MainActivity : Activity() {
 
         val restored = if (savedInstanceState != null) webView.restoreState(savedInstanceState) else null
         if (restored == null) webView.loadUrl(HOME_URL)
+
+        // v2.1.14 — 알림이 허용되지 않았으면(관리자 제외) 앱 화면을 안내 화면으로 가린다.
+        // 다시 실행했을 때 「알림 허용하겠습니다」가 보이는 자리다.
+        refreshNotifGate()
 
         // 안드로이드 13+ 첫 실행이면 알림 권한 시스템 창을 한 번 띄운다
         if (Build.VERSION.SDK_INT >= 33 && !Prefs.notifGranted(this)) {
@@ -183,51 +192,95 @@ class MainActivity : Activity() {
         }
     }
 
-    /** 안드로이드 13+ 알림 권한 요청 — 이미 거절해 창이 안 뜨면 앱 알림 설정 화면으로 보낸다 */
+    /**
+     * 🔔 알림 권한 관문을 지금 상태에 맞춘다 (v2.1.14)
+     *  - 관리자(관리자용 APK `BuildConfig.ADMIN_EDITION` 또는 저장된 직책 '관리자')가 아니고
+     *    알림이 허용되지 않았으면 앱 화면(WebView) 위에 「알림 허용하겠습니다」 안내 화면을 띄운다.
+     *  - 허용됐거나 관리자면 안내 화면을 걷는다.
+     *  - 앱을 열 때(onCreate)·되돌아올 때(onResume)·직책이 바뀔 때(NativeBridge.syncAuth) 불린다.
+     */
+    fun refreshNotifGate() {
+        if (!::gate.isInitialized) return
+        val p = Prefs.get(this)
+        val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
+        val need = NotifGateRule.mustGate(BuildConfig.ADMIN_EDITION, role, Prefs.notifGranted(this))
+        gate.visibility = if (need) View.VISIBLE else View.GONE
+    }
+
+    /** 알림을 허용하지 않아 앱을 닫는다 — 「허용 안 함」·뒤로 가기·시스템 창 거부 */
+    private fun exitByNotifDenied() {
+        try {
+            Toast.makeText(this, "알림을 허용해야 앱을 사용할 수 있습니다", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {}
+        finishAffinity()
+    }
+
+    /**
+     * 🔔 알림 허용 요청 (v2.1.14)
+     *  - 이미 허용됨 → 알림을 켠 상태로 맞추고 끝.
+     *  - Android 13+ 이고 시스템 창을 띄울 수 있으면 POST_NOTIFICATIONS 권한 창을 띄운다.
+     *  - Android 12 이하이거나, 이전 거부로 OS 가 창을 막았거나(영구 거부),
+     *    OS 권한은 있는데 알림·채널이 꺼져 있으면 앱 알림 설정 화면으로 보낸다.
+     */
     fun requestNotifPermission() {
         try {
-            if (Build.VERSION.SDK_INT < 33) {
-                val nm = getSystemService(NotificationManager::class.java)
-                if (nm != null && nm.areNotificationsEnabled()) {
-                    deliverPermission("granted")
-                    ensureServiceState()
-                } else {
-                    openNotificationSettings()
-                    deliverPermission("denied")
-                }
-                return
-            }
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED) {
-                Prefs.get(this).edit().putBoolean(Prefs.KEY_PERM_DENIED, false).apply()
-                if (Prefs.notifStatus(this) == "granted") {
-                    deliverPermission("granted")
-                    ensureServiceState()
-                } else {
-                    // 시스템 권한은 있으나 앱 알림 자체가 꺼진 경우 — 앱 알림 설정 화면으로
-                    openNotificationSettings()
-                    deliverPermission("denied")
-                }
-                return
-            }
             val p = Prefs.get(this)
-            if (p.getBoolean(Prefs.KEY_PERM_DENIED, false) &&
-                !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+            val permissionGranted = Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (permissionGranted && Prefs.notifGranted(this)) {
+                // 이미 알림이 켜져 있다
+                if (Build.VERSION.SDK_INT >= 33) p.edit().putBoolean(Prefs.KEY_PERM_DENIED, false).apply()
+                refreshNotifGate()
+                deliverPermission("granted")
+                ensureServiceState(true)
+                return
+            }
+            val canShowRationale = Build.VERSION.SDK_INT >= 33 &&
+                shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            val step = NotifGateRule.nextStep(
+                Build.VERSION.SDK_INT,
+                p.getBoolean(Prefs.KEY_PERM_DENIED, false),
+                canShowRationale,
+                permissionGranted
+            )
+            if (step == NotifGateRule.Step.ASK_SYSTEM) {
+                if (permInFlight) return
+                permInFlight = true
+                p.edit().putBoolean(Prefs.KEY_PERM_ASKED, true).apply()
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+            } else {
+                // OS 권한은 있으나 알림이 꺼졌거나(안드로이드 12 이하 포함), 거부 이력으로 시스템 창이 막혀 있다
+                if (Build.VERSION.SDK_INT >= 33 && permissionGranted) {
+                    p.edit().putBoolean(Prefs.KEY_PERM_DENIED, false).apply()
+                }
                 openNotificationSettings()
                 deliverPermission("denied")
-                return
             }
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
-        } catch (e: Exception) {}
+        } catch (e: Exception) {
+            permInFlight = false
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_NOTIF) return
+        permInFlight = false
         val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
-        Prefs.get(this).edit().putBoolean(Prefs.KEY_PERM_DENIED, !granted).apply()
+        val p = Prefs.get(this)
+        p.edit()
+            .putBoolean(Prefs.KEY_PERM_ASKED, true)
+            .putBoolean(Prefs.KEY_PERM_DENIED, !granted)
+            .apply()
+        val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
         deliverPermission(if (granted) "granted" else "denied")
-        ensureServiceState()
+        /* v2.1.14 — 비관리자가 「허용 안 함」을 누르면 앱을 완전히 닫는다. 관리자는 그대로 쓴다 */
+        if (NotifGateRule.resultAction(BuildConfig.ADMIN_EDITION, role, granted) == NotifGateRule.Result.EXIT_APP) {
+            exitByNotifDenied()
+            return
+        }
+        refreshNotifGate()
+        ensureServiceState(true)
     }
 
     private fun deliverPermission(status: String) {
@@ -265,6 +318,8 @@ class MainActivity : Activity() {
         super.onResume()
         /* v2.1.13 — 앱이 화면에 보이면(포그라운드) 절전 시간이라도 감시 서비스를 즉시 깨운다 */
         DispatchMonitorService.appForeground = true
+        /* v2.1.14 — 폰 설정에서 알림을 켜고 돌아왔는지 다시 본다 */
+        refreshNotifGate()
         ensureServiceState(true)
         try { webView.evaluateJavascript("window.HnNativeSync && window.HnNativeSync();", null) } catch (e: Exception) {}
     }
@@ -287,6 +342,11 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        /* v2.1.14 — 안내 화면에서는 뒤로 가기도 앱 종료(알림을 허용해야 앱을 쓸 수 있다) */
+        if (::gate.isInitialized && gate.visibility == View.VISIBLE) {
+            finishAffinity()
+            return
+        }
         if (::webView.isInitialized && webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
 
