@@ -81,7 +81,7 @@ def main():
     # ── 1. 정적 검사 ──────────────────────────────────────────────────────
     sheet_ids = st(mk(), 'return SHEET_IDS.slice();')
     html_ids = re.findall(r'<section class="sheet" id="([A-Za-z0-9_]+)"', html)
-    check('HTML 의 시트 섹션 = SHEET_IDS (15개)', sorted(html_ids) == sorted(sheet_ids) and len(sheet_ids) == 15,
+    check('HTML 의 시트 섹션 = SHEET_IDS (17개)', sorted(html_ids) == sorted(sheet_ids) and len(sheet_ids) == 17,
           [len(html_ids), html_ids])
     op = src[src.find('function openSheet(id)'):src.find('function openSheet(id)') + 250]
     check('openSheet 가 히스토리 칸을 쌓는다(sheetHistPush_)', 'sheetHistPush_(id)' in op, op[:160])
@@ -278,9 +278,9 @@ def main():
     w = mk()
     swjs = open(os.path.join(ROOT, 'sw.js'), encoding='utf-8').read()
     bjson = json.load(open(os.path.join(ROOT, 'build.json'), encoding='utf-8'))
-    check('sw v100 · HN_SW · build.json 이 같다',
-          st(w, 'return HN_SW;') == 'hn-puls-shell-v101' and "var CACHE = 'hn-puls-shell-v101';" in swjs
-          and bjson.get('sw') == 'hn-puls-shell-v101' and bjson.get('build') == st(w, 'return HN_BUILD;'), bjson)
+    check('sw v102 · HN_SW · build.json 이 같다',
+          st(w, 'return HN_SW;') == 'hn-puls-shell-v102' and "var CACHE = 'hn-puls-shell-v102';" in swjs
+          and bjson.get('sw') == 'hn-puls-shell-v102' and bjson.get('build') == st(w, 'return HN_BUILD;'), bjson)
 
     return W.report()
 

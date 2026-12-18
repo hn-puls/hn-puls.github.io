@@ -55,6 +55,10 @@ object Prefs {
     const val KEY_MORNING_PDATE = "morning_pdate"      // 예약된 다음 알람 날짜(YYYY-MM-DD)
     const val KEY_MORNING_PMIN = "morning_pmin"        // 예약된 다음 알람 시각(분) — 380=06:20 · 440=07:20
     const val KEY_MORNING_PREASON = "morning_preason"  // 예약 사유 문구
+    /** v2.1.16 — 기상 알람음 번호: 0 = 폰 기본 알람음, 1~30 = 알림음 목록(웹 ds.morning.snd.v1) */
+    const val KEY_MORNING_SND = "morning_snd"
+    /** 지금 울리는 기상 알람이 10초 테스트인가 — 알림·전체화면 문구에 쓴다 */
+    const val KEY_MORNING_TEST = "morning_test"
     /** 기상 알람 자료를 새로 계산하는 간격 — 15분 */
     const val MORNING_EVERY_MS = 15 * 60 * 1000L
 
@@ -118,6 +122,10 @@ object Prefs {
 
     // ── ⏰ 3329 기상 알람 자료 (v2.1.15) ────────────────────────────────────
     fun morningOn(ctx: Context): Boolean = get(ctx).getBoolean(KEY_MORNING_ON, true)
+
+    /** 기상 알람음 0~30 — 0 은 폰 기본 알람음, 저장 전(기본)에도 0 (v2.1.16) */
+    fun morningSoundId(ctx: Context): Int =
+        MorningAlarmRule.soundIdOf(get(ctx).getInt(KEY_MORNING_SND, 0))
 
     /** 배차·연차 자료를 다시 계산해야 하는가 — 15분이 지났거나, 아직 한 번도 못 했거나, 시계가 거꾸로 갔거나 */
     fun morningDue(p: SharedPreferences, nowMs: Long = System.currentTimeMillis()): Boolean {

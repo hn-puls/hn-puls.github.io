@@ -118,6 +118,30 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         } catch (e: Exception) {}
     }
 
+    /** ⏰ 기상 알람음 동기화 (v2.1.16) — 웹 ds.morning.snd.v1 → Prefs.KEY_MORNING_SND
+     *  0 = 폰 기본 알람음 · 1~30 = 알림음 목록(10 진동만, 21~30 내장 mp3). */
+    @JavascriptInterface
+    fun syncMorningSound(sndId: String?) {
+        try {
+            val s = sndId?.trim()?.toIntOrNull()?.let { MorningAlarmRule.soundIdOf(it) } ?: 0
+            Prefs.get(act).edit().putInt(Prefs.KEY_MORNING_SND, s).apply()
+        } catch (e: Exception) {}
+    }
+
+    /** ⏰ 기상 알람 「10초 뒤 테스트」 (v2.1.16) — 지금부터 delaySec 초 뒤 실제 기상 알람과 똑같이 울린다.
+     *  · soundId 도 함께 저장해 테스트가 지금 고른 알람음으로 울리게 한다.
+     *  · 정규 예약과 다른 요청코드(REQ_TEST)로 예약해 정규 알람을 덮어쓰지 않는다.
+     *  · 정확 알람 권한이 없으면 MorningAlarmManager 가 안전하게 폴백한다. */
+    @JavascriptInterface
+    fun testMorningAlarm(delaySec: Int, soundId: Int) {
+        try {
+            Prefs.get(act).edit().putInt(Prefs.KEY_MORNING_SND, MorningAlarmRule.soundIdOf(soundId)).apply()
+            val sec = MorningAlarmRule.testDelaySec(delaySec)
+            val ctx = act.applicationContext
+            act.runOnUiThread { MorningAlarmManager.scheduleTest(ctx, sec) }
+        } catch (e: Exception) {}
+    }
+
     /** 내가 방금 누른 복귀 차량 — 이 기기 백그라운드 감시가 그 차 알림을 2분 건너뛴다 */
     @JavascriptInterface
     fun noteReturnTap(veh: String?) {

@@ -32,13 +32,15 @@ class MorningAlarmActivity : Activity() {
         setContentView(R.layout.activity_morning)
         val p = Prefs.get(this)
         val min = p.getInt(Prefs.KEY_MORNING_PMIN, -1)
+        val isTest = p.getBoolean(Prefs.KEY_MORNING_TEST, false)
         val now = ZonedDateTime.now(Prefs.KST)
-        val time = if (min >= 0) MorningAlarmRule.hhmm(min)
-        else (if (now.hour < 10) "0" else "") + now.hour + ":" + (if (now.minute < 10) "0" else "") + now.minute
+        val nowHm = (if (now.hour < 10) "0" else "") + now.hour + ":" + (if (now.minute < 10) "0" else "") + now.minute
+        val time = if (isTest) nowHm else if (min >= 0) MorningAlarmRule.hhmm(min) else nowHm
         findViewById<TextView>(R.id.morningTime).text = time
         val reason = p.getString(Prefs.KEY_MORNING_PREASON, "").orEmpty()
         findViewById<TextView>(R.id.morningReason).text =
-            "3329 박대리 기상 알람" + (if (reason.isNotEmpty()) " · " + reason else "")
+            if (isTest) "3329 박대리 기상 알람 · 10초 테스트"
+            else "3329 박대리 기상 알람" + (if (reason.isNotEmpty()) " · " + reason else "")
         findViewById<View>(R.id.morningDismiss).setOnClickListener {
             MorningAlarmService.dismiss(this)
             finish()

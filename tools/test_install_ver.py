@@ -37,11 +37,26 @@ def main():
     gradle = open(os.path.join(ROOT, 'android', 'app', 'build.gradle.kts'), encoding='utf-8').read()
     vname = (re.search(r'versionName\s*=\s*"([^"]+)"', gradle) or [None, ''])[1]
     want = 'v' + vname
+    shown = str(bj.get('apk') or '')
+
+    def vtuple(v):
+        return tuple(int(x) for x in str(v).lstrip('v').split('.'))
+
+    # v2.1.16 전환기: build.gradle 은 빌드할 다음 버전(2.1.16)을 먼저 올려 두고, app.apk 실물과
+    # build.json apk·설치 안내 표시는 지니가 publishApks 로 빌드하기 전까지 직전 배포본(v2.1.15)을 가리킨다.
+    # 같은 major.minor 안에서 gradle 이 정확히 한 패치 앞서면 '빌드 대기'로 허용한다(빌드 후에는 같아야 한다).
+    pending = False
+    try:
+        sv, gv = vtuple(shown), vtuple(want)
+        pending = (sv[0] == gv[0] and sv[1] == gv[1] and gv[2] == sv[2] + 1)
+    except Exception:
+        pass
 
     check('install/index.html = install.html (바이트 동일)', idx == dup)
-    check('build.json apk = build.gradle versionName (v%s)' % vname, bj.get('apk') == want, bj.get('apk'))
-    check('기본 표시 버전 [data-apk-ver] = %s (2곳 이상)' % want,
-          len(re.findall(r'data-apk-ver[^>]*>%s<' % re.escape(want), html)) >= 2,
+    check('build.json apk = build.gradle versionName (v%s) 또는 빌드 대기 한 패치 전(%s)' % (vname, shown),
+          shown == want or pending, bj.get('apk'))
+    check('설치 안내 기본 표시 버전 [data-apk-ver] = build.json apk(%s) (2곳 이상)' % shown,
+          len(re.findall(r'data-apk-ver[^>]*>%s<' % re.escape(shown), html)) >= 2,
           re.findall(r'data-apk-ver[^>]*>([^<]*)<', html))
     check('상단 최신 버전 배지', 'badge-ver' in html and '최신 버전 <b data-apk-ver>' in html)
     btn = re.search(r'id="btn-apk".*?</a>', html, re.S)

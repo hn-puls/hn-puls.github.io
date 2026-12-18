@@ -144,7 +144,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v45-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v46-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 초기 비번은 86690000~86699999(8669+숫자 4자리) 뿐이다(v43: 접두만 보지 않는다). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
@@ -7220,6 +7220,86 @@ function marketProbe() {
   return out;
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   📉 증시 현황 조회 (?action=market, v46, 2026-12-18) — 대리 앱 「📉 증시」 확인창용
+   ───────────────────────────────────────────────────────────────────────────
+   · 코스피(^KS11)·코스닥(^KQ11)·S&P500(^GSPC)·나스닥(^IXIC) 현재 지수·전일 대비 등락률.
+   · 기존 mktFetchQuote_ (Yahoo 일봉 1개월) 를 그대로 재사용한다.
+   · 90초 캐시(스크립트 속성 mkt.quote.v1) — 여러 기기·잦은 열기가 Yahoo 를 반복 호출하지 않는다.
+     fresh=1(새로고침)이면 캐시를 건너뛰지만, 방금(10초 안) 읽은 값이 있으면 그것을 그대로 준다.
+   · 대리 직책 계정만 응답한다(다른 직책은 forbidden, 토큰 없음은 unauthorized).
+   · 일부 지수 조회가 실패하면 직전 캐시 값(stale)으로 채우고, 없으면 그 지수만 ok:false.
+   ═══════════════════════════════════════════════════════════════════════════ */
+var MKT_QUOTE_PROP = 'mkt.quote.v1';
+var MKT_QUOTE_TTL_MS = 90 * 1000;        /* 캐시 90초(1~2분 권장) */
+var MKT_QUOTE_MIN_FRESH_MS = 10 * 1000;  /* 새로고침도 10초 안에는 Yahoo 재호출 안 함 */
+
+/* 요청 토큰의 직책(계정이 아니면 '' — 서비스 토큰 등) */
+function marketRoleOf_(tok) {
+  var a = null;
+  try { a = accountByAuth(normText(tok).toLowerCase()); } catch (e) { a = null; }
+  return a ? normText(a.role) : '';
+}
+
+function marketQuoteBuild_(now, prevMap) {
+  var indices = [], i, x, q, p, list = MKT_KR_INDICES.concat(MKT_US_INDICES);
+  for (i = 0; i < list.length; i++) {
+    x = list[i];
+    q = mktFetchQuote_(x.sym);
+    if (q && q.ok) {
+      indices.push({ key: x.key, name: x.name, sym: x.sym, ok: true, price: q.price, prevClose: q.prevClose,
+        pct: q.pctR, level: mktLevel_(q.pct), sessionDay: q.sessionDay, err: '' });
+    } else {
+      p = prevMap ? prevMap[x.key] : null;      /* 실패한 지수는 직전에 읽은 값으로 대신(있으면) */
+      if (p && p.ok) {
+        indices.push({ key: x.key, name: x.name, sym: x.sym, ok: true, price: p.price, prevClose: p.prevClose,
+          pct: p.pct, level: p.level || 0, sessionDay: p.sessionDay || '', err: (q && q.err) || 'stale', stale: true });
+      } else {
+        indices.push({ key: x.key, name: x.name, sym: x.sym, ok: false, price: null, prevClose: null,
+          pct: null, level: 0, sessionDay: '', err: (q && q.err) || 'fail' });
+      }
+    }
+  }
+  var live = 0;
+  for (i = 0; i < indices.length; i++) if (indices[i].ok && !indices[i].stale) live++;
+  return { ok: true, at: now, atIso: mktIsoStamp_(now), indices: indices, liveCount: live };
+}
+
+function marketQuote_(p) {
+  var now = Date.now();
+  var c = null;
+  try { c = pushGetObj_(MKT_QUOTE_PROP, null); } catch (e0) { c = null; }
+  var age = (c && c.at) ? (now - Number(c.at)) : -1;
+  var fresh = !!(p && (p.fresh === '1' || p.fresh === 1 || p.fresh === true));
+  var cacheOk = !!(c && c.ok && c.indices && age >= 0 && age < MKT_QUOTE_TTL_MS);
+  /* 캐시가 살아 있고, 새로고침이 아니거나 방금(10초 안) 읽은 값이면 Yahoo 를 다시 치지 않는다 */
+  if (cacheOk && (!fresh || age < MKT_QUOTE_MIN_FRESH_MS)) {
+    return { ok: true, at: c.at, atIso: c.atIso || mktIsoStamp_(c.at), cached: true, ttlMs: MKT_QUOTE_TTL_MS,
+      indices: c.indices, liveCount: Number(c.liveCount) || 0 };
+  }
+  var prevMap = {};
+  if (c && c.indices) {
+    for (var i = 0; i < c.indices.length; i++) {
+      if (c.indices[i] && c.indices[i].ok) prevMap[c.indices[i].key] = c.indices[i];
+    }
+  }
+  var out = marketQuoteBuild_(now, prevMap);
+  try {
+    if (out.liveCount > 0) {
+      pushSetObj_(MKT_QUOTE_PROP, { v: 1, ok: true, at: out.at, atIso: out.atIso, indices: out.indices, liveCount: out.liveCount });
+    }
+  } catch (e1) {}
+  out.cached = false; out.ttlMs = MKT_QUOTE_TTL_MS;
+  return out;
+}
+
+/* 편집기에서 한 번 실행하는 증시 현황 API 시험 — ?action=market 응답을 그대로 돌려준다 */
+function marketApiProbe() {
+  var r = marketQuote_({ fresh: '1' });
+  Logger.log(JSON.stringify(r));
+  return r;
+}
+
 /* 폰 알림(Web Push) 요청의 문 — Code.gs 의 doGet 은 doGetMain 으로 이름만 바꾸었고,
    이 함수가 push 요청만 먼저 받아 처리한 뒤 나머지는 doGetMain 으로 넘긴다. */
 function doGet(e) {
@@ -7268,6 +7348,13 @@ function doGet(e) {
       /* v44 — 증시 하락 알림 상태(관리자만) */
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
       return out(marketDiag_());
+    }
+    if (p.action === 'market') {
+      /* v46 — 대리 앱 「📉 증시」 확인창: 코스피·코스닥·S&P500·나스닥 현재 지수·등락률(대리 직책만) */
+      if (!authOk(p.auth, p.ver)) return unauthorized();
+      var mktRole = marketRoleOf_(p.auth);
+      if (mktRole && !mktRoleOk_(mktRole)) return out({ ok: false, error: 'forbidden' });
+      return out(marketQuote_(p));
     }
   } catch (err) {
     return out({ ok: false, error: String(err) });

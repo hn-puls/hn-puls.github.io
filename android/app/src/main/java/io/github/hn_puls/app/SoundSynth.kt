@@ -299,6 +299,68 @@ object SoundSynth {
         playPcm(ctx, samples, durMs)
     }
 
+    /** v2.1.16 — 기상 알람용 반복 재생기. stop() 을 부를 때까지 같은 소리를 끝없이 되풀이한다. */
+    class PcmLoop internal constructor(private val track: AudioTrack?) {
+        @Volatile private var stopped = false
+        val isStopped: Boolean get() = stopped
+        internal fun markStopped() { stopped = true }
+        fun stop() {
+            stopped = true
+            try { track?.pause() } catch (e: Exception) {}
+            try { track?.flush() } catch (e: Exception) {}
+            try { track?.stop() } catch (e: Exception) {}
+            try { track?.release() } catch (e: Exception) {}
+        }
+    }
+
+    /** PCM 을 알람 스트림(기본 USAGE_ALARM)으로 반복 재생한다 — 3329 기상 알람(1~9·11~20번)용 (v2.1.16)
+     *  · SoundAlert 와 똑같은 합성 음원(SoundSynth.render)을 쓰되 스트림만 USAGE_ALARM 이다.
+     *  · 「알람 해제」를 누를 때까지(최대 60분) 끊이지 않게 이어서 울린다. */
+    fun playLoop(ctx: Context, samples: ShortArray, usage: Int = AudioAttributes.USAGE_ALARM): PcmLoop? {
+        if (samples.isEmpty()) return null
+        val track = try {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(usage)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val minBuf = try {
+                AudioTrack.getMinBufferSize(SR, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            } catch (e0: Exception) { 4096 }
+            val fmt = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(SR)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(fmt)
+                .setBufferSizeInBytes(max(minBuf, 8192))
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        } catch (e: Exception) { null } ?: return null
+        val loop = PcmLoop(track)
+        try { track.play() } catch (e: Exception) { loop.stop(); return null }
+        try {
+            Thread {
+                try {
+                    var off = 0
+                    while (!loop.isStopped) {
+                        val chunk = minOf(4096, samples.size - off)
+                        val n = track.write(samples, off, chunk)
+                        if (n <= 0) break
+                        off += n
+                        if (off >= samples.size) off = 0
+                    }
+                } catch (e: Exception) {
+                    // 해제·중지로 끊기면 조용히 빠져나온다
+                } finally {
+                    loop.markStopped()
+                }
+            }.apply { name = "hn-puls-alarm-sound"; isDaemon = true }.start()
+        } catch (e: Exception) { loop.stop(); return null }
+        return loop
+    }
+
     /** PCM 을 그대로 재생(음성 알림의 선행 차임도 이 길로 낸다) */
     fun playPcm(ctx: Context, samples: ShortArray, durMs: Int) {
         if (samples.isEmpty()) return

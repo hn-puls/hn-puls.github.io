@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""⏰ 3329 박대리 기상 알람 · 08:00 증시 알림 · v2.1.15 시험
+"""⏰ 3329 박대리 기상 알람 · 08:00 증시 알림 · v2.1.16 시험
 
     python3 tools/test_morning_alarm.py
 
   · 웹(index.html) 규칙 — morningRuleFor / morningPlanFor / morningPreview / morningNextAlarm
   · 설정 시트 「3329 기상 알람」 줄은 role === '대리' 에게만 보이고 다른 직책에서는 숨는다
   · NativeBridge.syncMorningAlarm 동기화(켜짐/꺼짐 · 다음 알람 날짜·시각·사유)
-  · Android(v2.1.15) 정적 검증 — MorningAlarmRule.kt · MorningAlarmService.kt · AlarmManager 예약 ·
-    Notifier 증시 전용 제목(📉 증시 하락) · 08:00~08:10 절전 예외 · 매니페스트 · 버전
+  · v2.1.16 — 기상 알람음 선택(ds.morning.snd.v1 · #set_morning_snd_sel) · syncMorningSound ·
+    「10초 뒤 테스트」 버튼(#set_morning_test) · HnNative.testMorningAlarm(10, sndId)
+  · Android(v2.1.16) 정적 검증 — MorningAlarmRule.kt · MorningAlarmService.kt · AlarmManager 예약 ·
+    scheduleTest · soundId 0~30 재생 · Notifier 증시 전용 제목(📉 증시 하락) · 08:00~08:10 절전 예외 · 매니페스트 · 버전
   · 미리듣기 진동(HnNative.vibratePattern) · 직원 개인 복귀 버튼 크기 · 상단 접속자 칩 컴팩트
 """
 import json
@@ -116,7 +118,10 @@ na = w.val("morningNextAlarm()")
 check("월 06:19 이면 오늘 07:20 예정", na["date"] == "2026-12-21" and na["time"] == "07:20", na)
 
 # ── 2. 설정 줄 — role === '대리' 에게만 ─────────────────────────────────────
-check("HTML 에 3329 기상 알람 줄이 있고 기본 hidden", 'id="set_morning"' in SRC_HTML and re.search(r'<div class="setrow" id="set_morning" hidden>', SRC_HTML) is not None)
+check("HTML 에 3329 기상 알람 줄이 있고 기본 hidden", 'id="set_morning"' in SRC_HTML and re.search(r'<div id="set_morning" hidden>', SRC_HTML) is not None)
+check("v2.1.16 — 설정 줄에 알람음 선택(#set_morning_snd_sel) + 10초 뒤 테스트 버튼(#set_morning_test)",
+      'id="set_morning_snd_sel"' in SRC_HTML and 'id="set_morning_test"' in SRC_HTML and
+      'data-act="morningtest">10초 뒤 테스트</button>' in SRC_HTML)
 i_snd = SRC_HTML.find('id="set_vret_snd"')
 i_mor = SRC_HTML.find('id="set_morning"')
 i_vdiag = SRC_HTML.find('id="set_vdiag"')
@@ -140,6 +145,59 @@ check("토글 끄기 — 저장 '0' · 버튼 '꺼짐' · 미리보기에 다음
       and "켜면" in w.val("byId('set_morning_st').textContent"), w.val("byId('set_morning_st').textContent"))
 w.set("morningNotiSet(true);")
 check("토글 켜기 — 저장 '1' · 버튼 '켜짐'", w.val("localStorage.getItem('ds.morning.on.v1')") == "1" and w.val("byId('set_morning_btn').textContent") == "켜짐")
+
+# ── 2b. v2.1.16 — 기상 알람음 선택 · 10초 뒤 테스트 ───────────────────────
+w.login("대리")
+w.set("window.HnNative = undefined; localStorage.removeItem('ds.morning.snd.v1'); morningSync();")
+check("기상 알람음 기본값 0(폰 기본 알람음)", w.val("morningSndId()") == 0)
+opts = w.html("morningSndOptsHtml_()")
+check("알람음 목록 — 0. 폰 기본 알람음 + SND_LIST 1~30 모두(31개)",
+      opts.count('<option') == 31 and '<option value="0">0. 폰 기본 알람음</option>' in opts
+      and '<option value="30">30. 깊은 벨 하모니 (3초)</option>' in opts, opts[:160])
+check("설정 select 가 채워지고 값이 0", 'option value="0"' in w.html("byId('set_morning_snd_sel').innerHTML")
+      and w.val("byId('set_morning_snd_sel').value") == '0')
+w.set("morningSndSet(22);")
+check("morningSndSet(22) — 저장 '22' · morningSndId 22 · 안내 문구",
+      w.val("localStorage.getItem('ds.morning.snd.v1')") == '22' and w.val("morningSndId()") == 22
+      and '3초' in w.val("byId('set_morning_snd_st').textContent"), w.val("byId('set_morning_snd_st').textContent"))
+w.set("morningSndSet('99');")
+check("범위 밖 알람음(99) → 0(폰 기본) 으로 되돌린다", w.val("morningSndId()") == 0 and w.val("localStorage.getItem('ds.morning.snd.v1')") == '0')
+w.set("morningSndSet(7);")
+check("'7. 짧은 비프' 선택", w.val("morningSndId()") == 7 and w.val("byId('set_morning_snd_sel').value") == '7')
+# 앱 native testMorningAlarm(10, sndId) + 안내 문구
+w.set("""
+window.__tma = [];
+window.HnNative = {
+  isNativeApp: function () { return true; },
+  appVersion: function () { return '2.1.16'; },
+  playPreview: function (id) { window.__pre = String(id); },
+  vibratePattern: function (p) {},
+  syncMorningAlarm: function (on, date, time, reason) { window.__mor.push([on, date, time, reason]); },
+  syncMorningSound: function (s) { window.__msnd = String(s); },
+  testMorningAlarm: function (d, s) { window.__tma.push([d, s]); }
+};
+window.__mor = [];
+morningSync();
+""")
+check("hnNativeMorningSync 가 syncMorningSound('7') 도 넘긴다", w.val("window.__msnd") == '7', w.val("window.__msnd"))
+w.set("morningTestTap();")
+check("10초 뒤 테스트 — HnNative.testMorningAlarm(10, 7) 호출", w.val("window.__tma") == [[10, 7]], w.val("window.__tma"))
+check("안내 문구 — '10초 뒤에 기상 알람이 울립니다'",
+      '10초 뒤에 기상 알람이 울립니다' in w.val("byId('set_morning_test_st').textContent")
+      and '10초 뒤에 기상 알람이 울립니다' in w.val("byId('ms_test_st').textContent")
+      and '10초 뒤에 기상 알람이 울립니다' in w.val("byId('toast').textContent"))
+# 웹 브라우저 — 미리듣기 + 안내(오류 없이)
+w.set("window.HnNative = undefined; window.__pre = ''; morningSndSet(0); morningTestTap();")
+check("웹 브라우저 — 선택한 소리 미리듣기 경로 + 같은 안내 문구",
+      '10초 뒤에 기상 알람이 울립니다' in w.val("byId('set_morning_test_st').textContent") and
+      '웹' in w.val("byId('set_morning_test_st').textContent"))
+w.set("morningSndSet(0);")
+# ⏰ 알람 시트 — 설정 줄과 같은 값으로 채워진다
+w.set("morningSndSet(12); morningSync();")
+check("⏰ 알람 시트(#morningSheet) — 알람음 select · 10초 테스트 · 켜짐 버튼",
+      'id="morningSheet"' in SRC_HTML and 'id="ms_snd_sel"' in SRC_HTML and 'id="ms_test"' in SRC_HTML
+      and w.val("byId('ms_snd_sel').value") == '12' and w.val("byId('ms_on').textContent") == '켜짐')
+w.set("morningSndSet(0);")
 
 # ── 3. NativeBridge.syncMorningAlarm 동기화 ────────────────────────────────
 w.set("""
@@ -263,7 +321,34 @@ lay = read(os.path.join(AND, "src", "main", "res", "layout", "activity_morning.x
 check("activity_morning.xml — 시각·사유·알람 해제 버튼", "morningTime" in lay and "morningReason" in lay and "morningDismiss" in lay and "알람 해제" in lay)
 
 gradle = read(os.path.join(AND, "build.gradle.kts"))
-check("build.gradle.kts — versionName 2.1.15 · versionCode 19", 'versionName = "2.1.15"' in gradle and "versionCode = 19" in gradle)
+check("build.gradle.kts — versionName 2.1.16 · versionCode 20", 'versionName = "2.1.16"' in gradle and "versionCode = 20" in gradle)
+# v2.1.16 — 기상 알람음 선택 · 10초 뒤 테스트 (Android 정적 검증)
+prefs16 = read(os.path.join(PKG, "Prefs.kt"))
+check("Prefs.kt — KEY_MORNING_SND · morningSoundId(0~30)", 'KEY_MORNING_SND' in prefs16 and 'fun morningSoundId' in prefs16 and 'MorningAlarmRule.soundIdOf' in prefs16)
+nb16 = read(os.path.join(PKG, "NativeBridge.kt"))
+check("NativeBridge.kt — @JavascriptInterface syncMorningSound · testMorningAlarm(delaySec: Int, soundId: Int)",
+      'fun syncMorningSound(' in nb16 and 'fun testMorningAlarm(delaySec: Int, soundId: Int)' in nb16 and 'scheduleTest(ctx, sec)' in nb16)
+mgr16 = read(os.path.join(PKG, "MorningAlarmManager.kt"))
+check("MorningAlarmManager.kt — scheduleTest · ACTION_TEST · 요청코드 분리(REQ_TEST)",
+      'fun scheduleTest(' in mgr16 and 'ACTION_TEST' in mgr16 and 'const val REQ_TEST' in mgr16 and 'testPending(ctx)' in mgr16)
+check("MorningAlarmManager.kt — scheduleTest 도 setExactAndAllowWhileIdle / setAndAllowWhileIdle 폴백을 쓴다",
+      'arm(ctx, atMs, pi, show)' in mgr16 and 'setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)' in mgr16)
+svc16 = read(os.path.join(PKG, "MorningAlarmService.kt"))
+check("MorningAlarmService.kt — 선택한 기상 알람음(Prefs.morningSoundId) · SoundSynth.playLoop · R.raw.v21~v30 · TYPE_NOTIFICATION 폴백",
+      'Prefs.morningSoundId(this)' in svc16 and 'SoundSynth.playLoop(this, samples, AudioAttributes.USAGE_ALARM)' in svc16
+      and 'R.raw.v21' in svc16 and 'R.raw.v30' in svc16 and 'RingtoneManager.TYPE_NOTIFICATION' in svc16)
+check("MorningAlarmService.kt — 선택 알람음 1~30 반복 재생 · 10 진동만 · 테스트(EXTRA_TEST) 표시",
+      'startChosenSound(snd)' in svc16 and 'if (snd == 10)' in svc16 and 'EXTRA_TEST' in svc16 and 'Prefs.KEY_MORNING_TEST' in svc16)
+ss16 = read(os.path.join(PKG, "SoundSynth.kt"))
+check("SoundSynth.kt — 알람 스트림 반복 재생 playLoop · PcmLoop.stop()",
+      'fun playLoop(' in ss16 and 'class PcmLoop' in ss16 and 'USAGE_ALARM' in ss16 and 'fun stop()' in ss16)
+rec16 = read(os.path.join(PKG, "MorningAlarmReceiver.kt"))
+check("MorningAlarmReceiver.kt — ACTION_TEST 는 설정과 무관하게 테스트 알람 시작(정규 재예약 없음)",
+      'ACTION_TEST' in rec16 and 'MorningAlarmService.start(context, isTest)' in rec16 and 'if (!isTest)' in rec16)
+notif16 = read(os.path.join(PKG, "Notifier.kt"))
+check("Notifier.kt — 테스트 기상 알람 문구(Prefs.KEY_MORNING_TEST)", 'KEY_MORNING_TEST' in notif16 and '기상 알람 테스트' in notif16)
+rule16 = read(os.path.join(PKG, "MorningAlarmRule.kt"))
+check("MorningAlarmRule.kt — soundIdOf(0~30) · testDelaySec(기본 10초)", 'fun soundIdOf' in rule16 and 'fun testDelaySec' in rule16)
 test_kt = read(os.path.join(AND, "src", "test", "java", "io", "github", "hn_puls", "app", "MorningAlarmRuleTest.kt"))
 check("MorningAlarmRuleTest.kt — 필수 7종 케이스 포함", all(k in test_kt for k in [
     "dispatchInEightAmStartsAt0620", "dispatchAtNineOrLaterStartsAt0720", "noDispatchStartsAt0720",
@@ -278,7 +363,8 @@ check("CSS — 상단 접속자 목록 wrap(여러 줄) + 작은 칩(.56rem)", "
       and ".pchip{flex:0 0 auto;font-size:.56rem;" in SRC_HTML)
 
 # ── 7. 버전 ──────────────────────────────────────────────────────────────
-check("웹 버전 — sw v101 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v101" and "var CACHE = 'hn-puls-shell-v101';" in SW_JS
-      and BUILD_JSON.get("sw") == "hn-puls-shell-v101" and BUILD_JSON.get("build") == w.val("HN_BUILD"), BUILD_JSON)
+check("웹 버전 — sw v102 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v102" and "var CACHE = 'hn-puls-shell-v102';" in SW_JS
+      and BUILD_JSON.get("sw") == "hn-puls-shell-v102" and BUILD_JSON.get("build") == w.val("HN_BUILD"), BUILD_JSON)
+check("build.json apk 는 v2.1.15 유지(지니 v2.1.16 APK 빌드 전까지)", BUILD_JSON.get("apk") == "v2.1.15", BUILD_JSON)
 
 sys.exit(W.report())

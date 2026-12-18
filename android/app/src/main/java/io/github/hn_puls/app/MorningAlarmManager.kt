@@ -22,12 +22,22 @@ import java.time.ZonedDateTime
 object MorningAlarmManager {
     const val ACTION_FIRE = "io.github.hn_puls.app.action.MORNING_ALARM"
     const val REQ_ALARM = 7201
+    /** v2.1.16 — 「10초 뒤 테스트」 알람: 정규 알람과 요청코드·액션을 따로 두어 덮어쓰지 않는다 */
+    const val ACTION_TEST = "io.github.hn_puls.app.action.MORNING_ALARM_TEST"
+    const val REQ_TEST = 7205
     val KST: ZoneId = ZoneId.of("Asia/Seoul")
 
     private fun pending(ctx: Context): PendingIntent {
         val i = Intent(ctx, MorningAlarmReceiver::class.java).setAction(ACTION_FIRE)
         return PendingIntent.getBroadcast(
             ctx, REQ_ALARM, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun testPending(ctx: Context): PendingIntent {
+        val i = Intent(ctx, MorningAlarmReceiver::class.java).setAction(ACTION_TEST)
+        return PendingIntent.getBroadcast(
+            ctx, REQ_TEST, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
 
@@ -106,7 +116,6 @@ object MorningAlarmManager {
 
     fun schedule(ctx: Context, at: ZonedDateTime) {
         try {
-            val am = ctx.getSystemService(AlarmManager::class.java) ?: return
             val atMs = at.toInstant().toEpochMilli()
             val pi = pending(ctx)
             val show = PendingIntent.getActivity(
@@ -116,6 +125,35 @@ object MorningAlarmManager {
                 ),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            arm(ctx, atMs, pi, show)
+        } catch (e: Exception) {}
+    }
+
+    /**
+     * 「10초 뒤 테스트」 — 지금부터 delaySec 초 뒤에 같은 기상 알람(전체화면·알람 해제·선택한 알람음)을
+     * 울린다. 정규 알람(PendingIntent REQ_ALARM)과 다른 요청코드(REQ_TEST)를 써서 정규 예약을 건드리지 않는다.
+     * 정확 알람 권한이 없으면 같은 폴백(setExactAndAllowWhileIdle → setAndAllowWhileIdle)으로 예약한다.
+     */
+    fun scheduleTest(ctx: Context, delaySec: Int = 10) {
+        try {
+            val sec = MorningAlarmRule.testDelaySec(delaySec)
+            val atMs = System.currentTimeMillis() + sec * 1000L
+            val pi = testPending(ctx)
+            val show = PendingIntent.getActivity(
+                ctx, REQ_TEST + 1,
+                Intent(ctx, MorningAlarmActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                ),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            arm(ctx, atMs, pi, show)
+        } catch (e: Exception) {}
+    }
+
+    /** AlarmManager 예약 공통부 — 알람 시계 등급 → 정확 → 유휴 허용 순서로 안전하게 내려간다 */
+    private fun arm(ctx: Context, atMs: Long, pi: PendingIntent, show: PendingIntent) {
+        try {
+            val am = ctx.getSystemService(AlarmManager::class.java) ?: return
             if (Build.VERSION.SDK_INT >= 31) {
                 var done = false
                 if (am.canScheduleExactAlarms()) {

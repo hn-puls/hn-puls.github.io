@@ -60,6 +60,12 @@ object MorningAlarmRule {
     /** 기상 알람은 정확히 `대리` 직책에게만 */
     fun isDaeri(role: String?): Boolean = (role ?: "").trim() == "대리"
 
+    /** 기상 알람음 번호 — 0(폰 기본 알람음) 또는 1~30(알림음 목록), 범위 밖은 가까운 값으로 (v2.1.16) */
+    fun soundIdOf(v: Int): Int = if (v <= 0) 0 else v.coerceIn(1, 30)
+
+    /** 「10초 뒤 테스트」 지연(초) — 0 이하면 10초, 너무 길면 1시간으로 자른다 (v2.1.16) */
+    fun testDelaySec(v: Int): Int = if (v <= 0) 10 else v.coerceIn(1, 3600)
+
     /**
      * 그 날 하루의 알람 계획.
      * @param holidayName 그 날 공휴일 이름(없으면 ""/null)

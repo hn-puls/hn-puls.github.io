@@ -164,6 +164,25 @@ class MorningAlarmRuleTest {
     }
 
     @Test
+    fun morningSoundIdAndTestDelayRules() {
+        // v2.1.16 — 기상 알람음 번호 0(폰 기본 알람음) · 1~30(알림음 목록), 범위 밖 보정
+        assertEquals(0, MorningAlarmRule.soundIdOf(0))
+        assertEquals("음수 → 0(폰 기본)", 0, MorningAlarmRule.soundIdOf(-5))
+        assertEquals(1, MorningAlarmRule.soundIdOf(1))
+        assertEquals(10, MorningAlarmRule.soundIdOf(10))
+        assertEquals(30, MorningAlarmRule.soundIdOf(30))
+        assertEquals("31 → 30", 30, MorningAlarmRule.soundIdOf(31))
+        assertEquals("999 → 30", 30, MorningAlarmRule.soundIdOf(999))
+
+        // 테스트 알람 지연(초) — 0 이하면 10초, 1~3600 범위
+        assertEquals(10, MorningAlarmRule.testDelaySec(0))
+        assertEquals(10, MorningAlarmRule.testDelaySec(-3))
+        assertEquals(1, MorningAlarmRule.testDelaySec(1))
+        assertEquals(10, MorningAlarmRule.testDelaySec(10))
+        assertEquals(3600, MorningAlarmRule.testDelaySec(999999))
+    }
+
+    @Test
     fun usMarketWindowWakesDaeriAtEight() {
         assertFalse("07:59 창 아님", MorningAlarmRule.inUsMarketWindow(dt(2026, 12, 18, 7, 59)))
         assertTrue("08:00 창", MorningAlarmRule.inUsMarketWindow(dt(2026, 12, 18, 8, 0)))

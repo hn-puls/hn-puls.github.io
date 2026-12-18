@@ -1011,6 +1011,48 @@ html[data-theme="dark"] .vretb.arm{color:#FF8A90;border-color:rgba(255,107,115,.
 @media (prefers-reduced-motion:reduce){.vretbn{animation:none}}
 html[data-theme="dark"] .vretbn{background:linear-gradient(180deg,rgba(233,176,31,.20),rgba(233,176,31,.10));border-color:#C99A1C;color:#F2C879}
 html[data-theme="dark"] .vretbn-w{border-left-color:rgba(242,200,121,.45)}
+/* v2.1.16 — 대리 전용 메인 버튼(⏰ 알람 · 📉 증시) */
+.dmbtn{flex:0 0 auto;font-weight:750}
+#bMorning{color:#1D4ED8;border-color:rgba(49,130,246,.32);background:var(--acc-weak)}
+#bMarket{color:#B42318;border-color:rgba(240,68,82,.28);background:rgba(240,68,82,.07)}
+html[data-theme="dark"] #bMorning{color:#8AB4FF;background:rgba(49,130,246,.16);border-color:rgba(49,130,246,.4)}
+html[data-theme="dark"] #bMarket{color:#FF9AA0;background:rgba(240,68,82,.14);border-color:rgba(240,68,82,.35)}
+/* v2.1.16 — 기상 알람음 설정 select (복귀 알림음과 같은 모양) */
+#set_morning_sndrow{flex-wrap:wrap;row-gap:.5rem}
+#set_morning_sndrow .sndfw{flex:0 0 auto;min-width:0;margin-left:auto}
+#set_morning_snd_sel{height:2rem;max-width:8.8rem;padding:0 .42rem;border-radius:.6rem;border:1px solid transparent;background:var(--fill);color:var(--t1);font-size:.78rem;font-weight:650;letter-spacing:-.01em}
+#set_morning_snd_sel:disabled{opacity:.55}
+/* v2.1.16 — ⏰ 기상 알람 시트 (대리 전용) */
+.msrow{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.72rem 0;border-bottom:1px solid var(--ln);flex-wrap:wrap;row-gap:.5rem}
+.msrow:last-of-type{border-bottom:0}
+.msrow .sl{font-size:.9rem;font-weight:750;letter-spacing:-.02em}
+.msrow .sd{font-size:.78rem;color:var(--t3);margin-top:.12rem;line-height:1.4;word-break:keep-all}
+.msrow .sndfw{margin-left:auto}
+#ms_snd_sel{height:2rem;max-width:8.6rem;padding:0 .42rem;border-radius:.6rem;border:1px solid transparent;background:var(--fill);color:var(--t1);font-size:.78rem;font-weight:650;letter-spacing:-.01em}
+#ms_snd_sel:disabled{opacity:.55}
+.msmsg{margin-top:.7rem;padding:.56rem .72rem;border-radius:.72rem;background:var(--fill);color:var(--t2);font-size:.8rem;font-weight:600;line-height:1.45;word-break:keep-all}
+/* v2.1.16 — 📉 증시 현황 시트 (대리 전용) */
+.mklist{margin-top:.85rem;display:flex;flex-direction:column;gap:.55rem}
+.mkrow{display:grid;grid-template-columns:1.15fr .9fr 1fr;align-items:center;gap:.45rem;padding:.78rem .85rem;border-radius:.95rem;background:var(--fill);border:1px solid transparent}
+.mkrow .mkname b{display:block;font-size:.98rem;font-weight:800;letter-spacing:-.02em}
+.mkrow .mkname span{display:block;font-size:.66rem;color:var(--t3);font-weight:650;margin-top:.1rem;font-variant-numeric:tabular-nums;line-height:1.35}
+.mkrow .mkval{text-align:right;font-size:1.02rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.mkrow .mkpct{text-align:right;font-size:.86rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.35}
+.mkrow .mkar{font-size:.68rem}
+.mkrow.up{background:rgba(240,68,82,.07);border-color:rgba(240,68,82,.18)}
+.mkrow.up .mkpct,.mkrow.up .mkval{color:#D92D20}
+.mkrow.down{background:rgba(49,130,246,.07);border-color:rgba(49,130,246,.18)}
+.mkrow.down .mkpct,.mkrow.down .mkval{color:#1D4ED8}
+.mkrow.flat .mkpct{color:var(--t2)}
+.mkrow.na{opacity:.82}
+.mkrow.na .mkpct{color:var(--t3);font-size:.74rem}
+.mkrow .mklvl{display:block;font-size:.64rem;font-weight:700;margin-top:.08rem;opacity:.85}
+html[data-theme="dark"] .mkrow.up .mkpct,html[data-theme="dark"] .mkrow.up .mkval{color:#FF8A90}
+html[data-theme="dark"] .mkrow.down .mkpct,html[data-theme="dark"] .mkrow.down .mkval{color:#8AB4FF}
+.mkfoot{margin-top:.85rem;padding:.68rem .8rem;border-radius:.85rem;background:var(--fill);font-size:.76rem;color:var(--t2);line-height:1.55;word-break:keep-all}
+.mkmeta{font-weight:750;color:var(--t1);font-variant-numeric:tabular-nums;margin-bottom:.18rem}
+.mkrule b{color:var(--t1)}
+.mkload,.mkerr{padding:.9rem .8rem;border-radius:.85rem;background:var(--fill);color:var(--t2);font-size:.84rem;font-weight:600;text-align:center;line-height:1.5}
 /* 390px 이하 좁은 폰 — 관리자 복귀 칩 4대 + 차량 메모 + 오른쪽 문서·＋ 버튼을 줄바꿈 없이 둘째 줄 한 줄에.
    2026-12-18: 5330 복귀만 다음 줄로 내려가던 것 수정. 차량 메모는 한 줄 유지(nowrap), 복귀 칩 줄은
    복귀중(「14:30 복귀중」)처럼 길어질 때만 자기 안에서 접히게 둔다(글자 잘림·겹침 없음). */
@@ -1032,6 +1074,8 @@ html[data-theme="dark"] .vretbn-w{border-left-color:rgba(242,200,121,.45)}
   .vretb .vri{width:3px;height:3px}
   .vretbn{padding:.55rem .7rem;gap:.45rem;font-size:1.08rem;border-radius:.72rem}
   .vretbn-ic{width:.62rem;height:.62rem}
+  .vbar .dmbtn{font-size:min(.72rem,11.5px);padding:0 4px}
+  #set_morning_snd_sel,#ms_snd_sel{max-width:8.2rem}
 }
 @media (max-width:369px){
   .hdrow.hdact2{padding-left:4px;padding-right:4px;gap:3px}
@@ -1047,6 +1091,7 @@ html[data-theme="dark"] .vretbn-w{border-left-color:rgba(242,200,121,.45)}
   .vretbar:not(.multi) .vretb{padding:0 2px;gap:2px;font-size:min(.6rem,9.8px)}
   .vretb .vri{width:3px;height:3px}
   .vretbn{padding:.5rem .6rem;gap:.4rem;font-size:1rem}
+  .vbar .dmbtn{font-size:min(.66rem,10.5px);padding:0 3px}
 }
 
 /* ── 자주 가는 곳 칩 (배차 입력) ── */
@@ -1775,10 +1820,23 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
     </div>
   </div>
 
-  <!-- 3329 박대리 전용 기상 알람 (v2.1.15) — '대리' 직책에게만 보인다(알림 칸 바로 아래) -->
-  <div class="setrow" id="set_morning" hidden>
-    <div><div class="sl">3329 기상 알람</div><div class="sd" id="set_morning_st">—</div><div class="sd" id="set_morning_next" hidden></div></div>
-    <button class="chip" id="set_morning_btn" data-act="morning">켜짐</button>
+  <!-- 3329 박대리 전용 기상 알람 (v2.1.15 · v2.1.16 알람음 선택·10초 테스트) — '대리' 직책에게만 보인다(알림 칸 바로 아래) -->
+  <div id="set_morning" hidden>
+    <div class="setrow">
+      <div><div class="sl">3329 기상 알람</div><div class="sd" id="set_morning_st">—</div><div class="sd" id="set_morning_next" hidden></div></div>
+      <button class="chip" id="set_morning_btn" data-act="morning">켜짐</button>
+    </div>
+    <div class="setrow" id="set_morning_sndrow">
+      <div><div class="sl">기상 알람음</div><div class="sd" id="set_morning_snd_st">알람이 울릴 때 나는 소리</div></div>
+      <div class="sndfw">
+        <select id="set_morning_snd_sel" aria-label="기상 알람음 고르기"></select>
+        <button class="chip" data-act="morningsnd">미리듣기</button>
+      </div>
+    </div>
+    <div class="setrow" id="set_morning_testrow">
+      <div><div class="sl">알람 시험</div><div class="sd" id="set_morning_test_st">10초 뒤에 실제 알람처럼 울립니다</div></div>
+      <button class="chip" id="set_morning_test" data-act="morningtest">10초 뒤 테스트</button>
+    </div>
   </div>
 
   <!-- 알람 재생 진단 (앱에서만) — 내장 알람 파일·마지막 오류를 그대로 보여 준다 -->
@@ -1903,6 +1961,48 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
   <div class="blk">
     <button class="btn pri wide" id="notice_save" data-act="noticesave">올리기</button>
     <button class="btn wide" data-act="close">취소</button>
+  </div>
+</section>
+
+<!-- ⏰ 3329 기상 알람 (대리 전용) — 메인 「⏰ 알람」 버튼으로 바로 조작 (v2.1.16) -->
+<section class="sheet" id="morningSheet" hidden role="dialog" aria-label="3329 기상 알람">
+  <div class="grab"></div>
+  <div class="eyebrow">3329 박대리 전용</div>
+  <h2>⏰ 3329 기상 알람</h2>
+  <div class="sub" id="ms_st">—</div>
+  <div class="sub" id="ms_next" hidden></div>
+  <div class="msrow">
+    <div><div class="sl">기상 알람</div><div class="sd" id="ms_on_st">첫 배차 시각에 맞춰 깨웁니다</div></div>
+    <button class="chip" id="ms_on" data-act="morning">켜짐</button>
+  </div>
+  <div class="msrow">
+    <div><div class="sl">알람음</div><div class="sd" id="ms_snd_st">—</div></div>
+    <div class="sndfw">
+      <select id="ms_snd_sel" aria-label="기상 알람음 고르기"></select>
+      <button class="chip" data-act="morningsnd">미리듣기</button>
+    </div>
+  </div>
+  <div class="msmsg" id="ms_test_st">10초 뒤에 실제 알람처럼 울립니다</div>
+  <div class="blk">
+    <button class="btn pri wide" id="ms_test" data-act="morningtest">10초 뒤 테스트</button>
+    <button class="btn wide" data-act="close">닫기</button>
+  </div>
+</section>
+
+<!-- 📉 증시 현황 (대리 전용) — 코스피·코스닥·S&P500·나스닥 (v2.1.16) -->
+<section class="sheet" id="marketSheet" hidden role="dialog" aria-label="증시 현황">
+  <div class="grab"></div>
+  <div class="eyebrow">대리 전용 · 한국장 · 미국장</div>
+  <h2>📉 증시 현황</h2>
+  <div class="sub" id="mk_st">코스피 · 코스닥 · S&P500 · 나스닥</div>
+  <div id="mk_list" class="mklist"></div>
+  <div class="mkfoot">
+    <div class="mkmeta" id="mk_meta">최근 조회 —</div>
+    <div class="mkrule">알림 기준 <b>-1% / -2% / -3%</b> 하락 시 대리 앱으로 알림<br>한국장 09:00~15:40 · 미국장 매일 08:00 (한국시간)</div>
+  </div>
+  <div class="blk">
+    <button class="btn pri wide" id="mk_refresh" data-act="marketrefresh">새로고침</button>
+    <button class="btn wide" data-act="close">닫기</button>
   </div>
 </section>
 
@@ -3674,7 +3774,8 @@ var SHEET_HIST = { stack: [], seq: 0, skip: 0 };
    취소·배경 탭도 먹지 않았다(2026-12-15 제보). shell.html 의 <section class="sheet" id="..."> 와
    정확히 같아야 하며, sttest 가 두 목록을 맞대어 검사한다. */
 var SHEET_IDS = ['dSheet', 'cSheet', 'mSheet', 'setSheet', 'eSheet', 'calSheet', 'callSheet',
-  'acctSheet', 'vSheet', 'vnoteSheet', 'noticeSheet', 'rSheet', 'bSheet', 'ceSheet', 'pwCheckSheet'];
+  'acctSheet', 'vSheet', 'vnoteSheet', 'noticeSheet', 'rSheet', 'bSheet', 'ceSheet', 'pwCheckSheet',
+  'morningSheet', 'marketSheet'];   /* v2.1.16 — 대리 전용 기상 알람·증시 현황 시트 */
 var CAL = { date: '', mode: 'add', match: '', arm: '', busy: false };   /* 달력 일정 입력 상태 */
 var CALL = { key: '' };                                                 /* 전화 걸기 확인 상태 */
 var PENDING_RENDER = false;      /* 시트가 열려 있어 미룬 다시 그리기 */
@@ -9140,8 +9241,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-18 18:45';
-var HN_SW = 'hn-puls-shell-v101';
+var HN_BUILD = '2026-12-18 19:50';
+var HN_SW = 'hn-puls-shell-v102';
 var SND_LIST = [
   { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
   { id: 1, name: '맑은 차임' },
@@ -10426,6 +10527,7 @@ function vretSync() {
        07:20: 그 밖(09:00 이후 첫 배차 · 배차 없음 · 1·8월 화요일)
    · 값(ds.morning.on.v1)과 계산한 다음 알람은 NativeBridge.syncMorningAlarm 으로 APK 에 바로 넘긴다. */
 var LS_MORNING_ON = 'ds.morning.on.v1';
+var LS_MORNING_SND = 'ds.morning.snd.v1';   /* v2.1.16 — 기상 알람음: '0' 폰 기본 알람음 · 1~30 알림음 목록 (기본 '0') */
 var MORNING_VEH = '3329', MORNING_DRV = '박대리';
 var MORNING_EARLY_MIN = 380, MORNING_LATE_MIN = 440;   /* 06:20 · 07:20 */
 function morningNotiOn() {
@@ -10435,6 +10537,69 @@ function morningNotiSet(on) {
   try { localStorage.setItem(LS_MORNING_ON, on ? '1' : '0'); } catch (e) {}
   morningSync();
   return !!on;
+}
+/* ── 기상 알람음 (v2.1.16) — ds.morning.snd.v1: '0' 폰 기본 알람음(기본) · 1~30 SND_LIST 알림음 ── */
+function morningSndClean_(id) {
+  if (sndIsDefault(id)) return 0;
+  return sndOk(id) || 0;
+}
+function morningSndId() {
+  var raw = null;
+  try { raw = localStorage.getItem(LS_MORNING_SND); } catch (e) { raw = null; }
+  if (raw === null || raw === undefined || raw === '') return 0;   /* 기본값 '0' — 폰 기본 알람음 */
+  return morningSndClean_(raw);
+}
+function morningSndSet(id) {
+  var v = morningSndClean_(id);
+  try { localStorage.setItem(LS_MORNING_SND, String(v)); } catch (e) {}
+  morningSync();
+  return v;
+}
+function morningSndDesc(v) {
+  v = morningSndClean_(v);
+  if (v === 0) return '폰 기본 알람음(알람 소리)으로 반복해서 울립니다';
+  if (v === 10) return '소리 없이 진동으로 알립니다';
+  if (sndVoice(v)) return '부드러운 3초 알람(내장 mp3)이 반복해서 울립니다';
+  return '기상 알람이 울릴 때 나는 소리 · 반복 재생';
+}
+/* 0번은 '0. 폰 기본 알람음' 으로, 1~30번은 SND_LIST 이름 그대로 — 두 select(설정줄·알람시트)가 같이 쓴다 */
+function morningSndOptsHtml_() {
+  var html = ['<option value="0">0. 폰 기본 알람음</option>'], i;
+  for (i = 0; i < SND_LIST.length; i++) {
+    if (!SND_LIST[i].id) continue;
+    html.push('<option value="' + SND_LIST[i].id + '">' + SND_LIST[i].id + '. ' + esc(SND_LIST[i].name) + '</option>');
+  }
+  return html.join('');
+}
+function morningFillSndSel_(sel, v) {
+  if (!sel) return;
+  if (!sel.options || !sel.options.length || sel.options.length !== SND_LIST.length) sel.innerHTML = morningSndOptsHtml_();
+  try { sel.value = String(v); } catch (e) {}
+}
+function morningSndPick(val) {
+  var v = morningSndSet(val);
+  morningSync();
+  if (!sndPreviewPlay(v)) toast('이 폰에서는 소리를 낼 수 없습니다');
+}
+/* 「10초 뒤 테스트」 — 앱은 HnNative.testMorningAlarm(10, sndId) 로 실제 알람을 예약하고,
+   웹 브라우저에서는 선택한 소리를 미리 들려주고 안내만 한다. */
+function morningTestNote_(text) {
+  var a = byId('set_morning_test_st'), b = byId('ms_test_st');
+  if (a) a.textContent = text;
+  if (b) b.textContent = text;
+}
+function morningTestTap() {
+  if (roleNow() !== '대리') return;
+  var id = morningSndId(), n = hnNative(), msg = '10초 뒤에 기상 알람이 울립니다';
+  if (n && typeof n.testMorningAlarm === 'function') {
+    try { n.testMorningAlarm(10, id); } catch (e) {}
+    morningTestNote_(msg + ' · 알람 해제를 누르면 멈춥니다');
+    toast(msg);
+    return;
+  }
+  if (!sndPreviewPlay(id)) toast('이 폰에서는 소리를 낼 수 없습니다');
+  morningTestNote_(msg + ' · (웹에서는 미리듣기만 들립니다)');
+  toast(msg);
 }
 function morningHHMM(min) {
   var h = Math.floor(min / 60), m = min % 60;
@@ -10546,32 +10711,156 @@ function hnNativeMorningSync(n) {
     var on = (roleNow() === '대리') && morningNotiOn();
     var na = (on && M && M.byId) ? morningNextAlarm() : null;
     n.syncMorningAlarm(on ? '1' : '0', na ? na.date : '', na && na.time ? na.time : '', na ? na.reason : '');
+    /* v2.1.16 — 선택한 기상 알람음 ID 도 네이티브 Prefs 에 함께 넘긴다 */
+    if (typeof n.syncMorningSound === 'function') n.syncMorningSound(String(morningSndId()));
     return true;
   } catch (e) { return false; }
 }
-/* 설정 화면의 「3329 기상 알람」 줄 — '대리' 에게만 보인다 */
+/* 설정 화면의 「3329 기상 알람」 줄 + ⏰ 알람 시트 — '대리' 에게만 보인다 */
 function morningSync() {
   var row = byId('set_morning'), btn = byId('set_morning_btn'), st = byId('set_morning_st'), nx = byId('set_morning_next');
   var isD = roleNow() === '대리';
   show(row, isD);
+  var snd = morningSndId();
+  var sids = ['set_morning_snd_sel', 'ms_snd_sel'], si, ssel;
+  for (si = 0; si < sids.length; si++) {
+    ssel = byId(sids[si]);
+    if (ssel) morningFillSndSel_(ssel, snd);
+  }
+  var sst = byId('set_morning_snd_st'), mst = byId('ms_snd_st');
+  if (sst) sst.textContent = morningSndDesc(snd);
+  if (mst) mst.textContent = morningSndDesc(snd);
   if (isD) {
     var on = morningNotiOn();
+    var msOn = byId('ms_on');
+    var cl = ['chip' + (on ? '' : ' off'), 'chip' + (on ? '' : ' off')];
     if (btn) {
       btn.textContent = on ? '켜짐' : '꺼짐';
-      btn.className = 'chip' + (on ? '' : ' off');
+      btn.className = cl[0];
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
+    if (msOn) {
+      msOn.textContent = on ? '켜짐' : '꺼짐';
+      msOn.className = cl[1];
+      msOn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
     var pv = morningPreview();
+    var msSt = byId('ms_st'), msNx = byId('ms_next');
     if (!on) {
       var na = morningNextAlarm();
-      if (st) st.textContent = '알람 꺼짐 · 켜면 ' + (na ? morningDateLabel(na.date) + ' ' + na.time + ' · ' + na.reason : '—');
+      var offLine = '알람 꺼짐 · 켜면 ' + (na ? morningDateLabel(na.date) + ' ' + na.time + ' · ' + na.reason : '—');
+      if (st) st.textContent = offLine;
+      if (msSt) msSt.textContent = offLine;
       show(nx, false);
+      if (msNx) { msNx.textContent = ''; show(msNx, false); }
     } else {
       if (st) st.textContent = pv.main || '—';
+      if (msSt) msSt.textContent = pv.main || '—';
       if (nx) { nx.textContent = pv.next ? ('다음 알람 ' + pv.next) : ''; show(nx, !!pv.next); }
+      if (msNx) { msNx.textContent = pv.next ? ('다음 알람 ' + pv.next) : ''; show(msNx, !!pv.next); }
     }
   }
   hnNativeMorningSync();
+}
+/* ═══ 📉 증시 현황 시트 (대리 전용 · v2.1.16) ══════════════════════════════
+   · 메인 「📉 증시」 버튼 → 코스피 · 코스닥 · S&P500 · 나스닥 현재 지수·전일 대비 등락률·최근 조회 시각.
+   · 서버 ?action=market (Apps Script v46) — Yahoo 일봉을 90초 캐시로 읽어 준다. 새로고침은 fresh=1.
+   · 대리 직책이 아니면 열지 않는다. */
+var MKT = { busy: false, ok: false, err: '', data: null, at: 0 };
+function marketFmtNum_(n) {
+  if (typeof n !== 'number' || !isFinite(n)) return '—';
+  var s = n.toFixed(2), p = s.split('.');
+  return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + p[1];
+}
+function marketFmtPct_(n) {
+  if (typeof n !== 'number' || !isFinite(n)) return '—';
+  var r = Math.round(n * 100) / 100;
+  return (r > 0 ? '+' : '') + r.toFixed(2) + '%';
+}
+/* 'YYYY-MM-DDTHH:MM:SS+09:00' → 'MM-DD HH:MM' */
+function marketStamp_(iso, at) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso || ''));
+  if (m) return m[2] + '-' + m[3] + ' ' + m[4] + ':' + m[5];
+  if (typeof at === 'number' && at > 0) return stampOf(at);
+  return '—';
+}
+function marketRowHtml_(x) {
+  x = x || {};
+  var ok = !!x.ok;
+  var pct = ok ? Number(x.pct) : NaN;
+  var cls = !ok ? ' na' : (pct > 0 ? ' up' : (pct < 0 ? ' down' : ' flat'));
+  var icon = !ok ? '!' : (pct > 0 ? '▲' : (pct < 0 ? '▼' : '●'));
+  var lvl = !ok ? '' : (pct <= -3 ? '-3% 기준 도달' : (pct <= -2 ? '-2% 기준 도달' : (pct <= -1 ? '-1% 기준 도달' : '')));
+  var sub = '';
+  if (ok) sub = '전일 ' + marketFmtNum_(Number(x.prevClose)) + (x.sessionDay ? ' · ' + esc(String(x.sessionDay)) : '');
+  else sub = x.err ? String(x.err) : '조회 실패';
+  return '<div class="mkrow' + cls + '" data-k="' + esc(String(x.key || '')) + '">' +
+    '<div class="mkname"><b>' + esc(String(x.name || '')) + '</b><span>' + esc(String(x.sym || '')) + '</span><span>' + sub + '</span></div>' +
+    '<div class="mkval">' + (ok ? marketFmtNum_(Number(x.price)) : '—') + '</div>' +
+    '<div class="mkpct"><span class="mkar">' + icon + '</span> ' + (ok ? marketFmtPct_(pct) : '—') +
+      (lvl ? '<span class="mklvl">' + lvl + '</span>' : '') + '</div>' +
+    '</div>';
+}
+function marketSheetPaint_() {
+  var box = byId('mk_list'), meta = byId('mk_meta'), btn = byId('mk_refresh'), st = byId('mk_st');
+  if (!box) return;
+  var j = MKT.data, list = (j && j.indices) || [], i, arr = [];
+  if (MKT.busy && !MKT.ok) {
+    box.innerHTML = '<div class="mkload">증시 정보를 불러오는 중…</div>';
+  } else if (!MKT.ok) {
+    box.innerHTML = '<div class="mkerr">' + esc(MKT.err || '증시 정보를 불러오지 못했습니다') + '</div>';
+  } else {
+    for (i = 0; i < list.length; i++) arr.push(marketRowHtml_(list[i]));
+    box.innerHTML = arr.length ? arr.join('') : '<div class="mkerr">표시할 지수가 없습니다</div>';
+  }
+  if (meta) {
+    if (MKT.ok && j) meta.textContent = '최근 조회 ' + marketStamp_(j.atIso, j.at) + (j.cached ? ' · 캐시' : '') + (MKT.busy ? ' · 새로 읽는 중…' : '');
+    else if (MKT.busy) meta.textContent = '최근 조회 확인 중…';
+    else meta.textContent = '최근 조회 —';
+  }
+  if (btn) {
+    btn.disabled = !!MKT.busy;
+    btn.textContent = MKT.busy ? '불러오는 중…' : '새로고침';
+  }
+  if (st) st.textContent = '코스피 · 코스닥 · S&P500 · 나스닥' + (MKT.ok && j ? ' · ' + (j.cached ? '캐시' : '방금 조회') : '');
+}
+function marketLoad(force) {
+  if (roleNow() !== '대리') return;
+  if (MKT.busy) return;
+  if (!SCRIPT_URL || !authToken()) {
+    MKT.ok = false; MKT.err = '서버 주소를 확인할 수 없습니다'; marketSheetPaint_(); return;
+  }
+  MKT.busy = true; MKT.err = '';
+  marketSheetPaint_();
+  var url = SCRIPT_URL + '?action=market&auth=' + encodeURIComponent(authToken()) + verParam() +
+    (force ? '&fresh=1' : '') + '&_=' + (Date.now ? Date.now() : 0);
+  xhrText(url, function (text, err) {
+    MKT.busy = false;
+    if (isUnauthorized(text)) { authLost(); return; }
+    var j = null;
+    try { j = JSON.parse(text); } catch (e) { j = null; }
+    if (!j || !j.ok) {
+      var er = (j && j.error) ? String(j.error) : '';
+      if (/forbidden/i.test(er)) MKT.err = '증시 현황은 대리 직책만 볼 수 있습니다';
+      else if (err) MKT.err = '연결을 확인해 주세요 (' + String(err && err.message ? err.message : err) + ')';
+      else MKT.err = '증시 정보를 불러오지 못했습니다' + (er ? ' (' + er + ')' : '');
+      marketSheetPaint_();
+      return;
+    }
+    MKT.ok = true; MKT.err = ''; MKT.data = j; MKT.at = Date.now();
+    marketSheetPaint_();
+  }, 15000);
+}
+function marketSheetOpen() {
+  if (roleNow() !== '대리') return;
+  marketSheetPaint_();
+  openSheet('marketSheet');
+  marketLoad(false);
+}
+function morningSheetOpen() {
+  if (roleNow() !== '대리') return;
+  morningSync();
+  openSheet('morningSheet');
 }
 function retVehs() {
   try {
@@ -10819,9 +11108,15 @@ function renderVBar() {
   var box = byId('vbar');
   if (!box) return;
   var has = vnoteCount() > 0;
+  /* v2.1.16 — '대리' 직책에만 ⏰ 알람 · 📉 증시 버튼을 보여 준다(다른 직책에서는 hidden) */
+  var isD = roleNow() === '대리';
   box.innerHTML = '<button class="vchip' + (has ? ' on' : '') + '" data-act="vnotes">' +
     '<svg viewBox="0 0 24 24"><path d="M5.4 16.4V9.6l1.7-3.2h9.8l1.7 3.2v6.8"/><path d="M4.2 16.4h15.6M7.6 19.4v-3M16.4 19.4v-3"/><circle cx="8.4" cy="12.4" r=".9"/><circle cx="15.6" cy="12.4" r=".9"/></svg>' +
-    '차량 메모' + (has ? '<i class="vd"></i>' : '') + '</button>' + vretBarHtml();
+    '차량 메모' + (has ? '<i class="vd"></i>' : '') + '</button>' + vretBarHtml() +
+    '<button class="vchip dmbtn" id="bMorning" data-act="morningsheet"' + (isD ? '' : ' hidden') +
+      ' aria-label="3329 기상 알람">⏰ 알람</button>' +
+    '<button class="vchip dmbtn" id="bMarket" data-act="marketsheet"' + (isD ? '' : ' hidden') +
+      ' aria-label="증시 현황">📉 증시</button>';
 }
 function vnoteCount() {
   var n = 0, k;
@@ -12861,6 +13156,11 @@ function onAction(act, el) {
   else if (act === 'snd') sndPreview();
   else if (act === 'vretnoti') { var von = vretNotiSet(!vretNotiOn()); toast(von ? '복귀 알림을 켰습니다' : '복귀 알림을 껐습니다'); }
   else if (act === 'morning') { var mon = morningNotiSet(!morningNotiOn()); toast(mon ? '3329 기상 알람을 켰습니다' : '3329 기상 알람을 껐습니다'); }
+  else if (act === 'morningsheet') morningSheetOpen();
+  else if (act === 'morningtest') morningTestTap();
+  else if (act === 'morningsnd') { if (!sndPreviewPlay(morningSndId())) toast('이 폰에서는 소리를 낼 수 없습니다'); }
+  else if (act === 'marketsheet') marketSheetOpen();
+  else if (act === 'marketrefresh') marketLoad(true);
   else if (act === 'vretsnd') { if (!vretNotiOn()) { toast('복귀 알림이 꺼져 있습니다'); } else if (!sndPreviewPlay(vretSndId())) toast('이 폰에서는 소리를 낼 수 없습니다'); }
   else if (act === 'vdiag') sndDiagSync();
   else if (act === 'notitest') notiTest();
@@ -13108,6 +13408,8 @@ function bindEvents() {
     var t = e.target;
     if (t && t.id === 'set_snd_sel') sndPick(t.value);
     if (t && t.id === 'set_vret_snd_sel') vretSndPick(t.value);
+    if (t && t.id === 'set_morning_snd_sel') morningSndPick(t.value);
+    if (t && t.id === 'ms_snd_sel') morningSndPick(t.value);
     if (t && t.id === 'fx_date' && /^\d{4}-\d{2}-\d{2}$/.test(String(t.value || ''))) {
       FXRUN.date = String(t.value); FXRUN.msg = ''; if (isAdmin()) renderAdmin();
     }

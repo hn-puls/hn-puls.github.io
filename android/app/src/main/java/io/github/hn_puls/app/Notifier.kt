@@ -280,7 +280,7 @@ object Notifier {
         } catch (e: Exception) {}
     }
 
-    /** ⏰ 3329 박대리 기상 알람 알림 (v2.1.15) — 고우선순위 · 전체화면 유도 · 「알람 해제」 액션 버튼.
+    /** ⏰ 3329 박대리 기상 알람 알림 (v2.1.15 · v2.1.16 테스트 문구) — 고우선순위 · 전체화면 유도 · 「알람 해제」 액션 버튼.
      *  소리·진동은 MorningAlarmService 가 직접 반복 재생한다(이 채널은 무음). */
     fun alarmNotification(ctx: Context): Notification {
         ensureChannels(ctx)
@@ -288,7 +288,10 @@ object Notifier {
         val min = p.getInt(Prefs.KEY_MORNING_PMIN, -1)
         val time = if (min >= 0) MorningAlarmRule.hhmm(min) else "--:--"
         val reason = p.getString(Prefs.KEY_MORNING_PREASON, "").orEmpty()
-        val body = "3329 박대리 기상 알람" + (if (reason.isNotEmpty()) " · " + reason else "") +
+        val isTest = p.getBoolean(Prefs.KEY_MORNING_TEST, false)
+        val title = if (isTest) "⏰ 3329 기상 알람 테스트" else "⏰ $time 3329 기상 알람"
+        val body = if (isTest) "3329 박대리 기상 알람 테스트 — 알람 해제를 누르면 멈춥니다"
+        else "3329 박대리 기상 알람" + (if (reason.isNotEmpty()) " · " + reason else "") +
             " — 알람 해제를 누르면 멈춥니다"
         val dismiss = PendingIntent.getService(
             ctx, 7203,
@@ -304,7 +307,7 @@ object Notifier {
             .setSmallIcon(R.drawable.ic_stat_notify)
             .largeAppIcon(ctx)
             .setColor(ContextCompat.getColor(ctx, R.color.brand))
-            .setContentTitle("⏰ $time 3329 기상 알람")
+            .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_MAX)
