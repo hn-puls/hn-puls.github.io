@@ -1,6 +1,6 @@
-## v85 (2026-12-18 10:5x) — **6개월 안정화: 읽기 캐시(v38) · 차량–직책 알림 규칙 서버 연동(앱 v2.1.12) · 2026→2027 연도 전환 점검 · 저장소 임시 파일 정리**
+## v85 (2026-12-18 10:35) — **6개월 안정화: 읽기 캐시(v38) · 차량–직책 알림 규칙 서버 연동(앱 v2.1.12) · 2026→2027 연도 전환 점검 · 저장소 임시 파일 정리**
 
-지니(@chrischan 님 개인비서) 요청 4건. 서버·안드로이드 코드와 시험은 끝냈고, **Apps Script 배포(편집기 붙여넣기)는 남아 있다**(아래 5).
+지니(@chrischan 님 개인비서) 요청 4건. 서버·안드로이드 코드와 시험, **Apps Script 배포(v38, 10:35)** 까지 완료(아래 5).
 
 ### 1) 서버 doGet 가볍게 — 읽기 단기 캐시 (`apps-script.gs`, BUILD `v38-2026-12-18b`)
 - **읽기 캐시**: `?action=read` 응답(CSV)을 탭 이름으로 나눠 CacheService 에 담는다 — 오늘 날짜 탭 3초 · 지난/미래 날짜 탭 20초 · 달력 탭 60초 · 입력셀·공휴일 120초 · 예약현황 5초 · 활동기록 30초(`readCacheSec_`). 100KB 를 넘으면 담지 않고 그냥 계산한다.
@@ -27,9 +27,9 @@
 ### 4) 저장소 임시 파일 정리
 - `git rm --cached tools/__pycache__/webtest.cpython-312.pyc` · 새 `.gitignore`(`__pycache__/`, `*.py[cod]`, 안드로이드 빌드 산출물, `parts/`).
 
-### 5) 남은 일 — Apps Script 배포
-- 편집기 파일 7개(Code·Calendar·Admin·More·PushCrypto·PushCore·PushTrigger)에 `parts/part1~4`+`parts/push_*.gs` 를 붙여넣고 저장 → **활성 배포를 새 버전으로** (URL 그대로) → `?action=push_key` 200 + `build` 가 `v38-2026-12-18b` 확인.
-- `PastSchedule.gs` 의 4개 함수는 이제 part2(Calendar.gs) 안에 있다 → 붙여넣은 뒤 `PastSchedule.gs` 는 지운다(중복 정의 방지).
+### 5) Apps Script v38 배포 — 완료 (2026-12-18 10:35)
+- 편집기 파일 7개(Code·Calendar·Admin·More·PushCrypto·PushCore·PushTrigger)에 새 코드를 붙여넣고 저장(각 파일 글자 수·해시를 parts 와 대조 확인), `PastSchedule.gs` 삭제(그 4개 함수는 Calendar.gs 안에 있다) → **활성 배포 수정 → 새 버전 = 버전 38**(배포 ID `AKfycbzMhKy…KOTK1r` · 웹 앱 URL 그대로, 새 배포 만들지 않음).
+- 라이브 확인: `?action=push_key` HTTP 200(새 필드 `rules`·`rulesAt` 응답) · 무인증 `?action=push_rules` → `unauthorized` · 인증 `?action=read&tab=12/18` HTTP 200 CSV(두 번째 호출은 캐시로 더 빠름) · 인증 기본 응답 `build` = `v38-2026-12-18b`.
 - APK 빌드(v2.1.12)는 지니 쪽.
 
 ## v84 (2026-12-17 12:13) — **안드로이드 알림 왼쪽 큰 원에 앱 아이콘(회색 원 + 흰 종 → 앱 아이콘) · 앱 v2.1.10 · versionCode 14** (웹 sw 변경 없음 · Apps Script 변경 없음 — 버전 35 그대로 · APK 는 지니/chris님 쪽에서 재빌드)
