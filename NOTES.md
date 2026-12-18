@@ -1,3 +1,32 @@
+## v91 (2026-12-18 14:42) — **모바일 앱 배차 탭 황금빛 「복귀중」 배너(● 차량 시각 복귀중) · 상단 복귀 칩 컴팩트(「5988 복귀」 금빛 활성)로 4대 390px 한 줄** (커밋 `06b756d`·`5780033` · sw v87 · 화면 2026-12-18 14:42)
+
+지니(@chrischan 님 개인비서) 요청 + 추가 지시 3건(① TV와 동일한 황금빛 카드 스타일을 일반 직원·관리자 모두에게 ② 표기는 `● [차량번호] [시각] 복귀중` ③ 전체 탭은 복귀중인 차량 모두·특정 차량 탭은 그 차량이 복귀중일 때만).
+
+### 1) 배차 탭 황금빛 「복귀중」 배너 — `index.html`
+- **CSS `.vretbns` / `.vretbn`** — 관제 TV 차량 칸의 `.vret` 띠와 같은 황금빛 카드: 둥근 모서리(.8rem) · 연한 골드/아이보리 바탕(`linear-gradient(180deg,#FFFDF6 0%,#FFF9E8 100%)`) · 2px 황금 테두리(`#D4A42A`) · 진한 골드브라운 글씨(`#5C3D00`) · 은은한 골드 그림자 + 안쪽 하이라이트 · 왼쪽 골드 도트 `.vretbn-ic`(방사형 골드 그라디언트 원) · 시각과 「복귀중」 사이 골드 세로 구분선 `.vretbn-w`(`border-left:2px solid rgba(212,164,42,.55)`) · TV와 같은 `vretPulse` 2.4s 맥박(+ `prefers-reduced-motion` 존중) · 다크 테마 변형. 430px 이하 높이 약 41px(글씨 1.08rem), 369px 이하 1rem.
+- **JS `vretBannerHtml()`** — 배차 목록 맨 위(`busExtras(d)` 맨 앞, 연차 배지보다 위)에 표시. 한 줄 문구는 `● 5988 14:30 복귀중`(`.vretbn-no` 차량번호 · `.vretbn-t` 시각 · `.vretbn-w` 복귀중), `role="status"`, `aria-label="5988 14:30 복귀중"`.
+  - **오늘 배차표(`S.date === todayISO()`)에서만** — 어제/다른 날짜의 복귀 값은 무시(`vretOf` 도 오늘 것만). 다른 날짜를 넘겨보는 중에는 뜨지 않는다.
+  - **전체 탭(`S.veh === 'all'`)**: 오늘 복귀중인 차량을 **모두**(여러 대면 차량 순서대로 위아래로 쌓아 보여 줌).
+  - **특정 차량 탭**: 선택한 그 차량이 복귀중일 때만 그 차량 배너 — 다른 차량 탭에서는 표시하지 않는다.
+  - **일반 직원·관리자 모두** — 서버 presence `vret`(`RET.map`)을 그대로 읽어 그리므로 직원도 담당 밖 차량의 복귀중 상태를 전체 보기·차량 탭에서 본다(상단 복귀 버튼은 예전처럼 직원은 담당 차량 1개, 관리자는 전 차량).
+  - 배너는 상태 표시 전용(누르는 버튼 아님). 해제는 기존 상단 「복귀」 칩(복귀중일 때 한 번 더 눌러 확인 → 해제) 그대로.
+- **바로 갱신**: `vretTap` 성공(`veh_return` 응답 `returns`) 뒤 배차 탭이면 `renderBus()` 도 불러 배너를 즉시 맞춘다. 5초 presence 폴링에서 `vret` 이 바뀌면 기존처럼 `renderBus()`+`renderVBar()`.
+
+### 2) 상단 「복귀」 칩 컴팩트 — 복귀중에도 4대 390px 한 줄
+- **원인**: 복귀중인 칩이 `5988 <b>14:30</b> 복귀중`으로 길어져 `.vretbar`(wrap) 안에서 `5330 복귀`가 둘째 줄로 밀렸다(v89 기록).
+- 복귀중 칩 글자를 **「5988 복귀」 그대로**(직원 1대는 「복귀」) 두고 `.on` 금빛 활성 강조 + 금빛 점으로 표시. 시각·복귀중 문구는 아래 배너에서 크게 보여 준다. `data-ret="14:30"`·`aria-label="5988 14:30 복귀중 · 해제"` 로 접근성 정보는 유지.
+- 해제 확인 단계(arm, 3.5초)에서는 같은 두 글자 폭 **「해제」**(관리자 multi 는 「3439 해제」)로 바꾸고 기존 `.arm` 빨간 테두리. → 모든 상태에서 칩 너비가 비활성 칩과 같아 4개+차량 메모+문서·＋ 가 390px(글씨 크게 lg 포함)·360px 에서 한 줄 유지.
+
+### 시험·배포·검증
+- `tools/test_vret_admin.py` **47/47** (기존 27 + 20: 칩 컴팩트·data-ret/aria 유지, 배너 관리자 전체 2대·차량 탭 1대만·복귀중 아님 탭 없음·다른 날짜/어제 값 없음·`busExtras` 맨 앞 포함, 직원(대리) 전체 2대·5988 탭·상단 칩 1개 「복귀」, CSS 황금 카드·골드 도트·구분선·vretPulse·reduced-motion·다크·JS 재렌더 고리).
+- `tools/test_v39_web.py` **61/61** (v87: HN_SW·build.json·sw.js 캐시 이름 ↔ 「웹 v87」 표시).
+- 전체 파이썬 시험 15개 통과: test_vret_admin 47 · test_v39_web 61 · test_now_win 37 · test_calendar_cell 114 · test_eungwang 25 · test_eungwang_web 19 · test_notifier_icon 336 · test_past_admin 37 · test_past_archive 29 · test_past_web 69 · test_push_rules 25 · test_read_cache 12 · test_tv_5330 18 · test_tv_fixed 38 · test_year_rollover 38.
+- **라이브**: `main` 푸시 `06b756d`·`5780033` → `index.html`·`sw.js`·`build.json` **HTTP 200**. 라이브 `HN_SW`=`CACHE`=`build.json.sw`=`hn-puls-shell-v87`, `HN_BUILD`=`build.json.build`=`2026-12-18 14:42`.
+- **Playwright 라이브 390px** (시트·API 응답만 12/18 스냅샷 목, `tmpwork/vret-banner-check/verify.py`, 로그 `final_verify.log`) **128 OK / 0 FAIL**:
+  - 관리자 390(md·lg): 초기 복귀 4칩(`3329`·`5988`·`3439`·`5330 복귀`) 한 줄(top 87.0 · 행 40px, lg 105.6 · 47.5px) → `5988 복귀` 클릭 → `veh_return(set)` 요청, 5988 칩 금빛 `.on` + 글자 「5988 복귀」 그대로, **4칩 한 줄 유지** → 전체 탭에 `● 5988 14:30 복귀중` 황금 카드 배너(2px rgb(212,164,42) 테두리·아이보리 그라디언트·골드 그림자·방사형 골드 도트·높이 41px·목록 위) → `3439` 도 복귀 → 전체 탭 배너 2개(5988·3439)에서도 4칩 한 줄 → 5988 탭=5988 배너만, 3439 탭=3439 배너만, 3329 탭=배너 없음, 전체=2개 → 두 번 눌러 해제(`3439 해제` 확인 단계 → clear) 후 배너·칩 원복. 페이지·콘솔 오류 0, 가로 넘침·겹침·글자 잘림 0.
+  - 직원(대리, isAdmin false, ret `['3329']`) 390: 상단 칩 담당 1개 「복귀」(금빛 활성, 한 줄) · 전체 탭에 `● 3329 14:38 복귀중`·`● 5988 14:30 복귀중` 두 배너 모두 TV 스타일로 표시 → 5988 탭=5988 배너만, 3329 탭=3329 배너만, 3439 탭=배너 없음(복귀중 아님) → 본인 3329 칩 두 번 눌러 해제하면 배너 5988만·칩 비활성 → 다시 누르면 배너 2개 원복. 오류 0.
+  - 스크린샷(`/workspace/tmpwork/vret-banner-check/`): `admin-390-banner-5988.png`(상단 행 `admin-390-banner-5988-row.png`) · `admin-390-two-banners.png` · `admin-390-tab-3329-nobanner.png` · `admin-390-cleared.png` · `admin-390-lg-banner.png` · `staff-390-all-banners.png`(행 `staff-390-row.png`) · `staff-390-tab-5988.png` · `staff-390-tab-3439-nobanner.png` · `staff-390-reteung-again.png`.
+
 ## v90 (2026-12-18 14:38) — **TV 예약·전달 — 오늘 예약은 접지(숨기지) 않고 전부 표시** (커밋 `cb040b7` · tv-ver `tv261214-20261218T143808-11f1bc26fe`)
 
 지니(@chrischan 님 개인비서) 요청. TV 오른쪽 `예약 · 전달` 패널에서 `오늘` 예약이 `fitPanel` 공간 부족으로 접히며 `오늘 1/2`·`12/13건`으로 숨겨지던 증상 수정.
