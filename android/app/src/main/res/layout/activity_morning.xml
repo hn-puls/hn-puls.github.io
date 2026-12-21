@@ -1,61 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- v2.1.15 — 3329 박대리 기상 알람 전체화면(잠금 화면 위) -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- v2.1.17 — 3329 박대리 기상 알람 전체화면(잠금 화면 위)
+     · 가운데: 시각·사유·반복 안내·「알람 해제」(기존 크기 그대로)
+     · 「전체해제」는 화면 네 모서리(좌상·우상·좌하·우하) 중 랜덤 위치에 놓는다 — Activity 가 gravity 를 정한다.
+       설정에서 모서리 랜덤을 끄면 아래 가운데에 놓인다. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/morningRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="28dp">
+    android:background="@color/bg">
 
-    <TextView
-        android:id="@+id/morningTime"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="06:20"
-        android:textColor="@color/gate_title"
-        android:textSize="64sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/morningReason"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:gravity="center"
-        android:text="3329 박대리 기상 알람"
-        android:textColor="@color/gate_msg"
-        android:textSize="17sp" />
-
-    <TextView
-        android:id="@+id/morningFollowNote"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
-        android:gravity="center"
-        android:text="알람 해제: 지금 알람만 · 모두 끄기: 오늘 +10분·+20분 추가 알람까지"
-        android:textColor="@color/gate_msg"
-        android:textSize="13sp" />
-
-    <Button
-        android:id="@+id/morningDismiss"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:layout_marginTop="22dp"
-        android:backgroundTint="@color/brand"
-        android:text="알람 해제"
-        android:textColor="#FFFFFF"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="28dp">
+
+        <TextView
+            android:id="@+id/morningTime"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="06:20"
+            android:textColor="@color/gate_title"
+            android:textSize="64sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/morningReason"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center"
+            android:text="3329 박대리 기상 알람"
+            android:textColor="@color/gate_msg"
+            android:textSize="17sp" />
+
+        <TextView
+            android:id="@+id/morningFollowNote"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="center"
+            android:text="5분 간격으로 1시간 반복 · 알람 해제: 지금 알람만 · 전체해제: 오늘 남은 알람까지"
+            android:textColor="@color/gate_msg"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/morningDismiss"
+            android:layout_width="match_parent"
+            android:layout_height="64dp"
+            android:layout_marginTop="22dp"
+            android:backgroundTint="@color/brand"
+            android:text="알람 해제"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <Button
         android:id="@+id/morningDismissAll"
-        android:layout_width="match_parent"
-        android:layout_height="58dp"
-        android:layout_marginTop="12dp"
+        android:layout_width="wrap_content"
+        android:layout_height="52dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="18dp"
         android:backgroundTint="#E5482C"
-        android:text="모두 끄기"
+        android:minWidth="104dp"
+        android:paddingLeft="16dp"
+        android:paddingRight="16dp"
+        android:text="전체해제"
         android:textColor="#FFFFFF"
-        android:textSize="20sp"
+        android:textSize="17sp"
         android:textStyle="bold" />
-</LinearLayout>
+</FrameLayout>

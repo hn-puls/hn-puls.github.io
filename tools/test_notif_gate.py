@@ -180,8 +180,8 @@ check("versionCode" not in seg_std and "versionName" not in seg_std, "일반용 
 check("versionCode" not in seg_adm and "versionName" not in seg_adm, "관리자용 갈래가 버전을 따로 정하지 않음")
 vc = re.search(r"versionCode\s*=\s*(\d+)", gradle)
 vn = re.search(r'versionName\s*=\s*"([\d.]+)"', gradle)
-check(vc is not None and vc.group(1) == "20", "versionCode 20 (v2.1.16)")
-check(vn is not None and vn.group(1) == "2.1.16", "versionName 2.1.16 (v2.1.16)")
+check(vc is not None and vc.group(1) == "21", "versionCode 21 (v2.1.17)")
+check(vn is not None and vn.group(1) == "2.1.17", "versionName 2.1.17 (v2.1.17)")
 check("buildConfig = true" in gradle, "BuildConfig 생성 켜짐")
 
 # ── 5. 레이아웃 — 안내 화면 ───────────────────────────────────────────

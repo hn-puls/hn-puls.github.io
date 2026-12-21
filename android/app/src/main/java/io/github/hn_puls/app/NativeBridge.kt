@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import org.json.JSONObject
 
 /** 웹앱(app.js)이 부르는 네이티브 다리 — window.HnNative */
 class NativeBridge(private val act: MainActivity, @Suppress("unused") private val webView: WebView) {
@@ -118,6 +119,27 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         } catch (e: Exception) {}
     }
 
+    /** ⏰ v2.1.17 — 알람 탭 설정 동기화: 달력 연동 · 08/09/없음 기상 시각 · 반복 간격·시간 · 전체해제 모서리 랜덤.
+     *  json = {"cal":true,"earlyMin":380,"lateMin":440,"noneMin":440,"intervalMin":5,"durationMin":60,"randomCorner":true}
+     *  값은 Prefs 에만 저장하고, 바로 뒤에 오는 syncMorningAlarm 이 이 설정으로 알람을 다시 잡는다. */
+    @JavascriptInterface
+    fun syncMorningConfig(json: String?) {
+        try {
+            val o = JSONObject((json ?: "").trim().ifEmpty { "{}" })
+            val cur = Prefs.morningConfig(act)
+            val cfg = MorningAlarmRule.Config(
+                calOn = if (o.has("cal")) o.optBoolean("cal", true) else cur.calOn,
+                earlyMin = if (o.has("earlyMin")) o.optInt("earlyMin", cur.earlyMin) else cur.earlyMin,
+                lateMin = if (o.has("lateMin")) o.optInt("lateMin", cur.lateMin) else cur.lateMin,
+                noneMin = if (o.has("noneMin")) o.optInt("noneMin", cur.noneMin) else cur.noneMin,
+                intervalMin = if (o.has("intervalMin")) o.optInt("intervalMin", cur.intervalMin) else cur.intervalMin,
+                durationMin = if (o.has("durationMin")) o.optInt("durationMin", cur.durationMin) else cur.durationMin,
+                randomCorner = if (o.has("randomCorner")) o.optBoolean("randomCorner", true) else cur.randomCorner
+            ).sanitized()
+            Prefs.saveMorningConfig(Prefs.get(act), cfg)
+        } catch (e: Exception) {}
+    }
+
     /** ⏰ 기상 알람음 동기화 (v2.1.16) — 웹 ds.morning.snd.v1 → Prefs.KEY_MORNING_SND
      *  0 = 폰 기본 알람음 · 1~30 = 알림음 목록(10 진동만, 21~30 내장 mp3). */
     @JavascriptInterface
@@ -142,8 +164,8 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         } catch (e: Exception) {}
     }
 
-    /** v103 — 앱 「오늘 알람 모두 끄기」: 오늘 예약된 정규 알람(아직 안 울렸으면)과 +10분·+20분 후속 알람을
-     *  모두 취소하고 내일(다음 켜지는 날) 정규 알람·추가 알람은 그대로 새로 잡아 둔다.
+    /** v2.1.17 — 앱 「오늘 알람 전체해제」: 오늘 남은 반복 슬롯(기준 알람 포함)을 모두 취소하고
+     *  내일(다음 켜지는 날) 정규 알람·반복 알람은 그대로 새로 잡아 둔다.
      *  오늘 예약된 알람이 없으면 false. */
     @JavascriptInterface
     fun cancelTodayMorningAlarms(): Boolean {

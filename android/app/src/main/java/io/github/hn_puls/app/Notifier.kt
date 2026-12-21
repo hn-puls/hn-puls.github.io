@@ -280,29 +280,30 @@ object Notifier {
         } catch (e: Exception) {}
     }
 
-    /** ⏰ 3329 박대리 기상 알람 알림 (v2.1.15 · v2.1.16 테스트 문구) — 고우선순위 · 전체화면 유도 · 「알람 해제」 액션 버튼.
+    /** ⏰ 3329 박대리 기상 알람 알림 (v2.1.15 · v2.1.16 테스트 문구 · v2.1.17 5분 간격 반복/전체해제 문구) — 고우선순위 · 전체화면 유도 · 「알람 해제」 액션 버튼.
      *  소리·진동은 MorningAlarmService 가 직접 반복 재생한다(이 채널은 무음). */
     fun alarmNotification(ctx: Context): Notification {
         ensureChannels(ctx)
         val p = Prefs.get(ctx)
+        val cfg = Prefs.morningConfig(p)
         val min = p.getInt(Prefs.KEY_MORNING_PMIN, -1)
         val time = if (min >= 0) MorningAlarmRule.hhmm(min) else "--:--"
         val reason = p.getString(Prefs.KEY_MORNING_PREASON, "").orEmpty()
         val isTest = p.getBoolean(Prefs.KEY_MORNING_TEST, false)
         val follow = if (isTest) 0 else p.getInt(Prefs.KEY_MORNING_FOLLOW, 0)
         val title = if (isTest) "⏰ 3329 기상 알람 테스트"
-        else if (follow > 0) "⏰ 3329 기상 알람 (+${follow}분 추가)"
+        else if (follow > 0) "⏰ 3329 기상 알람 (+${follow}분)"
         else "⏰ $time 3329 기상 알람"
-        val body = if (isTest) "3329 박대리 기상 알람 테스트 — 알람 해제를 누르면 멈춥니다 · 모두 끄기는 오늘 추가 알람까지 끕니다"
-        else if (follow > 0) "3329 박대리 기상 알람 +${follow}분 추가 알람 — 알람 해제는 지금 알람만, 모두 끄기는 오늘 추가 알람까지 끕니다"
+        val body = if (isTest) "3329 박대리 기상 알람 테스트 — 알람 해제를 누르면 멈춥니다 · 전체해제는 오늘 남은 알람까지 끕니다"
+        else if (follow > 0) "3329 박대리 기상 알람 +${follow}분 슬롯 — 알람 해제는 지금 알람만, 전체해제는 오늘 남은 알람까지 끕니다"
         else "3329 박대리 기상 알람" + (if (reason.isNotEmpty()) " · " + reason else "") +
-            " — 알람 해제를 누르면 멈춥니다 · +10분·+20분 추가 알람이 이어서 울립니다"
+            " — ${cfg.intervalMin}분 간격 ${cfg.durationMin}분 반복 · 알람 해제는 지금 알람만, 전체해제는 오늘 남은 알람까지"
         val dismiss = PendingIntent.getService(
             ctx, 7203,
             Intent(ctx, MorningAlarmService::class.java).setAction(MorningAlarmService.ACTION_DISMISS),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        /* v103 「모두 끄기」 — 지금 알람 정지 + 오늘의 +10분·+20분 후속 알람까지 취소 */
+        /* v103 「모두 끄기」 → v2.1.17 「전체해제」 — 지금 알람 정지 + 오늘 남은 반복 슬롯까지 취소 */
         val dismissAll = PendingIntent.getService(
             ctx, 7206,
             Intent(ctx, MorningAlarmService::class.java).setAction(MorningAlarmService.ACTION_DISMISS_ALL),
@@ -331,7 +332,7 @@ object Notifier {
             .setContentIntent(full)
             .setFullScreenIntent(full, true)
             .addAction(0, "알람 해제", dismiss)
-            .addAction(0, "모두 끄기", dismissAll)
+            .addAction(0, "전체해제", dismissAll)
             .build()
         return n
     }

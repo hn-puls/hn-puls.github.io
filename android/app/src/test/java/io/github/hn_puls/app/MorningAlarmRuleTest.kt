@@ -9,14 +9,13 @@ import java.time.LocalDate
 import java.time.ZonedDateTime
 
 /**
- * ⏰ 3329 박대리 기상 알람 규칙 시험 (v2.1.15)
- *  - v103 최종 규칙(모두 3329 배차 연동): 08:00대(08:59 이하) 첫 배차 → 06:20 · 09:00 이후 첫 배차 → 07:20
- *  - 배차가 없는 평일(화요일 포함) → 09:00 · "배차 없음"
- *  - 배차가 있는 화요일(1·8월 제외) → 06:20 · 1월/8월(방학) 화요일 09:00 이후 배차 → 07:20 · 08:59 이하 배차 → 06:20
- *  - 기상 알람 뒤 +10분·+20분 추가 알람 시각(followTimes) · 테스트 지연(2분=120·5분=300)
- *  - 토요일 · 일요일 · 공휴일 · 박대리 연차 → 알람 금지
- *  - 08:00~08:10 KST 미국장 아침 알림 창(대리만)
- *  - 증시 공지 제목(`📉 증시 하락`) · 달력 탭 연차 파싱
+ * ⏰ 3329 박대리 기상 알람 규칙 시험 (v2.1.17 — 알람 탭 설정 규칙 + 예약현황 연동 + 5분 간격 1시간)
+ *  · 기본값: 08시대 배차(화·목·금 은광 대체 포함) → 06:20 · 09시대 이후 배차 → 07:20 · 배차 없는 평일 → 07:20
+ *  · 배차 탭(가장 이른 3329 출발)과 예약현황(3329/미정 예약)을 함께 보고 더 이른 시각을 쓴다(출처 표시).
+ *  · 토요일 · 일요일 · 공휴일 · 박대리 연차 → 알람 금지 (달력 연동 ON 일 때, 설정으로 끌 수 있음)
+ *  · 알람 탭 설정(Config): 08/09/없음 기상 시각 · 반복 간격/시간 · 달력 연동 · 전체해제 모서리 랜덤
+ *  · 반복 슬롯: 기본 5분 간격 · 60분 → 0,5,10,…,60 (13개)
+ *  · 08:00~08:10 KST 미국장 아침 알림 창(대리만) · 증시 공지 제목 · 달력 탭 연차 파싱
  */
 class MorningAlarmRuleTest {
 
@@ -26,19 +25,22 @@ class MorningAlarmRuleTest {
 
     private fun date(y: Int, m: Int, d: Int): LocalDate = LocalDate.of(y, m, d)
 
-    // 2026-12-21 월요일 · 2026-12-22 화요일 · 2026-12-19 토요일 · 2026-12-20 일요일
-    // 2026-12-25 금요일(크리스마스) · 2027-01-05 화요일(1월) · 2027-08-03 화요일(8월)
+    // 2026-12-21 월요일 · 2026-12-22 화요일 · 2026-12-24 목요일 · 2026-12-25 금요일(크리스마스)
+    // 2026-12-19 토요일 · 2026-12-20 일요일 · 2027-01-05 화요일(1월) · 2027-08-03 화요일(8월)
 
     @Test
     fun dispatchInEightAmStartsAt0620() {
-        // 일정에 8시(08:00~08:59)면 06:20 — 8시 이전 배차도 포함
-        val p1 = MorningAlarmRule.evaluate(date(2026, 12, 21), "", false, 8 * 60 + 10)
-        assertTrue(p1.on)
-        assertEquals("06:20", p1.time)
-        assertEquals(MorningAlarmRule.TIME_EARLY, p1.minutes)
-        assertEquals("08:10 배차", p1.reason)
-        assertEquals("dispatch8", p1.code)
-
+        // 08시대 배차 → 06:20 — 월·수·목·금 공통
+        for (d in listOf(date(2026, 12, 21), date(2026, 12, 23), date(2026, 12, 24), date(2026, 12, 18))) {
+            val p = MorningAlarmRule.evaluate(d, "", false, 8 * 60 + 10)
+            assertTrue(p.on)
+            assertEquals("06:20", p.time)
+            assertEquals(MorningAlarmRule.TIME_EARLY, p.minutes)
+            assertEquals("08:10 배차", p.reason)
+            assertEquals("dispatch8", p.code)
+            assertEquals("dispatch", p.src)
+            assertEquals("배차", p.srcLabel)
+        }
         assertEquals("08:00 → 06:20", "06:20",
             MorningAlarmRule.evaluate(date(2026, 12, 21), "", false, 8 * 60).time)
         assertEquals("08:59 → 06:20(경계)", "06:20",
@@ -49,12 +51,14 @@ class MorningAlarmRuleTest {
 
     @Test
     fun dispatchAtNineOrLaterStartsAt0720() {
+        // 월요일·수요일 09시대 배차 → 07:20
         val p9 = MorningAlarmRule.evaluate(date(2026, 12, 21), "", false, 9 * 60)
         assertTrue(p9.on)
         assertEquals("09:00 → 07:20(경계)", "07:20", p9.time)
         assertEquals(MorningAlarmRule.TIME_LATE, p9.minutes)
         assertEquals("09:00 배차", p9.reason)
         assertEquals("dispatch9", p9.code)
+        assertEquals(MorningAlarmRule.evaluate(date(2026, 12, 23), "", false, 10 * 60).time, "07:20")
 
         val p10 = MorningAlarmRule.evaluate(date(2026, 12, 21), "", false, 10 * 60)
         assertEquals("10:00 → 07:20", "07:20", p10.time)
@@ -62,66 +66,121 @@ class MorningAlarmRuleTest {
     }
 
     @Test
-    fun noDispatchStartsAt0900() {
-        // v103 — 3329 배차가 전혀 없는 평일은 09:00 · "배차 없음"
+    fun noDispatchStartsAt0720() {
+        // v2.1.17 — 3329 배차·예약이 전혀 없는 평일은 07:20 · "배차 없음" (기존 09:00 에서 변경)
         for (e in listOf<Int?>(null, -1)) {
             val p = MorningAlarmRule.evaluate(date(2026, 12, 21), "", false, e)
             assertTrue(p.on)
-            assertEquals("09:00", p.time)
+            assertEquals("07:20", p.time)
             assertEquals(MorningAlarmRule.TIME_NONE, p.minutes)
             assertEquals("배차 없음", p.reason)
             assertEquals("none", p.code)
+            assertEquals("배차 없음", p.srcLabel)
         }
-        // 금요일(12/18)도 배차 없으면 09:00
         val fri = MorningAlarmRule.evaluate(date(2026, 12, 18), "", false, null)
         assertTrue(fri.on)
-        assertEquals("09:00", fri.time)
+        assertEquals("07:20", fri.time)
         assertEquals("배차 없음", fri.reason)
     }
 
     @Test
-    fun tuesdayDispatchStartsAt0620NoDispatchAt0900() {
-        // v103 — 화요일 규칙은 3329 배차가 있을 때만. 배차가 없으면 평일 공통 09:00
-        val none = MorningAlarmRule.evaluate(date(2026, 12, 22), "", false, null)
-        assertTrue(none.on)
-        assertEquals("배차 없는 화요일 → 09:00", "09:00", none.time)
-        assertEquals("배차 없음", none.reason)
-        assertEquals("none", none.code)
-
-        val late = MorningAlarmRule.evaluate(date(2026, 12, 22), "", false, 11 * 60)
-        assertEquals("배차 있는 화요일 11:00 이어도 06:20", "06:20", late.time)
-        assertEquals("tuesday", late.code)
-        assertEquals("화요일", late.reason)
-
+    fun tuesdayEightAmStartsAt0620AndNineOrLaterAt0720() {
+        // 화요일(1·8월 방학 제외) 08시대 배차 → 06:20
         val early = MorningAlarmRule.evaluate(date(2026, 12, 22), "", false, 8 * 60 + 40)
         assertEquals("화요일 08:40 → 06:20", "06:20", early.time)
-        assertEquals("tuesday", early.code)
+        assertEquals("dispatch8", early.code)
+        assertEquals("08:40 배차", early.reason)
+
+        // 화요일이라도 09시대 이후 배차는 07:20 — v2.1.17 부터 화요일 특례(배차 시각 무관 06:20)는 없다
+        val late = MorningAlarmRule.evaluate(date(2026, 12, 22), "", false, 10 * 60)
+        assertEquals("화요일 10:00 → 07:20", "07:20", late.time)
+        assertEquals("dispatch9", late.code)
+
+        // 배차 없는 화요일도 평일 공통 07:20
+        val none = MorningAlarmRule.evaluate(date(2026, 12, 22), "", false, null)
+        assertTrue(none.on)
+        assertEquals("배차 없는 화요일 → 07:20", "07:20", none.time)
+        assertEquals("배차 없음", none.reason)
+        assertEquals("none", none.code)
     }
 
     @Test
-    fun januaryAndAugustTuesdayStartsAt0720() {
-        // v103 — 배차가 없으면 방학 화요일도 09:00
+    fun januaryAndAugustTuesdayFollowsDispatchTime() {
+        // 1월·8월 방학 화요일 — 화요일 특례 없이 08시대 → 06:20 · 09시대 이후 → 07:20
         val janNone = MorningAlarmRule.evaluate(date(2027, 1, 5), "", false, null)
         assertTrue(janNone.on)
-        assertEquals("1월 화요일 배차 없음 → 09:00", "09:00", janNone.time)
+        assertEquals("1월 화요일 배차 없음 → 07:20", "07:20", janNone.time)
         assertEquals("배차 없음", janNone.reason)
-        assertEquals("none", janNone.code)
 
-        // 1월·8월은 방학 — 배차가 있으면 화요일 규칙을 쓰지 않아 07:20 (단 08:59 이하 배차는 06:20)
         val aug = MorningAlarmRule.evaluate(date(2027, 8, 3), "", false, 10 * 60)
         assertEquals("8월 화요일 10:00 → 07:20", "07:20", aug.time)
-        assertEquals("vacation_tuesday", aug.code)
-        assertTrue(aug.reason.contains("방학 화요일"))
+        assertEquals("dispatch9", aug.code)
 
-        // 방학 화요일이라도 08:00대 배차는 배차 규칙으로 06:20
         val early = MorningAlarmRule.evaluate(date(2027, 1, 5), "", false, 8 * 60 + 20)
         assertEquals("1월 화요일 08:20 배차 → 06:20", "06:20", early.time)
         assertEquals("dispatch8", early.code)
 
-        // 1월 월요일은 평소대로 07:20
         val mon = MorningAlarmRule.evaluate(date(2027, 1, 4), "", false, 10 * 60)
         assertEquals("07:20", mon.time)
         assertEquals("dispatch9", mon.code)
+    }
+
+    @Test
+    fun reservationAloneSetsAlarmAndMarksSource() {
+        // 일일 배차 탭이 아직 없어도 예약현황(예약사항)에 08시대 예약이 있으면 06:20
+        val p8 = MorningAlarmRule.evaluate(date(2027, 1, 6), "", false, null, MorningAlarmRule.Config(), 8 * 60)
+        assertTrue(p8.on)
+        assertEquals("예약 08:00 → 06:20", "06:20", p8.time)
+        assertEquals("08:00 예약", p8.reason)
+        assertEquals("dispatch8", p8.code)
+        assertEquals("reserve", p8.src)
+        assertEquals("예약사항", p8.srcLabel)
+
+        // 예약 09:30 → 07:20 (배차 없음 07:20 과 같은 시각이지만 사유·출처는 예약사항)
+        val p9 = MorningAlarmRule.evaluate(date(2027, 1, 7), "", false, -1, MorningAlarmRule.Config(), 9 * 60 + 30)
+        assertEquals("07:20", p9.time)
+        assertEquals("09:30 예약", p9.reason)
+        assertEquals("dispatch9", p9.code)
+        assertEquals("reserve", p9.src)
+        assertEquals("예약사항", p9.srcLabel)
+
+        // 배차 09:00 vs 예약 08:30 → 더 이른 예약(08:30) 06:20
+        val mix = MorningAlarmRule.evaluate(date(2027, 1, 6), "", false, 9 * 60, MorningAlarmRule.Config(), 8 * 60 + 30)
+        assertEquals("06:20", mix.time)
+        assertEquals("08:30 예약", mix.reason)
+        assertEquals("reserve", mix.src)
+
+        // 배차 08:10 vs 예약 08:00 → 예약이 더 빠름. 같으면 배차 우선
+        val same = MorningAlarmRule.evaluate(date(2027, 1, 6), "", false, 8 * 60, MorningAlarmRule.Config(), 8 * 60)
+        assertEquals("08:00 배차", same.reason)
+        assertEquals("dispatch", same.src)
+    }
+
+    @Test
+    fun configChangesTimesRepeatAndCalendarLink() {
+        val cfg = MorningAlarmRule.Config(
+            calOn = true, earlyMin = 5 * 60 + 50, lateMin = 7 * 60, noneMin = 6 * 60 + 30,
+            intervalMin = 10, durationMin = 30, randomCorner = false
+        )
+        assertEquals("05:50", MorningAlarmRule.evaluate(date(2026, 12, 21), "", false, 8 * 60, cfg).time)
+        assertEquals("07:00", MorningAlarmRule.evaluate(date(2026, 12, 21), "", false, 9 * 60, cfg).time)
+        assertEquals("06:30", MorningAlarmRule.evaluate(date(2026, 12, 21), "", false, null, cfg).time)
+        assertEquals("배차 없음", MorningAlarmRule.evaluate(date(2026, 12, 21), "", false, null, cfg).reason)
+
+        // 반복 간격·총 시간 — 10분·30분 → 0,10,20,30 (4개)
+        assertEquals(listOf(0, 10, 20, 30), MorningAlarmRule.offsetList(cfg.intervalMin, cfg.durationMin))
+        assertEquals(listOf("06:00", "06:10", "06:20"), MorningAlarmRule.followTimes(5 * 60 + 50, 10, 30))
+
+        // 달력 연동을 끄면 주말·공휴일·연차에도 알람이 켜진다 (배차 시각 규칙만)
+        val off = MorningAlarmRule.Config(calOn = false)
+        val sat = MorningAlarmRule.evaluate(date(2026, 12, 19), "", false, 8 * 60, off)
+        assertTrue("달력 연동 OFF — 토요일도 켜짐", sat.on)
+        assertEquals("06:20", sat.time)
+        val hol = MorningAlarmRule.evaluate(date(2026, 12, 25), "크리스마스", false, 10 * 60, off)
+        assertTrue("달력 연동 OFF — 공휴일도 켜짐", hol.on)
+        val leave = MorningAlarmRule.evaluate(date(2026, 12, 22), "", true, null, off)
+        assertTrue("달력 연동 OFF — 연차도 켜짐", leave.on)
+        assertEquals("07:20", leave.time)
     }
 
     @Test
@@ -130,6 +189,7 @@ class MorningAlarmRuleTest {
         assertFalse("토요일 알람 금지", sat.on)
         assertEquals("주말", sat.reason)
         assertEquals("weekend", sat.code)
+        assertEquals("주말", sat.srcLabel)
 
         val sun = MorningAlarmRule.evaluate(date(2026, 12, 20), "", false, 8 * 60)
         assertFalse("일요일 알람 금지", sun.on)
@@ -143,6 +203,7 @@ class MorningAlarmRuleTest {
         assertFalse("박대리 연차 알람 금지(화요일이어도)", leave.on)
         assertEquals("박대리 연차", leave.reason)
         assertEquals("leave", leave.code)
+        assertEquals("달력 연차", leave.srcLabel)
     }
 
     @Test
@@ -155,15 +216,35 @@ class MorningAlarmRuleTest {
         )
         assertEquals(date(2026, 12, 21), p1!!.date)
         assertEquals("07:20", p1.time)
+        assertEquals("dispatch9", p1.code)
 
-        // 12/21 월요일이 박대리 연차 → 화요일(12/22) 06:20
+        // 12/21 월요일이 박대리 연차 → 화요일(12/22) 08시대 배차 06:20
         val p2 = MorningAlarmRule.nextAlarm(
             dt(2026, 12, 18, 18, 0), hols, setOf("2026-12-21"),
-            mapOf("2026-12-21" to 10 * 60, "2026-12-22" to 10 * 60)
+            mapOf("2026-12-21" to 10 * 60, "2026-12-22" to 8 * 60 + 30)
         )
         assertEquals(date(2026, 12, 22), p2!!.date)
         assertEquals("06:20", p2.time)
-        assertEquals("tuesday", p2.code)
+        assertEquals("dispatch8", p2.code)
+
+        // 예약현황 표(reserveByDate)로도 다음 알람을 찾는다 — 배차 탭 없는 12/22 예약 08:00 → 06:20
+        val p3 = MorningAlarmRule.nextAlarm(
+            dt(2026, 12, 18, 18, 0), hols, emptySet(), emptyMap(), 45,
+            MorningAlarmRule.Config(), mapOf("2026-12-22" to 8 * 60)
+        )
+        assertEquals(date(2026, 12, 21), p3!!.date)
+        assertEquals("07:20", p3.time)
+        assertEquals("배차 없음", p3.reason)
+
+        val p4 = MorningAlarmRule.nextAlarm(
+            dt(2026, 12, 21, 18, 0), hols, emptySet(), emptyMap(), 45,
+            MorningAlarmRule.Config(), mapOf("2026-12-22" to 8 * 60)
+        )
+        assertEquals(date(2026, 12, 22), p4!!.date)
+        assertEquals("06:20", p4.time)
+        assertEquals("08:00 예약", p4.reason)
+        assertEquals("reserve", p4.src)
+        assertEquals("예약사항", p4.srcLabel)
 
         // 오늘 06:19 이고 오늘 알람이 06:20 이면 오늘
         val todayPlan = MorningAlarmRule.nextAlarm(
@@ -178,14 +259,14 @@ class MorningAlarmRuleTest {
             mapOf("2026-12-21" to 8 * 60, "2026-12-22" to 10 * 60)
         )
         assertEquals(date(2026, 12, 22), after!!.date)
-        assertEquals("06:20", after.time)
+        assertEquals("07:20", after.time)
 
-        // v103 — 배차 없는 평일만 있으면 09:00 이 선택된다
+        // v2.1.17 — 배차 없는 평일만 있으면 07:20 이 선택된다
         val none = MorningAlarmRule.nextAlarm(
             dt(2026, 12, 18, 18, 0), emptyMap(), emptySet(), emptyMap()
         )
         assertEquals(date(2026, 12, 21), none!!.date)
-        assertEquals("09:00", none.time)
+        assertEquals("07:20", none.time)
         assertEquals("배차 없음", none.reason)
     }
 
@@ -200,26 +281,53 @@ class MorningAlarmRuleTest {
         assertEquals("31 → 30", 30, MorningAlarmRule.soundIdOf(31))
         assertEquals("999 → 30", 30, MorningAlarmRule.soundIdOf(999))
 
-        // 테스트 알람 지연(초) — 0 이하면 10초, 1~3600 범위 (v103: 2분=120 · 5분=300 포함)
+        // 테스트 알람 지연(초) — 0 이하면 10초, 1~3600 범위 (2분=120 · 5분=300 · 10분=600 · 20분=1200 포함)
         assertEquals(10, MorningAlarmRule.testDelaySec(0))
         assertEquals(10, MorningAlarmRule.testDelaySec(-3))
         assertEquals(1, MorningAlarmRule.testDelaySec(1))
         assertEquals(10, MorningAlarmRule.testDelaySec(10))
         assertEquals(120, MorningAlarmRule.testDelaySec(120))
         assertEquals(300, MorningAlarmRule.testDelaySec(300))
+        assertEquals(600, MorningAlarmRule.testDelaySec(600))
+        assertEquals(1200, MorningAlarmRule.testDelaySec(1200))
         assertEquals(3600, MorningAlarmRule.testDelaySec(999999))
     }
 
     @Test
-    fun followUpTimesAddTenAndTwentyMinutes() {
-        // v103 — 같은 날짜 기준 +10분 · +20분 추가 알람 시각
-        assertEquals(listOf("06:30", "06:40"), MorningAlarmRule.followTimes(6 * 60 + 20))
-        assertEquals(listOf("07:30", "07:40"), MorningAlarmRule.followTimes(7 * 60 + 20))
-        assertEquals(listOf("09:10", "09:20"), MorningAlarmRule.followTimes(9 * 60))
+    fun repeatOffsetsEveryFiveMinutesForOneHour() {
+        // v2.1.17 — 기본 5분 간격 · 60분 → 0,5,10,…,60 (13개). +10분·+20분 슬롯도 이 안에 들어 있다
+        val offs = MorningAlarmRule.offsetList(5, 60)
+        assertEquals(13, offs.size)
+        assertEquals(0, offs.first())
+        assertEquals(60, offs.last())
+        assertEquals(listOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60), offs)
+        assertEquals(7, MorningAlarmRule.offsetList(10, 60).size)
+        assertEquals(61, MorningAlarmRule.offsetList(1, 60).size)
+        assertEquals("잘못된 간격·시간은 기본값으로", listOf(0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60),
+            MorningAlarmRule.offsetList(0, -5))
+
+        // followTimes — 기준 +0 제외한 반복 시각 (06:20 → 06:25 … 07:20)
+        val times = MorningAlarmRule.followTimes(6 * 60 + 20)
+        assertEquals(12, times.size)
+        assertEquals("06:25", times.first())
+        assertEquals("07:20", times.last())
+        assertEquals(listOf("07:25", "07:30"), MorningAlarmRule.followTimes(7 * 60 + 20, 5, 10))
+
         assertEquals(6 * 60 + 30, MorningAlarmRule.followMinute(6 * 60 + 20, 10))
         assertEquals(6 * 60 + 40, MorningAlarmRule.followMinute(6 * 60 + 20, 20))
         // 자정 넘김 보정
         assertEquals(10, MorningAlarmRule.followMinute(23 * 60 + 50, 20))
+        assertEquals("00:10", MorningAlarmRule.hhmm(MorningAlarmRule.followMinute(23 * 60 + 50, 20)))
+
+        // 기본 설정값 확인 — 09:00 이 아닌 07:20
+        val def = MorningAlarmRule.Config()
+        assertEquals(380, def.earlyMin)
+        assertEquals(440, def.lateMin)
+        assertEquals(440, def.noneMin)
+        assertEquals(5, def.intervalMin)
+        assertEquals(60, def.durationMin)
+        assertTrue(def.calOn)
+        assertTrue(def.randomCorner)
     }
 
     @Test

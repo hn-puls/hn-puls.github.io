@@ -177,9 +177,9 @@ def static_checks():
 
     # ── 6. 버전 v104 ────────────────────────────────────────────────────
     w = W.Web('index.html')
-    check('웹 sw v104 — HN_SW · sw.js CACHE · build.json sw',
-          w.val('HN_SW') == 'hn-puls-shell-v104' and "var CACHE = 'hn-puls-shell-v104';" in SW_JS
-          and BUILD_JSON.get('sw') == 'hn-puls-shell-v104')
+    check('웹 sw v105 — HN_SW · sw.js CACHE · build.json sw',
+          w.val('HN_SW') == 'hn-puls-shell-v105' and "var CACHE = 'hn-puls-shell-v105';" in SW_JS
+          and BUILD_JSON.get('sw') == 'hn-puls-shell-v105')
     check('build.json build = HN_BUILD · apk v2.1.16 유지',
           BUILD_JSON.get('build') == w.val('HN_BUILD') and BUILD_JSON.get('apk') == 'v2.1.16')
 

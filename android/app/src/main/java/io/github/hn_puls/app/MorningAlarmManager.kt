@@ -11,14 +11,17 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
- * ⏰ 3329 박대리 기상 알람 예약 (v2.1.15 → v103 추가 알람·오늘 모두 끄기)
+ * ⏰ 3329 박대리 기상 알람 예약 (v2.1.17 — 5분 간격 1시간 반복 + 전체해제 + 설정)
  *
- *  · AlarmManager.setAlarmClock 으로 06:20 / 07:20 KST 에 정확히 깨운다(알람 시계와 같은 등급).
- *  · v103 — 같은 날짜 기준 +10분(REQ_ALARM_10 = 7202) · +20분(REQ_ALARM_20 = 7203) 후속 알람도 함께 예약한다.
- *    후속 알람은 별도 요청코드·EXTRA_FOLLOW 로 구분하고, 그날 알람이 꺼지는 날·OFF 면 세 요청을 모두 취소한다.
- *  · 메인 알람이 울려 다음 날 정규 알람을 다시 잡을 때, 오늘 아직 남은 +10/+20 후속 알람(요청코드 슬롯)은
- *    덮어쓰지 않는다(followUpsInFlight). 오늘 후속 알람이 모두 울렸거나 「모두 끄기」로 지웠을 때만
- *    다음 날의 +10/+20 슬롯을 새로 잡는다.
+ *  · AlarmManager.setAlarmClock 으로 기준 시각부터 같은 날짜 intervalMin(기본 5분) 간격으로
+ *    durationMin(기본 60분) 동안의 모든 알람을 **각각 다른 요청코드**(REQ_SLOT_BASE + 슬롯번호)로 예약한다.
+ *      예: 07:20 → 07:20 · 07:25 · … · 08:20 (13개).
+ *  · 「알람 해제」는 지금 울리는 슬롯만 멈춘다 — 남은 슬롯 예약은 그대로라 다음 5분 알람이 이어서 울린다.
+ *  · 「전체해제」는 지금 알람을 멈추고 오늘 남은 슬롯을 모두 취소한다(다음 날 정규 알람은 새로 잡는다).
+ *  · 알람이 울릴 때마다 Receiver 가 afterFire() 를 부른다 — 오늘 남은 슬롯이 있으면 아무것도 건드리지 않고,
+ *    마지막 슬롯이 울린 뒤에야 다음 날 알람을 잡는다(진행 중인 오늘 슬롯을 덮어쓰지 않는다).
+ *  · v2.1.16 의 +10/+20 후속 슬롯(REQ_ALARM_10=7202 · REQ_ALARM_20=7203)은 기본 5분 반복에 포함되므로
+ *    새 반복 슬롯으로 대체하고, 업그레이드 때 남아 있을 옛 예약은 cancel()/cancelAllSlots() 에서 함께 취소한다.
  *  · Android 12+ 에서 정확 알람 권한(SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM)이 없으면
  *    setExactAndAllowWhileIdle → setAndAllowWhileIdle 순서로 안전하게 내려가며 다시 시도한다.
  *  · 예약 자료(다음 알람 날짜·시각·사유)는 Prefs 에 남아 알람 화면·알림 문구에 쓰인다.
@@ -26,33 +29,49 @@ import java.time.ZonedDateTime
  */
 object MorningAlarmManager {
     const val ACTION_FIRE = "io.github.hn_puls.app.action.MORNING_ALARM"
+    /** v2.1.15/16 정규 요청코드 — v2.1.17 부터는 업그레이드 때 남은 옛 예약을 취소하는 데만 쓴다 */
     const val REQ_ALARM = 7201
-    /** v103 — +10분·+20분 후속 알람 요청코드 (정규 REQ_ALARM 과 분리) */
+    /** v103 +10분·+20분 후속 알람 요청코드 — 기본 5분 반복에 포함 · 옛 예약 정리용 */
     const val REQ_ALARM_10 = 7202
     const val REQ_ALARM_20 = 7203
+    /** v2.1.17 — 알람이 울린 기준 시각으로부터의 간격(분). 0=기준 알람 · 5·10·…=반복 알람 */
     const val EXTRA_FOLLOW = "morning_follow_min"
-    const val FOLLOW_10 = 10
-    const val FOLLOW_20 = 20
+    /** v2.1.17 — 반복 슬롯 번호(0부터). PendingIntent 요청코드 = REQ_SLOT_BASE + 슬롯번호 */
+    const val EXTRA_SLOT = "morning_slot"
+    const val REQ_SLOT_BASE = 7301
+    /** 반복 슬롯 최대 개수 — 1분 간격 · 180분이면 181개 */
+    const val MAX_SLOTS = MorningAlarmRule.MAX_DURATION_MIN + 1
     /** v2.1.16 — 「10초 뒤 테스트」 알람: 정규 알람과 요청코드·액션을 따로 두어 덮어쓰지 않는다 */
     const val ACTION_TEST = "io.github.hn_puls.app.action.MORNING_ALARM_TEST"
     const val REQ_TEST = 7205
     val KST: ZoneId = ZoneId.of("Asia/Seoul")
 
-    private fun pending(ctx: Context): PendingIntent {
+    /* ── 옛 v2.1.15/16 예약 (정리용) ────────────────────────────────────── */
+    private fun legacyPending(ctx: Context): PendingIntent {
         val i = Intent(ctx, MorningAlarmReceiver::class.java).setAction(ACTION_FIRE)
         return PendingIntent.getBroadcast(
             ctx, REQ_ALARM, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
 
-    /** v103 — +10분·+20분 후속 알람 PendingIntent (요청코드 REQ_ALARM_10/REQ_ALARM_20 · EXTRA_FOLLOW) */
-    private fun followPending(ctx: Context, followMin: Int): PendingIntent {
-        val req = if (followMin >= FOLLOW_20) REQ_ALARM_20 else REQ_ALARM_10
+    private fun legacyFollowPending(ctx: Context, followMin: Int): PendingIntent {
+        val req = if (followMin >= 20) REQ_ALARM_20 else REQ_ALARM_10
         val i = Intent(ctx, MorningAlarmReceiver::class.java)
             .setAction(ACTION_FIRE)
             .putExtra(EXTRA_FOLLOW, followMin)
         return PendingIntent.getBroadcast(
             ctx, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    /* ── v2.1.17 반복 슬롯 예약 ─────────────────────────────────────────── */
+    private fun slotPending(ctx: Context, slot: Int, offsetMin: Int): PendingIntent {
+        val i = Intent(ctx, MorningAlarmReceiver::class.java)
+            .setAction(ACTION_FIRE)
+            .putExtra(EXTRA_SLOT, slot)
+            .putExtra(EXTRA_FOLLOW, offsetMin)
+        return PendingIntent.getBroadcast(
+            ctx, REQ_SLOT_BASE + slot, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
 
@@ -75,39 +94,38 @@ object MorningAlarmManager {
         try { ctx.getSystemService(AlarmManager::class.java)?.cancel(pi) } catch (e: Exception) {}
     }
 
-    /** 정규 알람 + 오늘 추가 알람(REQ_ALARM_10·20)까지 전부 취소한다 — OFF · 대리 아님 · 알람 없는 날 */
-    fun cancel(ctx: Context) {
+    /** 옛 v2.1.15/16 정규·+10/+20 예약을 취소한다(업그레이드 정리) */
+    private fun cancelLegacy(ctx: Context) {
         try {
-            cancelPi(ctx, pending(ctx))
-            cancelPi(ctx, followPending(ctx, FOLLOW_10))
-            cancelPi(ctx, followPending(ctx, FOLLOW_20))
-            clearFollow(ctx)
-        } catch (e: Exception) {}
-    }
-
-    /** +10분·+20분 추가 알람만 취소한다(다음 정규 알람은 그대로) */
-    private fun cancelFollowUps(ctx: Context) {
-        try {
-            cancelPi(ctx, followPending(ctx, FOLLOW_10))
-            cancelPi(ctx, followPending(ctx, FOLLOW_20))
-            clearFollow(ctx)
-        } catch (e: Exception) {}
-    }
-
-    private fun clearFollow(ctx: Context) {
-        try {
+            cancelPi(ctx, legacyPending(ctx))
+            cancelPi(ctx, legacyFollowPending(ctx, 10))
+            cancelPi(ctx, legacyFollowPending(ctx, 20))
             Prefs.get(ctx).edit()
                 .remove(Prefs.KEY_MORNING_FDATE).remove(Prefs.KEY_MORNING_FMIN)
                 .apply()
         } catch (e: Exception) {}
     }
 
-    private fun saveFollow(ctx: Context, date: LocalDate, minutes: Int) {
+    /** 지금 예약된 반복 슬롯(요청코드 REQ_SLOT_BASE + 0…n-1)을 모두 취소하고 활성 슬롯 표시를 지운다 */
+    private fun cancelAllSlots(ctx: Context) {
         try {
-            Prefs.get(ctx).edit()
-                .putString(Prefs.KEY_MORNING_FDATE, date.toString())
-                .putInt(Prefs.KEY_MORNING_FMIN, minutes)
+            val p = Prefs.get(ctx)
+            val tracked = p.getInt(Prefs.KEY_MORNING_SLOTN, 0).coerceIn(0, MAX_SLOTS)
+            /* 추적 값이 없거나 작아도 기본 13개(5분·60분) 슬롯은 늘 취소해 둔다 */
+            val n = minOf(MAX_SLOTS, maxOf(tracked, 13))
+            for (i in 0 until n) cancelPi(ctx, slotPending(ctx, i, 0))
+            p.edit()
+                .remove(Prefs.KEY_MORNING_ADATE).remove(Prefs.KEY_MORNING_AMIN)
+                .remove(Prefs.KEY_MORNING_SLOTN)
                 .apply()
+        } catch (e: Exception) {}
+    }
+
+    /** 정규·반복 슬롯·옛 후속 알람까지 전부 취소한다 — OFF · 대리 아님 · 알람 없는 날 */
+    fun cancel(ctx: Context) {
+        try {
+            cancelAllSlots(ctx)
+            cancelLegacy(ctx)
         } catch (e: Exception) {}
     }
 
@@ -120,23 +138,41 @@ object MorningAlarmManager {
     }
 
     /**
-     * 지금(T 이상 ~ T+20분 전)이 오늘 예약된 추가 알람의 진행 창 안인가.
-     * 이 창에서는 REQ_ALARM_10·REQ_ALARM_20 슬롯이 오늘의 +10분·+20분 알람을 쥐고 있으므로,
-     * 다음 날 정규 알람을 다시 잡더라도 이 두 슬롯을 덮어쓰지 않는다.
+     * 지금(T 이상 ~ T+duration)이 오늘 예약된 반복 알람의 진행 창 안인가.
+     * 이 창에서는 오늘 남은 슬롯을 지키고, 다음 날 알람을 잡을 때도 오늘 슬롯을 덮어쓰지 않는다.
      */
-    internal fun followUpsInFlight(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(KST)): Boolean {
+    fun hasActiveSlotsToday(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(KST)): Boolean {
         return try {
             val p = Prefs.get(ctx)
-            val fd = p.getString(Prefs.KEY_MORNING_FDATE, "").orEmpty()
-            val fm = p.getInt(Prefs.KEY_MORNING_FMIN, -1)
-            if (fm < 0 || fd != now.toLocalDate().toString()) return false
-            val base = now.toLocalDate().atTime(fm / 60, fm % 60).atZone(KST)
-            !now.isBefore(base) && now.isBefore(base.plusMinutes(FOLLOW_20.toLong()))
+            val ad = p.getString(Prefs.KEY_MORNING_ADATE, "").orEmpty()
+            if (ad != now.toLocalDate().toString()) return false
+            val am = p.getInt(Prefs.KEY_MORNING_AMIN, -1)
+            if (am < 0 || am >= 1440) return false
+            val cfg = Prefs.morningConfig(p)
+            val last = MorningAlarmRule.offsetList(cfg.intervalMin, cfg.durationMin).last()
+            val base = now.toLocalDate().atTime(am / 60, am % 60).atZone(KST)
+            base.plusMinutes(last.toLong()).toInstant().toEpochMilli() > now.toInstant().toEpochMilli()
+        } catch (e: Exception) { false }
+    }
+
+    /** 방금 울린 슬롯(offsetMin) 뒤에 오늘 아직 울릴 슬롯이 남아 있는가 */
+    private fun hasFutureSlotAfter(ctx: Context, offsetMin: Int, now: ZonedDateTime): Boolean {
+        return try {
+            val p = Prefs.get(ctx)
+            val ad = p.getString(Prefs.KEY_MORNING_ADATE, "").orEmpty()
+            if (ad != now.toLocalDate().toString()) return false
+            val am = p.getInt(Prefs.KEY_MORNING_AMIN, -1)
+            if (am < 0 || am >= 1440) return false
+            val cfg = Prefs.morningConfig(p)
+            val offsets = MorningAlarmRule.offsetList(cfg.intervalMin, cfg.durationMin)
+            val base = now.toLocalDate().atTime(am / 60, am % 60).atZone(KST)
+            val nowMs = now.toInstant().toEpochMilli()
+            offsets.any { it > offsetMin && base.plusMinutes(it.toLong()).toInstant().toEpochMilli() > nowMs + 300L }
         } catch (e: Exception) { false }
     }
 
     /**
-     * 웹(설정 화면)이 넘겨 준 다음 알람을 그대로 예약한다.
+     * 웹(알람 탭·설정 화면)이 넘겨 준 다음 알람을 그대로 예약한다.
      * date 가 비었거나 이미 지났으면 캐시된 자료로 다시 계산한다(reschedule).
      */
     fun applyWebPlan(ctx: Context, on: Boolean, date: String, time: String, reason: String) {
@@ -152,9 +188,8 @@ object MorningAlarmManager {
             val m = MorningAlarmRule.parseHm(time)
             if (d != null && m != null && m > 0) {
                 val at = d.atTime(m / 60, m % 60).atZone(KST)
-                if (at.isAfter(now)) {
-                    savePlan(p, d, m, reason.trim())
-                    armPlan(ctx, d, m, at, now)
+                if (at.isAfter(now) || hasActiveSlotsToday(ctx, now)) {
+                    armPlan(ctx, d, m, reason.trim(), now)
                     return
                 }
             }
@@ -163,7 +198,7 @@ object MorningAlarmManager {
     }
 
     /**
-     * 캐시된 공휴일 · 연차 · 3329 첫 배차로 지금 이후 처음 올 알람을 계산해 예약한다.
+     * 캐시된 공휴일 · 연차 · 3329 첫 배차(일일 배차 탭 + 예약현황)로 지금 이후 처음 올 알람을 계산해 예약한다.
      * 대리 직책이 아니거나 꺼져 있으면 예약을 취소하고 null.
      */
     fun reschedule(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(KST)): MorningAlarmRule.Plan? {
@@ -173,15 +208,21 @@ object MorningAlarmManager {
             if (!MorningAlarmRule.isDaeri(role) || !p.getBoolean(Prefs.KEY_MORNING_ON, true)) {
                 cancel(ctx); return null
             }
+            val cfg = Prefs.morningConfig(p)
             val plan = MorningAlarmRule.nextAlarm(
                 now,
                 Prefs.holidays(p),
                 Prefs.morningLeave(p),
-                Prefs.morningEarliest(p)
+                Prefs.morningEarliest(p),
+                45,
+                cfg
             )
-            if (plan == null) { cancel(ctx); return null }
-            savePlan(p, plan.date, plan.minutes, plan.reason)
-            armPlan(ctx, plan.date, plan.minutes, plan.atTime(KST), now)
+            if (plan == null) {
+                /* 오늘 반복 알람이 한창 울리는 중이면 남은 슬롯을 지우지 않는다 */
+                if (!hasActiveSlotsToday(ctx, now)) cancel(ctx)
+                return null
+            }
+            armPlan(ctx, plan.date, plan.minutes, plan.reason, now)
             return plan
         } catch (e: Exception) { return null }
     }
@@ -190,73 +231,95 @@ object MorningAlarmManager {
     fun schedule(ctx: Context, plan: MorningAlarmRule.Plan) {
         if (!plan.on) return
         val now = ZonedDateTime.now(KST)
-        savePlan(Prefs.get(ctx), plan.date, plan.minutes, plan.reason)
-        armPlan(ctx, plan.date, plan.minutes, plan.atTime(KST), now)
+        armPlan(ctx, plan.date, plan.minutes, plan.reason, now)
     }
 
     fun schedule(ctx: Context, at: ZonedDateTime) {
         try {
             val now = ZonedDateTime.now(KST)
-            armPlan(ctx, at.toLocalDate(), at.hour * 60 + at.minute, at, now)
-        } catch (e: Exception) {}
-    }
-
-    /** 정규 알람 1건 + (진행 중인 오늘 후속 알람이 없으면) 같은 날짜의 +10분·+20분 추가 알람 2건을 예약 */
-    private fun armPlan(ctx: Context, date: LocalDate, minutes: Int, at: ZonedDateTime, now: ZonedDateTime) {
-        try {
-            arm(ctx, at.toInstant().toEpochMilli(), pending(ctx), showActivity(ctx, REQ_ALARM + 1))
-        } catch (e: Exception) {}
-        /* 오늘의 +10/+20 이 아직 살아 있으면 그 슬롯(요청코드 REQ_ALARM_10/20)을 건드리지 않는다 */
-        if (followUpsInFlight(ctx, now)) return
-        scheduleFollowUps(ctx, date, minutes, now)
-    }
-
-    /** 같은 날짜 기준 +10분·+20분 후속 알람 예약 — 이미 지난 시각은 건너뛴다 */
-    private fun scheduleFollowUps(ctx: Context, date: LocalDate, minutes: Int, now: ZonedDateTime) {
-        try {
-            val base = date.atTime(minutes / 60, minutes % 60).atZone(KST)
-            val nowMs = now.toInstant().toEpochMilli()
-            val t10 = base.plusMinutes(FOLLOW_10.toLong())
-            val t20 = base.plusMinutes(FOLLOW_20.toLong())
-            if (t10.toInstant().toEpochMilli() > nowMs) {
-                arm(ctx, t10.toInstant().toEpochMilli(), followPending(ctx, FOLLOW_10), showActivity(ctx, REQ_ALARM_10 + 1))
-            }
-            if (t20.toInstant().toEpochMilli() > nowMs) {
-                arm(ctx, t20.toInstant().toEpochMilli(), followPending(ctx, FOLLOW_20), showActivity(ctx, REQ_ALARM_20 + 1))
-            }
-            if (t20.toInstant().toEpochMilli() > nowMs) saveFollow(ctx, date, minutes) else clearFollow(ctx)
+            armPlan(ctx, at.toLocalDate(), at.hour * 60 + at.minute, "", now)
         } catch (e: Exception) {}
     }
 
     /**
-     * v103 — 「모두 끄기」·앱의 「오늘 알람 모두 끄기」:
-     *  오늘 예약된 정규 알람(아직 안 울렸으면)과 +10분·+20분 후속 알람을 모두 취소하고,
-     *  내일(다음 켜지는 날) 정규 알람과 그 날의 +10분·+20분 추가 알람은 그대로 새로 잡아 둔다.
+     * 계획 하나를 예약한다.
+     *  · 오늘 반복 슬롯이 아직 남아 있는데 다음 날(또는 그 이후) 계획이 들어오면 오늘 슬롯은 건드리지 않고
+     *    다음 날 계획만 저장해 둔다(마지막 슬롯이 울린 뒤 afterFire → reschedule 이 실제로 잡는다).
+     *  · 오늘 계획이거나 진행 창이 아니면 옛 슬롯을 모두 취소하고 이 계획의 반복 슬롯을 새로 잡는다.
+     */
+    private fun armPlan(ctx: Context, date: LocalDate, minutes: Int, reason: String, now: ZonedDateTime) {
+        try {
+            val p = Prefs.get(ctx)
+            if (hasActiveSlotsToday(ctx, now) && date != now.toLocalDate()) {
+                savePlan(p, date, minutes, reason)
+                return
+            }
+            val cfg = Prefs.morningConfig(p)
+            val offsets = MorningAlarmRule.offsetList(cfg.intervalMin, cfg.durationMin)
+            cancelAllSlots(ctx)
+            val base = date.atTime(minutes / 60, minutes % 60).atZone(KST)
+            val nowMs = now.toInstant().toEpochMilli()
+            var armed = 0
+            for ((i, off) in offsets.withIndex()) {
+                val t = base.plusMinutes(off.toLong())
+                if (t.toInstant().toEpochMilli() > nowMs + 500L) {
+                    arm(ctx, t.toInstant().toEpochMilli(), slotPending(ctx, i, off), showActivity(ctx, REQ_SLOT_BASE + i + 1))
+                    armed++
+                }
+            }
+            if (armed > 0) {
+                p.edit()
+                    .putString(Prefs.KEY_MORNING_ADATE, date.toString())
+                    .putInt(Prefs.KEY_MORNING_AMIN, minutes)
+                    .putInt(Prefs.KEY_MORNING_SLOTN, offsets.size)
+                    .apply()
+            }
+            savePlan(p, date, minutes, reason)
+        } catch (e: Exception) {}
+    }
+
+    /**
+     * v2.1.17 — 알람 슬롯 하나가 울린 직후 Receiver 가 부른다.
+     *  같은 날 남은 슬롯이 있으면 그대로 두고, 마지막 슬롯까지 울렸으면 다음 날 알람을 새로 잡는다.
+     */
+    fun afterFire(ctx: Context, offsetMin: Int, now: ZonedDateTime = ZonedDateTime.now(KST)) {
+        try {
+            val p = Prefs.get(ctx)
+            val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
+            if (!MorningAlarmRule.isDaeri(role) || !p.getBoolean(Prefs.KEY_MORNING_ON, true)) return
+            if (hasFutureSlotAfter(ctx, offsetMin, now)) return
+            /* 오늘 반복 알람은 끝났다 — 활성 슬롯 표시를 지우고 다음 알람을 다시 잡는다 */
+            p.edit()
+                .remove(Prefs.KEY_MORNING_ADATE).remove(Prefs.KEY_MORNING_AMIN)
+                .remove(Prefs.KEY_MORNING_SLOTN)
+                .apply()
+            reschedule(ctx, now)
+        } catch (e: Exception) {}
+    }
+
+    /**
+     * v2.1.17 — 「전체해제」·앱의 「오늘 알람 전체해제」:
+     *  오늘 남은 반복 슬롯(아직 울리지 않은 기준 알람 포함)을 모두 취소하고,
+     *  내일부터 다음 켜지는 날의 반복 알람은 그대로 새로 잡아 둔다.
      *  오늘 예약된 알람이 없으면 false(아무것도 하지 않음).
      */
     fun cancelTodayMorningAlarms(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(KST)): Boolean {
         return try {
             val p = Prefs.get(ctx)
             val today = now.toLocalDate().toString()
-            val fdate = p.getString(Prefs.KEY_MORNING_FDATE, "").orEmpty()
-            val pdate = p.getString(Prefs.KEY_MORNING_PDATE, "").orEmpty()
-            var did = false
-            if (fdate == today) { cancelFollowUps(ctx); did = true }
-            if (pdate == today) { cancelPi(ctx, pending(ctx)); did = true }
-            if (!did) return false
-            if (pdate == today) {
-                /* 오늘 알람은 껐다 — 오늘은 건너뛰고 내일부터 다음 켜지는 날을 다시 잡는다 */
-                reschedule(ctx, now.toLocalDate().plusDays(1).atStartOfDay(KST))
-            } else {
-                reschedule(ctx, now)
-            }
+            val ad = p.getString(Prefs.KEY_MORNING_ADATE, "").orEmpty()
+            val pd = p.getString(Prefs.KEY_MORNING_PDATE, "").orEmpty()
+            if (ad != today && pd != today) return false
+            cancelAllSlots(ctx)
+            cancelLegacy(ctx)
+            reschedule(ctx, now.toLocalDate().plusDays(1).atStartOfDay(KST))
             true
         } catch (e: Exception) { false }
     }
 
     /**
-     * 「10초·2분·5분 뒤 테스트」 — 지금부터 delaySec 초 뒤에 같은 기상 알람(전체화면·알람 해제·모두 끄기·선택한 알람음)을
-     * 울린다. 정규 알람(PendingIntent REQ_ALARM)과 다른 요청코드(REQ_TEST)를 써서 정규 예약을 건드리지 않는다.
+     * 「10초·2분·5분 뒤 테스트」 — 지금부터 delaySec 초 뒤에 같은 기상 알람(전체화면·알람 해제·전체해제·선택한 알람음)을
+     * 울린다. 정규 알람 슬롯과 다른 요청코드(REQ_TEST)를 써서 정규 예약을 건드리지 않는다.
      * 정확 알람 권한이 없으면 같은 폴백(setExactAndAllowWhileIdle → setAndAllowWhileIdle)으로 예약한다.
      */
     fun scheduleTest(ctx: Context, delaySec: Int = 10) {

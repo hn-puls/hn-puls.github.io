@@ -7,17 +7,19 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
- * ⏰ 3329 박대리 전용 기상 알람 규칙 (v2.1.15)
+ * ⏰ 3329 박대리 전용 기상 알람 규칙 (v2.1.17 · 알람 탭 설정 + 예약현황 연동)
  *
- * 왜 있나 — 박대리(`대리`) 폰에서 3329 첫 배차 시각·요일·방학·연차에 맞춰 아침에 깨워 주는 알람.
+ * 왜 있나 — 박대리(`대리`) 폰에서 3329 첫 배차 시각·요일·방학·연차·예약현황에 맞춰 아침에 깨워 주는 알람.
  * 규칙은 웹 `index.html` 의 morningRuleFor 와 **같은 표**다(한쪽만 바뀌면 시험에서 잡는다).
  *
- *  · 알람 금지: 토요일, 일요일, 한국 공휴일(SleepPolicy 표), 그 날 3329 / 박대리 연차
- *  · 06:20 알람:
- *      - 화요일 (단, 1월·8월 방학 기간은 화요일 규칙을 쓰지 않는다)
- *      - 또는 그 날 3329 배차 중 가장 이른 출발 시각이 08:59 이하(08:00대 포함)
- *  · 07:20 알람:
- *      - 그 밖 — 09:00 이후 첫 배차, 3329 배차가 없는 날, 1월·8월 방학 기간 화요일
+ * 기본값(사용자가 알람 탭에서 바꿀 수 있다 — Config):
+ *  · 알람 금지: 토요일, 일요일, 한국 공휴일(SleepPolicy 표), 그 날 3329 / 박대리 연차 (달력 연동 ON 일 때)
+ *  · 06:20 (earlyMin) — 08시대 배차: 화요일(1·8월 방학 제외) · 목요일(은광 대체) · 금요일(은광) 등
+ *      그 날 3329 첫 배차(일일 배차 탭) 또는 예약현황의 3329/미정 예약 시각이 08:59 이하
+ *  · 07:20 (lateMin) — 09시대 이후 첫 배차 (월요일·수요일 09시대 등)
+ *  · 07:20 (noneMin) — 배차·예약이 없는 평일 (기존 09:00 에서 07:20 으로 변경)
+ *  · 울림 반복 — 기준 시각부터 intervalMin(기본 5분) 간격으로 durationMin(기본 60분) 동안.
+ *      예: 07:20 → 07:20, 07:25, …, 08:20 (13번). 「알람 해제」는 지금 알람만, 「전체해제」는 오늘 남은 알람까지.
  *
  * android.jar 에 기대지 않는 순수 Kotlin 이라 단위 시험(MorningAlarmRuleTest)에서 그대로 돌려 볼 수 있다.
  */
@@ -26,28 +28,64 @@ object MorningAlarmRule {
     const val DRIVER = "박대리"
     const val TIME_EARLY = 6 * 60 + 20    // 06:20
     const val TIME_LATE = 7 * 60 + 20     // 07:20
-    /** v103 — 3329 배차가 없는 평일의 기상 알람 시각 09:00 */
-    const val TIME_NONE = 9 * 60
+    /** v2.1.17 — 3329 배차·예약이 없는 평일의 기본 기상 알람 시각 07:20 (v103 의 09:00 에서 변경) */
+    const val TIME_NONE = 7 * 60 + 20
+    const val DEFAULT_INTERVAL_MIN = 5
+    const val DEFAULT_DURATION_MIN = 60
+    const val MAX_INTERVAL_MIN = 60
+    const val MAX_DURATION_MIN = 180
     const val US_FROM_MIN = 8 * 60        // 08:00 KST — 미국장 아침 알림 창 시작
     const val US_TO_MIN = 8 * 60 + 10     // 08:10 KST — 미국장 아침 알림 창 끝(분 포함)
     val KST: ZoneId = ZoneId.of("Asia/Seoul")
 
+    /**
+     * v2.1.17 — 알람 탭에서 사용자가 바꾸는 설정(웹 `ds.morning.cfg.v1` 과 같은 값).
+     *  · calOn: 달력 연차·주말·공휴일 자동 제외(기본 true)
+     *  · earlyMin / lateMin / noneMin: 08시대 / 09시대 이후 / 배차 없는 평일 기상 시각(분)
+     *  · intervalMin / durationMin: 반복 간격(분)·총 반복 시간(분) — 기본 5분·60분
+     *  · randomCorner: 전체해제 버튼을 화면 네 모서리 중 랜덤 위치에 둘지(기본 true)
+     */
+    data class Config(
+        val calOn: Boolean = true,
+        val earlyMin: Int = TIME_EARLY,
+        val lateMin: Int = TIME_LATE,
+        val noneMin: Int = TIME_NONE,
+        val intervalMin: Int = DEFAULT_INTERVAL_MIN,
+        val durationMin: Int = DEFAULT_DURATION_MIN,
+        val randomCorner: Boolean = true
+    ) {
+        fun sanitized(): Config = Config(
+            calOn = calOn,
+            earlyMin = cleanMin(earlyMin, TIME_EARLY),
+            lateMin = cleanMin(lateMin, TIME_LATE),
+            noneMin = cleanMin(noneMin, TIME_NONE),
+            intervalMin = if (intervalMin in 1..MAX_INTERVAL_MIN) intervalMin else DEFAULT_INTERVAL_MIN,
+            durationMin = if (durationMin in 1..MAX_DURATION_MIN) durationMin else DEFAULT_DURATION_MIN,
+            randomCorner = randomCorner
+        )
+    }
+
     data class Plan(
         val date: LocalDate,
         val on: Boolean,
-        val minutes: Int,      // 꺼짐이면 0 · 380(06:20) · 440(07:20)
+        val minutes: Int,      // 꺼짐이면 0 · 380(06:20) · 440(07:20) 등 설정값
         val time: String,      // "06:20" · "07:20" (꺼짐이면 "")
-        val reason: String,    // 미리보기 사유 — "화요일" · "08:10 배차" · "일정 없음" · "주말" …
-        val code: String       // tuesday · dispatch8 · dispatch9 · none · vacation_tuesday · weekend · holiday · leave
+        val reason: String,    // 미리보기 사유 — "08:10 배차" · "08:00 예약" · "배차 없음" · "주말" …
+        val code: String,      // dispatch8 · dispatch9 · none · weekend · holiday · leave
+        val src: String = "",       // dispatch · reserve · none · calendar
+        val srcLabel: String = ""   // 배차 · 예약사항 · 배차 없음 · 주말 · 공휴일 · 달력 연차
     ) {
         fun atTime(zone: ZoneId = KST): ZonedDateTime =
             date.atTime(LocalTime.of(minutes / 60, minutes % 60)).atZone(zone)
     }
 
+    fun cleanMin(v: Int, def: Int): Int = if (v in 0..1439) v else def
+
     fun hhmm(min: Int): String {
-        val h = min / 60
-        val m = min % 60
-        return (if (h < 10) "0" else "") + h + ":" + (if (m < 10) "0" else "") + m
+        val m = ((min % 1440) + 1440) % 1440
+        val h = m / 60
+        val mi = m % 60
+        return (if (h < 10) "0" else "") + h + ":" + (if (mi < 10) "0" else "") + mi
     }
 
     /** "07:20" → 440 (못 읽으면 null) */
@@ -68,38 +106,63 @@ object MorningAlarmRule {
     /** 「10초 뒤 테스트」 지연(초) — 0 이하면 10초, 너무 길면 1시간으로 자른다 (v2.1.16) */
     fun testDelaySec(v: Int): Int = if (v <= 0) 10 else v.coerceIn(1, 3600)
 
-    /** v103 — 기상 알람 뒤 추가 알람 간격(분): +10분 · +20분 */
-    val FOLLOW_OFFSETS = intArrayOf(10, 20)
+    /**
+     * v2.1.17 — 기준 시각에서 울리는 반복 알람 간격 목록(분).
+     *   기본 5분·60분 → [0, 5, 10, …, 60] (13개). 「알람 해제」는 지금 것만 끄고 다음 간격이 이어진다.
+     */
+    fun offsetList(intervalMin: Int = DEFAULT_INTERVAL_MIN, durationMin: Int = DEFAULT_DURATION_MIN): List<Int> {
+        val itv = if (intervalMin in 1..MAX_INTERVAL_MIN) intervalMin else DEFAULT_INTERVAL_MIN
+        val dur = if (durationMin in 1..MAX_DURATION_MIN) durationMin else DEFAULT_DURATION_MIN
+        val out = ArrayList<Int>()
+        var o = 0
+        while (o <= dur) { out.add(o); o += itv }
+        return out
+    }
 
-    /** v103 — 기준 알람 시각(분)에 간격(분)을 더한 시각(분) — 06:20 + 10 = 06:30, 07:20 + 20 = 07:40 */
+    /** 기준 알람 시각(분)에 간격(분)을 더한 시각(분) — 06:20 + 10 = 06:30, 07:20 + 20 = 07:40 */
     fun followMinute(base: Int, offset: Int): Int = ((base + offset) % 1440 + 1440) % 1440
 
-    /** v103 — 추가 알람 시각 문자열 목록 (예: 380 → ["06:30", "06:40"]) */
-    fun followTimes(base: Int): List<String> = FOLLOW_OFFSETS.map { hhmm(followMinute(base, it)) }
+    /** 반복 알람 시각 문자열 목록(기준 +0 제외) — 380 → ["06:25", "06:30", …, "07:20"] */
+    fun followTimes(base: Int, intervalMin: Int = DEFAULT_INTERVAL_MIN, durationMin: Int = DEFAULT_DURATION_MIN): List<String> =
+        offsetList(intervalMin, durationMin).drop(1).map { hhmm(followMinute(base, it)) }
 
     /**
      * 그 날 하루의 알람 계획.
      * @param holidayName 그 날 공휴일 이름(없으면 ""/null)
      * @param leave 그 날 3329/박대리 연차인가
-     * @param earliest3329 그 날 3329 의 가장 이른 출발 시각(분) — 배차가 없으면 null 이나 -1
+     * @param earliest3329 그 날 일일 배차 탭의 3329 가장 이른 출발 시각(분) — 배차가 없으면 null 이나 -1
+     * @param cfg 알람 탭 설정(기본값은 위 상수)
+     * @param earliestReserve 그 날 예약현황의 3329/미정 가장 이른 예약 시각(분) — 없으면 null 이나 -1
      */
-    fun evaluate(date: LocalDate, holidayName: String?, leave: Boolean, earliest3329: Int?): Plan {
+    fun evaluate(
+        date: LocalDate, holidayName: String?, leave: Boolean, earliest3329: Int?,
+        cfg: Config = Config(), earliestReserve: Int? = null
+    ): Plan {
+        val c = cfg.sanitized()
         val dow = date.dayOfWeek.value                 // 1=월 … 6=토, 7=일
-        if (dow == 6 || dow == 7) return Plan(date, false, 0, "", "주말", "weekend")
-        val hol = (holidayName ?: "").trim()
-        if (hol.isNotEmpty()) return Plan(date, false, 0, "", hol, "holiday")
-        if (leave) return Plan(date, false, 0, "", "박대리 연차", "leave")
-        val month = date.monthValue
-        val tue = dow == 2 && month != 1 && month != 8
-        val vacTue = dow == 2 && (month == 1 || month == 8)   // 1월·8월 화요일(방학)
-        val e = earliest3329 ?: -1
-        /* v103 최종 규칙 — 모두 3329 배차 연동. 배차가 없는 평일(화요일 포함)은 09:00 · 배차 없음 */
-        if (e < 0) return Plan(date, true, TIME_NONE, "09:00", "배차 없음", "none")
-        val early = e <= 8 * 60 + 59                    // 08:59 이하(08:00~08:59 · 8시 이전 포함)
-        if (tue) return Plan(date, true, TIME_EARLY, "06:20", "화요일", "tuesday")
-        if (early) return Plan(date, true, TIME_EARLY, "06:20", hhmm(e) + " 배차", "dispatch8")
-        val pre = if (vacTue) "방학 화요일 · " else ""
-        return Plan(date, true, TIME_LATE, "07:20", pre + hhmm(e) + " 배차", if (vacTue) "vacation_tuesday" else "dispatch9")
+        if (c.calOn) {
+            if (dow == 6 || dow == 7) return Plan(date, false, 0, "", "주말", "weekend", "calendar", "주말")
+            val hol = (holidayName ?: "").trim()
+            if (hol.isNotEmpty()) return Plan(date, false, 0, "", hol, "holiday", "calendar", "공휴일")
+            if (leave) return Plan(date, false, 0, "", "박대리 연차", "leave", "calendar", "달력 연차")
+        }
+        val d = earliest3329?.takeIf { it >= 0 } ?: -1
+        val r = earliestReserve?.takeIf { it >= 0 } ?: -1
+        val e = when {
+            d >= 0 && r >= 0 -> minOf(d, r)
+            d >= 0 -> d
+            else -> r
+        }
+        val fromReserve = r >= 0 && (d < 0 || r < d)
+        val src = if (fromReserve) "reserve" else "dispatch"
+        val srcLabel = if (fromReserve) "예약사항" else "배차"
+        if (e < 0) return Plan(date, true, c.noneMin, hhmm(c.noneMin), "배차 없음", "none", "none", "배차 없음")
+        val word = if (fromReserve) " 예약" else " 배차"
+        /* v2.1.17 기본 규칙 — 08시대(08:59 이하) 배차·예약 → 06:20 · 09시대 이후 → 07:20 (화·목·금 화요일 특례는 08시대 규칙에 포함) */
+        if (e <= 8 * 60 + 59) {
+            return Plan(date, true, c.earlyMin, hhmm(c.earlyMin), hhmm(e) + word, "dispatch8", src, srcLabel)
+        }
+        return Plan(date, true, c.lateMin, hhmm(c.lateMin), hhmm(e) + word, "dispatch9", src, srcLabel)
     }
 
     /** 지금 이후 처음 켜지는 알람 — days 일 안에 없으면 null */
@@ -108,12 +171,14 @@ object MorningAlarmRule {
         holidays: Map<String, String>,
         leaveDates: Set<String>,
         earliestByDate: Map<String, Int>,
-        days: Int = 45
+        days: Int = 45,
+        cfg: Config = Config(),
+        reserveByDate: Map<String, Int> = emptyMap()
     ): Plan? {
         for (i in 0 until days) {
             val d = now.toLocalDate().plusDays(i.toLong())
             val iso = d.toString()
-            val p = evaluate(d, holidays[iso], leaveDates.contains(iso), earliestByDate[iso])
+            val p = evaluate(d, holidays[iso], leaveDates.contains(iso), earliestByDate[iso], cfg, reserveByDate[iso])
             if (!p.on) continue
             if (!p.atTime(now.zone).isAfter(now)) continue
             return p

@@ -28,9 +28,10 @@ import android.os.VibratorManager
  *        1~9·11~20 → SoundAlert 와 같은 합성음(SoundSynth)을 USAGE_ALARM 스트림으로 반복
  *        10     → 진동만(소리 없음)
  *        21~30  → 내장 3초 알람 mp3(res/raw/v21~v30)를 USAGE_ALARM 스트림으로 반복
- *  · 자동 종료 시간이 없다 — 사용자가 「알람 해제」·「모두 끄기」를 누를 때까지 소리·진동이 끝없이 반복된다 (v2.1.16 무제한).
- *  · v103 — 「알람 해제」는 지금 알람만(오늘의 +10분·+20분 후속 알람 유지), 「모두 끄기」(ACTION_DISMISS_ALL)는
- *    지금 알람 + 오늘의 후속 알람까지 모두 취소한다.
+ *  · 자동 종료 시간이 없다 — 사용자가 「알람 해제」·「전체해제」를 누를 때까지 소리·진동이 끝없이 반복된다 (v2.1.16 무제한).
+ *  · v2.1.17 — 알람은 기준 시각부터 5분 간격(설정값)으로 1시간(설정값) 동안 슬롯별로 울린다.
+ *    「알람 해제」는 지금 울리는 슬롯만 멈춘다 — 남은 간격 알람 예약은 그대로라 다음 5분 알람이 이어서 울린다.
+ *    「전체해제」(ACTION_DISMISS_ALL)는 지금 알람 + 오늘 남은 반복 슬롯까지 모두 취소한다.
  *  · 시작할 때 PARTIAL_WAKE_LOCK 을 획득해 화면이 꺼진 상태에서도 CPU 가 잠들지 않게 하고,
  *    「알람 해제」·서비스 종료(onDestroy) 때 안전하게 해제한다.
  *  · 알림 권한 없는 폰(알림 미허용)이라도 소리·진동은 그대로 울린다.
@@ -39,31 +40,31 @@ class MorningAlarmService : Service() {
 
     companion object {
         const val ACTION_START = "io.github.hn_puls.app.action.MORNING_START"
-        /** 「알람 해제」 — 지금 울리는 알람만 멈춘다 (+10분·+20분 후속 알람은 그대로 남는다) */
+        /** 「알람 해제」 — 지금 울리는 알람만 멈춘다 (다음 5분 간격 슬롯 예약은 그대로 남는다) */
         const val ACTION_DISMISS = "io.github.hn_puls.app.action.MORNING_DISMISS"
-        /** v103 「모두 끄기」 — 지금 알람을 멈추고 오늘의 +10분·+20분 후속 알람까지 전부 취소한다 */
+        /** v2.1.17 「전체해제」 — 지금 알람을 멈추고 오늘 남은 반복 슬롯까지 전부 취소한다 */
         const val ACTION_DISMISS_ALL = "io.github.hn_puls.app.action.MORNING_DISMISS_ALL"
         const val EXTRA_TEST = "morning_test"
         const val ALARM_ID = 7202
         @Volatile var ringing = false
 
-        fun start(ctx: Context, test: Boolean = false, followMin: Int = 0) {
+        fun start(ctx: Context, test: Boolean = false, offsetMin: Int = 0) {
             val i = Intent(ctx, MorningAlarmService::class.java).setAction(ACTION_START)
             if (test) i.putExtra(EXTRA_TEST, true)
-            if (followMin > 0) i.putExtra(MorningAlarmManager.EXTRA_FOLLOW, followMin)
+            if (offsetMin > 0) i.putExtra(MorningAlarmManager.EXTRA_FOLLOW, offsetMin)
             try {
                 if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
             } catch (e: Exception) {}
         }
 
-        /** 「알람 해제」 — 지금 울리는 알람만 정지 (후속 알람 유지) */
+        /** 「알람 해제」 — 지금 울리는 알람만 정지 (남은 5분 간격 슬롯 유지) */
         fun dismiss(ctx: Context) {
             try {
                 ctx.startService(Intent(ctx, MorningAlarmService::class.java).setAction(ACTION_DISMISS))
             } catch (e: Exception) {}
         }
 
-        /** v103 「모두 끄기」 — 지금 알람 정지 + 오늘의 +10분·+20분 후속 알람 전부 취소 */
+        /** v2.1.17 「전체해제」 — 지금 알람 정지 + 오늘 남은 반복 슬롯 전부 취소 */
         fun dismissAll(ctx: Context) {
             try {
                 ctx.startService(Intent(ctx, MorningAlarmService::class.java).setAction(ACTION_DISMISS_ALL))
@@ -100,7 +101,7 @@ class MorningAlarmService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_DISMISS_ALL) {
-            /* 「모두 끄기」 — 오늘 남은 +10분·+20분 후속 알람까지 취소하고 다음 정규 알람은 그대로 잡아 둔다 */
+            /* v2.1.17 「전체해제」 — 오늘 남은 반복 슬롯까지 취소하고 다음 날 정규 알람은 그대로 잡아 둔다 */
             try { MorningAlarmManager.cancelTodayMorningAlarms(this) } catch (e: Exception) {}
             stopRinging()
             return START_NOT_STICKY
@@ -112,7 +113,7 @@ class MorningAlarmService : Service() {
             stopRinging()
             return START_NOT_STICKY
         }
-        /* 알림·전체화면 문구가 테스트인지 · +10/+20 후속 알람인지 구분하도록 표시해 둔다 */
+        /* 알림·전체화면 문구가 테스트인지 · 반복 슬롯이면 기준 시각부터 몇 분 뒤인지 구분하도록 표시해 둔다 */
         val followMin = if (isTest) 0 else (intent?.getIntExtra(MorningAlarmManager.EXTRA_FOLLOW, 0) ?: 0)
         try {
             p.edit()
@@ -329,8 +330,7 @@ class MorningAlarmService : Service() {
         } catch (eT: Exception) {}
         try { stopForeground(true) } catch (e: Exception) {}
         try { stopSelf() } catch (e: Exception) {}
-        /* 「알람 해제」는 지금 알람만 멈춘다 — 다음 정규 알람은 Receiver 가 정규·후속 알람 때마다 잡아 두고,
-           오늘의 +10분·+20분 후속 알람(REQ_ALARM_10/20)은 여기서 건드리지 않고 그대로 둔다. */
+        /* 「알람 해제」는 지금 알람만 멈춘다 — 오늘 남은 5분 간격 슬롯(REQ_SLOT_BASE+번호)은 여기서 건드리지 않고 그대로 둔다. */
     }
 
     override fun onDestroy() {

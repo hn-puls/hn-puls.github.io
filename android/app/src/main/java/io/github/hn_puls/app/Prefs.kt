@@ -64,6 +64,17 @@ object Prefs {
     const val KEY_MORNING_FMIN = "morning_fmin"
     /** v103 — 지금 울리는 기상 알람이 +10/+20 추가 알람이면 그 분(10·20), 정규·테스트면 0 */
     const val KEY_MORNING_FOLLOW = "morning_follow"
+    /** v2.1.17 — 알람 탭 설정(웹 ds.morning.cfg.v1 과 같은 값) · 반복 예약 슬롯 상태 */
+    const val KEY_MORNING_CAL = "morning_cal"          // Boolean — 달력 연차·주말·공휴일 자동 제외(기본 true)
+    const val KEY_MORNING_T8 = "morning_t8"            // Int — 08시대 배차 기상 시각(분, 기본 380=06:20)
+    const val KEY_MORNING_T9 = "morning_t9"            // Int — 09시대 이후 배차 기상 시각(분, 기본 440=07:20)
+    const val KEY_MORNING_TNONE = "morning_tnone"      // Int — 배차 없는 평일 기상 시각(분, 기본 440=07:20)
+    const val KEY_MORNING_ITV = "morning_itv"          // Int — 반복 간격(분, 기본 5)
+    const val KEY_MORNING_DUR = "morning_dur"          // Int — 총 반복 시간(분, 기본 60)
+    const val KEY_MORNING_RND = "morning_rnd"          // Boolean — 전체해제 버튼 네 모서리 랜덤(기본 true)
+    const val KEY_MORNING_ADATE = "morning_adate"      // String — 지금 예약된 반복 슬롯들의 기준 날짜(YYYY-MM-DD)
+    const val KEY_MORNING_AMIN = "morning_amin"        // Int — 지금 예약된 반복 슬롯들의 기준 시각(분)
+    const val KEY_MORNING_SLOTN = "morning_slotn"      // Int — 예약한 반복 슬롯 개수(취소할 요청코드 수)
     /** 기상 알람 자료를 새로 계산하는 간격 — 15분 */
     const val MORNING_EVERY_MS = 15 * 60 * 1000L
 
@@ -131,6 +142,33 @@ object Prefs {
     /** 기상 알람음 0~30 — 0 은 폰 기본 알람음, 저장 전(기본)에도 0 (v2.1.16) */
     fun morningSoundId(ctx: Context): Int =
         MorningAlarmRule.soundIdOf(get(ctx).getInt(KEY_MORNING_SND, 0))
+
+    /** v2.1.17 — 알람 탭 설정(저장 전에는 기본값: 달력 연동 ON · 06:20/07:20/07:20 · 5분 간격 60분 · 모서리 랜덤 ON) */
+    fun morningConfig(p: SharedPreferences): MorningAlarmRule.Config = MorningAlarmRule.Config(
+        calOn = p.getBoolean(KEY_MORNING_CAL, true),
+        earlyMin = p.getInt(KEY_MORNING_T8, MorningAlarmRule.TIME_EARLY),
+        lateMin = p.getInt(KEY_MORNING_T9, MorningAlarmRule.TIME_LATE),
+        noneMin = p.getInt(KEY_MORNING_TNONE, MorningAlarmRule.TIME_NONE),
+        intervalMin = p.getInt(KEY_MORNING_ITV, MorningAlarmRule.DEFAULT_INTERVAL_MIN),
+        durationMin = p.getInt(KEY_MORNING_DUR, MorningAlarmRule.DEFAULT_DURATION_MIN),
+        randomCorner = p.getBoolean(KEY_MORNING_RND, true)
+    ).sanitized()
+
+    fun morningConfig(ctx: Context): MorningAlarmRule.Config = morningConfig(get(ctx))
+
+    /** v2.1.17 — 웹 알람 탭에서 바꾼 설정을 Prefs 에 담는다 */
+    fun saveMorningConfig(p: SharedPreferences, cfg: MorningAlarmRule.Config) {
+        val c = cfg.sanitized()
+        p.edit()
+            .putBoolean(KEY_MORNING_CAL, c.calOn)
+            .putInt(KEY_MORNING_T8, c.earlyMin)
+            .putInt(KEY_MORNING_T9, c.lateMin)
+            .putInt(KEY_MORNING_TNONE, c.noneMin)
+            .putInt(KEY_MORNING_ITV, c.intervalMin)
+            .putInt(KEY_MORNING_DUR, c.durationMin)
+            .putBoolean(KEY_MORNING_RND, c.randomCorner)
+            .apply()
+    }
 
     /** 배차·연차 자료를 다시 계산해야 하는가 — 15분이 지났거나, 아직 한 번도 못 했거나, 시계가 거꾸로 갔거나 */
     fun morningDue(p: SharedPreferences, nowMs: Long = System.currentTimeMillis()): Boolean {

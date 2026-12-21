@@ -1,3 +1,41 @@
+## v107 (2026-12-21 16:21) — **3329 박대리 알람 탭 신설 · 규칙 개편(달력·배차·예약현황 연동) · 08시대 06:20 / 09시대·배차 없음 07:20 · 기준 시각부터 5분 간격 1시간 반복 · 알람 해제 크기 유지·전체해제 네 모서리 랜덤** (앱 v2.1.17 코드 · versionCode 21 · 웹 sw v104→**v105** · 화면 2026-12-21 16:21 · APK v2.1.17 빌드 대기)
+
+chris 님 지시(2026-12-21 16:15~16:20): 박대리 기상 알람 규칙을 바꾸고, **대리 직책 전용 알람 탭**을 따로 만들어 직접 설정·저장할 수 있게 하며 **달력(연차·공휴일) · 일일 배차 탭 · 예약현황(예약사항)** 모두와 연동. 기준 시각부터 **5분 간격으로 1시간 동안** 울리게 하고, **알람 해제 버튼은 기존 크기 그대로**, **전체해제 버튼은 화면 네 모서리 중 랜덤 위치**에 둔다.
+
+### 1) 규칙 (`index.html morningRuleFor` = `MorningAlarmRule.evaluate`, v2.1.17)
+- **꺼짐(달력 연동 ON · 기본)**: 토요일 · 일요일 · 공휴일 · 달력 시트의 박대리/3329 연차. 알람 탭에서 「달력 연동」을 끄면 주말·공휴일·연차에도 켜진다(배차 시각 규칙만).
+- **06:20(earlyMin)**: 그 날 3329 첫 배차(일일 배차 탭) 또는 예약현황(3329/미정, 취소 제외)의 첫 예약 시각이 `08:59` 이하 — 화요일(1·8월 방학 제외) 08시대, 목요일(은광 대체) 08시대, 금요일(은광) 08시대 포함. 공통 08시대 규칙으로 처리.
+- **07:20(lateMin)**: 09시대 이후 첫 배차(월요일·수요일 09시대 등). v103 의 화요일 특례(배차 시각 무관 06:20)는 제거.
+- **07:20(noneMin)**: 배차·예약이 없는 평일 — **기존 09:00 에서 07:20 으로 변경**.
+- **출처 표시**: 계획마다 `src`/`srcLabel`(배차 · 예약사항 · 배차 없음 · 주말 · 공휴일 · 달력 연차) — 알람 탭 미리보기·다음 알람 문구에 `출처: …`로 보인다.
+- **반복**: `offsetList(intervalMin, durationMin)` — 기본 **5분 간격 · 60분 → 0,5,10,…,60 (13개)**. `+10분`·`+20분` 알람은 이 반복 안에 포함.
+
+### 2) 웹 (`index.html`, sw v105 · 빌드 2026-12-21 16:21)
+- **대리 전용 알람 탭** — 하단 탭바 `#tabAlarm`(대리만 보임 · 다른 직책은 hidden, `setTab('alarm')` 차단) · `<section id="pAlarm">` · `renderAlarm()`. 메인 ⏰ 알람 시트(`#morningSheet`)에 「알람 탭에서 설정하기」·「오늘 알람 전체해제」 버튼, 설정 줄 `#set_morning`에 「알람 탭 열기」.
+- **알람 탭 구성**: 다음 알람·오늘 상태(출처 포함) · 알람 전체 ON/OFF · 달력 연동 ON/OFF · 08시대 / 09시대 / 배차 없는 평일 기상 시각(`input type=time`) · 반복 간격(1~30분 select, 기본 5) · 총 반복 시간(10~120분 select, 기본 60) · 전체해제 모서리 랜덤 ON/OFF(기본 ON) · 기상 알람음 select·미리듣기 · 시험(10초·2분·5분) + 추가 알람(＋10분·＋20분) · 오늘 알람 전체해제 · 앞으로 10일 미리보기(달력·배차·예약사항 출처 칩).
+- **설정 저장**: `localStorage ds.morning.cfg.v1` JSON (`morningCfg`/`morningCfgSave_`) → `NativeBridge.syncMorningConfig(json)` + `syncMorningAlarm` 으로 APK 에 즉시 넘겨 예약을 다시 잡는다. 기존 `ds.morning.on.v1`·`ds.morning.snd.v1` 유지.
+- **예약현황 연동**: `morningReserveEarliestOf(iso)` — `M.reserves`(예약현황 탭) 중 그 날짜 · 상태 취소 아님 · 차량 3329 또는 미정인 줄의 가장 이른 `time`. 일일 배차 탭이 없거나 배차보다 예약이 빨라도 그 시각으로 08/09시대를 판정.
+- **버전**: `HN_SW`·`sw.js` CACHE = `hn-puls-shell-v105`, `HN_BUILD`/`build.json` build `2026-12-21 16:21`, `build.json` `apk` v2.1.16 유지(v2.1.17 빌드 후 갱신).
+
+### 3) Android 네이티브 (`android/app`, v2.1.17 · versionCode 21)
+- **`MorningAlarmRule.kt`**: `Config(calOn·earlyMin·lateMin·noneMin·intervalMin·durationMin·randomCorner)` 기본값(달력 ON · 06:20/07:20/07:20 · 5분/60분 · 모서리 랜덤 ON) · `offsetList` · `evaluate(date, holiday, leave, earliest3329, cfg, earliestReserve)` · `Plan.src/srcLabel` · `nextAlarm(..., cfg, reserveByDate)`. `TIME_NONE = 7*60+20`.
+- **`MorningAlarmManager.kt`**: 반복 슬롯마다 다른 요청코드 `REQ_SLOT_BASE=7301 + 슬롯번호`(`EXTRA_SLOT`, `EXTRA_FOLLOW`=기준 시각부터의 간격 분) · `slotPending`·`armSlots`(지난 슬롯은 건너뜀) · `cancelAllSlots`(추적 개수·기본 13개 · 옛 `REQ_ALARM_10/20` 정리) · `afterFire(offset)`(오늘 남은 슬롯이 있으면 유지, 마지막 슬롯 뒤에만 `reschedule`) · `hasActiveSlotsToday`(진행 창 보호 — 다음 날 계획이 들어와도 오늘 남은 슬롯을 덮어쓰지 않음) · `cancelTodayMorningAlarms`(오늘 남은 슬롯 취소 후 내일부터 재예약) · `scheduleTest`/`REQ_TEST=7205` 유지.
+- **`MorningAlarmReceiver.kt`**: `EXTRA_FOLLOW` 간격 전달 · `MorningAlarmManager.afterFire(context, offsetMin)` 호출 · 테스트 알람 분리 · 15초 WakeLock 유지.
+- **`MorningAlarmService.kt`**: 무제한 반복·PARTIAL_WAKE_LOCK·잠금화면 전체화면 유지. 「알람 해제」(`ACTION_DISMISS`)는 지금 슬롯만 정지(남은 슬롯 유지), 「전체해제」(`ACTION_DISMISS_ALL`)는 `cancelTodayMorningAlarms` + 정지.
+- **`MorningAlarmActivity.kt` + `activity_morning.xml`**: `FrameLayout` 루트 · 가운데 시각·사유·반복 안내·「알람 해제」(match_parent 64dp — 기존 크기 그대로) · 「전체해제」 버튼은 `wrap_content` 52dp 로 **네 모서리(TOP|START · TOP|END · BOTTOM|START · BOTTOM|END) 중 `Random().nextInt(4)` 랜덤 위치**(18dp 여백). 설정 `randomCorner=false` 면 아래 가운데. 문구: `${intervalMin}분 간격으로 ${durationMin}분 반복 · 알람 해제: 지금 알람만 · 전체해제: 오늘 남은 알람까지`.
+- **`Notifier.alarmNotification`**: 제목 `⏰ 3329 기상 알람 (+N분)` · 본문에 반복 간격·시간 · 액션 「알람 해제」·「전체해제」.
+- **`Prefs.kt`**: `KEY_MORNING_CAL/T8/T9/TNONE/ITV/DUR/RND` · `KEY_MORNING_ADATE/AMIN/SLOTN` · `morningConfig`/`saveMorningConfig`.
+- **`NativeBridge.kt`**: `@JavascriptInterface syncMorningConfig(json)` — `JSONObject` 로 `cal·earlyMin·lateMin·noneMin·intervalMin·durationMin·randomCorner` 저장(없는 키는 기존 값 유지).
+- **`DispatchMonitorService.maybeRefreshMorningAlarm`**: `reserveEarliestMap()` — `?action=reserve` JSON(`rows[].date/time/veh/status`)을 읽어 14일 안 3329/미정 · 취소 아님 첫 예약 시각을 배차 탭 첫 시각과 합쳐 평가(더 이른 쪽) · `Prefs.morningConfig(p)` 적용 · 진행 창이면 남은 슬롯 보호.
+
+### 4) 시험·검증
+- **Kotlin 컴파일 성공**(JDK17 + kotlinc17 + 스텁 · SoundAlert/VoiceAlert/MainActivity 는 기존 스텁 대역) · **단위 시험 13클래스 81 tests OK** (MorningAlarmRuleTest v2.1.17 케이스 — 08시대·09시대·배차 없음 07:20·화요일·1/8월·예약현황 출처·설정 시각/달력 연동/반복 offsets 포함).
+- **Python 전체 32파일 실패 0**: `test_morning_alarm` **134** · `test_back_sheet` 40 · `test_v39_web` 77 · `test_web_notif_guide` 103 · `test_notif_gate` 83 · `test_notifier_icon` 358 · `test_install_ver` 8 등.
+- **라이브 Playwright 390px 검증** — `tmpwork/v107/verify_v107.py` (아래 보고 참조).
+- Apps Script는 변경 없음 — 알람 시각 계산은 웹·APK 에만 있고 Apps Script 에는 없다(`09:00` 검색 결과는 시장 운영 시간 등 무관).
+
+---
+
 ## v106 (2026-12-19 08:04) — **일반 직원 웹 알림 허용 안내·재표시 — 메인 안내 창 [알림 켜기] · 상단 배너 · 닫아도 탭 이동/재진입/새로고침/배너 클릭 시 다시 · 차단/iOS 설정 안내 · 관리자·관제용·APK 예외** (커밋 `1b6aa00` · 웹 sw v103→**v104** · 화면 2026-12-19 08:04 · Apps Script·TV·APK 변경 없음)
 
 chris 님 지시(2026-12-19 07:59, 지니 전달): 일반 직원이 웹(모바일 · 아이폰 홈 화면 앱 · PC 브라우저)에서 알림 허용이 안 되었거나 웹 푸시 구독이 안 됐으면 메인 화면 안내 창과 상단 배너를 띄우고, 취소·닫기를 눌러도 다시 안내가 뜨게. 차단(`denied`) 상태면 브라우저 설정 방법도 안내. 관리자·관제용·네이티브 APK는 예외.
