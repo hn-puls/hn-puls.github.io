@@ -144,7 +144,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v46-2026-12-18a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v47-2026-12-21a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 초기 비번은 86690000~86699999(8669+숫자 4자리) 뿐이다(v43: 접두만 보지 않는다). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
@@ -3690,30 +3690,25 @@ function reserveReseed(b) {
   return { ok: true, op: 'reserve_reseed', seeded: rows.length, rows: reserveRows_(sh) };
 }
 
-/* ═══════════ 날짜 탭 O~R열(전달사항·예약란) → 예약현황 자동 연동 ═══════════
-   2026-12-16 제보: '12-16' 탭 O열 9·22행에 새로 적은 `12/18(금) 송철섭 09:40 현산 - 우리병원 (재가)`,
-   `1/4(월) 김계선 10:00 해남 - 광주시립요양원` 이 앱 예약 탭에 안 뜬다.
-   까닭 — 예약현황 탭은 **처음 만들 때 한 번만**(reserveSheet_ → reserveSeed_) 날짜 탭 글을 옮겨 담고,
-   그 뒤에 사람이 전달사항에 새로 적은 줄은 아무도 옮기지 않았다(읽기 GET 도 예약현황만 그대로 돌려줌).
-   그래서 그 뒤로 적힌 예약은 앱에 영영 나타나지 않았다.
-   · 이제 읽을 때(reserveLoad)와 시트를 고칠 때(pushOnChange)마다 최근 날짜 탭 O~R열을 훑어
-     예약현황에 없는 줄만 덧붙인다. 원래 전달사항 글은 지우지 않는다(그대로 보존).
-   · 이미 있는 줄(같은 날짜·이름에 시간이나 출발·도착이 같은 줄)은 건드리지 않는다 —
-     앱에서 고친 시간·차량·비고가 이긴다(`1/14 양기호 11:00` 처럼 사람이 고친 값 유지).
-   · 앱에서 지운 예약이 다음 연동에서 되살아나지 않도록, 연동한 줄(날짜|이름|시간)을
-     스크립트 속성(reserve.seen.v1)에 적어 둔다.
-   · 숨긴 지난 탭도 본다 — `1/4 김계선` 처럼 지난 탭에 적어 둔 앞으로의 예약이 있다.
-     너무 지난 탭(21일 전 이전)은 열지 않는다.
-   · 관내/장거리·시간·이용자·구간 해석은 처음 심을 때와 같은 reserveNoteParse_ 를 쓴다. */
+/* ═══════════ 날짜 탭 O~R열(전달사항·예약란) → 예약현황 자동 연동 (v47, 2026-12-21 재작성) ═══════════
+   2026-12-21 chris 님 지시: "구글 시트(최신 일일 탭 O~R열) 100% 단일 기준".
+   · 기준 노트 = 날짜 탭(오늘 탭 포함 오늘 이후, 더 새 날짜 탭이 있으면 그것까지) O~R열을
+     reserveNoteParse_ 로 읽은 것. 그 탭들에 예약 메모가 하나도 없으면 가장 최근의 지난 일일 탭 하나를 본다.
+     지난 날짜 탭들의 옛 메모는 기준에서 뺀다 — 최신 탭에서 지운 예약이 옛 탭 때문에 되살아나지 않는다.
+   · 앞으로의 예약(date > 오늘)은 기준 노트와 정확히 같게 맞춘다:
+       - 기준에 없는 줄(상태가 '예약'인 줄)은 지운다(수동 입력 줄 포함).
+       - 같은 날짜·이름의 줄이 있으면 기준에 맞게 시간·구간·구분을 고친다(시간 변경 등).
+       - 기준에만 있는 노트는 새 줄로 붙인다.
+   · 상태가 '예약'이 아닌 줄(배차완료·취소 등)과 오늘·지난 날짜 줄은 건드리지 않는다(보호).
+   · 앱에서 삭제한 줄은 그 메모가 시트에 그대로 있는 동안만 되살리지 않는다(reserve.appdel.v1).
+   · 바뀐 게 있으면 readCacheBust_ 로 읽기 캐시를 즉시 비워 웹·TV 다음 읽기에 바로 보인다. */
 
-var RESERVE_SEEN_PROP = 'reserve.seen.v1';      /* 연동한(또는 지운) 줄 — 'YYYY-MM-DD|이름|HH:MM' */
 var RESERVE_SYNC_CACHE = 'reserve.sync.at.v1';
 var RESERVE_SYNC_EVERY_SEC = 120;               /* 읽기 GET 은 2분에 한 번만 훑는다 */
 var RESERVE_NOTE_COL0 = 15;                     /* O열 — 15번째 칸(1부터) */
 var RESERVE_NOTE_COLS = 4;                      /* O~R열 */
-var RESERVE_SYNC_BACK_DAYS = 21;                /* 이만큼 지난 날짜 탭까지 본다 */
 var RESERVE_SYNC_MAX_ADD = 20;                  /* 한 번에 이만큼까지만 덧붙인다 */
-var RESERVE_SEEN_KEEP = 150;                    /* 속성에 남겨 둘 줄 수(속성 값 9KB 한도) */
+var RESERVE_APPDEL_PROP = 'reserve.appdel.v1';  /* 앱에서 지운 줄 — 'YYYY-MM-DD|이름|HH:MM' */
 
 /* 'YYYY-MM-DD' 에서 n일 뒤(음수면 앞) */
 function isoShiftDays_(iso, n) {
@@ -3724,109 +3719,99 @@ function isoShiftDays_(iso, n) {
   return t.getUTCFullYear() + '-' + isoPad2(t.getUTCMonth() + 1) + '-' + isoPad2(t.getUTCDate());
 }
 
-/* 연동 줄 표를 읽는다 — { '2026-12-18|송철섭|09:40': 1, … } */
-function reserveSeenLoad_() {
+/* 노트 한 줄의 열쇠 — 'YYYY-MM-DD|이름|HH:MM' (이름 공백 무시) */
+function reserveNoteKey_(date, name, time) {
+  return normText(date) + '|' + normKey(name) + '|' + normText(time);
+}
+
+/* 앱에서 지운 줄 표 — 그 메모가 시트에 남아 있는 동안 다시 붙이지 않는다 */
+function reserveAppDelLoad_() {
   var out = {};
   try {
-    var raw = PropertiesService.getScriptProperties().getProperty(RESERVE_SEEN_PROP);
+    var raw = PropertiesService.getScriptProperties().getProperty(RESERVE_APPDEL_PROP);
     if (!raw) return out;
     var o = JSON.parse(raw), k;
     for (k in o) if (o.hasOwnProperty(k) && o[k]) out[k] = 1;
   } catch (err) { out = {}; }
   return out;
 }
-
-/* 연동 줄 표를 저장한다 — 21일 넘게 지난 줄과 넘치는 줄은 버린다(값 9KB 한도) */
-function reserveSeenSave_(seen, today) {
-  var keys = [], out = {}, k, cut = isoShiftDays_(today, -RESERVE_SYNC_BACK_DAYS), i;
-  for (k in seen) {
-    if (!seen.hasOwnProperty(k) || !seen[k]) continue;
-    if (String(k).slice(0, 10) < cut) continue;
-    keys.push(k);
-  }
+function reserveAppDelSave_(map) {
+  var keys = [], out = {}, k, i;
+  for (k in map) if (map.hasOwnProperty(k) && map[k]) keys.push(k);
   keys.sort();
-  if (keys.length > RESERVE_SEEN_KEEP) keys = keys.slice(keys.length - RESERVE_SEEN_KEEP);
+  if (keys.length > 200) keys = keys.slice(keys.length - 200);
   for (i = 0; i < keys.length; i++) out[keys[i]] = 1;
-  try { PropertiesService.getScriptProperties().setProperty(RESERVE_SEEN_PROP, JSON.stringify(out)); }
+  try { PropertiesService.getScriptProperties().setProperty(RESERVE_APPDEL_PROP, JSON.stringify(out)); }
   catch (err) { /* 속성을 못 써도 이번 연동은 그대로 */ }
   return out;
 }
-
-function reserveSeenKey_(date, name, time) {
-  return normText(date) + '|' + normKey(name) + '|' + normText(time);
+/* 앱 예약 삭제(reserveApply del) 때 한 번 — 이 노트는 되살리지 않도록 표시 */
+function reserveAppDelAdd_(date, name, time) {
+  var m = reserveAppDelLoad_();
+  m[reserveNoteKey_(date, name, time)] = 1;
+  return reserveAppDelSave_(m);
 }
 
-/* 최근 날짜 탭 O~R열에서 앞으로의 예약 줄을 모은다 — reserveNoteParse_ 가 읽은 것만 */
+/* 기준 노트 — 오늘·앞날의 일일 탭 O~R열(오늘·앞날 탭들). 없으면 가장 최근 지난 일일 탭 하나.
+   이어 붙인 탭을 날짜 오름차순으로 읽어, 같은 날짜·이름의 노트는 더 새 탭의 것을 쓴다. */
 function reserveNoteScan_(today) {
-  var out = [], ss = SpreadsheetApp.openById(SHEET_ID), shs = ss.getSheets(), i, j, k, sh, nm, d, grid, row, v, p;
-  var from = isoShiftDays_(today, -RESERVE_SYNC_BACK_DAYS);
+  var ss = SpreadsheetApp.openById(SHEET_ID), shs = ss.getSheets(), i, tabs = [], nm, d;
   for (i = 0; i < shs.length; i++) {
-    sh = shs[i];
-    nm = sh.getName();
-    if (sheetProtected_(nm)) continue;            /* 달력·입력셀·예약현황·로그 */
+    nm = shs[i].getName();
+    if (sheetProtected_(nm)) continue;
     d = dateFromTabName(nm);
-    if (!d || d < from) continue;                 /* 날짜 탭이 아니거나 너무 지난 탭 */
-    /* O~R열만 읽는다 — 탭 전체(배차 표·서식)를 읽지 않아 느린 탭에서도 가볍다(2026-12-18 v38) */
-    var __last = 0;
-    try { __last = sh.getLastRow(); } catch (errLR) { __last = 0; }
-    if (__last < 1) continue;
-    try { grid = sh.getRange(1, RESERVE_NOTE_COL0, __last, RESERVE_NOTE_COLS).getDisplayValues(); } catch (err) { continue; }
+    if (!d) continue;
+    tabs.push({ sh: shs[i], name: nm, iso: d });
+  }
+  tabs.sort(function (a, b) { return a.iso < b.iso ? -1 : (a.iso > b.iso ? 1 : 0); });
+  var cur = [], past = [], notes = [];
+  for (i = 0; i < tabs.length; i++) { if (tabs[i].iso >= today) cur.push(tabs[i]); else past.push(tabs[i]); }
+  notes = reserveNotesFromTabs_(cur);
+  if (!notes.length) {
+    for (i = past.length - 1; i >= 0 && !notes.length; i--) notes = reserveNotesFromTabs_([past[i]]);
+  }
+  return notes;
+}
+
+/* 탭들의 O~R열에서 앞으로의 예약 노트를 모은다 — reserveNoteParse_ 가 읽은 것만 */
+function reserveNotesFromTabs_(tabs) {
+  var out = [], seen = {}, best = {}, i, j, k, t, grid, row, v, p, key, dn, old, last;
+  for (i = 0; i < tabs.length; i++) {
+    t = tabs[i];
+    last = 0;
+    try { last = t.sh.getLastRow(); } catch (errLR) { last = 0; }
+    if (last < 1) continue;
+    try { grid = t.sh.getRange(1, RESERVE_NOTE_COL0, last, RESERVE_NOTE_COLS).getDisplayValues(); } catch (errG) { continue; }
     for (j = 0; j < grid.length; j++) {
       row = grid[j] || [];
       for (k = 0; k < RESERVE_NOTE_COLS && k < row.length; k++) {
         v = normText(row[k]);
         if (!v || v.length > 80) continue;
         p = reserveNoteParse_(v);
-        if (!p || p.date < today) continue;       /* 예약이 아니거나 이미 지난 날 */
-        p.tab = nm;
+        if (!p) continue;
+        p.tab = t.name; p.tabIso = t.iso;
+        key = reserveNoteKey_(p.date, p.name, p.time);
+        if (seen[key]) continue;                     /* 같은 노트가 앞 탭·이 탭에 이미 */
+        dn = p.date + '|' + normKey(p.name);
+        old = best[dn];
+        if (old && old.tabIso < t.iso) out[old.idx] = null;   /* 옛 탭의 같은 사람 노트는 새 탭 것으로 */
+        if (!old || old.tabIso < t.iso) best[dn] = { idx: out.length, tabIso: t.iso };
+        seen[key] = 1;
         out.push(p);
       }
     }
   }
-  return out;
+  var res = [];
+  for (i = 0; i < out.length; i++) if (out[i]) res.push(out[i]);
+  return res;
 }
 
-/* 예약현황에 이미 있는 줄인가 — 같은 이름에 (날짜가 같고) 시간이 같거나 출발·도착이 같으면 그 줄 */
-function reserveRowHas_(rows, p) {
-  var nk = normKey(p.name), pft, i, r, ft;
-  if (!nk) return null;
-  pft = normKey(p.from) + '>' + normKey(p.to);
-  for (i = 0; i < rows.length; i++) {
-    r = rows[i];
-    if (normKey(r.name) !== nk) continue;
-    if (r.date && r.date !== p.date) continue;    /* 날짜가 비어 있는 줄은 시간으로만 맞춘다 */
-    if (p.time && r.time === p.time) return r;
-    if (normKey(p.from) && pft === normKey(r.from) + '>' + normKey(r.to)) return r;
-  }
-  return null;
-}
-
-/* 예전 파서가 잘못 넣은 같은 예약 줄인가 — 새 파싱 결과로 고쳐야 할 줄을 찾는다.
-   ① 동승자 이름이 첫 사람만 잘려 저장된 줄: '전예은' vs '전예은,김성님' (같은 날짜·시간·도착)
-   ② 날짜 괄호를 이름으로 오인한 줄: 이름에 ( ) 가 섞이고 시간·출발·도착이 비어 있음 */
-function reserveRowFixable_(rows, p) {
-  var i, r, rk, pk;
-  for (i = 0; i < rows.length; i++) {
-    r = rows[i];
-    if (r.date && p.date && r.date !== p.date) continue;
-    rk = normKey(r.name); pk = normKey(p.name);
-    if (!rk || rk === pk) continue;
-    if (p.time && r.time === p.time && String(p.name || '').indexOf(String(r.name || '')) === 0 &&
-        /^[,·\/]/.test(String(p.name || '').slice(String(r.name || '').length) || '')) {
-      /* 같은 도착이거나, 예전 파서가 출발 칸 앞에 ',김성님 ' 처럼 동승자를 붙여 놓은 줄 */
-      if (!p.to || !r.to || normKey(r.to) === normKey(p.to) || /^[,·\/]/.test(String(r.from || ''))) return r;
-    }
-    if (/[()]/.test(String(r.name || '')) && !r.time && !r.from && !r.to) return r;
-  }
-  return null;
-}
-
-/* 날짜 탭 O~R열에 새로 적힌 예약을 예약현황에 덧붙인다 — 없으면 그대로 둔다(지우지 않는다).
+/* 날짜 탭 O~R열 → 예약현황 동기화 (O~R 100% 단일 기준).
    opts.force(캐시 무시) · opts.actor(활동기록에 남길 이름) */
 function reserveSyncNotes_(opts) {
   opts = opts || {};
   var today = kstToday();
-  var res = { ok: true, added: 0, filled: 0, corrected: 0, notes: 0, scanned: 0, rows: [], at: today };
+  var res = { ok: true, added: 0, updated: 0, deleted: 0, corrected: 0, notes: 0, scanned: 0, rows: [], at: today };
   var cache = null;
   try { cache = CacheService.getScriptCache(); } catch (errC) { cache = null; }
   if (!opts.force && cache) {
@@ -3838,68 +3823,97 @@ function reserveSyncNotes_(opts) {
   try {
     var sh = reserveSheet_();
     var rows = reserveRows_(sh);
-    var seen = reserveSeenLoad_();
-    /* 이미 적힌 구분부터 지금 기준으로 — 은광학교 줄을 관내로 (14행 장거리→관내) */
-    var kindFix = reserveKindFixRows_(sh, rows);
-    var notes = reserveNoteScan_(today), i, p, hit, key, fixed = 0, corrected = kindFix.fixed, added = 0, touched = kindFix.touched.slice();
+    var notes = reserveNoteScan_(today);
     res.notes = notes.length;
-    for (i = 0; i < notes.length && added < RESERVE_SYNC_MAX_ADD; i++) {
+    var appdel = reserveAppDelLoad_();
+    var noteKeys = {}, i, j, p, r, hit, bestScore, sc, upds = [], dels = [], adds = [];
+    var used = {}, touched = [], kindFix = reserveKindFixRows_(sh, rows);
+    res.corrected = kindFix.fixed;
+    touched = kindFix.touched.slice();
+
+    /* 1) 노트마다 같은 날짜·이름의 줄을 찾는다 — 있으면 기준에 맞게 고치고, 없으면 새로 붙인다 */
+    for (i = 0; i < notes.length; i++) {
       p = notes[i];
-      key = reserveSeenKey_(p.date, p.name, p.time);
-      if (seen[key]) continue;                    /* 이미 연동했거나 앱에서 지운 줄 */
-      hit = reserveRowHas_(rows, p);
-      if (hit) {
-        seen[key] = 1;
-        if (!hit.date && p.date) {               /* 날짜 칸이 비어 있던 줄 — 날짜를 채워 앱에 뜨게 */
-          try { sh.getRange(hit.row, 1, 1, 1).setValues([[p.date]]); hit.date = p.date; fixed++; }
-          catch (errF) { /* 못 채워도 나머지는 그대로 */ }
+      noteKeys[reserveNoteKey_(p.date, p.name, p.time)] = 1;
+      hit = -1; bestScore = -1;
+      for (j = 0; j < rows.length; j++) {
+        if (used[j]) continue;
+        r = rows[j];
+        if (r.date && r.date !== p.date) continue;
+        if (normKey(r.name) !== normKey(p.name)) continue;
+        if (!r.date && r.time !== p.time) continue;     /* 날짜 없는 옛 줄은 이름·시간이 같을 때만 */
+        sc = (r.time === p.time ? 2 : 0) +
+          (normKey(r.from) === normKey(p.from) && normKey(r.to) === normKey(p.to) ? 1 : 0);
+        if (hit < 0 || sc > bestScore) { hit = j; bestScore = sc; }
+      }
+      if (hit >= 0) {
+        used[hit] = 1;
+        r = rows[hit];
+        if (r.status && r.status !== '예약') continue;   /* 배차완료·취소 등 처리된 줄은 보호 */
+        var wFrom = p.from || r.from, wTo = p.to || r.to, wMemo = p.memo || r.memo;
+        if (r.date !== p.date || r.kind !== p.kind || r.time !== p.time || r.name !== p.name ||
+            r.from !== wFrom || r.to !== wTo || r.memo !== wMemo) {
+          var want = [p.date, p.kind, p.time, p.name, wFrom, wTo, r.veh || '미정', wMemo, r.status || '예약'];
+          upds.push({ row: r.row, vals: want });
+          touched.push('수정 ' + reserveLine_(want) + ' (' + p.tab + ')');
+          r.date = p.date; r.kind = p.kind; r.time = p.time; r.name = p.name;
+          r.from = wFrom; r.to = wTo; r.memo = wMemo;
         }
         continue;
       }
-      /* 예전 파서가 깨뜨려 넣은 같은 예약 줄이 있으면 새 파싱 결과로 그 자리에서 고친다(줄을 늘리지 않는다) */
-      var bad = reserveRowFixable_(rows, p);
-      if (bad) {
-        var want = [p.date, p.kind, p.time, p.name, p.from, p.to, (bad.veh && bad.veh !== '미정' ? bad.veh : '미정'), p.memo];
-        try {
-          sh.getRange(bad.row, 1, 1, 8).setValues([want]);
-          bad.date = p.date; bad.kind = p.kind; bad.time = p.time; bad.name = p.name;
-          bad.from = p.from; bad.to = p.to; bad.memo = p.memo;
-          seen[key] = 1; corrected++;
-          touched.push('정정 ' + reserveLine_(want) + ' (' + p.tab + ')');
-          continue;
-        } catch (errCorr) { /* 못 고치면 아래에서 새 줄로 붙인다 */ }
-      }
+      if (appdel[reserveNoteKey_(p.date, p.name, p.time)]) continue;   /* 앱에서 지운 줄 — 되살리지 않는다 */
+      adds.push(p);
+    }
+
+    /* 2) 앞으로의 줄 중 기준 노트에 없는 것은 지운다 — 오늘·지난 날짜, 상태가 '예약'이 아닌 줄은 보호 */
+    for (j = 0; j < rows.length; j++) {
+      if (used[j]) continue;
+      r = rows[j];
+      if (!r.date) continue;
+      if (r.date <= today) continue;
+      if (r.status && r.status !== '예약') continue;
+      dels.push(r);
+      touched.push('삭제 ' + reserveLine_([r.date, r.kind, r.time, r.name, r.from, r.to, r.veh, r.memo, r.status]));
+    }
+
+    /* 3) 적용 — 수정(원래 줄 번호) → 삭제(아래 줄부터) → 추가 */
+    for (i = 0; i < upds.length; i++) sh.getRange(upds[i].row, 1, 1, RESERVE_HEAD.length).setValues([upds[i].vals]);
+    dels.sort(function (a, b) { return b.row - a.row; });
+    for (i = 0; i < dels.length; i++) sh.deleteRow(dels[i].row);
+    var added = 0;
+    for (i = 0; i < adds.length && added < RESERVE_SYNC_MAX_ADD; i++) {
+      p = adds[i];
       var vals = [p.date, p.kind, p.time, p.name, p.from, p.to, '미정', p.memo, '예약'];
       sh.appendRow(vals);
-      rows.push({ row: sh.getLastRow(), date: p.date, kind: p.kind, time: p.time, name: p.name,
-        from: p.from, to: p.to, veh: '미정', memo: p.memo, status: '예약' });
-      seen[key] = 1;
       added++;
-      touched.push(reserveLine_(vals) + ' (' + p.tab + ')');
+      touched.push('추가 ' + reserveLine_(vals) + ' (' + p.tab + ')');
     }
-    res.added = added;
-    res.filled = fixed;
-    res.corrected = corrected;
-    res.seen = reserveSeenSave_(seen, today);
-    res.seenN = 0;
-    for (var sk in res.seen) if (res.seen.hasOwnProperty(sk)) res.seenN++;
-    delete res.seen;
+
+    /* 앱에서 지운 표 — 기준 노트에 더 이상 없는 키는 버린다(나중에 같은 노트를 다시 적으면 살아난다) */
+    var keepDel = {}, hasDel = false, dk;
+    for (dk in appdel) if (appdel.hasOwnProperty(dk) && appdel[dk]) { hasDel = true; if (noteKeys[dk]) keepDel[dk] = 1; }
+    if (hasDel) reserveAppDelSave_(keepDel);
+
+    res.added = added; res.updated = upds.length; res.deleted = dels.length;
     res.touched = touched;
-    if (added || fixed || corrected) {
+    if (added || upds.length || dels.length || kindFix.fixed) {
+      try { SpreadsheetApp.flush(); } catch (errF) { /* 그대로 */ }
+      try { readCacheBust_(); } catch (errB) { /* 캐시를 못 비워도 값은 고쳐졌다 */ }
       try {
-        SpreadsheetApp.flush();
-        appendLog(SpreadsheetApp.openById(SHEET_ID), normText(opts.actor) || '시스템',
-          '예약 자동연동', RESERVE_TAB,
-          (added ? added + '건 추가' : '') + (added && fixed ? ' · ' : '') + (fixed ? fixed + '건 날짜 채움' : '') +
-          (corrected ? (added || fixed ? ' · ' : '') + corrected + '건 정정' : '') +
-          (touched.length ? ' — ' + touched.join(' / ') : ''));
+        var sum = [];
+        if (added) sum.push(added + '건 추가');
+        if (upds.length) sum.push(upds.length + '건 수정');
+        if (dels.length) sum.push(dels.length + '건 삭제');
+        if (kindFix.fixed) sum.push(kindFix.fixed + '건 구분정정');
+        appendLog(SpreadsheetApp.openById(SHEET_ID), normText(opts.actor) || '시스템', '예약 자동연동', RESERVE_TAB,
+          sum.join(' · ') + (touched.length ? ' — ' + touched.join(' / ') : ''));
       } catch (errA) { /* 기록 때문에 연동이 실패하지 않게 */ }
     }
     if (cache) { try { cache.put(RESERVE_SYNC_CACHE, String(Date.now()), RESERVE_SYNC_EVERY_SEC); } catch (errP) { /* 무시 */ } }
     res.rows = reserveRows_(sh);
     return res;
   } catch (err) {
-    return { ok: false, error: String(err), added: res.added, filled: res.filled, corrected: res.corrected, notes: res.notes };
+    return { ok: false, error: String(err), added: res.added, updated: res.updated, deleted: res.deleted, notes: res.notes };
   } finally {
     if (lock) { try { lock.releaseLock(); } catch (errR) { /* 무시 */ } }
   }
@@ -4186,6 +4200,7 @@ function reserveApply(b) {
     if (!hit) return { ok: true, op: op, note: 'row not found (already gone)', rows: rows };
     var old = [hit.date, hit.kind, hit.time, hit.name, hit.from, hit.to, hit.veh, hit.memo, hit.status];
     sh.deleteRow(hit.row);
+    try { reserveAppDelAdd_(hit.date, hit.name, hit.time); } catch (errAD) { /* 못 적어도 삭제는 그대로 */ }
     SpreadsheetApp.flush();
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '예약 삭제', hit.date, reserveLine_(old));
     return { ok: true, op: op, row: hit.row, deleted: old, rows: reserveRows_(sh) };
@@ -6546,11 +6561,12 @@ function pushFlush_(force) {
    혹시 놓친 것을 1분마다 다시 보는 시간 트리거. 편집기에서 함수를 한 번 실행하거나
    관리자 '알림 시험' 버튼(push_test)이 알아서 만든다. */
 function pushEnsureTriggers_() {
-  var trs = ScriptApp.getProjectTriggers(), hasChange = false, hasTick = false, i, h, made = 0;
+  var trs = ScriptApp.getProjectTriggers(), hasChange = false, hasTick = false, hasEdit = false, i, h, made = 0;
   for (i = 0; i < trs.length; i++) {
     h = trs[i].getHandlerFunction();
     if (h === 'pushOnChange') hasChange = true;
     if (h === 'pushTick') hasTick = true;
+    if (h === 'reserveOnEdit') hasEdit = true;
   }
   if (!hasChange) {
     ScriptApp.newTrigger('pushOnChange').forSpreadsheet(SHEET_ID).onChange().create();
@@ -6560,18 +6576,53 @@ function pushEnsureTriggers_() {
     ScriptApp.newTrigger('pushTick').timeBased().everyMinutes(1).create();
     made++;
   }
-  return { installed: made, change: !hasChange, tick: !hasTick };
+  /* v47 — 날짜 탭 O~R열을 고치면 그 자리에서 예약현황을 맞추는 설치형 편집(onEdit) 트리거 */
+  if (!hasEdit) {
+    ScriptApp.newTrigger('reserveOnEdit').forSpreadsheet(SHEET_ID).onEdit().create();
+    made++;
+  }
+  return { installed: made, change: !hasChange, tick: !hasTick, edit: !hasEdit };
 }
 
 /* 시트가 바뀌면(사람이 직접 고쳐도) 부른다 — 오늘 탭만 본다 */
 function pushOnChange(e) {
   try {
+    /* v47 — 시트를 고치는 그 순간 읽기 캐시를 비워 웹·TV 다음 읽기에 바로 보이게 */
+    try { readCacheBust_(); } catch (errB) { /* 캐시를 못 비워도 아래는 그대로 */ }
     var r = pushScan_({});
     if (r && (r.n || r.cancel)) pushFlush_(false);
-    /* 날짜 탭 전달사항에 예약을 새로 적으면 바로 예약현황으로 — 시트를 고치는 그 순간 옮긴다 */
+    /* 날짜 탭 전달사항에 예약을 새로 적거나 고치면 바로 예약현황으로 — O~R 100% 단일 기준 동기화 */
     try { reserveSyncNotes_({ force: true, actor: '시트 편집' }); } catch (errR) { /* 연동 실패는 알림과 무관 */ }
     return r;
   } catch (err) { return { ok: false, error: String(err) }; }
+}
+
+/* 설치형 편집(onEdit) 트리거 — 일일 탭 O~R열을 고치면 그 자리에서 예약현황을 맞춘다 (v47).
+   onChange(pushOnChange)보다 먼저·자주 불리므로 O~R열 편집만 골라 바로 동기화한다. */
+function reserveOnEdit(e) {
+  try {
+    if (!e || !e.range) return { ok: false, error: 'no_range' };
+    var sh = e.range.getSheet ? e.range.getSheet() : null;
+    var nm = sh ? sh.getName() : '';
+    if (!nm || sheetProtected_(nm) || !dateFromTabName(nm)) return { ok: true, skip: 'not_date_tab' };
+    var c0 = e.range.getColumn(), c1 = c0 + e.range.getNumColumns() - 1;
+    if (c1 < RESERVE_NOTE_COL0 || c0 > RESERVE_NOTE_COL0 + RESERVE_NOTE_COLS - 1) return { ok: true, skip: 'not_note_col' };
+    try { readCacheBust_(); } catch (errB) { /* 캐시를 못 비워도 동기화는 그대로 */ }
+    return reserveSyncNotes_({ force: true, actor: '시트 편집' });
+  } catch (err) { return { ok: false, error: String(err) }; }
+}
+
+/* 편집기에서 한 번 — 설치형 onEdit(reserveOnEdit) 트리거를 건다. 이미 있으면 새로 만들지 않는다 */
+function reserveInstallOnEditTrigger() {
+  var name = 'reserveOnEdit', trs = ScriptApp.getProjectTriggers(), i, h, have = false, list = [];
+  for (i = 0; i < trs.length; i++) {
+    h = '';
+    try { h = trs[i].getHandlerFunction(); } catch (err) { h = ''; }
+    if (h === name) have = true;
+    if (h) list.push(h);
+  }
+  if (!have) ScriptApp.newTrigger(name).forSpreadsheet(SHEET_ID).onEdit().create();
+  return { ok: true, handler: name, created: !have, triggers: list };
 }
 
 /* 새 공지·바뀐 공지 — 관리자 저장 즉시 모든 구독 기기에 알린다(공지는 차량 담당과 무관하게 전체) */

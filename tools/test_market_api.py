@@ -237,7 +237,7 @@ def test_market_failures():
 
 def test_static_wire():
     gs = open(G.GS_PATH, encoding='utf-8').read()
-    G.check('BUILD v46', "var BUILD = 'v46-2026-12-18a';" in gs)
+    G.check('BUILD v46', "var BUILD = 'v47-2026-12-21a';" in gs)
     G.check('doGet 에 action=market 문 — authOk → 직책 대리 확인 → marketQuote_',
             "if (p.action === 'market')" in gs and 'marketRoleOf_(p.auth)' in gs
             and 'mktRoleOk_(mktRole)' in gs and 'marketQuote_(p)' in gs)
@@ -254,7 +254,7 @@ def test_static_wire():
                 "if (p.action === 'market')" in txt and 'function marketQuote_(' in txt)
     p1 = os.path.join(ROOT, 'parts', 'part1.gs')
     if os.path.exists(p1):
-        G.check('parts/part1.gs(Code.gs) BUILD v46', "var BUILD = 'v46-2026-12-18a';" in open(p1, encoding='utf-8').read())
+        G.check('parts/part1.gs(Code.gs) BUILD v46', "var BUILD = 'v47-2026-12-21a';" in open(p1, encoding='utf-8').read())
 
 
 def main():

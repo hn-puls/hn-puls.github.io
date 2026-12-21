@@ -111,8 +111,15 @@ __T.vehSat = eungwangVeh_('2026-12-19');
 __T.vehWedJan = eungwangVeh_('2027-01-06');
 __T.vehThuNoTab = eungwangVeh_('2026-12-31');
 __T.vehThuTab = eungwangVeh_('2026-12-24');
+/* v47 — 동기화 전 원래 줄의 eplan(요일 규칙 차량)을 먼저 확인한다 */
+var __pre = reserveRows_(__SHEETS['예약현황']), __pi, __pm = {};
+for (__pi = 0; __pi < __pre.length; __pi++) __pm[String(__pre[__pi].row)] = __pre[__pi];
+__T.preRow16 = __pm['16'] || null;
+__T.preRow14 = __pm['14'] || null;
+__T.preRow13 = __pm['13'] || null;
+__T.preRow15 = __pm['15'] || null;
 var __sync = reserveSyncNow('시험');
-__T.sync = {added: __sync.added, corrected: __sync.corrected, filled: __sync.filled, rows: (__sync.rows || []).length};
+__T.sync = {added: __sync.added, updated: __sync.updated, deleted: __sync.deleted, corrected: __sync.corrected, rows: (__sync.rows || []).length};
 __T.sheet = __SHEETS['예약현황'].grid;
 __T.load = reserveLoad();
 __G.push(JSON.stringify(__T));
@@ -138,22 +145,24 @@ __G.push(JSON.stringify(__T));
     G.check('요일 규칙 — 화요일 탭이 없는 목요일은 빈 값', T['vehThuNoTab'] == '', T['vehThuNoTab'])
     G.check('요일 규칙 — 목(12/24)은 그 주 화요일(12/22) 마산 다녀온 3439', T['vehThuTab'] == '3439', T['vehThuTab'])
 
-    # 예약현황 시트 — 14행 장거리 → 관내, 16행 관내 그대로, 다른 줄 그대로, 줄 수 그대로
-    G.check('예약현황 14행(1/6 은광학교) 구분이 관내로 정정', G.cell(sheet, 14, 2) == '관내', G.cell(sheet, 14, 2))
-    G.check('예약현황 16행(12/18 전예은,김성님) 관내 유지', G.cell(sheet, 16, 2) == '관내', G.cell(sheet, 16, 2))
-    G.check('다른 장거리 줄(13행 김계선 광주)은 그대로', G.cell(sheet, 13, 2) == '장거리', G.cell(sheet, 13, 2))
-    G.check('다른 관내 줄(12행 송철섭)은 그대로', G.cell(sheet, 12, 2) == '관내', G.cell(sheet, 12, 2))
-    G.check('예약현황 줄 수 그대로(머리 + 15줄)', len(sheet) == 16, len(sheet))
-    G.check('은광 정정이 sync 응답에 잡힌다', (T['sync'] or {}).get('corrected') == 1, T['sync'])
+    # v47 — 기준 노트(오늘 12/17: 12-22 탭엔 메모가 없어 가장 최근 지난 탭 12-16 의 메모)와 맞추는 O~R 단일 기준 동기화
+    #   12-16 탭 메모: 12/18 전예은,김성님 14:00 은광학교-해남우리병원 (1/6 은광학교 줄은 파서가 예약으로 보지 않는다)
+    #   → 기준에 있는 12/18 전예은,김성님 줄만 남고, 기준에 없는 앞으로의 줄(은광학교 포함)은 지워진다.
+    G.check('은광 구간 관내 정정이 sync 응답에 잡힌다(정정 1)', (T['sync'] or {}).get('corrected') == 1, T['sync'])
+    G.check('기준 노트에 없는 앞으로의 줄은 지운다(삭제 13)', (T['sync'] or {}).get('deleted') == 13, T['sync'])
     G.check('sync 가 줄을 새로 붙이지 않는다', (T['sync'] or {}).get('added') == 0, T['sync'])
+    left = [r for r in sheet[1:] if r and any(str(c).strip() for c in r)]
+    G.check('남은 줄 — 날짜 없는 김석 줄 + 12/18 전예은,김성님 줄 (머리 + 2줄)', len(left) == 2, left)
+    G.check('기준 노트에 있는 12/18 전예은,김성님 줄은 관내로 남는다',
+            any(r[3] == '전예은,김성님' and r[1] == '관내' and r[0] == '2026-12-18' for r in left), left)
+    G.check('기준에 없던 13행 김계선·14행 은광학교·12행 송철섭 줄은 삭제', all(
+            not any(x[3] == n for x in left) for n in ('김계선', '은광학교', '송철섭')), left)
 
-    # eplan — 은광 관내 줄에 요일 규칙 차량(줄마다 붙는다)
-    load = json.loads(T['load']) if isinstance(T['load'], str) else T['load']
-    byrow = {str(x.get('row')): x for x in (load.get('rows') or [])}
-    G.check('eplan — 12/18(금) 은광 줄은 3329', (byrow.get('16') or {}).get('eplan') == '3329', byrow.get('16'))
-    G.check('eplan — 1/6(수) 은광 줄은 3439', (byrow.get('14') or {}).get('eplan') == '3439', byrow.get('14'))
-    G.check('eplan — 은광 아닌 줄에는 붙지 않는다', 'eplan' not in (byrow.get('13') or {}) and 'eplan' not in (byrow.get('15') or {}),
-            (byrow.get('13'), byrow.get('15')))
+    # eplan — 은광 관내 줄에 요일 규칙 차량(줄마다 붙는다) — 동기화 전 원래 줄로 확인
+    G.check('eplan — 12/18(금) 은광 줄은 3329', (T.get('preRow16') or {}).get('eplan') == '3329', T.get('preRow16'))
+    G.check('eplan — 1/6(수) 은광 줄은 3439', (T.get('preRow14') or {}).get('eplan') == '3439', T.get('preRow14'))
+    G.check('eplan — 은광 아닌 줄에는 붙지 않는다', 'eplan' not in (T.get('preRow13') or {}) and 'eplan' not in (T.get('preRow15') or {}),
+            (T.get('preRow13'), T.get('preRow15')))
 
     # 앱에서 새로 추가하는 은광 예약도 관내
     r2 = run('', sheets, tab_1214)  # 이 실행은 시트를 새로 만든다(상태 초기화) — 아래 ops 로 확인
