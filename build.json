@@ -1,6 +1,6 @@
 {
   "build": "2026-12-21 16:21",
   "sw": "hn-puls-shell-v105",
-  "apk": "v2.1.16",
-  "note": "화면 판 — index.html 의 HN_BUILD 와 같아야 한다. 새 화면을 올릴 때 index.html(HN_BUILD·HN_SW)·sw.js(CACHE)·이 파일을 함께 바꾼다. apk 는 배포한 APK 버전(install 안내 페이지가 읽어 표시). v2.1.16 APK 배포 완료(app.apk·admin.apk, versionCode 20) · v2.1.17(versionCode 21) 빌드 대기. (v105: 3329 박대리 알람 탭 신설 — 달력 연차·공휴일·배차 탭·예약현황 연동, 08시대 06:20 / 09시대·배차 없음 07:20, 기준 시각부터 5분 간격 60분 반복, 알람 해제 버튼 크기 유지·전체해제 버튼 네 모서리 랜덤, 알람 설정(시각·반복·달력 연동·모서리 랜덤) 저장·APK 동기화)"
+  "apk": "v2.1.17",
+  "note": "화면 판 — index.html 의 HN_BUILD 와 같아야 한다. 새 화면을 올릴 때 index.html(HN_BUILD·HN_SW)·sw.js(CACHE)·이 파일을 함께 바꾼다. apk 는 배포한 APK 버전(install 안내 페이지가 읽어 표시). v2.1.17 APK 배포 완료(app.apk·admin.apk, versionCode 21). (v105: 3329 박대리 알람 탭 신설 — 달력 연차·공휴일·배차 탭·예약현황 연동, 08시대 06:20 / 09시대·배차 없음 07:20, 기준 시각부터 5분 간격 60분 반복, 알람 해제 버튼 크기 유지·전체해제 버튼 네 모서리 랜덤, 알람 설정(시각·반복·달력 연동·모서리 랜덤) 저장·APK 동기화)"
 }

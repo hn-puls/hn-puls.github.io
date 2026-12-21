@@ -245,7 +245,7 @@ b,strong{font-weight:700}
     <p class="sub">해남군시각장애인플러스지원센터 배차 일정</p>
     <div class="hero-badges">
       <span class="badge"><span class="dot"></span>차량 3329 · 5988 · 3439</span>
-      <span class="badge badge-ver"><span class="dot"></span>최신 버전 <b data-apk-ver>v2.1.16</b></span>
+      <span class="badge badge-ver"><span class="dot"></span>최신 버전 <b data-apk-ver>v2.1.17</b></span>
     </div>
   </header>
 
@@ -307,7 +307,7 @@ b,strong{font-weight:700}
     <div class="btns">
       <a class="btn btn-primary" id="btn-apk" href="/app.apk" download="hn-puls.apk" rel="noopener">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 17.5v1a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-1"/></svg>
-        <span class="btn-txt">안드로이드 앱 다운로드 (.apk)<span class="btn-sub">최신 버전 <b data-apk-ver>v2.1.16</b></span></span>
+        <span class="btn-txt">안드로이드 앱 다운로드 (.apk)<span class="btn-sub">최신 버전 <b data-apk-ver>v2.1.17</b></span></span>
       </a>
       <button class="btn btn-ghost" type="button" data-ios>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 5.5h2"/></svg>
@@ -530,7 +530,7 @@ b,strong{font-weight:700}
   }
 
   /* 설치 파일 버전 표시 — /build.json 의 apk 값이 있으면 화면의 모든 버전 표시를 맞춘다.
-     build.json 을 못 읽어도 HTML 에 적어 둔 기본값(v2.1.16)이 그대로 보인다. */
+     build.json 을 못 읽어도 HTML 에 적어 둔 기본값(v2.1.17)이 그대로 보인다. */
   var verEls = document.querySelectorAll('[data-apk-ver]');
   if (verEls.length && typeof fetch === 'function') {
     fetch('/build.json?t=' + Date.now(), { cache: 'no-store' })
