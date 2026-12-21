@@ -1,3 +1,29 @@
+## v109 (2026-12-22 06:54) — **PC 웹 달력 확대(768px 이상 달력 탭 넓은 레이아웃) · PC 배차 알림 모달 nosub 반복 노출 수정** (웹 sw v105→**v106** · 화면 2026-12-22 06:54 · APK 변경 없음 · v2.1.17 유지)
+
+chris 님 지시(2026-12-21 17:16·17:18, 지니 전달): PC 웹 달력이 작게 보인다("웹에서 볼때는 크게좀 보게해달라") · PC 브라우저에서 「배차 알림을 켜 주세요」 모달(`nosub`)이 반복된다("알림 켜기 눌렀는데 왜 자꾸 뜨냐").
+
+### 1) PC 웹 달력 확대 (`index.html` CSS · `body.tabcal`)
+- `@media (min-width:768px)` 안에서 달력 탭일 때만 `body.tabcal` 을 켜고(renderAll) `.hd`·`main`·`.tabbar` 최대 폭을 40rem→**78rem**, `main` 좌우 여백 1.25rem.
+- 달력: `.calhd b` 1.75rem · 요일 1.02rem · `.calcard` 반경 1.6rem · **`.grid7` 행 높이 3.3rem→8rem** · `.gd` 카드형(배경 card2·테두리, 오늘/선택 강조) · 날짜 숫자 1.3rem(배지 2.1rem) · 점 .34rem · 날씨 1.1rem · **일정 라벨 .8rem**(sm .84rem · lg .72rem) · PC 한 줄 글자 수 7→**12자**(`CAL_PC_LAB_CHARS`, `matchMedia('(min-width: 768px)')` 일 때만).
+- 하단 선택 날짜 상세 `.daybox`: 제목 1.5rem · 요약 1rem · 날씨 2.6rem · 본문·일정 목록 1.05rem · 배지 .82rem · 버튼 3rem.
+- 모바일 390px·APK 웹뷰는 768px 미만이라 이 규칙 밖 — 실측(390px) 셀 48.8×52.8px·라벨 6.24px·날짜 13.44px·daybox 113px 로 변경 전과 동일.
+
+### 2) PC 배차 알림 모달 `nosub` 반복 노출 수정 (`index.html` WNOTI 영역)
+- 원인: `Notification.permission==='granted'` + `pushManager.getSubscription()===null` → `WNOTI.st='nosub'`. `pushSub()` → `wnSubscribe_()` 실패 시 `finish()` 마지막 줄이 무조건 `wnotiCheck(true)` 를 불러 모달이 계속 다시 떴고, `[닫기]`(`permNo()`)에도 재표시 억제 저장이 없어 탭 이동·재진입(`wnotiReentry_`)마다 반복됐다.
+- `finish(msg, good)`: 성공일 때만 `wnotiCheck(true)`. 실패는 `wnState_` 로 상태를 다시 보고 — `nosub` 가 그대로면 **실패 이유를 모달 안 `.werr` 에 남기고**(예: "알림 구독을 만들지 못했어요 · 브라우저 알림 설정을 확인하거나 휴대폰에서 켜 주세요") `localStorage 'ds.wnoti.sup.v1'='1'` 로 자동 재표시를 억제. denied·default 로 상태가 바뀌면 기존처럼 그 안내로 다시 그린다.
+- `wnotiCheck(show, force)`: `ok`/`exempt` 면 억제 해제(`wnUnsuppress_`). `show` 라도 억제 중이고 `force` 가 아니면 열지 않는다. `notiHomeTap()`(상단 배너 클릭)만 `wnotiCheck(true, true)` 로 force — 직접 누르면 다시 연다.
+- `permNo()`: `wnSuppressSet_(); wnotiClose_();` — 닫으면 탭 이동(setTab)·날짜 이동(goDate)·재진입(wnotiReentry_)·새로고침(startApp) 때 팝업이 반복되지 않는다(배너는 남음).
+- 모바일 웹 정상 구독 흐름(권한 허용→subscribe→등록)과 설정의 알림 켜기(`notiOn`) 성공 시에도 억제 해제. APK 네이티브 경로 변경 없음.
+- `.permask-m .werr` CSS 추가(밝은/어두운 테마).
+
+### 3) 버전·시험·검증
+- `HN_BUILD` 2026-12-22 06:54 · `HN_SW`/`sw.js CACHE`/`build.json sw` **hn-puls-shell-v106** · build.json note 갱신 · APK v2.1.17 그대로.
+- `tools/test_web_notif_guide.py` v106 반영 + PC nosub 구독 실패·[닫기] 억제·배너 클릭 재열기·재시도 성공·모바일 정상 흐름 케이스 추가(**120 통과 / 0 실패**). 버전 단언 갱신: test_v39_web·test_morning_alarm·test_back_sheet. `test_calendar_cell` 161 통과. (참고: `test_market_api` 의 "parts/part1.gs BUILD v46" 단언은 v47 이전부터 남아 있던 기존 실패 — 이번 변경과 무관.)
+- Playwright(1440×1100·390×844) 렌더 측정: PC main 1248px·카드 1208px·셀 163.6×128px·날짜 20.8px·라벨 12.8px·daybox 폭 1208px, 문서 가로 넘침 0·칸 넘침/글 잘림 0. 모바일은 변경 전과 동일. 스크린샷 `downloads/hn-puls-pc-calendar.png` · `downloads/hn-puls-mobile-calendar.png`.
+- Playwright 실브라우저 알림 흐름: granted·미구독 → [알림 켜기] → subscribe reject → 모달 유지·`.werr` 표시·`ds.wnoti.sup.v1=1` → 탭 이동·재진입 시 안 뜸 → 배너 클릭 시 열림 → 재시도 성공 시 `ok`·억제 해제·배너 숨김, pageerror 0. `downloads/hn-puls-pc-noti-fail.png`.
+
+---
+
 ## v108 (2026-12-21 16:35) — **예약현황 ↔ 최신 일일 탭 O~R열 100% 단일 기준 동기화 — 시간 변경·삭제 즉시 반영 · 설치형 onEdit 트리거(reserveOnEdit) · 읽기 캐시 즉시 무효화** (커밋 `42612e2` · Apps Script v46→**v47** `BUILD v47-2026-12-21a` · 웹·TV·APK 변경 없음)
 
 chris 님 지시(2026-12-21, 지니 전달): "구글 시트(최신 일일 탭 O~R열) 100% 단일 기준"으로 앱·웹·TV에 바로 반영되게. 12/21 `12/21` 탭 O~R ↔ `예약현황` 불일치(박현자 09:30 vs 10:30, 시트 O~R에 없는 5줄 잔존) 점검·정리·동기화 및 Apps Script 개선·배포.

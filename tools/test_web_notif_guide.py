@@ -36,7 +36,7 @@ UA_PC = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131
 
 
 def mk(role='대리', perm='default', sub=None, ua=UA_ANDROID,
-       req=None, no_notification=False, supported=True, login=True):
+       req=None, no_notification=False, supported=True, login=True, sub_fail=False):
     """직원 웹 화면 하나 — Notification · serviceWorker · PushManager 를 흉내 낸다."""
     w = W.Web('index.html')
     if login:
@@ -67,8 +67,9 @@ def mk(role='대리', perm='default', sub=None, ua=UA_ANDROID,
             var __subObj = { endpoint: 'https://push.example/abc', toJSON: function(){ return { endpoint: 'https://push.example/abc' }; } };
             navigator.serviceWorker = { getRegistration: function(){ return Promise.resolve({ pushManager: {
               getSubscription: function(){ return Promise.resolve(window.__hasSub ? __subObj : null); },
-              subscribe: function(o){ window.__subCalls++; window.__hasSub = true; return Promise.resolve(__subObj); } } }); } };
-            """
+              subscribe: function(o){ window.__subCalls++; if (window.__subFail) return Promise.reject(new Error('push unavailable')); window.__hasSub = true; return Promise.resolve(__subObj); } } }); } };
+            window.__subFail = %s;
+            """ % ('true' if sub_fail else 'false')
         else:
             setup += "window.PushManager = undefined; navigator.serviceWorker = undefined;\n"
     setup += """
@@ -115,15 +116,15 @@ def static_checks():
           '.permask-m{' in SRC and 'max-height:58vh;overflow-y:auto' in SRC)
 
     # ── 2. 함수 ──────────────────────────────────────────────────────────
-    for fn in ('function pushSub()', 'function wnotiCheck(show)', 'function wnotiOpen_(st)',
+    for fn in ('function pushSub()', 'function wnotiCheck(show, force)', 'function wnotiOpen_(st)',
                'function wnotiClose_()', 'function wnExempt_()', 'function wnotiReentry_()',
                'function wnState_(cb)', 'function wnGuideHtml_(kind)', 'function wnotiPaint_(st)',
                'function wnSubscribe_(reg, finish)'):
         check('함수 있음 — ' + fn, fn in SRC)
     check('pushSub 는 [알림 켜기] → permOk → pushSub',
           'function permOk() { pushSub(); }' in SRC and "else if (act === 'permok') permOk();" in SRC)
-    check('닫기(permNo)는 안내 창만 닫는다(차단·window.close 없음)',
-          'function permNo() { wnotiClose_(); }' in SRC)
+    check('닫기(permNo)는 안내 창을 닫고 자동 재표시를 억제한다(차단·window.close 없음)',
+          'function permNo() { wnSuppressSet_(); wnotiClose_(); }' in SRC and 'window.close' not in SRC[SRC.find('function permNo()'):SRC.find('function notiAfterGrant')])
 
     # ── 3. 예외 조건 ────────────────────────────────────────────────────
     ex = SRC[SRC.find('function wnExempt_()'):SRC.find('function permAskable()')]
@@ -152,7 +153,7 @@ def static_checks():
     al = SRC[SRC.find('function authLost()'):SRC.find('function sha256Hex(')]
     check('로그아웃·인증 만료 시 알림 배너·안내 창 닫기',
           'notiHomeShow(false); wnotiClose_();' in lo and 'notiHomeShow(false); wnotiClose_();' in al)
-    check('notiHomeTap(배너 클릭) — 웹은 안내 창을 연다', 'if (wnExempt_()) return;\n  wnotiCheck(true);' in SRC)
+    check('notiHomeTap(배너 클릭) — 웹은 안내 창을 연다(억제 무시 force)', 'if (wnExempt_()) return;\n  wnotiCheck(true, true);' in SRC)
     hs = SRC[SRC.find('function notiHomeShow'):SRC.find('function notiHomeBusy')]
     check('notiHomeShow — 관리자 모드 숨김 가드 유지', 'isAdmin()' in hs)
     sy = SRC[SRC.find('function notiHomeSync'):SRC.find('function notiHomeTap')]
@@ -177,11 +178,15 @@ def static_checks():
 
     # ── 6. 버전 v104 ────────────────────────────────────────────────────
     w = W.Web('index.html')
-    check('웹 sw v105 — HN_SW · sw.js CACHE · build.json sw',
-          w.val('HN_SW') == 'hn-puls-shell-v105' and "var CACHE = 'hn-puls-shell-v105';" in SW_JS
-          and BUILD_JSON.get('sw') == 'hn-puls-shell-v105')
-    check('build.json build = HN_BUILD · apk v2.1.16 유지',
-          BUILD_JSON.get('build') == w.val('HN_BUILD') and BUILD_JSON.get('apk') == 'v2.1.16')
+    check('웹 sw v106 — HN_SW · sw.js CACHE · build.json sw',
+          w.val('HN_SW') == 'hn-puls-shell-v106' and "var CACHE = 'hn-puls-shell-v106';" in SW_JS
+          and BUILD_JSON.get('sw') == 'hn-puls-shell-v106')
+    check('build.json build = HN_BUILD · apk v2.1.17 유지',
+          BUILD_JSON.get('build') == w.val('HN_BUILD') and BUILD_JSON.get('apk') == 'v2.1.17')
+    check('v106 — PC 웹 달력 확대 CSS(body.tabcal · 768px 이상) · 자동 재표시 억제 저장(ds.wnoti.sup.v1)',
+          'body.tabcal .hd, body.tabcal .tabbar, body.tabcal main{max-width:78rem}' in SRC
+          and 'grid-auto-rows:8rem' in SRC and "var LS_WNOTI_SUP = 'ds.wnoti.sup.v1';" in SRC
+          and 'if (!force && wnSuppressed_()) return;' in SRC)
 
 
 def exempt_checks():
@@ -220,29 +225,31 @@ def employee_checks():
     check('직원 default — 본문에 알림 켜기 안내', '알림 켜기' in i['body'] and '알림 허용' in i['body'], i['body'])
     check('직원 default — permAskable true', w.val('permAskable()') is True)
 
-    # 닫기 → 배너는 남고, 탭 이동 시 다시 뜬다
+    # 닫기 → 배너는 남고, 자동 재표시는 억제된다(v106 — 2026-12-21 chris 님 지시: 반복 노출 금지)
     w.set('permNo();')
     i = info(w)
     check('닫기 — 안내 창만 닫히고 상단 배너는 그대로 남는다', i['open'] is False and i['maskHidden'] is True and i['barHidden'] is False, i)
+    check('닫기 — 재표시 억제를 localStorage(ds.wnoti.sup.v1)에 저장', w.raw("localStorage.getItem('ds.wnoti.sup.v1')") == '1')
     check('닫기 — 앱을 막지 않는다(차단 화면 없음)', 'permblock' not in w.raw("Object.keys(__ELS).join(',')"))
     w.set("setTab('res');")
     i = info(w)
-    check('닫은 뒤 탭 이동(setTab) — 안내 창이 다시 뜬다', i['open'] is True and i['maskHidden'] is False, i)
-    w.set('permNo(); notiHomeTap();')
+    check('닫은 뒤 탭 이동(setTab) — 안내 창이 다시 뜨지 않는다(배너만 유지)', i['open'] is False and i['maskHidden'] is True and i['barHidden'] is False, i)
+    w.set('wnotiReentry_();')
     i = info(w)
-    check('닫은 뒤 배너 클릭(notiHomeTap) — 안내 창이 다시 뜬다', i['open'] is True and i['maskHidden'] is False, i)
-    w.set('permNo(); wnotiReentry_();')
+    check('닫은 뒤 앱 재진입(visibilitychange/pageshow) — 안내 창이 다시 뜨지 않는다', i['open'] is False and i['maskHidden'] is True, i)
+    w.set("goDate('2026-12-21');")
     i = info(w)
-    check('닫은 뒤 앱 재진입(visibilitychange/pageshow) — 안내 창이 다시 뜬다', i['open'] is True and i['maskHidden'] is False, i)
+    check('닫은 뒤 날짜 이동(goDate) — 안내 창이 다시 뜨지 않는다', i['open'] is False and i['maskHidden'] is True, i)
+    w.set('notiHomeTap();')
+    i = info(w)
+    check('닫은 뒤 배너 클릭(notiHomeTap) — 직접 누르면 안내 창이 다시 열린다(force)', i['open'] is True and i['maskHidden'] is False, i)
     w.set('permNo(); wnotiCheck(false);')
     i = info(w)
     check('주기 갱신(wnotiCheck(false))은 닫힌 안내 창을 다시 열지 않고 배너만 맞춘다',
           i['open'] is False and i['maskHidden'] is True and i['barHidden'] is False, i)
     w.set("setTab('bus');")
-    check("날짜 이동 전 탭 이동('bus')도 다시 띄운다", info(w)['open'] is True)
-    w.set('permNo();')
-    w.set("goDate('2026-12-21');")
-    check('날짜 이동(goDate) — 안내 창이 다시 뜬다', info(w)['open'] is True)
+    i = info(w)
+    check("닫은 뒤 탭 이동('bus')도 다시 띄우지 않는다", i['open'] is False and i['maskHidden'] is True)
 
     # granted + 구독 없음
     w2 = mk('김주임', 'granted', sub=None); w2.set('wnotiCheck(true);')
@@ -355,11 +362,65 @@ def push_sub_checks():
           i['st'] == 'denied' and i['open'] is True and i['barHidden'] is False, i)
 
 
+def pc_nosub_checks():
+    # PC 브라우저: granted 인데 구독 없음(nosub) → [알림 켜기] → subscribe 실패.
+    # v106: 실패 후 무조건 wnotiCheck(true)로 다시 열지 않고, 실패 이유를 창 안에 보여 주며
+    #       자동 재표시를 억제한다(반복 노출 금지). 배너 클릭(force)으로만 다시 연다.
+    w = mk('김주임', 'granted', sub=None, ua=UA_PC, sub_fail=True)
+    w.set('wnotiCheck(true);')
+    i = info(w)
+    check('PC granted·미구독 — nosub 안내 창', i['st'] == 'nosub' and i['open'] is True and i['barHidden'] is False, i)
+    w.set('permOk();')
+    i = info(w)
+    check('PC 구독 실패 — subscribe 시도 1회 · busy 해제', w.val('window.__subCalls') == 1 and i['busy'] is False, i)
+    check('PC 구독 실패 — 상태 nosub 그대로 · 창은 반복 재호출 없이 열린 채', i['st'] == 'nosub' and i['open'] is True and i['maskHidden'] is False, i)
+    check('PC 구독 실패 — 실패 이유를 창 안에 자연스럽게 표시(.werr)', 'werr' in i['body'] and '구독' in i['body'], i['body'])
+    check('PC 구독 실패 — 자동 재표시 억제 저장(ds.wnoti.sup.v1)', w.raw("localStorage.getItem('ds.wnoti.sup.v1')") == '1')
+    check('PC 구독 실패 — 실패 안내 toast', '구독' in i['toast'] or '알림' in i['toast'], i['toast'])
+    w.set('wnotiClose_(); setTab(\'res\');')
+    i = info(w)
+    check('PC 구독 실패 뒤 탭 이동 — 안내 창이 다시 뜨지 않는다', i['open'] is False and i['maskHidden'] is True and i['barHidden'] is False, i)
+    w.set('wnotiReentry_();')
+    i = info(w)
+    check('PC 구독 실패 뒤 재진입(wnotiReentry_) — 안내 창이 다시 뜨지 않는다', i['open'] is False and i['maskHidden'] is True, i)
+    w.set('notiHomeTap();')
+    i = info(w)
+    check('PC 구독 실패 뒤 배너 클릭 — 직접 누르면 다시 열려 재시도 가능', i['open'] is True and i['maskHidden'] is False, i)
+    w.set('window.__subFail = false; permOk();')
+    i = info(w)
+    check('PC 재시도 성공 — 상태 ok · 안내 창·배너 숨김 · 억제 해제',
+          w.val('window.__subCalls') == 2 and i['st'] == 'ok' and i['open'] is False
+          and i['maskHidden'] is True and i['barHidden'] is True
+          and w.raw("localStorage.getItem('ds.wnoti.sup.v1')") is None, i)
+
+    # PC 브라우저 granted·nosub 에서 [닫기] → 자동 재표시 억제
+    w2 = mk('김주임', 'granted', sub=None, ua=UA_PC)
+    w2.set('wnotiCheck(true); permNo();')
+    i = info(w2)
+    check('PC nosub [닫기] — 창 닫힘 · 배너 유지 · 억제 저장',
+          i['open'] is False and i['barHidden'] is False and w2.raw("localStorage.getItem('ds.wnoti.sup.v1')") == '1', i)
+    w2.set('setTab(\'cal\'); wnotiReentry_();')
+    i = info(w2)
+    check('PC nosub [닫기] 뒤 탭 이동·재진입 — 팝업 반복 없음', i['open'] is False and i['maskHidden'] is True, i)
+    w2.set('notiHomeTap();')
+    check('PC nosub [닫기] 뒤 배너 클릭 — 다시 열림', info(w2)['open'] is True)
+
+    # 모바일(안드로이드) 정상 구독 흐름 — v106 변경에도 그대로 성공
+    w3 = mk('대리', 'granted', sub=None, ua=UA_ANDROID)
+    w3.set('wnotiCheck(true); permOk();')
+    i = info(w3)
+    check('모바일 정상 구독 흐름 — 영향 없음(구독 성공·안내 숨김)',
+          w3.val('window.__subCalls') == 1 and i['st'] == 'ok' and i['open'] is False
+          and i['maskHidden'] is True and i['barHidden'] is True, i)
+    check('모바일 라벨 글자 수 — 768px 미만은 기존 7자(중간 모드)', w3.val('calLabChars()') == 7)
+
+
 def main():
     static_checks()
     exempt_checks()
     employee_checks()
     push_sub_checks()
+    pc_nosub_checks()
     return W.report()
 
 
