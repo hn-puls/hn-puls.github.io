@@ -40,6 +40,31 @@ chris 님 지시(2026-12-21, 지니 전달 — v106 확대 뒤 후속): PC 웹 �
 - 기존 시험 전부 통과(32개): `test_calendar_cell.py` 161/0 · `test_web_notif_guide.py` 120/0(v107 반영) · `test_back_sheet.py` 40/0 · `test_morning_alarm.py` 134/0 · `test_v39_web.py` 77/0 외. (`test_market_api.py` 1건은 이전부터 있던 `parts/part1.gs` BUILD v46 불일치로 무관.)
 - Playwright 로컬(가짜 백엔드 = 실제 12월달력 CSV, 헤더 80px·알림 배너 포함, 12/18 클릭): **1280×720** pCal 1240×567·달력칸 118.4×87.7·라벨 11.58px·상세 352×502·문서 720(스크롤 없음) · **1440×900** pCal 1400×747·칸 141.3×123.7·라벨 12.8px·상세 352×682·문서 900 · **1920×1080** pCal 1400×808(상한 8.5rem)·칸 141.3×135.9·상세 352×743·문서 1080 · **390×844** v106 과 동일(칸 48.8×52.8·라벨 6.24px·숫자 13.44px·daybox 113px). 세로 잘림 0·가로 넘침 0.
 - 스트레스: 6주 달(2027년 1월) + 비번 경고 배너(헤더 144px) 1280×720 → 칸 61.7px·문서 720(스크롤 없음)·잘림 0.
+## v111 (2026-12-22 11:06) — **지난달력 백업 시트 신설(지난 날짜 탭 통째 복사 → 검증 → 본 시트에서 삭제) · 백업요약·탭목록 · 매일 04:10 자동 백업** (Apps Script v47→**v48** `BUILD v48-2026-12-22a` · 웹·TV·APK 변경 없음)
+
+chris 님 지시(2026-12-22, 지니 전달): "해당 시트는 백업 시키고 기존 시트에 있는 지난 날짜 시트는 지워" + "앞으로도 날짜가 지난 달력/일일 탭은 매일 04:10 트리거에 연동해 지난달력 백업에 자동 백업". 100% 백업·검증 뒤에만 본 시트에서 삭제, 오늘·미래 탭·활성 월 달력·예약현황·공휴일·입력셀·사본 등 비-지난날짜 탭은 절대 건드리지 않는다.
+
+### 1) 새 시트 — `지난달력 백업`
+- 스프레드시트 ID **`19qeDNfRM4DH2EsnpJW9EgRN8fLUoy8dOk623Y0rw4ic`** (https://docs.google.com/spreadsheets/d/19qeDNfRM4DH2EsnpJW9EgRN8fLUoy8dOk623Y0rw4ic/edit).
+- 탭: **`백업요약`**(머리줄 `날짜｜요일｜구분｜내용/이름｜세부내용｜출처탭｜백업일시`) · **`탭목록`**(`탭이름｜유형｜기간｜행수｜열수｜내용해시｜원본삭제｜백업일시`) · 탭 통째 복사본 **`12-16` · `12/17` · `12/18` · `12/21` · `11월달력` · `10월달력`** · 수식용 **`공휴일`**(월 달력 날짜 수식의 `'공휴일'` 조회를 백업 시트에서도 같게 — 10월달력 검증 통과용).
+- **탭 복사 6개 100% 일치검증 후 본 시트에서 삭제**: `12-16`(30행) · `12/17`(30) · `12/18`(30) · `12/21`(30) · `11월달력`(35) · `10월달력`(37). 복사본과 원본의 `getDisplayValues()` 를 글자까지 JSON 비교해 같을 때만 원본을 지운다(다르면 본 시트에 그대로 둠). 지운 날짜 탭은 스냅샷(`stats.snap.v1.<날짜>`)도 먼저 남긴다.
+- **백업요약 182행**(날짜 오름차순·중복키 `날짜|구분|내용|세부내용` 없음): 전달사항 79 · 배차 57 · 회사일정 15 · 연차 15 · 예약 5 · 출장·교육 4 · 장거리표 4 · 기타 3. 출처탭별 12-16 39 · 12/18 38 · 12/21 34 · 12/17 29 · 10월달력 18 · 11월달력 10 · 12월달력 9 · 예약현황 5. 기간 **2026-10-06 ~ 2026-12-21**.
+- 본 시트에 남긴 탭(10개): `12/22` · `12월달력` · `27년 01월` · `27년 02월` · `27년 05월` · `시각회원 입력셀` · `이용자 입력셀` · `복사용의 사본` · `공휴일` · `예약현황`.
+
+### 2) Apps Script v48 (`apps-script.gs`, 편집기 Code.gs·Calendar.gs·Admin.gs·More.gs 갱신 후 배포)
+- 상수 `PAST_CAL_BACKUP_ID`·`pastcal.backup.v1`(속성으로 덮어쓰기 가능) · `PAST_BACKUP_TAB='백업요약'` · `PAST_BACKUP_INDEX_TAB='탭목록'` · `PAST_BACKUP_HEAD`·`PAST_BACKUP_INDEX_HEAD` · 캐시 `pastcal.backup.at.v1`. **`BUILD = v48-2026-12-22a`**.
+- **`syncPastCalendarBackup_(opts)` / `syncPastCalendarBackup()`**(편집기 1회 실행, force) / `syncPastCalendarBackupAuto(actor)`: 오늘(KST) 이전 날짜 탭 + 지난 달 월 달력 탭(`11월달력`·`27년 01월` 모양, `pastCalMonthInfo_`)을 `copyTo` → 글자 비교 → 본 시트에서 `deleteSheet` → `탭목록` 기록. `공휴일` 탭을 백업 시트에 같게 둠(`pastBackupSyncHoliday_`). 복사본은 숨김을 풀어(`showSheet`) 보이게 둔다.
+- 요약 추출: 월 달력(`pastCalRowsFromCalGrid_` — 구분 연차/출장·교육/회사일정/기타) · 일일 탭(`pastCalRowsFromDayGrid_` — 차량별 배차 줄 + O~R 전달사항/장거리표 줄, 제목 줄 제외) · 예약현황 지난 줄(`pastCalRowsFromReserve_`) · 지난스케줄(앱연동)의 지난 날짜 탭(있으면). 중복키로 거르고 날짜→구분→내용 순 정렬, `setValues` 로 한 번에 기록.
+- **매일 04:10 트리거 연동**: `reserveHidePastRows()` 가 `reserveHidePastRows_` 뒤에 `syncPastCalendarBackup_({actor:'일일 자동'})` 호출(결과를 `r.pastCalBackup` 으로 돌려줌). `reserveHideSafety_()`(pushTick, 05시 이후)도 같은 함수를 하루 한 번 확인(스크립트 캐시). 기존 트리거 4개(pushTick·pushOnChange·reserveOnEdit·reserveHidePastRows) 그대로, **오류율 0%**.
+- **삭제 뒤에도 읽기 유지**: `pastBooks_()`(지난스케줄(앱연동)+지난달력 백업) 를 `adminPastList_`·`adminPastDay_`·`adminSearch`·`rideStats_`·`longTailPrevTab_` 이 함께 읽는다. `tabNames()` 는 백업 시트의 지난 달 달력 탭 이름을 올리고 `tabGrid()` 는 그 탭을 백업 시트에서 읽는다(달력 화면의 지난 달·`calTabForMonth` 월간 통계 유지). `dateTabAnywhere_` 로 `eungwangTueVeh_`(목요일 은광 — 그 주 화요일 탭)·`sheetAdd` 복사 원본·`reserveNoteScan_`(예약 노트가 없을 때) 도 백업 시트를 본다.
+- 탭 복사·삭제가 일어난 날은 `readCacheBust_()` 로 탭 목록·읽기 캐시를 즉시 비우고, 활동기록에 `지난달력 백업` 한 줄을 남긴다.
+
+### 3) 라이브 실행·검증 (2026-12-22)
+- **배포**: 기존 웹앱 URL·배포 ID 유지, 버전 47→**48**(11:06). 라이브 `?action=push_key` → HTTP 200 · `build: v48-2026-12-22a` (무토큰 `?action=tabs` → `unauthorized`).
+- **실행 1(자동)**: pushTick 안전망 경로가 10:56:34 에 `12-16`·`12/17`·`12/18`·`12/21`·`11월달력` 5개 탭 복사·검증·삭제 + 백업요약 182행 작성. `10월달력` 은 백업 시트에 `공휴일` 탭이 없어 수식 표시값이 달라 `verify_mismatch`(본 시트에 둠).
+- **실행 2(편집기, v48b)**: `공휴일` 탭을 백업 시트에 복사한 뒤 `10월달력` 복사·검증·삭제 성공(`copied:['10월달력'], deleted:['10월달력'], failed:[]`). 백업요약 182행·탭목록 6줄. 복사본 6개 모두 원본과 글자까지 일치 확인(스크립트로 대조).
+- **삭제 후 라이브**: 트리거 4개 0% · 실행 페이지 최근 50건 모두 완료(실패 0, 버전 48 doGet 정상 응답) · `https://hn-puls.github.io/`·`/tv/`·`/install/` HTTP 200.
+- **시험**: 신규 `tools/test_past_cal_backup.py` 48 통과(복사·검증·삭제, 안전 탭 유지, 요약 정렬·중복 0, 탭목록, 멱등, admin_past·admin_search·ride_stats·tabs/read·reserveHidePastRows 연동). `test_market_api`·`test_market_alert` BUILD 단언 v48 갱신. 전체 `tools/test_*.py` 0 실패.
 
 ---
 

@@ -111,6 +111,16 @@ var PAST_SHEET_ID = '1Ze4Q0PxckSX12bdtB5PyxwUzGUfuJQsu_QdP7V8Cypk';
 var PAST_SHEET_PROP = 'past.sheet.v1';   /* 시트 ID 를 바꿀 때 속성으로 덮어쓸 수 있다 */
 var PAST_KEEP_DAYS = 7;                  /* 오늘 포함 최근 7일은 본 시트에 남긴다(운행일지·장거리 3건·시트 복사) */
 var PAST_ARCHIVE_CACHE = 'past.archive.v1';  /* 하루 한 번만 이관하도록 적어 두는 날짜 */
+/* 지난달력 백업 (2026-12-22 v48, chris 님 지시) — 지난 날짜 탭(일일 배차·지난 달 달력)을 통째로 복사해 두고
+   지난 달력 데이터(연차·회사일정·예약·배차·전달사항)를 '백업요약' 탭에 날짜순으로 모은다.
+   daily 04:10 reserveHidePastRows 트리거에 연동한다(syncPastCalendarBackup_). */
+var PAST_CAL_BACKUP_ID = '19qeDNfRM4DH2EsnpJW9EgRN8fLUoy8dOk623Y0rw4ic';   /* '지난달력 백업' 스프레드시트 */
+var PAST_CAL_BACKUP_PROP = 'pastcal.backup.v1';          /* 시트 ID 를 바꿀 때 속성으로 덮어쓸 수 있다 */
+var PAST_BACKUP_TAB = '백업요약';
+var PAST_BACKUP_INDEX_TAB = '탭목록';
+var PAST_BACKUP_HEAD = ['날짜', '요일', '구분', '내용/이름', '세부내용', '출처탭', '백업일시'];
+var PAST_BACKUP_INDEX_HEAD = ['탭이름', '유형', '기간', '행수', '열수', '내용해시', '원본삭제', '백업일시'];
+var PAST_BACKUP_CACHE = 'pastcal.backup.at.v1';   /* 하루 한 번만 돌도록 적어 두는 날짜 */
 var SECRET = 'pickle-bus-2026';
 var AUTH_SALT = ':hn-puls-auth-2026';   /* 앱(src/app.js AUTH_SALT)과 같은 글자 — 이 파일에 토큰 목록은 없다 */
 var AUTH_PROP = 'auth.v1';             /* 스크립트 속성 키 — {"tokens":["<64 hex>",…]} */
@@ -144,7 +154,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v47-2026-12-21a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v48-2026-12-22a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 초기 비번은 86690000~86699999(8669+숫자 4자리) 뿐이다(v43: 접두만 보지 않는다). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
@@ -1223,6 +1233,20 @@ function tabNames() {
     try { hid = (typeof sh[i].isSheetHidden === 'function') ? !!sh[i].isSheetHidden() : false; } catch (err) { hid = false; }
     if (!hid) out.push(sh[i].getName());
   }
+  /* v48 — 지난달력 백업에 보관된 지난 달 달력 탭도 목록에 올린다. 달력 화면에서 지난 달을 그대로 보고,
+     calTabForMonth(월간 통계)도 지난 달 달력 탭을 찾을 수 있다(탭 그리드는 tabGrid 가 백업 시트에서 읽는다). */
+  try {
+    var bk = pastCalBook_();
+    if (bk) {
+      var bsh = bk.getSheets(), j, bn;
+      for (j = 0; j < bsh.length; j++) {
+        bn = bsh[j].getName();
+        if (!calMonthTabName_(bn)) continue;
+        if (out.indexOf(bn) >= 0) continue;
+        out.push(bn);
+      }
+    }
+  } catch (errB) { /* 백업 시트를 못 읽어도 본 시트 목록은 그대로 */ }
   return out;
 }
 
@@ -1236,6 +1260,13 @@ function tabCsv(tabName) {
 function tabGrid(tabName) {
   var ss = SpreadsheetApp.openById(SHEET_ID);
   var sh = findSheet(ss, tabName);
+  if (!sh && calMonthTabName_(tabName)) {
+    /* v48 — 본 시트에서 옮긴 지난 달 달력 탭은 지난달력 백업 시트에서 읽는다 */
+    try {
+      var bk = pastCalBook_();
+      if (bk) sh = bk.getSheetByName(normText(tabName));
+    } catch (errB) { sh = null; }
+  }
   if (!sh) return null;
   var rng = sh.getDataRange();
   if (rng.getNumRows() < 1) return [];
@@ -2000,6 +2031,463 @@ function migratePastDateTabs_(opts) {
   return res;
 }
 
+/* ═══════════ 지난달력 백업 (v48, 2026-12-22) — '지난달력 백업' 시트 ═══════════
+   chris 님 지시: 지난 날짜 탭(일일 배차 · 지난 달의 월 달력)을 '지난달력 백업' 시트로 옮기고,
+   지난 달력 데이터(연차 · 회사일정 · 예약 · 배차 · 전달사항)를 '백업요약' 탭에 날짜순으로 모은다.
+   · 순서는 v39 이관과 같다 — 탭 통째 복사(copyTo) → 글자까지 같은지 확인 → 본 시트에서 삭제.
+     조금이라도 다르면 본 시트에 그대로 둔다(유실 없음).
+   · '백업요약' 탭: 날짜 · 요일 · 구분 · 내용/이름 · 세부내용 · 출처탭 · 백업일시.
+     키(날짜|구분|내용|세부내용)로 중복을 막고 날짜 오름차순으로 정렬한다.
+   · '탭목록' 탭: 복사한 탭의 이름 · 유형 · 기간 · 행수 · 열수 · 내용해시 · 원본삭제 · 백업일시.
+   · 매일 04:10 reserveHidePastRows 트리거(reserveHidePastRows())와 pushTick 안전망(reserveHideSafety_)이
+     하루 한 번 부른다(스크립트 캐시 pastcal.backup.at.v1). 편집기에서 syncPastCalendarBackup() 을
+     실행하면 캐시를 무시하고 지금 바로 돌린다.
+   · 지난 달 달력 탭은 tabNames/tabGrid 가 백업 시트에서 읽고, 지난 날짜 탭은 admin_past · admin_search ·
+     ride_stats · longTailPrevTab_ · eungwangTueVeh_ · reserveNoteScan_ 이 pastBooks_() 로 함께 본다. */
+
+var PAST_BACKUP_KIND_ORDER = { '연차': 1, '출장·교육': 2, '회사일정': 3, '기타': 4, '예약': 5, '배차': 6, '전달사항': 7, '장거리표': 8 };
+
+function pastCalBackupId_() {
+  try {
+    var v = PropertiesService.getScriptProperties().getProperty(PAST_CAL_BACKUP_PROP);
+    if (v) return v;
+  } catch (err) {}
+  return PAST_CAL_BACKUP_ID;
+}
+
+/* '지난달력 백업' 스프레드시트 — 못 열거나 다른 책이 열리면 null */
+function pastCalBook_() {
+  try {
+    var id = pastCalBackupId_();
+    if (!id) return null;
+    var b = SpreadsheetApp.openById(id);
+    if (!b) return null;
+    if (typeof b.getId === 'function' && b.getId() !== id) return null;   /* 모의 시험 등에서 다른 책이 열리면 쓰지 않는다 */
+    return b;
+  } catch (err) { return null; }
+}
+
+/* 지난 날짜 탭을 보관하는 책들 — 지난스케줄(앱연동) + 지난달력 백업 */
+function pastBooks_() {
+  var out = [], a = null, b = null, dup = false;
+  try { a = pastBook_(); } catch (errA) { a = null; }
+  if (a) out.push(a);
+  try { b = pastCalBook_(); } catch (errB) { b = null; }
+  if (b) {
+    try { dup = !!(a && typeof a.getId === 'function' && a.getId() === b.getId()); } catch (errC) { dup = false; }
+    if (!dup) out.push(b);
+  }
+  return out;
+}
+
+/* 월 달력 탭 이름인가 — '12월달력' · '27년 01월' (사본은 뺀다) */
+function calMonthTabName_(name) {
+  var s = normText(name);
+  if (!s || s.indexOf('사본') >= 0) return false;
+  if (s.indexOf('달력') >= 0) return true;
+  return /^\d{2,4}\s*년\s*\d{1,2}\s*월$/.test(s);
+}
+
+/* 백업 시트에 '공휴일' 탭을 본 시트와 같게 둔다 — 월 달력 탭의 날짜 수식(='공휴일' 조회)이 백업 시트에서도
+   같은 값을 내도록(복사본의 표시값이 원본과 같은지 확인할 때 공휴일 이름이 빠지지 않게). v48 (2026-12-22) */
+function pastBackupSyncHoliday_(ss, bk) {
+  if (!ss || !bk) return false;
+  var src = ss.getSheetByName(HOLIDAY_TAB), sgrid = null, dst, dgrid = null, same = false, copy = null;
+  if (!src) return false;
+  try { sgrid = src.getDataRange().getDisplayValues(); } catch (errG) { return false; }
+  dst = bk.getSheetByName(HOLIDAY_TAB);
+  if (dst) {
+    try { dgrid = dst.getDataRange().getDisplayValues(); } catch (errD) { dgrid = null; }
+    same = !!dgrid && JSON.stringify(dgrid) === JSON.stringify(sgrid);
+  }
+  if (same) return true;
+  if (dst) { try { bk.deleteSheet(dst); } catch (errDel) { return false; } }
+  try { copy = src.copyTo(bk); } catch (errC) { return false; }
+  try {
+    if (copy.getName() !== HOLIDAY_TAB) {
+      var other = bk.getSheetByName(HOLIDAY_TAB);
+      if (other && other !== copy) { try { bk.deleteSheet(other); } catch (errO) {} }
+      copy.setName(HOLIDAY_TAB);
+    }
+  } catch (errN) {}
+  try { SpreadsheetApp.flush(); } catch (errF) {}
+  return true;
+}
+
+/* 월 달력 탭 그리드 → {y, m, ym} (달력 탭이 아니면 null) */
+function pastCalMonthInfo_(grid, tabName) {
+  var nm = normText(tabName), m = 0, y = 0, t, t2;
+  if (!calMonthTabName_(nm)) return null;
+  if (!grid || findCalHeader(grid) < 0) return null;
+  t = titleYearMonth(grid);
+  if (t && t.y && t.m) { y = t.y; m = t.m; }
+  else {
+    t2 = calYearMonthFromName_(nm);
+    if (t2) { y = t2.y; m = t2.m; }
+    else { m = monthFromTabName(nm); y = m ? calYearOf(grid, nm, m) : 0; }
+  }
+  if (!(y >= 2000 && y <= 2100 && m >= 1 && m <= 12)) return null;
+  return { y: y, m: m, ym: y + '-' + isoPad2(m) };
+}
+
+function pastWeekdayKor_(iso) {
+  var w = isoWeekday_(iso);
+  return (w >= 0) ? '일월화수목금토'.charAt(w) : '';
+}
+
+/* 내용해시 — 같은 내용인지 표시만 하는 값(djb2) */
+function pastCalHash_(s) {
+  var str = String(s == null ? '' : s), h = 5381, i;
+  for (i = 0; i < str.length; i++) h = ((h * 33) + str.charCodeAt(i)) & 0x7fffffff;
+  return h.toString(16);
+}
+
+/* 달력 칸 글의 구분 */
+function pastCalKindOf_(text) {
+  var s = normKey(text), raw = normText(text);
+  if (!raw) return '';
+  if (/^[.,\/·_\-]+$/.test(s)) return '기타';
+  if (s.indexOf('연차') >= 0 || s.indexOf('월차') >= 0 || s.indexOf('휴가') >= 0 || s.indexOf('공가') >= 0) return '연차';
+  if (/(출장|교육|연수|워크숍|세미나)/.test(s)) return '출장·교육';
+  return '회사일정';
+}
+
+/* 월 달력 탭 그리드 → 오늘 이전 날짜의 일정 줄들 */
+function pastCalRowsFromCalGrid_(grid, tabName, today, now) {
+  var info = pastCalMonthInfo_(grid, tabName);
+  if (!info) return [];
+  var ent = calDayEntries(grid), out = [], k, day, iso, list, i, txt, nm = normText(tabName);
+  for (k in ent) {
+    if (!ent.hasOwnProperty(k)) continue;
+    day = parseInt(k, 10);
+    if (!(day >= 1 && day <= 31)) continue;
+    iso = isoOfDate(info.y, info.m, day);
+    if (iso >= today) continue;
+    list = ent[k] || [];
+    for (i = 0; i < list.length; i++) {
+      txt = normText(list[i]);
+      if (!txt) continue;
+      out.push([iso, pastWeekdayKor_(iso), pastCalKindOf_(txt), txt, '', nm, now]);
+    }
+  }
+  return out;
+}
+
+/* 일일 날짜 탭 그리드 → 그 날짜의 배차 줄 · 전달사항 줄들 */
+function pastCalRowsFromDayGrid_(grid, tabName, iso, today, now) {
+  var out = [], nm = normText(tabName), wd = pastWeekdayKor_(iso), hv, i, r, c, no, a, b, d, detail, txt;
+  var tRe = /^\d{1,2}\s*월\s*\d{1,2}\s*일\s*\(/;
+  hv = gridVehHeader(grid);
+  if (hv) {
+    for (i = 0; i < hv.cols.length; i++) {
+      c = hv.cols[i];
+      no = normText((grid[hv.row] || [])[c]).replace(/\s+/g, '');
+      if (!/^\d{4}$/.test(no)) continue;
+      for (r = hv.row + 1; r < grid.length; r++) {
+        a = normText((grid[r] || [])[c]);
+        b = normText((grid[r] || [])[c + 1]);
+        d = normText((grid[r] || [])[c + 2]);
+        if (!a && !b && !d) continue;
+        if (!b) {
+          out.push([iso, wd, '전달사항', a || d, '차량 ' + no, nm, now]);
+          continue;
+        }
+        detail = '차량 ' + no + ' · ' + [b, d].filter(function (x) { return !!x; }).join(' · ');
+        out.push([iso, wd, '배차', a || '(이름 없음)', detail, nm, now]);
+      }
+    }
+  }
+  /* 전달사항 칸(O~R열) — 칸 맨 위 제목 줄은 빼고 줄바꿈은 공백으로 */
+  var c0 = RESERVE_NOTE_COL0 - 1, cn = RESERVE_NOTE_COLS;
+  for (r = 0; r < grid.length; r++) {
+    for (c = c0; c < c0 + cn; c++) {
+      txt = normText((grid[r] || [])[c]);
+      if (!txt || txt === '📝 공지사항' || txt.length > 200) continue;
+      if (tRe.test(txt)) continue;
+      txt = txt.replace(/\s*\n\s*/g, ' ');
+      var kind = (typeof LONGTAIL_CELL_RE !== 'undefined' && LONGTAIL_CELL_RE.test(txt)) ? '장거리표' : '전달사항';
+      out.push([iso, wd, kind, txt, '', nm, now]);
+    }
+  }
+  return out;
+}
+
+/* 예약현황 탭 → 오늘 이전 날짜의 예약 줄들 */
+function pastCalRowsFromReserve_(sh, today, now) {
+  var grid = null, out = [], r, row, iso, nmv, kind, detail, dt, frm, to;
+  try { grid = sh.getDataRange().getDisplayValues(); } catch (errG) { return out; }
+  for (r = 1; r < grid.length; r++) {
+    row = grid[r] || [];
+    dt = normText(row[0]);
+    iso = adminDateIso_(dt) || (/^\d{4}-\d{2}-\d{2}$/.test(dt) ? dt : '');
+    if (!iso || iso >= today) continue;
+    nmv = normText(row[3]);
+    if (!nmv) continue;
+    kind = normText(row[1]);
+    detail = [];
+    if (kind) detail.push(kind);
+    if (normText(row[2])) detail.push(normText(row[2]));
+    frm = normText(row[4]); to = normText(row[5]);
+    if (frm || to) detail.push(frm + (to ? ' → ' + to : ''));
+    if (normText(row[6])) detail.push('차량 ' + normText(row[6]));
+    if (normText(row[7])) detail.push(normText(row[7]));
+    if (normText(row[8])) detail.push(normText(row[8]));
+    out.push([iso, pastWeekdayKor_(iso), '예약', nmv, detail.join(' · '), RESERVE_TAB, now]);
+  }
+  return out;
+}
+
+/* 그 날짜의 날짜 탭을 본 시트 → 보관 책들 차례대로 찾는다 (없으면 null) */
+function dateTabAnywhere_(iso) {
+  var want = normText(iso), i, j, books, bs;
+  if (!want) return null;
+  var ss = SpreadsheetApp.openById(SHEET_ID), shs = ss.getSheets();
+  for (i = 0; i < shs.length; i++) {
+    if (sheetProtected_(shs[i].getName())) continue;
+    if (dateFromTabName(shs[i].getName()) === want) return { sh: shs[i], name: shs[i].getName() };
+  }
+  books = pastBooks_();
+  for (j = 0; j < books.length; j++) {
+    try { bs = books[j].getSheets(); } catch (errBs) { continue; }
+    for (i = 0; i < bs.length; i++) {
+      if (sheetProtected_(bs[i].getName())) continue;
+      if (dateFromTabName(bs[i].getName()) === want) return { sh: bs[i], name: bs[i].getName() };
+    }
+  }
+  return null;
+}
+
+/* 백업 시트의 탭(백업요약 · 탭목록)을 준비한다 — 없으면 만들고 머리줄을 쓴다 */
+function pastBackupEnsure_(bk, name, head) {
+  var sh = bk.getSheetByName(name);
+  if (!sh) {
+    sh = bk.insertSheet(name);
+  }
+  try {
+    if (sh.getLastRow() < 1) sh.getRange(1, 1, 1, head.length).setValues([head]);
+  } catch (errL) {}
+  try { sh.getRange(1, 1, 1, head.length).setFontWeight('bold'); } catch (errF) {}
+  try { sh.setFrozenRows(1); } catch (errFr) {}
+  try { sh.getRange(1, 1, Math.max(1, sh.getMaxRows()), head.length).setNumberFormat('@'); } catch (errN) {}
+  return sh;
+}
+
+function pastBackupRows_(sh) {
+  var last = 0, vals = null, out = [], i, row, j, has;
+  try { last = sh.getLastRow(); } catch (errL) { last = 0; }
+  if (last < 2) return out;
+  try { vals = sh.getRange(2, 1, last - 1, PAST_BACKUP_HEAD.length).getDisplayValues(); } catch (errG) { vals = []; }
+  for (i = 0; i < vals.length; i++) {
+    row = vals[i] || [];
+    has = false;
+    for (j = 0; j < row.length; j++) if (normText(row[j])) { has = true; break; }
+    if (!has) continue;
+    out.push([normText(row[0]), normText(row[1]), normText(row[2]), String(row[3] == null ? '' : row[3]),
+      String(row[4] == null ? '' : row[4]), normText(row[5]), normText(row[6])]);
+  }
+  return out;
+}
+
+function pastBackupKey_(r) {
+  return normText(r[0]) + '|' + normKey(r[2]) + '|' + normKey(r[3]) + '|' + normKey(r[4]);
+}
+
+function pastBackupKindRank_(k) {
+  var s = normText(k);
+  return PAST_BACKUP_KIND_ORDER.hasOwnProperty(s) ? PAST_BACKUP_KIND_ORDER[s] : 99;
+}
+
+function pastBackupSort_(rows) {
+  rows.sort(function (a, b) {
+    if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
+    var ra = pastBackupKindRank_(a[2]), rb = pastBackupKindRank_(b[2]);
+    if (ra !== rb) return ra - rb;
+    if (a[2] !== b[2]) return a[2] < b[2] ? -1 : 1;
+    if (a[3] !== b[3]) return a[3] < b[3] ? -1 : 1;
+    if (a[4] !== b[4]) return a[4] < b[4] ? -1 : 1;
+    return 0;
+  });
+  return rows;
+}
+
+/* 탭목록 — 같은 탭 이름이 이미 있으면 그 줄을 고치고, 없으면 맨 아래에 붙인다 */
+function pastBackupIndexSet_(idxSh, rec, now) {
+  var last = 0, grid = [], row = 0, i;
+  try { last = idxSh.getLastRow(); } catch (errL) { last = 0; }
+  if (last < 1) {
+    try { idxSh.getRange(1, 1, 1, PAST_BACKUP_INDEX_HEAD.length).setValues([PAST_BACKUP_INDEX_HEAD]); } catch (errH) {}
+    last = 1;
+  }
+  if (last >= 2) { try { grid = idxSh.getRange(2, 1, last - 1, PAST_BACKUP_INDEX_HEAD.length).getDisplayValues(); } catch (errG) { grid = []; } }
+  for (i = 0; i < grid.length; i++) if (normText((grid[i] || [])[0]) === rec.name) { row = i + 2; break; }
+  var vals = [[rec.name, rec.type, rec.period, rec.rows, rec.cols, rec.hash, rec.deleted, now]];
+  if (row) idxSh.getRange(row, 1, 1, PAST_BACKUP_INDEX_HEAD.length).setValues(vals);
+  else idxSh.getRange(last + 1, 1, 1, PAST_BACKUP_INDEX_HEAD.length).setValues(vals);
+}
+
+/* 편집기에서 한 번 — 캐시를 무시하고 지금 바로 지난달력 백업을 돌린다 */
+function syncPastCalendarBackup() {
+  var r = syncPastCalendarBackup_({ force: true, actor: '관리자' });
+  try { Logger.log(JSON.stringify(r)); } catch (errL) {}
+  return r;
+}
+
+/* 하루 한 번(캐시) 자동 — 04:10 트리거(reserveHidePastRows)와 pushTick 안전망이 부른다 */
+function syncPastCalendarBackupAuto(actor) {
+  return syncPastCalendarBackup_({ actor: normText(actor) || '일일 자동' });
+}
+
+function syncPastCalendarBackup_(opts) {
+  opts = opts || {};
+  var today = kstToday(), now = stampNow(), curYm = today.slice(0, 7);
+  var res = { ok: true, today: today, copied: [], already: [], deleted: [], kept: [], failed: [],
+    summary: { added: 0, total: 0 }, tabs: [], cached: false, busy: false };
+  var cache = null;
+  try { cache = CacheService.getScriptCache(); } catch (errC) { cache = null; }
+  if (!opts.force && cache) {
+    try { if (cache.get(PAST_BACKUP_CACHE) === today) { res.cached = true; return res; } } catch (errC2) { /* 진행 */ }
+  }
+  var lock = null;
+  try { lock = LockService.getScriptLock(); } catch (errL) { lock = null; }
+  if (lock) { try { if (!lock.tryLock(5000)) { res.busy = true; return res; } } catch (errL2) { lock = null; } }
+  try {
+    var bk = pastCalBook_();
+    if (!bk) { res.ok = false; res.error = 'backup_unavailable'; return res; }
+    var ss = SpreadsheetApp.openById(SHEET_ID);
+    var sumSh = pastBackupEnsure_(bk, PAST_BACKUP_TAB, PAST_BACKUP_HEAD);
+    var idxSh = pastBackupEnsure_(bk, PAST_BACKUP_INDEX_TAB, PAST_BACKUP_INDEX_HEAD);
+    /* 월 달력 수식이 읽는 '공휴일' 탭을 백업 시트에도 같게 — 복사본 표시값이 원본과 같아야 검증을 통과한다 */
+    try { pastBackupSyncHoliday_(ss, bk); } catch (errHol) {}
+    var shs = ss.getSheets(), i, j, sh, nm, iso, grid, info, cgrid, pnm2, piso2, pgrid2, psh;
+
+    var pastDays = [], pastCals = [], newRows = [];
+    for (i = 0; i < shs.length; i++) {
+      sh = shs[i]; nm = sh.getName();
+      if (nm === RESERVE_TAB) {
+        try { newRows = newRows.concat(pastCalRowsFromReserve_(sh, today, now)); } catch (errR0) {}
+        continue;
+      }
+      if (calMonthTabName_(nm)) {
+        cgrid = null;
+        try { cgrid = sh.getDataRange().getDisplayValues(); } catch (errCG) { continue; }
+        info = pastCalMonthInfo_(cgrid, nm);
+        if (!info) continue;
+        try { newRows = newRows.concat(pastCalRowsFromCalGrid_(cgrid, nm, today, now)); } catch (errR2) {}
+        if (info.ym < curYm) pastCals.push({ sh: sh, name: nm, iso: '', period: info.ym, grid: cgrid });
+        continue;
+      }
+      if (sheetProtected_(nm)) continue;
+      iso = dateFromTabName(nm);
+      if (!iso) continue;
+      if (iso >= today) { res.kept.push(nm); continue; }
+      grid = null;
+      try { grid = sh.getDataRange().getDisplayValues(); } catch (errG) { res.failed.push([nm, 'read_failed']); continue; }
+      if (!gridVehHeader(grid)) { res.kept.push(nm); continue; }     /* 배차 탭이 아니면 건드리지 않는다 */
+      pastDays.push({ sh: sh, name: nm, iso: iso, grid: grid });
+      try { newRows = newRows.concat(pastCalRowsFromDayGrid_(grid, nm, iso, today, now)); } catch (errR1) {}
+    }
+    /* 지난스케줄(앱연동)에 남은 지난 날짜 탭도 요약에 보탠다(있으면) — 중복은 키로 거른다 */
+    try {
+      var pb = pastBook_();
+      if (pb) {
+        var pid = '', bid = '';
+        try { pid = pb.getId ? pb.getId() : ''; } catch (errPi) {}
+        try { bid = bk.getId ? bk.getId() : ''; } catch (errBi) {}
+        if (pid !== bid) {
+          psh = pb.getSheets();
+          for (i = 0; i < psh.length; i++) {
+            pnm2 = psh[i].getName();
+            if (sheetProtected_(pnm2)) continue;
+            piso2 = dateFromTabName(pnm2);
+            if (!piso2 || piso2 >= today) continue;
+            pgrid2 = null;
+            try { pgrid2 = psh[i].getDataRange().getDisplayValues(); } catch (errPG) { pgrid2 = null; }
+            if (!pgrid2 || !gridVehHeader(pgrid2)) continue;
+            try { newRows = newRows.concat(pastCalRowsFromDayGrid_(pgrid2, pnm2, piso2, today, now)); } catch (errPR) {}
+          }
+        }
+      }
+    } catch (errPB) {}
+
+    var items = pastDays.concat(pastCals);
+    for (i = 0; i < items.length; i++) {
+      var it = items[i], nm2 = it.name, copy = null, reused = false, existing = null, eg = null;
+      existing = bk.getSheetByName(nm2);
+      if (existing) {
+        try { eg = existing.getDataRange().getDisplayValues(); } catch (errEG) { eg = null; }
+        if (eg && JSON.stringify(eg) === JSON.stringify(it.grid)) { copy = existing; reused = true; }
+        else { try { bk.deleteSheet(existing); } catch (errED) { res.failed.push([nm2, 'backup_old_delete_failed']); continue; } }
+      }
+      if (!copy) {
+        try { copy = it.sh.copyTo(bk); } catch (errC) { res.failed.push([nm2, 'copy_failed']); continue; }
+        try {
+          if (copy.getName() !== nm2) {
+            var other = bk.getSheetByName(nm2);
+            if (other && other !== copy) { try { bk.deleteSheet(other); } catch (errOD) {} }
+            copy.setName(nm2);
+          }
+        } catch (errN) { /* 이름이 겹치면 복사본 이름 그대로 */ }
+      }
+      var cgrid2 = null;
+      try { cgrid2 = copy.getDataRange().getDisplayValues(); } catch (errV) { cgrid2 = null; }
+      if (!cgrid2 || JSON.stringify(cgrid2) !== JSON.stringify(it.grid)) {
+        if (!reused) { try { bk.deleteSheet(copy); } catch (errDV) {} }
+        res.failed.push([nm2, 'verify_mismatch']);
+        continue;
+      }
+      try { if (typeof copy.showSheet === 'function' && typeof copy.isSheetHidden === 'function' && copy.isSheetHidden()) copy.showSheet(); } catch (errShowB) {}
+      if (reused) res.already.push(nm2); else res.copied.push(nm2);
+      var deleted = false;
+      try {
+        if (it.iso) { try { statMaybeSave(nm2, it.grid); } catch (errS) {} }   /* 스냅샷을 먼저 남긴다 — 통계·검색이 탭 없이도 살아 있게 */
+        ss.deleteSheet(it.sh);
+        deleted = true; res.deleted.push(nm2);
+      } catch (errDel) { res.failed.push([nm2, 'delete_failed']); }
+      var maxc = 0;
+      for (j = 0; j < it.grid.length; j++) if ((it.grid[j] || []).length > maxc) maxc = (it.grid[j] || []).length;
+      var rec = { name: nm2, type: it.iso ? '일일배차' : '월달력', period: it.iso || it.period,
+        rows: it.grid.length, cols: maxc, hash: pastCalHash_(JSON.stringify(it.grid)), deleted: deleted ? '삭제' : '유지' };
+      try { pastBackupIndexSet_(idxSh, rec, now); } catch (errI) { res.failed.push([nm2, 'index_write_failed']); }
+      res.tabs.push({ tab: nm2, type: rec.type, period: rec.period, rows: rec.rows, cols: rec.cols, hash: rec.hash, deleted: deleted });
+    }
+
+    /* 요약 — 키(날짜|구분|내용|세부내용)로 중복을 막고 날짜순으로 */
+    var existingRows = pastBackupRows_(sumSh);
+    var seen = {}, out2 = existingRows.slice(0), added = 0, k, kv;
+    for (i = 0; i < existingRows.length; i++) { k = pastBackupKey_(existingRows[i]); if (k) seen[k] = 1; }
+    for (i = 0; i < newRows.length; i++) {
+      kv = pastBackupKey_(newRows[i]);
+      if (!kv || kv.replace(/\|/g, '') === '') continue;
+      if (seen[kv]) continue;
+      seen[kv] = 1; out2.push(newRows[i]); added++;
+    }
+    if (added) {
+      pastBackupSort_(out2);
+      try { sumSh.getRange(2, 1, out2.length, PAST_BACKUP_HEAD.length).setValues(out2); } catch (errW) { res.failed.push([PAST_BACKUP_TAB, 'summary_write_failed']); }
+    }
+    res.summary.added = added;
+    res.summary.total = out2.length;
+
+    if (res.deleted.length) { try { readCacheBust_(); } catch (errBust) {} }
+    if (res.copied.length || res.deleted.length || added) {
+      try { SpreadsheetApp.flush(); } catch (errFl) {}
+      try {
+        appendLog(ss, normText(opts.actor) || '일일 자동', '지난달력 백업', '지난달력 백업',
+          '탭 ' + (res.copied.length + res.deleted.length) + '개 백업' +
+          (res.deleted.length ? '·삭제 ' + res.deleted.join(', ') : '') +
+          ' · 요약 ' + added + '건 추가(' + out2.length + '건)');
+      } catch (errLog) {}
+    }
+    if (cache) { try { cache.put(PAST_BACKUP_CACHE, today, 21600); } catch (errP) {} }
+    return res;
+  } catch (err) {
+    res.ok = false; res.error = String(err);
+    return res;
+  } finally {
+    if (lock) { try { lock.releaseLock(); } catch (errR) {} }
+  }
+}
+
 /* ═══════════ 관리자 날짜 시트 관리 (생성·삭제) ═══════════ */
 
 /* '2026-12-16' · '12-16' · '12/16' · '12.16' → 'YYYY-MM-DD' (연도가 없으면 오늘에서 가장 가까운 해) */
@@ -2132,6 +2620,20 @@ function sheetAdd(b) {
       d = dateFromTabName(shs[i].getName());
       if (!d || d >= iso) continue;
       if (d > bestD) { bestD = d; src = shs[i]; }
+    }
+  }
+  if (!src) {
+    /* v48 — 본 시트에 지난 날짜 탭이 없으면 보관 책(지난스케줄·지난달력 백업)의 가장 최근 지난 탭을 본뜬다 */
+    var booksS = pastBooks_(), bi, bsh, bj, bnm, bd;
+    for (bi = 0; bi < booksS.length; bi++) {
+      try { bsh = booksS[bi].getSheets(); } catch (errBS) { continue; }
+      for (bj = 0; bj < bsh.length; bj++) {
+        bnm = bsh[bj].getName();
+        if (sheetProtected_(bnm)) continue;
+        bd = dateFromTabName(bnm);
+        if (!bd || bd >= iso) continue;
+        if (bd > bestD) { bestD = bd; src = bsh[bj]; }
+      }
     }
   }
   var name = adminTabNameFor_(iso);
@@ -2282,9 +2784,13 @@ function longTailTripsOf_(sh) {
 function longTailPrevTab_(ss, iso) {
   var r = longTailPrevInBook_(ss, iso);
   if (r) return r;
-  /* 본 시트에 없으면 지난스케줄(앱연동) 보관 시트도 본다 (v39) */
-  var arc = pastBook_();
-  return arc ? longTailPrevInBook_(arc, iso) : null;
+  /* 본 시트에 없으면 지난스케줄(앱연동)·지난달력 백업 보관 시트도 본다 (v39 · v48) */
+  var books = pastBooks_(), i;
+  for (i = 0; i < books.length; i++) {
+    r = longTailPrevInBook_(books[i], iso);
+    if (r) return r;
+  }
+  return null;
 }
 function longTailPrevInBook_(ss, iso) {
   var shs = ss.getSheets(), i, d, best = null, bestD = '';
@@ -2480,12 +2986,15 @@ function adminSearch(q, opt) {
       }
     }
   }
-  /* 지난스케줄(앱연동) 보관 시트 — 스냅샷이 없는 날짜 탭만 직접 읽어 찾는다 (v39) */
-  var arcSr = null;
-  try { arcSr = pastBook_(); } catch (errArcS) { arcSr = null; }
-  if (arcSr) {
-    var snapSeen = {}, ashS = arcSr.getSheets(), anmS, adS, iS;
-    for (iS = 0; iS < dates.length; iS++) snapSeen[dates[iS]] = 1;
+  /* 지난스케줄(앱연동)·지난달력 백업 보관 시트 — 스냅샷이 없는 날짜 탭만 직접 읽어 찾는다 (v39 · v48) */
+  var arcBooksS = [], snapSeen = {}, iS;
+  try { arcBooksS = pastBooks_(); } catch (errArcS) { arcBooksS = []; }
+  for (iS = 0; iS < dates.length; iS++) snapSeen[dates[iS]] = 1;
+  for (var abS = 0; abS < arcBooksS.length; abS++) {
+    var ashS = null;
+    try { ashS = arcBooksS[abS].getSheets(); } catch (errAB) { ashS = null; }
+    if (!ashS) continue;
+    var anmS, adS;
     for (iS = 0; iS < ashS.length; iS++) {
       anmS = ashS[iS].getName();
       if (sheetProtected_(anmS)) continue;
@@ -2566,11 +3075,14 @@ function adminPastList_() {
     }
     out[d] = { d: d, tab: nm, hidden: hid, runs: runs, source: 'tab' };
   }
-  /* 지난스케줄(앱연동) 보관 시트의 지난 날짜 탭도 함께 목록에 올린다 (v39) */
-  var arcList = null;
-  try { arcList = pastBook_(); } catch (errArcL) { arcList = null; }
-  if (arcList) {
-    var ashL = arcList.getSheets(), anmL, adL, ahidL, asnapL, arunsL;
+  /* 지난스케줄(앱연동)·지난달력 백업 보관 시트의 지난 날짜 탭도 함께 목록에 올린다 (v39 · v48) */
+  var arcBooksL = [];
+  try { arcBooksL = pastBooks_(); } catch (errArcL) { arcBooksL = []; }
+  for (var abL = 0; abL < arcBooksL.length; abL++) {
+    var ashL = null;
+    try { ashL = arcBooksL[abL].getSheets(); } catch (errABL) { ashL = null; }
+    if (!ashL) continue;
+    var anmL, adL, ahidL, asnapL, arunsL;
     for (i = 0; i < ashL.length; i++) {
       anmL = ashL[i].getName();
       if (sheetProtected_(anmL)) continue;
@@ -2605,21 +3117,23 @@ function adminPastDay_(iso) {
     try { grid = tabGrid(tab); } catch (errR) { grid = null; }
     src = 'tab';
   }
-  /* 본 시트에 없으면 지난스케줄(앱연동) 보관 시트에서 찾는다 (v39) */
+  /* 본 시트에 없으면 지난스케줄(앱연동)·지난달력 백업 보관 시트에서 찾는다 (v39 · v48) */
   if (!grid || !grid.length) {
-    var arcDay = null;
-    try { arcDay = pastBook_(); } catch (errArcD) { arcDay = null; }
-    if (arcDay) {
+    var arcBooksD = [];
+    try { arcBooksD = pastBooks_(); } catch (errArcD) { arcBooksD = []; }
+    for (var abD = 0; abD < arcBooksD.length && (!grid || !grid.length); abD++) {
+      var arcDay = arcBooksD[abD];
+      if (!arcDay) continue;
       var atab = dateTabInBook_(arcDay, iso);
-      if (atab) {
-        var ashD = arcDay.getSheetByName(atab);
-        try { hidden = !!(ashD && typeof ashD.isSheetHidden === 'function' && ashD.isSheetHidden()); } catch (errAH2) { hidden = false; }
-        try {
-          var argD = ashD.getDataRange();
-          grid = (argD.getNumRows() < 1) ? [] : argD.getDisplayValues();
-        } catch (errAR) { grid = null; }
-        if (grid && grid.length) { tab = atab; src = 'archive'; }
-      }
+      if (!atab) continue;
+      var ashD = arcDay.getSheetByName(atab);
+      if (!ashD) continue;
+      try { hidden = !!(typeof ashD.isSheetHidden === 'function' && ashD.isSheetHidden()); } catch (errAH2) { hidden = false; }
+      try {
+        var argD = ashD.getDataRange();
+        grid = (argD.getNumRows() < 1) ? [] : argD.getDisplayValues();
+      } catch (errAR) { grid = null; }
+      if (grid && grid.length) { tab = atab; src = 'archive'; }
     }
   }
   var snap = null;
@@ -3388,35 +3902,29 @@ function isoWeekday_(iso) {
   return new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
 }
 
-/* 목요일 은광 — 그 주 화요일 날짜 탭에서 산이·마산(노래교실)을 다녀온 차량 번호(없으면 '') */
+/* 목요일 은광 — 그 주 화요일 날짜 탭에서 산이·마산(노래교실)을 다녀온 차량 번호(없으면 '')
+   v48 — 화요일 탭이 지난달력 백업·지난스케줄(앱연동)으로 옮겨졌어도 dateTabAnywhere_ 로 찾는다. */
 function eungwangTueVeh_(iso) {
   var w = isoWeekday_(iso);
   if (w < 0) return '';
-  var tue = isoShiftDays_(iso, 2 - w), ss, shs, i, j, r, c, sh, d, grid, hv, no, row, route;
+  var tue = isoShiftDays_(iso, 2 - w), hit, grid, hv, j, r, c, no, row, route;
   if (!tue) return '';
-  ss = SpreadsheetApp.openById(SHEET_ID);
-  shs = ss.getSheets();
-  for (i = 0; i < shs.length; i++) {
-    sh = shs[i];
-    if (sheetProtected_(sh.getName())) continue;
-    d = dateFromTabName(sh.getName());
-    if (d !== tue) continue;
-    try { grid = sh.getDataRange().getDisplayValues(); } catch (err) { return ''; }
-    hv = gridVehHeader(grid);
-    if (!hv) return '';
-    for (j = 0; j < hv.cols.length; j++) {
-      c = hv.cols[j];
-      no = normText(grid[hv.row][c]).replace(/\s+/g, '');
-      if (!/^\d{4}$/.test(no)) continue;
-      for (r = hv.row + 1; r < grid.length; r++) {
-        row = grid[r] || [];
-        if (isCancelText(row[c + 1]) || isCancelText(row[c + 2])) continue;
-        route = normText(row[c + 2]);
-        if (!route || !EUNGWANG_ROUTE_RE.test(route)) continue;
-        return no;
-      }
+  hit = dateTabAnywhere_(tue);
+  if (!hit) return '';
+  try { grid = hit.sh.getDataRange().getDisplayValues(); } catch (err) { return ''; }
+  hv = gridVehHeader(grid);
+  if (!hv) return '';
+  for (j = 0; j < hv.cols.length; j++) {
+    c = hv.cols[j];
+    no = normText((grid[hv.row] || [])[c]).replace(/\s+/g, '');
+    if (!/^\d{4}$/.test(no)) continue;
+    for (r = hv.row + 1; r < grid.length; r++) {
+      row = grid[r] || [];
+      if (isCancelText(row[c + 1]) || isCancelText(row[c + 2])) continue;
+      route = normText(row[c + 2]);
+      if (!route || !EUNGWANG_ROUTE_RE.test(route)) continue;
+      return no;
     }
-    return '';
   }
   return '';
 }
@@ -3770,6 +4278,23 @@ function reserveNoteScan_(today) {
   if (!notes.length) {
     for (i = past.length - 1; i >= 0 && !notes.length; i--) notes = reserveNotesFromTabs_([past[i]]);
   }
+  if (!notes.length) {
+    /* v48 — 본 시트에 지난 날짜 탭이 없으면 보관 책(지난스케줄·지난달력 백업)의 가장 최근 지난 탭에서 읽는다 */
+    try {
+      var booksN = pastBooks_(), bn = null, bi, bsh, bj, bnm, bd;
+      for (bi = 0; bi < booksN.length; bi++) {
+        try { bsh = booksN[bi].getSheets(); } catch (errBN1) { continue; }
+        for (bj = 0; bj < bsh.length; bj++) {
+          bnm = bsh[bj].getName();
+          if (sheetProtected_(bnm)) continue;
+          bd = dateFromTabName(bnm);
+          if (!bd || bd >= today) continue;
+          if (!bn || bd > bn.iso) bn = { sh: bsh[bj], name: bnm, iso: bd };
+        }
+      }
+      if (bn) notes = reserveNotesFromTabs_([bn]);
+    } catch (errBN) { /* 보관 책을 못 읽어도 위 결과 그대로 */ }
+  }
   return notes;
 }
 
@@ -3993,9 +4518,12 @@ function reserveHidePastRows_(opts) {
   return out;
 }
 
-/* 트리거가 부르는 함수 — 하루 한 번(캐시) 지난 줄을 숨긴다 */
+/* 트리거가 부르는 함수(매일 04:10) — 하루 한 번(캐시) 지난 줄을 숨기고, 지난달력 백업도 돌린다 (v48) */
 function reserveHidePastRows() {
-  return reserveHidePastRows_({ actor: '일일 자동' });
+  var r = reserveHidePastRows_({ actor: '일일 자동' });
+  try { r.pastCalBackup = syncPastCalendarBackup_({ actor: '일일 자동' }); }
+  catch (errPB) { r.pastCalBackup = { ok: false, error: String(errPB) }; }
+  return r;
 }
 
 /* 편집기에서 한 번 — 캐시를 무시하고 지금 바로 지난 줄을 숨긴다(설치 직후 확인용) */
@@ -4004,11 +4532,15 @@ function reserveHideNow() {
 }
 
 /* pushTick 안전망 — 04:10 트리거가 놓쳤을 때 한 번 더. 새벽 5시(한국)가 지난 뒤에만 부른다
-   (자정 직후에 지운 줄이 사라지지 않게, 그리고 트리거가 했으면 캐시로 건너뛰게). */
+   (자정 직후에 지운 줄이 사라지지 않게, 그리고 트리거가 했으면 캐시로 건너뛰게).
+   v48 — 지난달력 백업도 여기서 하루 한 번 확인한다(그날 이미 했으면 캐시로 건너뛴다). */
 function reserveHideSafety_() {
   var k = new Date(Date.now() + 9 * 3600 * 1000);
   if (k.getUTCHours() < 5) return { ok: true, beforeDawn: true };
-  return reserveHidePastRows_({ actor: '안전망' });
+  var r = reserveHidePastRows_({ actor: '안전망' });
+  try { r.pastCalBackup = syncPastCalendarBackup_({ actor: '안전망' }); }
+  catch (errPB) { r.pastCalBackup = { ok: false, error: String(errPB) }; }
+  return r;
 }
 
 /* 편집기에서 한 번 — 매일 04:10(프로젝트 시간대) 지난 줄 숨김 트리거를 건다.
@@ -5000,11 +5532,14 @@ function rideStats_() {
     if (hid) hidTabs.push({ nm: nm, date: dt, sh: shs[i] });
     else { visTabs.push({ nm: nm, date: dt }); visDate[dt] = 1; }
   }
-  /* 지난스케줄(앱연동) 보관 시트의 날짜 탭도 숨긴 날짜 탭처럼 본다 (스냅샷이 있으면 1)에서 이미 셌다) */
-  var arcRs = null;
-  try { arcRs = pastBook_(); } catch (errArcR) { arcRs = null; }
-  if (arcRs) {
-    var ashR = arcRs.getSheets(), rnm, rdt;
+  /* 지난스케줄(앱연동)·지난달력 백업 보관 시트의 날짜 탭도 숨긴 날짜 탭처럼 본다 (스냅샷이 있으면 1)에서 이미 셌다) */
+  var arcBooksR = [];
+  try { arcBooksR = pastBooks_(); } catch (errArcR) { arcBooksR = []; }
+  for (var abR = 0; abR < arcBooksR.length; abR++) {
+    var ashR = null;
+    try { ashR = arcBooksR[abR].getSheets(); } catch (errABR) { ashR = null; }
+    if (!ashR) continue;
+    var rnm, rdt;
     for (i = 0; i < ashR.length; i++) {
       rnm = ashR[i].getName();
       if (sheetProtected_(rnm)) continue;
