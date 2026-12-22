@@ -44,6 +44,12 @@ object MorningAlarmManager {
     /** v2.1.16 — 「10초 뒤 테스트」 알람: 정규 알람과 요청코드·액션을 따로 두어 덮어쓰지 않는다 */
     const val ACTION_TEST = "io.github.hn_puls.app.action.MORNING_ALARM_TEST"
     const val REQ_TEST = 7205
+    /** v2.1.18 — 요일별 알람: 요청코드 = REQ_CUSTOM_BASE + 알람번호*CUSTOM_STRIDE + 슬롯번호 */
+    const val REQ_CUSTOM_BASE = 8000
+    const val CUSTOM_STRIDE = 200
+    /** v2.1.18 — 이 방송이 몇 번째 요일별 알람인가(정규 알람이면 없음) */
+    const val EXTRA_CUSTOM = "morning_custom_idx"
+    const val EXTRA_CUSTOM_MIN = "morning_custom_min"
     val KST: ZoneId = ZoneId.of("Asia/Seoul")
 
     /* ── 옛 v2.1.15/16 예약 (정리용) ────────────────────────────────────── */
@@ -79,6 +85,20 @@ object MorningAlarmManager {
         val i = Intent(ctx, MorningAlarmReceiver::class.java).setAction(ACTION_TEST)
         return PendingIntent.getBroadcast(
             ctx, REQ_TEST, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    /* ── v2.1.18 요일별 알람 예약 ───────────────────────────────────────── */
+    private fun customPending(ctx: Context, idx: Int, slot: Int, offsetMin: Int, baseMin: Int): PendingIntent {
+        val i = Intent(ctx, MorningAlarmReceiver::class.java)
+            .setAction(ACTION_FIRE)
+            .putExtra(EXTRA_CUSTOM, idx)
+            .putExtra(EXTRA_CUSTOM_MIN, baseMin)
+            .putExtra(EXTRA_SLOT, slot)
+            .putExtra(EXTRA_FOLLOW, offsetMin)
+        return PendingIntent.getBroadcast(
+            ctx, REQ_CUSTOM_BASE + idx * CUSTOM_STRIDE + slot, i,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
 
@@ -121,11 +141,37 @@ object MorningAlarmManager {
         } catch (e: Exception) {}
     }
 
-    /** 정규·반복 슬롯·옛 후속 알람까지 전부 취소한다 — OFF · 대리 아님 · 알람 없는 날 */
-    fun cancel(ctx: Context) {
+    /** 정규 예약 슬롯과 옛 +10/+20 예약만 취소한다(요일별 알람은 그대로) */
+    fun cancelAuto(ctx: Context) {
         try {
             cancelAllSlots(ctx)
             cancelLegacy(ctx)
+        } catch (e: Exception) {}
+    }
+
+    /** v2.1.18 — 지금 예약된 요일별 알람 슬롯을 모두 취소한다 */
+    private fun cancelAllCustomSlots(ctx: Context) {
+        try {
+            val p = Prefs.get(ctx)
+            val e = p.edit()
+            var dirty = false
+            for (idx in 0 until MorningAlarmRule.MAX_CUSTOM_ALARMS) {
+                val k = Prefs.KEY_MORNING_CARMED_PREFIX + idx
+                val n = p.getInt(k, 0).coerceIn(0, MAX_SLOTS)
+                if (n <= 0) continue
+                for (s in 0 until n) cancelPi(ctx, customPending(ctx, idx, s, 0, 0))
+                e.remove(k)
+                dirty = true
+            }
+            if (dirty) e.apply()
+        } catch (e: Exception) {}
+    }
+
+    /** 정규·반복 슬롯·옛 후속 알람·요일별 알람까지 전부 취소한다 — OFF · 대리 아님 · 알람 없는 날 */
+    fun cancel(ctx: Context) {
+        try {
+            cancelAuto(ctx)
+            cancelAllCustomSlots(ctx)
         } catch (e: Exception) {}
     }
 
@@ -219,10 +265,12 @@ object MorningAlarmManager {
             )
             if (plan == null) {
                 /* 오늘 반복 알람이 한창 울리는 중이면 남은 슬롯을 지우지 않는다 */
-                if (!hasActiveSlotsToday(ctx, now)) cancel(ctx)
+                if (!hasActiveSlotsToday(ctx, now)) cancelAuto(ctx)
+                scheduleCustom(ctx, now)
                 return null
             }
             armPlan(ctx, plan.date, plan.minutes, plan.reason, now)
+            scheduleCustom(ctx, now)
             return plan
         } catch (e: Exception) { return null }
     }
@@ -298,9 +346,59 @@ object MorningAlarmManager {
     }
 
     /**
+     * v2.1.18 — 요일별 알람 슬롯이 울린 직후 Receiver 가 부른다.
+     *  남은 슬롯(오늘 반복 창)과 다음에 그 알람이 울릴 회차를 다시 잡는다.
+     */
+    fun afterFireCustom(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(KST)) {
+        try { scheduleCustom(ctx, now) } catch (e: Exception) {}
+    }
+
+    /**
+     * v2.1.18 — 요일별 알람(복수 · 개별 ON/OFF)을 지금 이후 가장 가까운 회차로 다시 잡는다.
+     *  · 알람마다 다른 요청코드(REQ_CUSTOM_BASE + 번호*200 + 슬롯)로 intervalMin 간격·durationMin 기간 슬롯을 예약한다.
+     *  · 오늘 반복 창이 아직 남아 있으면 그 회차로 잡고, 창이 끝났으면 요일에 맞는 다음 날로 넘어간다.
+     *  · 대리 직책이 아니거나 기상 알람이 꺼져 있으면 모든 요일별 알람 예약을 취소한다.
+     */
+    fun scheduleCustom(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(KST)) {
+        try {
+            val p = Prefs.get(ctx)
+            val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
+            if (!MorningAlarmRule.isDaeri(role) || !p.getBoolean(Prefs.KEY_MORNING_ON, true)) {
+                cancelAllCustomSlots(ctx); return
+            }
+            cancelAllCustomSlots(ctx)
+            val cfg = Prefs.morningConfig(p)
+            val offsets = MorningAlarmRule.offsetList(cfg.intervalMin, cfg.durationMin)
+            val lastOff = offsets.last()
+            val nowMs = now.toInstant().toEpochMilli()
+            val todayIso = now.toLocalDate().toString()
+            val skipRaw = p.getString(Prefs.KEY_MORNING_CSKIP, "").orEmpty()
+            val skip = if (skipRaw == todayIso) skipRaw else ""
+            val list = Prefs.morningCustomList(p)
+            for ((idx, a) in list.withIndex()) {
+                if (idx >= MorningAlarmRule.MAX_CUSTOM_ALARMS) break
+                if (!a.on || a.days.isEmpty()) continue
+                val day = MorningAlarmRule.customOccurrence(a, now, lastOff, skip) ?: continue
+                val base = day.atTime(a.minutes / 60, a.minutes % 60).atZone(KST)
+                var armed = 0
+                for ((i, off) in offsets.withIndex()) {
+                    val t = base.plusMinutes(off.toLong()).toInstant().toEpochMilli()
+                    if (t > nowMs + 500L) {
+                        arm(ctx, t, customPending(ctx, idx, i, off, a.minutes),
+                            showActivity(ctx, REQ_CUSTOM_BASE + idx * CUSTOM_STRIDE + i + 1))
+                        armed++
+                    }
+                }
+                if (armed > 0) p.edit().putInt(Prefs.KEY_MORNING_CARMED_PREFIX + idx, offsets.size).apply()
+            }
+        } catch (e: Exception) {}
+    }
+
+    /**
      * v2.1.17 — 「전체해제」·앱의 「오늘 알람 전체해제」:
      *  오늘 남은 반복 슬롯(아직 울리지 않은 기준 알람 포함)을 모두 취소하고,
      *  내일부터 다음 켜지는 날의 반복 알람은 그대로 새로 잡아 둔다.
+     *  v2.1.18 — 요일별 알람도 오늘 것은 모두 끄고(오늘 건너뜀 표시) 내일부터 다시 잡는다.
      *  오늘 예약된 알람이 없으면 false(아무것도 하지 않음).
      */
     fun cancelTodayMorningAlarms(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(KST)): Boolean {
@@ -309,9 +407,19 @@ object MorningAlarmManager {
             val today = now.toLocalDate().toString()
             val ad = p.getString(Prefs.KEY_MORNING_ADATE, "").orEmpty()
             val pd = p.getString(Prefs.KEY_MORNING_PDATE, "").orEmpty()
-            if (ad != today && pd != today) return false
-            cancelAllSlots(ctx)
-            cancelLegacy(ctx)
+            var customToday = false
+            try {
+                val cfg = Prefs.morningConfig(p)
+                val last = MorningAlarmRule.offsetList(cfg.intervalMin, cfg.durationMin).last()
+                for (a in Prefs.morningCustomList(p)) {
+                    val d = MorningAlarmRule.customOccurrence(a, now, last)
+                    if (d != null && d.toString() == today) { customToday = true; break }
+                }
+            } catch (e0: Exception) {}
+            if (ad != today && pd != today && !customToday) return false
+            cancelAuto(ctx)
+            p.edit().putString(Prefs.KEY_MORNING_CSKIP, today).apply()
+            cancelAllCustomSlots(ctx)
             reschedule(ctx, now.toLocalDate().plusDays(1).atStartOfDay(KST))
             true
         } catch (e: Exception) { false }

@@ -286,10 +286,13 @@ object Notifier {
         ensureChannels(ctx)
         val p = Prefs.get(ctx)
         val cfg = Prefs.morningConfig(p)
-        val min = p.getInt(Prefs.KEY_MORNING_PMIN, -1)
-        val time = if (min >= 0) MorningAlarmRule.hhmm(min) else "--:--"
-        val reason = p.getString(Prefs.KEY_MORNING_PREASON, "").orEmpty()
         val isTest = p.getBoolean(Prefs.KEY_MORNING_TEST, false)
+        /* v2.1.18 — 요일별 알람이면 그 알람의 시각·요일 문구를 쓴다(정규 알람 PMIN/PREASON 은 그대로) */
+        val isCust = !isTest && p.getBoolean(Prefs.KEY_MORNING_CUST, false)
+        val min = if (isCust) p.getInt(Prefs.KEY_MORNING_CMIN, -1) else p.getInt(Prefs.KEY_MORNING_PMIN, -1)
+        val time = if (min >= 0) MorningAlarmRule.hhmm(min) else "--:--"
+        val reason = if (isCust) p.getString(Prefs.KEY_MORNING_CREASON, "").orEmpty()
+            else p.getString(Prefs.KEY_MORNING_PREASON, "").orEmpty()
         val follow = if (isTest) 0 else p.getInt(Prefs.KEY_MORNING_FOLLOW, 0)
         val title = if (isTest) "⏰ 3329 기상 알람 테스트"
         else if (follow > 0) "⏰ 3329 기상 알람 (+${follow}분)"

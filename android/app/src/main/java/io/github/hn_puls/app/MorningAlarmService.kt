@@ -120,6 +120,8 @@ class MorningAlarmService : Service() {
                 .putBoolean(Prefs.KEY_MORNING_TEST, isTest)
                 .putInt(Prefs.KEY_MORNING_FOLLOW, followMin)
                 .apply()
+            /* v2.1.18 — 테스트 알람은 요일별 알람 표시를 지운다(정규 요일별 알람은 Receiver 가 true 로 둔다) */
+            if (isTest) p.edit().putBoolean(Prefs.KEY_MORNING_CUST, false).apply()
         } catch (e0: Exception) {}
         val notif = Notifier.alarmNotification(this)
         try {
@@ -326,6 +328,7 @@ class MorningAlarmService : Service() {
             Prefs.get(this).edit()
                 .putBoolean(Prefs.KEY_MORNING_TEST, false)
                 .putInt(Prefs.KEY_MORNING_FOLLOW, 0)
+                .putBoolean(Prefs.KEY_MORNING_CUST, false)
                 .apply()
         } catch (eT: Exception) {}
         try { stopForeground(true) } catch (e: Exception) {}
@@ -340,6 +343,7 @@ class MorningAlarmService : Service() {
             Prefs.get(this).edit()
                 .putBoolean(Prefs.KEY_MORNING_TEST, false)
                 .putInt(Prefs.KEY_MORNING_FOLLOW, 0)
+                .putBoolean(Prefs.KEY_MORNING_CUST, false)
                 .apply()
         } catch (eT: Exception) {}
         try { ringtone?.stop() } catch (e: Exception) {}

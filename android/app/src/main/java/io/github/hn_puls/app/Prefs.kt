@@ -75,6 +75,14 @@ object Prefs {
     const val KEY_MORNING_ADATE = "morning_adate"      // String — 지금 예약된 반복 슬롯들의 기준 날짜(YYYY-MM-DD)
     const val KEY_MORNING_AMIN = "morning_amin"        // Int — 지금 예약된 반복 슬롯들의 기준 시각(분)
     const val KEY_MORNING_SLOTN = "morning_slotn"      // Int — 예약한 반복 슬롯 개수(취소할 요청코드 수)
+    /** v2.1.18 — 요일별 알람 목록("id|분|1,3,5|1;…") · 오늘 건너뛸 날짜 · 알람별 예약 슬롯 수 */
+    /** v2.1.18 — 지금 울리는 알람이 요일별 알람인가(알림·전체화면 문구용 — 정규 알람의 PMIN/PREASON 은 건드리지 않는다) */
+    const val KEY_MORNING_CUST = "morning_cust"
+    const val KEY_MORNING_CMIN = "morning_cmin"
+    const val KEY_MORNING_CREASON = "morning_creason"
+    const val KEY_MORNING_LIST = "morning_list"
+    const val KEY_MORNING_CSKIP = "morning_cskip"      // String — 「오늘 알람 전체해제」로 건너뛸 날짜(YYYY-MM-DD)
+    const val KEY_MORNING_CARMED_PREFIX = "morning_carmed_"
     /** 기상 알람 자료를 새로 계산하는 간격 — 15분 */
     const val MORNING_EVERY_MS = 15 * 60 * 1000L
 
@@ -175,6 +183,15 @@ object Prefs {
         val at = p.getLong(KEY_MORNING_AT, 0L)
         if (at <= 0L || nowMs < at || (nowMs - at) >= MORNING_EVERY_MS) return true
         return false
+    }
+
+    /** v2.1.18 — 요일별 알람 목록(저장 전에는 빈 목록) */
+    fun morningCustomList(p: SharedPreferences): List<MorningAlarmRule.CustomAlarm> =
+        MorningAlarmRule.decodeCustomList(p.getString(KEY_MORNING_LIST, null))
+
+    /** v2.1.18 — 웹 알람 탭의 요일별 알람 목록을 Prefs 에 담는다 */
+    fun saveMorningCustomList(p: SharedPreferences, list: List<MorningAlarmRule.CustomAlarm>) {
+        p.edit().putString(KEY_MORNING_LIST, MorningAlarmRule.encodeCustomList(list)).apply()
     }
 
     /** 날짜(YYYY-MM-DD) 목록 글자 "d=n;d=n" 읽기 */

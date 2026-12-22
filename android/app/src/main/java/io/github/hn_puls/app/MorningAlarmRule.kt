@@ -126,6 +126,91 @@ object MorningAlarmRule {
     fun followTimes(base: Int, intervalMin: Int = DEFAULT_INTERVAL_MIN, durationMin: Int = DEFAULT_DURATION_MIN): List<String> =
         offsetList(intervalMin, durationMin).drop(1).map { hhmm(followMinute(base, it)) }
 
+    // ── v2.1.18 요일별·시간별 알람 (복수 등록 · 개별 ON/OFF) ──────────────────
+    /** 요일별 알람은 최대 12개 */
+    const val MAX_CUSTOM_ALARMS = 12
+    /** 요일 이름 — 1=월 … 7=일 (java.time.DayOfWeek.value 와 같다) */
+    val DAY_KO = arrayOf("", "월", "화", "수", "목", "금", "토", "일")
+
+    /**
+     * v2.1.18 — 사용자가 요일별로 정하는 알람 한 개.
+     *  · minutes: 자정부터의 분(0..1439)
+     *  · days: 1=월 … 7=일 목록(비어 있으면 울리지 않는다)
+     *  · on: 개별 ON/OFF
+     */
+    data class CustomAlarm(
+        val id: String = "",
+        val minutes: Int = 7 * 60,
+        val days: List<Int> = emptyList(),
+        val on: Boolean = true
+    ) {
+        fun clean(): CustomAlarm = CustomAlarm(
+            id = id.replace("|", "").replace(";", "").trim().take(20).ifEmpty { "c" },
+            minutes = cleanMin(minutes, 7 * 60),
+            days = days.filter { it in 1..7 }.distinct().sorted(),
+            on = on
+        )
+        /** "월수금" 처럼 이어 붙인 요일 이름 */
+        fun dayLabel(): String = days.joinToString("") { DAY_KO[it] }
+    }
+
+    /** 알람 목록 저장 문자열 — "id|분|1,3,5|1;id|분|…|0" (기기 Prefs 에 담는다) */
+    fun encodeCustomList(list: List<CustomAlarm>): String {
+        val out = ArrayList<String>()
+        for (a in list) {
+            if (out.size >= MAX_CUSTOM_ALARMS) break
+            val c = a.clean()
+            out.add(c.id + "|" + c.minutes + "|" + c.days.joinToString(",") + "|" + (if (c.on) "1" else "0"))
+        }
+        return out.joinToString(";")
+    }
+
+    /** 저장 문자열 → 알람 목록 */
+    fun decodeCustomList(text: String?): List<CustomAlarm> {
+        val out = ArrayList<CustomAlarm>()
+        val t = (text ?: "").trim()
+        if (t.isEmpty()) return out
+        for (part in t.split(';')) {
+            if (out.size >= MAX_CUSTOM_ALARMS) break
+            val f = part.split('|')
+            if (f.size < 4) continue
+            val id = f[0].trim()
+            val min = f[1].trim().toIntOrNull() ?: continue
+            if (min !in 0..1439) continue
+            val days = ArrayList<Int>()
+            for (s in f[2].split(',')) {
+                val d = s.trim().toIntOrNull() ?: continue
+                if (d in 1..7 && !days.contains(d)) days.add(d)
+            }
+            out.add(CustomAlarm(id, min, days.sorted(), f[3].trim() == "1").clean())
+        }
+        return out
+    }
+
+    /**
+     * 이 알람이 지금 이후 처음 울리는 회차의 날짜 — 오늘 반복 창이 아직 남아 있으면 오늘.
+     *  · lastOffsetMin: 기준 시각부터 마지막 반복 슬롯까지의 간격(분) — 이 시각이 지났으면 다음 회차로 넘어간다.
+     *  · skipIso: 오늘 알람 전체해제로 건너뛸 날짜(YYYY-MM-DD, 없으면 "")
+     */
+    fun customOccurrence(
+        alarm: CustomAlarm, now: ZonedDateTime, lastOffsetMin: Int, skipIso: String = ""
+    ): LocalDate? {
+        if (!alarm.on || alarm.days.isEmpty()) return null
+        val c = alarm.clean()
+        val off = if (lastOffsetMin in 0..MAX_DURATION_MIN) lastOffsetMin else DEFAULT_DURATION_MIN
+        val nowMs = now.toInstant().toEpochMilli()
+        val today = now.toLocalDate()
+        for (i in 0..7) {
+            val d = today.plusDays(i.toLong())
+            if (c.days.indexOf(d.dayOfWeek.value) < 0) continue
+            if (skipIso.isNotEmpty() && d.toString() == skipIso) continue
+            val base = d.atTime(c.minutes / 60, c.minutes % 60).atZone(now.zone)
+            val last = base.plusMinutes(off.toLong()).toInstant().toEpochMilli()
+            if (last > nowMs + 500L) return d
+        }
+        return null
+    }
+
     /**
      * 그 날 하루의 알람 계획.
      * @param holidayName 그 날 공휴일 이름(없으면 ""/null)

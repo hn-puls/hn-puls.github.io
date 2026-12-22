@@ -1071,6 +1071,23 @@ html[data-theme="dark"] .alsrc.dispatch{color:#8AB4FF}
 html[data-theme="dark"] .alsrc.reserve{color:#FBBF6B}
 html[data-theme="dark"] .alsrc.calendar{color:#C4B5FD}
 .alfoot{margin-top:.35rem;padding:.58rem .68rem;border-radius:.72rem;background:var(--fill);font-size:.72rem;color:var(--t2);line-height:1.55;word-break:keep-all}
+/* v2.1.18 — 요일별 알람 목록(복수 등록 · 개별 ON/OFF) */
+.alc-list{display:flex;flex-direction:column;gap:.5rem;padding:.55rem 0 .2rem}
+.alc-item{padding:.52rem .58rem .56rem;border-radius:.82rem;background:var(--fill);border:1px solid transparent}
+.alc-item.off{opacity:.62}
+.alc-top{display:flex;align-items:center;gap:.4rem}
+.alc-time{flex:1 1 auto;min-width:0;height:2.5rem;padding:0 .5rem;border-radius:.62rem;border:1px solid var(--ln2);background:var(--card);color:var(--t1);font-size:1.42rem;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;-webkit-appearance:none;appearance:none}
+.alc-on{flex:0 0 auto;min-width:3.1rem;height:2.1rem;padding:0 .5rem;border-radius:.62rem;border:1px solid var(--ln2);background:var(--card);color:var(--t3);font-size:.78rem;font-weight:750;font-family:inherit}
+.alc-on.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.alc-del{flex:0 0 auto;width:2.1rem;height:2.1rem;padding:0;border-radius:.62rem;border:1px solid var(--ln2);background:var(--card);color:var(--t3);display:inline-flex;align-items:center;justify-content:center}
+.alc-del svg{width:.9rem;height:.9rem;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.alc-days{display:flex;gap:.28rem;margin-top:.5rem}
+.alc-day{flex:1 1 0;min-width:0;height:2rem;padding:0;border-radius:.55rem;border:1px solid var(--ln2);background:var(--card);color:var(--t3);font-size:.76rem;font-weight:750;font-family:inherit}
+.alc-day.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.alc-empty{padding:.7rem .4rem;color:var(--t3);font-size:.78rem;font-weight:600;text-align:center}
+.alc-addwrap{padding:.55rem 0 .15rem}
+.alc-add{margin-top:0}
+.alct-n{float:right;font-size:.72rem;font-weight:700;color:var(--t3)}
 /* v2.1.16 — ⏰ 기상 알람 시트 (대리 전용) */
 .msrow{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:.72rem 0;border-bottom:1px solid var(--ln);flex-wrap:wrap;row-gap:.5rem}
 .msrow:last-of-type{border-bottom:0}
@@ -9356,8 +9373,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-22 10:25';
-var HN_SW = 'hn-puls-shell-v107';
+var HN_BUILD = '2026-12-22 10:26';
+var HN_SW = 'hn-puls-shell-v108';
 var SND_LIST = [
   { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
   { id: 1, name: '맑은 차임' },
@@ -10879,6 +10896,167 @@ function morningCfgJson_() {
   return JSON.stringify({ cal: c.cal, earlyMin: c.earlyMin, lateMin: c.lateMin, noneMin: c.noneMin,
     intervalMin: c.intervalMin, durationMin: c.durationMin, randomCorner: c.randomCorner });
 }
+/* ── v2.1.18 요일별 알람 — ds.morning.list.v1 ─────────────────────────────
+   [{ id, min(0~1439), days([1=월 … 7=일]), on }] — 여러 개 등록 · 알람마다 ON/OFF.
+   배차 연동 알람과 같은 설정(반복 간격·총 시간·알람음)으로 울린다.
+   앱은 HnNative.syncCustomAlarms(JSON) 으로 받아 AlarmManager 에 알람마다 따로 잡는다. */
+var LS_MORNING_LIST = 'ds.morning.list.v1';
+var MORNING_DAY_KO = ['', '월', '화', '수', '목', '금', '토', '일'];
+var MORNING_MAX_LIST = 12;
+function morningListClean_(arr) {
+  var out = [], i, j, o, days, d, id, min, dup;
+  if (!arr || typeof arr.length !== 'number') return out;
+  for (i = 0; i < arr.length && out.length < MORNING_MAX_LIST; i++) {
+    o = arr[i];
+    if (!o || typeof o !== 'object') continue;
+    min = parseInt(o.min, 10);
+    if (!(min >= 0 && min <= 1439)) continue;
+    days = [];
+    if (o.days && typeof o.days.length === 'number') {
+      for (j = 0; j < o.days.length; j++) {
+        d = parseInt(o.days[j], 10);
+        if (d >= 1 && d <= 7 && indexOf(days, d) < 0) days.push(d);
+      }
+    }
+    days.sort();
+    id = String(o.id || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20) || ('c' + (i + 1));
+    dup = false;
+    for (j = 0; j < out.length; j++) if (out[j].id === id) dup = true;
+    if (dup) id = id.slice(0, 14) + 'x' + (i + 1);
+    out.push({ id: id, min: min, days: days, on: o.on !== false });
+  }
+  return out;
+}
+function morningList() {
+  var raw = null, arr = null;
+  try { raw = localStorage.getItem(LS_MORNING_LIST); } catch (e) { raw = null; }
+  if (!raw) return [];
+  try { arr = JSON.parse(raw); } catch (e2) { arr = null; }
+  return morningListClean_(arr);
+}
+function morningListSave_(list) {
+  var c = morningListClean_(list);
+  try { localStorage.setItem(LS_MORNING_LIST, JSON.stringify(c)); } catch (e) {}
+  morningSync();
+  return c;
+}
+function morningListJson_() {
+  var list = morningList(), out = [], i;
+  for (i = 0; i < list.length; i++) out.push({ id: list[i].id, min: list[i].min, days: list[i].days, on: list[i].on });
+  return JSON.stringify(out);
+}
+function morningDayKo_(days) {
+  var s = '', i;
+  days = days || [];
+  for (i = 0; i < days.length; i++) if (MORNING_DAY_KO[days[i]]) s += MORNING_DAY_KO[days[i]];
+  return s;
+}
+/* JS 요일(0=일 … 6=토) → 알람 요일 번호(1=월 … 7=일) */
+function morningDowNum_(iso) {
+  return ((dateParts(iso).dow + 6) % 7) + 1;
+}
+/* 이 알람이 지금 이후 처음 울리는 날짜·시각 — 없으면 null */
+function morningCustomNext_(a, today, nowMin) {
+  var i, d;
+  if (!a || !a.on || !a.days || !a.days.length) return null;
+  today = today || todayISO();
+  if (nowMin === undefined || nowMin === null) nowMin = nowMinutes();
+  for (i = 0; i < 8; i++) {
+    d = addDays(today, i);
+    if (indexOf(a.days, morningDowNum_(d)) < 0) continue;
+    if (i === 0 && a.min <= nowMin) continue;
+    return { date: d, min: a.min, time: morningHHMM(a.min), alarm: a };
+  }
+  return null;
+}
+/* 켜진 요일별 알람 중 지금 이후 가장 이른 것 */
+function morningNextCustom_() {
+  var list = morningList(), today = todayISO(), nowMin = nowMinutes(), best = null, i, c;
+  for (i = 0; i < list.length; i++) {
+    c = morningCustomNext_(list[i], today, nowMin);
+    if (!c) continue;
+    if (!best || c.date < best.date || (c.date === best.date && c.min < best.min)) best = c;
+  }
+  return best;
+}
+/* 다음 알람 한 줄 — 배차 연동 알람과 요일별 알람 중 더 이른 것 */
+function morningNextAnyLine_(on) {
+  if (!on) return '알람 꺼짐';
+  var na = null, cu = null;
+  try { na = morningNextAlarm(); } catch (e) { na = null; }
+  try { cu = morningNextCustom_(); } catch (e2) { cu = null; }
+  var autoLine = na ? (morningDateLabel(na.date) + ' ' + na.time + ' · ' + na.reason + ' · 출처: ' + na.plan.srcLabel) : '';
+  var cuLine = cu ? (morningDateLabel(cu.date) + ' ' + cu.time + ' · 요일별 알람') : '';
+  if (!cu) return autoLine || '—';
+  if (!na) return cuLine;
+  if (cu.date < na.date || (cu.date === na.date && cu.min < na.min)) return cuLine;
+  return autoLine;
+}
+function morningListNewId_(list) {
+  var i, n = 1, id;
+  while (true) {
+    id = 'a' + (Date.now ? String(Date.now()).slice(-5) : '0') + n;
+    for (i = 0; i < list.length; i++) if (list[i].id === id) break;
+    if (i >= list.length) return id;
+    n++;
+  }
+}
+function morningAlarmAdd_() {
+  if (roleNow() !== '대리') return null;
+  var list = morningList();
+  if (list.length >= MORNING_MAX_LIST) { toast('알람은 ' + MORNING_MAX_LIST + '개까지 추가할 수 있습니다'); return null; }
+  list.push({ id: morningListNewId_(list), min: 7 * 60, days: [1, 2, 3, 4, 5], on: true });
+  list = morningListSave_(list);
+  toast('알람을 추가했습니다');
+  return list[list.length - 1];
+}
+function morningAlarmToggle_(id) {
+  if (roleNow() !== '대리') return null;
+  var list = morningList(), i;
+  for (i = 0; i < list.length; i++) if (list[i].id === id) {
+    list[i].on = !list[i].on;
+    morningListSave_(list);
+    toast(list[i].on ? '알람을 켰습니다 · ' + morningHHMM(list[i].min) : '알람을 껐습니다 · ' + morningHHMM(list[i].min));
+    return list[i];
+  }
+  return null;
+}
+function morningAlarmDel_(id) {
+  if (roleNow() !== '대리') return false;
+  var list = morningList(), i;
+  for (i = 0; i < list.length; i++) if (list[i].id === id) {
+    list.splice(i, 1);
+    morningListSave_(list);
+    toast('알람을 삭제했습니다');
+    return true;
+  }
+  return false;
+}
+function morningAlarmDay_(id, d) {
+  if (roleNow() !== '대리') return null;
+  if (!(d >= 1 && d <= 7)) return null;
+  var list = morningList(), i, k;
+  for (i = 0; i < list.length; i++) if (list[i].id === id) {
+    k = indexOf(list[i].days, d);
+    if (k >= 0) list[i].days.splice(k, 1); else list[i].days.push(d);
+    list[i].days.sort();
+    morningListSave_(list);
+    return list[i];
+  }
+  return null;
+}
+function morningAlarmTime_(id, hm) {
+  if (roleNow() !== '대리') return null;
+  var m = morningHmToMin_(hm);
+  if (m === null) return null;
+  var list = morningList(), i;
+  for (i = 0; i < list.length; i++) if (list[i].id === id) {
+    list[i].min = m;
+    morningListSave_(list);
+    return list[i];
+  }
+  return null;
+}
 /* ── 기상 알람음 (v2.1.16) — ds.morning.snd.v1: '0' 폰 기본 알람음(기본) · 1~30 SND_LIST 알림음 ── */
 function morningSndClean_(id) {
   if (sndIsDefault(id)) return 0;
@@ -11125,6 +11303,8 @@ function hnNativeMorningSync(n) {
     var on = (roleNow() === '대리') && morningNotiOn();
     var na = (on && M && M.byId) ? morningNextAlarm() : null;
     n.syncMorningAlarm(on ? '1' : '0', na ? na.date : '', na && na.time ? na.time : '', na ? na.reason : '');
+    /* v2.1.18 — 요일별 알람 목록(복수 · 개별 ON/OFF)을 앱에 넘긴다 */
+    if (typeof n.syncCustomAlarms === 'function') n.syncCustomAlarms(morningListJson_());
     /* v2.1.16 — 선택한 기상 알람음 ID 도 네이티브 Prefs 에 함께 넘긴다 */
     if (typeof n.syncMorningSound === 'function') n.syncMorningSound(String(morningSndId()));
     return true;
@@ -11195,35 +11375,61 @@ function morningPlanRowHtml_(item) {
   return '<div class="alp off"><span class="alpw">' + esc(when) + '</span><b class="alpt">꺼짐</b>' +
     morningSrcChip_(pl) + '<span class="alpr">' + esc(pl.reason) + '</span></div>';
 }
-function morningOptsHtml_(list, cur) {
-  var out = [], i, v;
-  for (i = 0; i < list.length; i++) out.push('<option value="' + list[i] + '">' + list[i] + '</option>');
-  if (indexOf(list, cur) < 0) out.push('<option value="' + cur + '">' + cur + '</option>');
+function morningOptsHtml_(list, cur, unit) {
+  var out = [], i, v, u = unit || '';
+  for (i = 0; i < list.length; i++) out.push('<option value="' + list[i] + '">' + list[i] + u + '</option>');
+  if (indexOf(list, cur) < 0) out.push('<option value="' + cur + '">' + cur + u + '</option>');
   return out.join('');
+}
+/* v2.1.18 — 요일별 알람 한 줄: 시각 · 개별 ON/OFF · 삭제 · 요일 7개 토글 */
+function morningListRowHtml_(a) {
+  var i, dayBtns = [], onDay;
+  for (i = 1; i <= 7; i++) {
+    onDay = indexOf(a.days, i) >= 0;
+    dayBtns.push('<button class="alc-day' + (onDay ? ' on' : '') + '" data-act="alarmday" data-id="' + esc(a.id) +
+      '" data-d="' + i + '" aria-pressed="' + (onDay ? 'true' : 'false') + '">' + MORNING_DAY_KO[i] + '</button>');
+  }
+  return '<div class="alc-item' + (a.on ? '' : ' off') + '" data-id="' + esc(a.id) + '">' +
+    '<div class="alc-top">' +
+      '<input type="time" class="alc-time" id="alc_t_' + esc(a.id) + '" data-id="' + esc(a.id) +
+        '" value="' + morningHHMM(a.min) + '" aria-label="알람 시각">' +
+      '<button class="alc-on' + (a.on ? ' on' : '') + '" data-act="alarmtoggle" data-id="' + esc(a.id) +
+        '" aria-pressed="' + (a.on ? 'true' : 'false') + '">' + (a.on ? '켜짐' : '꺼짐') + '</button>' +
+      '<button class="alc-del" data-act="alarmdel" data-id="' + esc(a.id) + '" aria-label="알람 삭제">' +
+        '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
+    '</div>' +
+    '<div class="alc-days">' + dayBtns.join('') + '</div>' +
+  '</div>';
 }
 function renderAlarm() {
   var box = byId('pAlarm');
   if (!box) return;
   if (roleNow() !== '대리') { box.innerHTML = ''; return; }
-  /* 시간 입력 등에 포커스가 있는 동안에는 다시 그리지 않는다(입력 방해 방지) */
-  try { if (document.activeElement && document.activeElement.id && document.activeElement.id.indexOf('al_') === 0) return; } catch (eAE) {}
+  /* 시간 입력 등에 포커스가 있는 동안에는 다시 그리지 않는다(입력 방해 방지) — 버튼 클릭은 다시 그린다 */
+  try {
+    var ae = document.activeElement;
+    if (ae && ae.tagName === 'INPUT' && ae.id && (ae.id.indexOf('al_') === 0 || ae.id.indexOf('alc_') === 0)) return;
+  } catch (eAE) {}
   var c = morningCfg(), on = morningNotiOn(), snd = morningSndId();
-  var today = todayISO(), tpl = morningPlanFor(today), na = morningNextAlarm();
+  var today = todayISO(), tpl = morningPlanFor(today);
   var cOn = on ? 'chip' : 'chip off', cCal = c.cal ? 'chip' : 'chip off', cRnd = c.randomCorner ? 'chip' : 'chip off';
-  var nextLine = na ? (morningDateLabel(na.date) + ' ' + na.time + ' ' + morningRepeatTag_(c) + ' · ' + na.reason + ' · 출처: ' + na.plan.srcLabel) : '—';
+  var nextLine = morningNextAnyLine_(on);
   var todayLine;
   if (!on) todayLine = '알람 꺼짐' + (tpl.on ? (' · 켜면 ' + morningDateLabel(today) + ' ' + tpl.time + ' · ' + tpl.reason) : (' · ' + tpl.reason));
-  else if (tpl.on) todayLine = morningDateLabel(today) + ' ' + tpl.time + ' ' + morningRepeatTag_(c) + ' · ' + tpl.reason + ' · 출처: ' + tpl.srcLabel;
-  else todayLine = morningDateLabel(today) + ' 알람 꺼짐 · ' + tpl.reason + ' · 출처: ' + tpl.srcLabel;
+  else if (tpl.on) todayLine = '배차 연동 ' + morningDateLabel(today) + ' ' + tpl.time + ' ' + morningRepeatTag_(c) + ' · ' + tpl.reason + ' · 출처: ' + tpl.srcLabel;
+  else todayLine = '배차 연동 ' + morningDateLabel(today) + ' 알람 꺼짐 · ' + tpl.reason + ' · 출처: ' + tpl.srcLabel;
   var days = morningPreviewDays(10), rows = [], i;
   for (i = 0; i < days.length; i++) rows.push(morningPlanRowHtml_(days[i]));
-  var itvOpts = morningOptsHtml_([1, 2, 5, 10, 15, 20, 30], c.intervalMin);
-  var durOpts = morningOptsHtml_([10, 20, 30, 45, 60, 90, 120], c.durationMin);
+  var list = morningList(), lrows = [];
+  for (i = 0; i < list.length; i++) lrows.push(morningListRowHtml_(list[i]));
+  var listHtml = lrows.length ? lrows.join('') : '<div class="alc-empty">＋ 알람 추가로 요일·시각을 정하세요</div>';
+  var itvOpts = morningOptsHtml_([1, 2, 5, 10, 15, 20, 30], c.intervalMin, '분');
+  var durOpts = morningOptsHtml_([10, 20, 30, 45, 60, 90, 120], c.durationMin, '분');
   var offs = morningOffsets_(c.intervalMin, c.durationMin);
-  var repeatNote = c.intervalMin + '분 간격으로 ' + c.durationMin + '분 동안(총 ' + offs.length + '번) 울립니다 · 「알람 해제」는 지금 알람만, 「전체해제」는 오늘 남은 알람까지';
+  var repeatNote = c.intervalMin + '분 간격으로 ' + c.durationMin + '분 동안(총 ' + offs.length + '번) 반복';
   box.innerHTML =
     '<div class="alhero">' +
-      '<div class="alhero-eb">3329 박대리 전용 · 달력 · 배차 · 예약사항 자동 연동</div>' +
+      '<div class="alhero-eb">3329 박대리 전용</div>' +
       '<div class="alhero-t">⏰ 기상 알람</div>' +
       '<div class="alhero-n"><span>다음 알람</span><b id="al_next">' + esc(nextLine) + '</b></div>' +
       '<div class="alhero-s" id="al_today">' + esc(todayLine) + '</div>' +
@@ -11231,27 +11437,32 @@ function renderAlarm() {
         '<span class="alhero-note">' + esc(repeatNote) + '</span></div>' +
     '</div>' +
     '<div class="alcard">' +
-      '<div class="alct">알람 설정 <span class="alct-s">바꾸면 바로 저장되고 앱 알람도 다시 잡습니다</span></div>' +
-      '<div class="alrow"><div><div class="sl">달력 연동</div><div class="sd">주말 · 공휴일 · 박대리 연차(달력 시트) 자동 제외</div></div>' +
+      '<div class="alct">요일별 알람' + (list.length ? '<span class="alct-n">' + list.length + '개</span>' : '') + '</div>' +
+      '<div class="alc-list">' + listHtml + '</div>' +
+      '<div class="alc-addwrap"><button class="btn wide alc-add" id="al_add" data-act="alarmadd">＋ 알람 추가</button></div>' +
+    '</div>' +
+    '<div class="alcard">' +
+      '<div class="alct">배차 연동 알람</div>' +
+      '<div class="alrow"><div><div class="sl">달력 연동</div><div class="sd">주말 · 공휴일 · 연차 제외</div></div>' +
         '<button class="' + cCal + '" id="al_cal" data-act="morningcal">' + (c.cal ? '켜짐' : '꺼짐') + '</button></div>' +
-      '<div class="alrow"><div><div class="sl">08시대 배차 기상</div><div class="sd">화(1·8월 방학 제외) · 목(은광 대체) · 금(은광) 등 08시대 배차·예약</div></div>' +
+      '<div class="alrow"><div><div class="sl">08시대 배차</div><div class="sd">09:00 이전 배차·예약</div></div>' +
         '<input type="time" id="al_t8" value="' + morningHHMM(c.earlyMin) + '" aria-label="08시대 배차 기상 시각"></div>' +
-      '<div class="alrow"><div><div class="sl">09시대 배차 기상</div><div class="sd">월요일 · 수요일 등 09시대 이후 배차</div></div>' +
+      '<div class="alrow"><div><div class="sl">09시대 배차</div><div class="sd">09:00 이후 배차·예약</div></div>' +
         '<input type="time" id="al_t9" value="' + morningHHMM(c.lateMin) + '" aria-label="09시대 배차 기상 시각"></div>' +
-      '<div class="alrow"><div><div class="sl">배차 없는 평일 기상</div><div class="sd">배차·예약이 없는 평일 (기본 07:20)</div></div>' +
+      '<div class="alrow"><div><div class="sl">배차 없음</div><div class="sd">배차·예약 없는 평일</div></div>' +
         '<input type="time" id="al_tnone" value="' + morningHHMM(c.noneMin) + '" aria-label="배차 없는 평일 기상 시각"></div>' +
-      '<div class="alrow"><div><div class="sl">반복 간격</div><div class="sd">기준 시각부터 이 간격으로 반복 (기본 5분)</div></div>' +
+      '<div class="alrow"><div class="sl">반복 간격</div>' +
         '<select id="al_itv" aria-label="반복 간격">' + itvOpts + '</select></div>' +
-      '<div class="alrow"><div><div class="sl">총 반복 시간</div><div class="sd">기준 시각부터 이 시간까지 반복 (기본 60분 = 1시간)</div></div>' +
+      '<div class="alrow"><div class="sl">총 반복 시간</div>' +
         '<select id="al_dur" aria-label="총 반복 시간">' + durOpts + '</select></div>' +
-      '<div class="alrow"><div><div class="sl">전체해제 버튼 위치</div><div class="sd">실수로 누르지 않게 화면 네 모서리(좌상·우상·좌하·우하) 중 랜덤 · 끄면 아래 가운데</div></div>' +
+      '<div class="alrow"><div><div class="sl">전체해제 위치</div><div class="sd">네 모서리 랜덤 · 끄면 가운데</div></div>' +
         '<button class="' + cRnd + '" id="al_rnd" data-act="morningrnd">' + (c.randomCorner ? '랜덤' : '가운데') + '</button></div>' +
-      '<div class="alrow"><div><div class="sl">기상 알람음</div><div class="sd" id="al_snd_st">' + esc(morningSndDesc(snd)) + '</div></div>' +
+      '<div class="alrow"><div><div class="sl">알람음</div><div class="sd" id="al_snd_st">' + esc(morningSndDesc(snd)) + '</div></div>' +
         '<div class="sndfw"><select id="al_snd_sel" aria-label="기상 알람음 고르기"></select>' +
         '<button class="chip" data-act="morningsnd">미리듣기</button></div></div>' +
     '</div>' +
     '<div class="alcard">' +
-      '<div class="alct">알람 시험 · 추가 알람</div>' +
+      '<div class="alct">시험 알람</div>' +
       '<div class="alrow" style="display:block">' +
         '<div class="sd" id="al_test_st">10초·2분·5분 뒤에 실제 알람처럼 울립니다</div>' +
         '<div class="albtns">' +
@@ -11267,9 +11478,8 @@ function renderAlarm() {
       '</div>' +
     '</div>' +
     '<div class="alcard">' +
-      '<div class="alct">앞으로 10일 <span class="alct-s">달력 연차 · 공휴일 · 배차 · 예약사항 반영</span></div>' +
+      '<div class="alct">배차 연동 앞으로 10일</div>' +
       '<div class="alprev">' + rows.join('') + '</div>' +
-      '<div class="alfoot">기준 시각부터 ' + c.intervalMin + '분 간격으로 ' + c.durationMin + '분 동안 울립니다. 「알람 해제」는 지금 알람만 끄고 다음 간격 알람이 이어서 울립니다. 「전체해제」는 오늘 남은 알람까지 모두 끄며, 실수로 누르지 않도록 화면 네 모서리 중 랜덤 위치에 표시됩니다.</div>' +
     '</div>';
   /* select 값 채우기 */
   try {
@@ -13759,6 +13969,10 @@ function onAction(act, el) {
   else if (act === 'morningtest') morningTestTap(el && el.getAttribute ? el.getAttribute('data-sec') : 10);
   else if (act === 'morningcancelall') morningCancelAllTap();
   else if (act === 'morningsnd') { if (!sndPreviewPlay(morningSndId())) toast('이 폰에서는 소리를 낼 수 없습니다'); }
+  else if (act === 'alarmadd') morningAlarmAdd_();
+  else if (act === 'alarmtoggle') morningAlarmToggle_(el.getAttribute('data-id') || '');
+  else if (act === 'alarmdel') morningAlarmDel_(el.getAttribute('data-id') || '');
+  else if (act === 'alarmday') morningAlarmDay_(el.getAttribute('data-id') || '', parseInt(el.getAttribute('data-d'), 10));
   else if (act === 'marketsheet') marketSheetOpen();
   else if (act === 'marketrefresh') marketLoad(true);
   else if (act === 'vretsnd') { if (!vretNotiOn()) { toast('복귀 알림이 꺼져 있습니다'); } else if (!sndPreviewPlay(vretSndId())) toast('이 폰에서는 소리를 낼 수 없습니다'); }
@@ -14015,6 +14229,7 @@ function bindEvents() {
     if (t && t.id === 'al_tnone') morningCfgSave_({ noneMin: morningHmToMin_(t.value) });
     if (t && t.id === 'al_itv') morningCfgSave_({ intervalMin: t.value });
     if (t && t.id === 'al_dur') morningCfgSave_({ durationMin: t.value });
+    if (t && t.id && t.id.indexOf('alc_t_') === 0) morningAlarmTime_(t.id.slice(6), t.value);
     if (t && t.id === 'fx_date' && /^\d{4}-\d{2}-\d{2}$/.test(String(t.value || ''))) {
       FXRUN.date = String(t.value); FXRUN.msg = ''; if (isAdmin()) renderAdmin();
     }

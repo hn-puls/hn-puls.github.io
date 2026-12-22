@@ -25,8 +25,22 @@ class MorningAlarmReceiver : BroadcastReceiver() {
             val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
             if (!MorningAlarmRule.isDaeri(role)) return
             val isTest = intent?.action == MorningAlarmManager.ACTION_TEST
+            val customIdx = if (isTest) -1 else (intent?.getIntExtra(MorningAlarmManager.EXTRA_CUSTOM, -1) ?: -1)
             val offsetMin = if (isTest) 0 else (intent?.getIntExtra(MorningAlarmManager.EXTRA_FOLLOW, 0) ?: 0)
             if (!isTest && !p.getBoolean(Prefs.KEY_MORNING_ON, true)) return
+            /* v2.1.18 — 요일별 알람: 알림·전체화면 문구가 이 알람의 시각·요일을 쓰게 하고, 꺼졌거나 지워졌으면 울리지 않는다 */
+            if (customIdx >= 0) {
+                val a = Prefs.morningCustomList(p).getOrNull(customIdx)
+                if (a == null || !a.on || a.days.isEmpty()) return
+                val lab = a.dayLabel()
+                p.edit()
+                    .putBoolean(Prefs.KEY_MORNING_CUST, true)
+                    .putInt(Prefs.KEY_MORNING_CMIN, a.minutes)
+                    .putString(Prefs.KEY_MORNING_CREASON, "요일별 알람" + (if (lab.isEmpty()) "" else " · " + lab))
+                    .apply()
+            } else {
+                p.edit().putBoolean(Prefs.KEY_MORNING_CUST, false).apply()
+            }
             /* 서비스가 자기 WakeLock(무제한)을 잡을 때까지 잠깐 CPU 를 깨워 둔다 — 시간이 지나면 자동 해제 */
             try {
                 val pm = context.getSystemService(PowerManager::class.java)
@@ -35,7 +49,10 @@ class MorningAlarmReceiver : BroadcastReceiver() {
             } catch (e0: Exception) {}
             /* 서비스가 시작되면 서비스 쪽 WakeLock(무제한)이 이어받는다. 이 WakeLock 은 15초 뒤 스스로 풀린다 */
             MorningAlarmService.start(context, isTest, offsetMin)
-            if (!isTest) MorningAlarmManager.afterFire(context, offsetMin)
+            if (!isTest) {
+                if (customIdx >= 0) MorningAlarmManager.afterFireCustom(context)
+                else MorningAlarmManager.afterFire(context, offsetMin)
+            }
         } catch (e: Exception) {
         }
     }

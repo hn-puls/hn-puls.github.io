@@ -1,3 +1,29 @@
+## v108 (2026-12-22 10:26) — **3329 박대리 알람 탭 요일별·시간별 복수 알람(요일 선택·시각·알람별 ON/OFF·추가/삭제) · APK 알람별 AlarmManager 예약** (앱 v2.1.18 코드 · versionCode 22 · 웹 sw v107→**v108** · 화면 2026-12-22 10:26 · v2.1.18 APK 빌드 대기)
+
+chris 님 지시(지니 전달): 대리 전용 알람에서 요일별(월~일) · 시간별(요일마다 다른 시각, 복수 알람)로 각각 알람을 설정하고 ON/OFF. 불필요한 긴 설명 없이 직관적이고 깔끔하게. 기존 v2.1.17 기능(배차 연동 알람 · 10초 시험 · 5분 간격 반복 · 전체해제 랜덤 모서리)은 그대로.
+
+### 1) 웹 (`index.html`, sw v108)
+- **요일별 알람 카드**: 알람마다 시각(`input type=time`) · 요일 7개 토글(월~일) · 개별 ON/OFF · 삭제(×) · ＋ 알람 추가. 최대 12개. 기본 추가값 07:00 · 월~금 · 켜짐.
+- **저장**: `localStorage ds.morning.list.v1` = `[{id, min, days:[1..7], on}]` → `HnNative.syncCustomAlarms(JSON)` 으로 APK 에 즉시 전달. 다음 알람(히어로)은 배차 연동 알람과 요일별 알람 중 더 이른 것.
+- **기존 유지**: 배차 연동 알람(달력 연동·08시대/09시대/배차 없음 시각·반복 간격/시간·전체해제 위치·알람음) · 시험(10초·2분·5분·＋10분·＋20분) · 오늘 알람 전체해제 · 배차 연동 앞으로 10일. 알람 탭의 긴 설명 문구는 짧게 정리(셀렉트 표시는 `5분`·`60분`).
+- `renderAlarm` 의 포커스 보호를 INPUT 으로 한정 — 버튼(＋ 알람 추가·요일·ON/OFF·삭제) 클릭 뒤에도 바로 다시 그린다.
+
+### 2) Android 네이티브 (`android/app`, v2.1.18 · versionCode 22)
+- **`MorningAlarmRule.kt`**: `CustomAlarm(id, minutes, days(1=월..7=일), on)` · `encodeCustomList`/`decodeCustomList`(최대 12개) · `customOccurrence(alarm, now, lastOffsetMin, skipIso)` — 오늘 반복 창이 남아 있으면 오늘, 지났으면 요일에 맞는 다음 날.
+- **`MorningAlarmManager.kt`**: 요청코드 `REQ_CUSTOM_BASE=8000 + 알람번호*CUSTOM_STRIDE(200) + 슬롯번호`, `EXTRA_CUSTOM`/`EXTRA_CUSTOM_MIN` · `scheduleCustom`(알람마다 반복 간격·총 시간 슬롯을 각각 다른 요청코드로 예약, 켜졌고 요일 있는 알람만) · `afterFireCustom`(울린 뒤 남은 슬롯·다음 회차 재예약) · `cancelAllCustomSlots`/`cancelAuto` · `cancelTodayMorningAlarms` 는 요일별 알람도 오늘 건너뜀(`KEY_MORNING_CSKIP`) 후 내일부터 재예약.
+- **`MorningAlarmReceiver.kt`**: 요일별 알람이면 `KEY_MORNING_CUST/CMIN/CREASON` 에 시각·"요일별 알람 · 월수금" 을 담고(정규 알람 PMIN/PREASON 은 그대로), 꺼졌거나 지워진 알람이면 울리지 않는다. 정규·테스트 알람은 CUST=false. `afterFireCustom` 호출.
+- **`Notifier.alarmNotification` · `MorningAlarmActivity`**: CUST 일 때 요일별 알람의 시각·사유를 표시. **`MorningAlarmService`**: 테스트 시 CUST=false, 정지 시 정리.
+- **`NativeBridge.kt`**: `@JavascriptInterface syncCustomAlarms(json)` — `JSONArray` 파싱·저장 후 `scheduleCustom`.
+- **`DispatchMonitorService`**: 15분 갱신에서 `scheduleCustom` 도 함께, 배차 연동 알람이 없을 때는 `cancelAuto` 만(요일별 알람 유지). **`Prefs.kt`**: `KEY_MORNING_LIST/CSKIP/CARMED_PREFIX/CUST/CMIN/CREASON`. `build.gradle.kts` versionCode 22 · versionName 2.1.18.
+
+### 3) 시험·검증
+- Kotlin 컴파일 성공(JDK17 + kotlinc17 + 스텁) · `MorningAlarmRuleTest` **15 tests OK**(`customAlarmsWeekdayTimeMultipleOnOff` 추가).
+- 예약 대역 시험 18/18 통과: 화 10:00 → 켜진 두 알람만 13슬롯×2(26) · 요청코드 8000..8012 / 8400..8412 · 첫 슬롯 직후 25 · 창 끝나면 다음 회차(금 12/25) · 오늘 전체해제 → 다음 월 12/28 · 같은 날 재동기화도 건너뜀 · 수신 시 CUST/CMIN/CREASON 세팅·정규 PMIN 유지 · OFF/비대리 시 0.
+- Python 전체 32파일 실패 0: `test_morning_alarm` **164**(+30) · `test_back_sheet` 40 · `test_v39_web` 77 · `test_web_notif_guide` 120 · `test_notif_gate` 83 · `test_notifier_icon` 358 등.
+- 라이브 Playwright 390×844 검증 — 아래 보고 참조 (`downloads/hn-puls-alarm-tab-v108.png`).
+
+---
+
 ## v110 (2026-12-22 10:25) — **PC 웹 달력 한 화면 배치(달력 좌 + 선택 날짜 상세 우 2단 · 창 높이에 맞춘 칸 높이)** (웹 sw v106→**v107** · 화면 2026-12-22 10:25 · APK 변경 없음 · v2.1.17 유지)
 
 chris 님 지시(2026-12-21, 지니 전달 — v106 확대 뒤 후속): PC 웹 달력에서 날짜 상세칸이 달력 아래에 있어 스크롤해야 보인다. 1280×720·1440×900·1920×1080 에서 달력과 상세칸을 스크롤 없이 한 화면에 함께 보이게. 모바일·APK 기존 그대로.

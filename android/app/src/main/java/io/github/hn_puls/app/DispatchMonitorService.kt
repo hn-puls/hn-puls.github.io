@@ -559,7 +559,9 @@ class DispatchMonitorService : Service() {
         }
         Prefs.saveMorningData(p, earliest, leave)
         if (target != null) MorningAlarmManager.schedule(this, target)
-        else if (!MorningAlarmManager.hasActiveSlotsToday(this, now)) MorningAlarmManager.cancel(this)
+        else if (!MorningAlarmManager.hasActiveSlotsToday(this, now)) MorningAlarmManager.cancelAuto(this)
+        /* v2.1.18 — 요일별 알람(복수 · 개별 ON/OFF)도 함께 다시 잡는다 */
+        MorningAlarmManager.scheduleCustom(this, now)
     }
 
     /**

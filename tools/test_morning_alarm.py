@@ -10,7 +10,9 @@
   · v2.1.17 알람 탭(#pAlarm · #tabAlarm, 대리 직책 전용) — 설정 저장(ds.morning.cfg.v1) ·
       달력 연동 ON/OFF · 08/09/없음 기상 시각 · 반복 간격·총 시간 · 전체해제 모서리 랜덤 ·
       알람음 · 테스트(10초·2분·5분·10분·20분) · 오늘 알람 전체해제 · 10일 미리보기(출처 포함)
-  · NativeBridge.syncMorningConfig + syncMorningAlarm 동기화
+  · NativeBridge.syncMorningConfig + syncMorningAlarm + syncCustomAlarms 동기화
+  · v2.1.18 요일별 알람 — 월~일 요일·시각·알람별 ON/OFF · 복수 등록 · 삭제 · 다음 회차 계산 ·
+    Android(v2.1.18 · versionCode 22) 정적 검증 — CustomAlarm · customOccurrence · scheduleCustom · afterFireCustom
   · Android(v2.1.17 · versionCode 21) 정적 검증 — MorningAlarmRule · MorningAlarmManager 슬롯 반복 ·
     afterFire · 전체해제 랜덤 모서리(Activity·layout) · Notifier · Prefs · DispatchMonitorService 예약현황 ·
     NativeBridge · 매니페스트 · 버전
@@ -221,6 +223,46 @@ check("morningHmToMin_('06:20') = 380 · 잘못된 값 null",
       w.val("morningHmToMin_('06:20')") == 380 and w.val("morningHmToMin_('99:99')") is None)
 check("morningRepeatTag_() 기본 (+5분 간격·1시간)", w.val("morningRepeatTag_()") == "(+5분 간격·1시간)")
 
+# ── 2b. v2.1.18 요일별 알람 (복수 · 요일·시각 · 개별 ON/OFF) ────────────────────
+w.login("대리")
+w.set("localStorage.removeItem('ds.morning.list.v1'); window.__TODAY = '2026-12-22'; window.__NOWMIN = 600;")
+check("요일별 알람 기본 — 빈 목록", w.val("morningList()") == [])
+a1 = w.val("morningAlarmAdd_()")
+check("알람 추가 — 07:00 · 월~금 · 켜짐",
+      a1 is not None and a1["min"] == 420 and a1["days"] == [1, 2, 3, 4, 5] and a1["on"] is True, a1)
+check("추가된 알람이 ds.morning.list.v1 에 저장",
+      len(json.loads(w.val("localStorage.getItem('ds.morning.list.v1')"))) == 1)
+w.set("morningAlarmDay_(morningList()[0].id, 3);")
+check("요일 토글(수 추가) → [1,2,3,4,5] → 수 제거", w.val("morningList()[0].days") == [1, 2, 4, 5])
+w.set("morningAlarmDay_(morningList()[0].id, 3);")
+check("요일 토글(수 다시 추가) → [1,2,3,4,5]", w.val("morningList()[0].days") == [1, 2, 3, 4, 5])
+w.set("morningAlarmTime_(morningList()[0].id, '06:30');")
+check("시각 변경 06:30 (390분) · morningHHMM", w.val("morningList()[0].min") == 390 and w.val("morningHHMM(morningList()[0].min)") == "06:30")
+check("시각 잘못된 값('99:99')은 무시", (w.set("morningAlarmTime_(morningList()[0].id, '99:99');"), w.val("morningList()[0].min") == 390)[1])
+w.set("morningAlarmToggle_(morningList()[0].id);")
+check("개별 ON/OFF — 끄면 on=false", w.val("morningList()[0].on") is False)
+check("꺼진 알람은 다음 회차 없음(null)", w.val("morningCustomNext_(morningList()[0])") is None)
+w.set("morningAlarmToggle_(morningList()[0].id);")
+a2 = w.val("morningAlarmAdd_()")
+w.set("morningAlarmTime_(morningList()[1].id, '22:10'); for (var __d = 1; __d <= 5; __d++) morningAlarmDay_(morningList()[1].id, __d); morningAlarmDay_(morningList()[1].id, 6); morningAlarmDay_(morningList()[1].id, 7);")
+check("복수 알람 — 2개째 22:10 · 토일만", w.val("morningList().length") == 2
+      and w.val("morningList()[1].min") == 1330 and w.val("morningList()[1].days") == [6, 7], w.val("morningList()[1]"))
+check("morningListJson_ — 네이티브로 넘길 JSON(id·min·days·on)",
+      w.val("JSON.parse(morningListJson_())[1]") == {"id": w.val("morningList()[1].id"), "min": 1330, "days": [6, 7], "on": True})
+check("morningCustomNext_ — 화 10:00 기준 1번째(월~금 06:30)는 수 12/23 06:30",
+      w.val("morningCustomNext_(morningList()[0])")["date"] == "2026-12-23"
+      and w.val("morningCustomNext_(morningList()[0])")["time"] == "06:30")
+check("morningNextCustom_ — 가장 이른 것 = 12/23 06:30",
+      w.val("morningNextCustom_()")["date"] == "2026-12-23" and w.val("morningNextCustom_()")["min"] == 390)
+w.set("morningAlarmToggle_(morningList()[0].id);")
+check("1번째를 끄면 다음은 2번째(토 12/26 22:10)",
+      w.val("morningNextCustom_()")["date"] == "2026-12-26" and w.val("morningNextCustom_()")["time"] == "22:10")
+w.set("morningAlarmToggle_(morningList()[0].id);")
+check("morningNextAnyLine_ — 요일별 알람(12/23 06:30)이 배차 연동(12/23 07:20)보다 이르면 요일별 알람 줄",
+      w.val("morningNextAnyLine_(true)") == "12/23(수) 06:30 · 요일별 알람", w.val("morningNextAnyLine_(true)"))
+check("morningAlarmDel_ — 1개 삭제", (w.set("morningAlarmDel_(morningList()[1].id);"), w.val("morningList().length") == 1)[1])
+w.set("localStorage.removeItem('ds.morning.list.v1'); morningSync();")
+
 # ── 3. 알람 탭 HTML · 대리 전용 표시 ──────────────────────────────────────────
 check("HTML — 하단 탭에 대리 전용 알람 탭 버튼(#tabAlarm · data-t=alarm · hidden)",
       'id="tabAlarm" hidden' in SRC_HTML and 'data-act="tab" data-t="alarm"' in SRC_HTML and '>알람</button>' in SRC_HTML)
@@ -253,6 +295,27 @@ check("알람 탭 렌더 — 테스트 10초·2분·5분 + 10분·20분 버튼",
       'data-sec="120">2분 뒤' in al and 'data-sec="300">5분 뒤' in al and 'data-sec="600">＋10분' in al and 'data-sec="1200">＋20분' in al)
 w.set("morningFillSndSel_(byId('al_snd_sel'), 0);")
 check("알람 탭 알람음 select 31개 옵션", w.html("byId('al_snd_sel').innerHTML").count('<option') == 31)
+
+# v2.1.18 — 요일별 알람 UI (추가 · 요일 토글 · 시각 · ON/OFF · 삭제)
+w.set("window.__TODAY = '2026-12-22'; window.__NOWMIN = 600; localStorage.removeItem('ds.morning.list.v1'); renderAlarm();")
+al0 = w.html("byId('pAlarm').innerHTML")
+check("요일별 알람 카드 — ＋ 알람 추가 · 빈 안내",
+      '요일별 알람' in al0 and 'id="al_add"' in al0 and 'alc-empty' in al0, al0[:400])
+w.set("window.__EL0 = { getAttribute: function () { return null; } }; onAction('alarmadd', window.__EL0); renderAlarm();")
+al1 = w.html("byId('pAlarm').innerHTML")
+check("＋ 알람 추가 → 시각 입력 · 월~금 켜짐 · 개별 ON/OFF · 삭제 버튼",
+      'class="alc-time"' in al1 and 'value="07:00"' in al1 and al1.count('alc-day on') == 5
+      and al1.count('data-act="alarmday"') == 7 and 'data-act="alarmtoggle"' in al1 and 'data-act="alarmdel"' in al1, al1[:400])
+w.set("window.__EL1 = { getAttribute: function (k) { return k === 'data-id' ? morningList()[0].id : (k === 'data-d' ? '1' : null); } }; onAction('alarmtoggle', window.__EL1); renderAlarm();")
+al2 = w.html("byId('pAlarm').innerHTML")
+check("개별 ON/OFF 토글 → 꺼짐 버튼 · alc-item off", 'alc-item off' in al2 and '>꺼짐</button>' in al2, al2[:400])
+w.set("onAction('alarmtoggle', window.__EL1); renderAlarm();")
+w.set("onAction('alarmday', window.__EL1); renderAlarm();")
+al3 = w.html("byId('pAlarm').innerHTML")
+check("요일 토글(첫 요일) → 선택된 요일 4개", al3.count('alc-day on') == 4, al3.count('alc-day on'))
+w.set("window.__EL2 = { getAttribute: function (k) { return k === 'data-id' ? morningList()[0].id : null; } }; onAction('alarmdel', window.__EL2); renderAlarm();")
+check("삭제 버튼 → 목록 비움", w.val("morningList().length") == 0)
+w.set("localStorage.removeItem('ds.morning.list.v1'); renderAlarm();")
 
 # 설정을 바꾸면 토스트 + 저장
 w.set("localStorage.removeItem('ds.morning.cfg.v1'); window.HnNative = undefined;")
@@ -307,6 +370,7 @@ window.HnNative = {
   playPreview: function (id) {}, vibratePattern: function (p) {},
   syncMorningConfig: function (j) { window.__mcfg = String(j); },
   syncMorningAlarm: function (on, date, time, reason) { window.__mor.push([on, date, time, reason]); },
+  syncCustomAlarms: function (j) { window.__clist = String(j); },
   syncMorningSound: function (s) { window.__msnd = String(s); },
   testMorningAlarm: function (d, s) { window.__tma.push([d, s]); },
   cancelTodayMorningAlarms: function () { window.__cancelAll++; return true; }
@@ -319,6 +383,11 @@ m0 = w.val("window.__mor[window.__mor.length - 1]")
 check("대리 켜짐 syncMorningAlarm('1', 2026-12-21, 07:20, '배차 없음')",
       m0 == ["1", "2026-12-21", "07:20", "배차 없음"], m0)
 check("syncMorningSound('7') 전달", w.val("window.__msnd") == '7')
+check("syncCustomAlarms — 요일별 알람 목록 JSON 전달(기본 [])", w.val("window.__clist") == '[]', w.val("window.__clist"))
+w.set("localStorage.setItem('ds.morning.list.v1', JSON.stringify([{id:'a1', min:390, days:[1,3,5], on:true}])); morningSync();")
+check("syncCustomAlarms — 등록한 알람 JSON([{id:a1, min:390, days:[1,3,5], on:true}])",
+      w.val("JSON.parse(window.__clist)") == [{"id": "a1", "min": 390, "days": [1, 3, 5], "on": True}], w.val("window.__clist"))
+w.set("localStorage.removeItem('ds.morning.list.v1'); morningSync();")
 w.set("morningTestTap('120'); morningTestTap('300'); morningTestTap(); morningTestTap('600'); morningTestTap('1200');")
 check("테스트 호출 — 2분(120)·5분(300)·10초·10분(600)·20분(1200) 모두 HnNative.testMorningAlarm(sec, 7)",
       w.val("window.__tma") == [[120, 7], [300, 7], [10, 7], [600, 7], [1200, 7]], w.val("window.__tma"))
@@ -359,6 +428,9 @@ check("MorningAlarmRule.kt — 08시대 → earlyMin · 09시대 이후 → late
       and "return Plan(date, true, c.lateMin" in rule_kt and 'return Plan(date, true, c.noneMin, hhmm(c.noneMin), "배차 없음", "none", "none", "배차 없음")' in rule_kt)
 check("MorningAlarmRule.kt — 달력 연동 calOn 일 때만 주말·공휴일·연차 금지",
       "if (c.calOn)" in rule_kt and 'out.srcLabel' not in rule_kt and 'Plan(date, false, 0, "", "주말", "weekend", "calendar", "주말")' in rule_kt)
+check("MorningAlarmRule.kt — v2.1.18 CustomAlarm · encode/decodeCustomList · customOccurrence",
+      "data class CustomAlarm(" in rule_kt and "fun encodeCustomList(" in rule_kt and "fun decodeCustomList(" in rule_kt
+      and "fun customOccurrence(" in rule_kt and "MAX_CUSTOM_ALARMS = 12" in rule_kt and "MAX_DURATION_MIN" in rule_kt)
 check("MorningAlarmRule.kt — nextAlarm(cfg·reserveByDate) · soundIdOf · testDelaySec · 미국장 창",
       "reserveByDate: Map<String, Int> = emptyMap()" in rule_kt and "fun soundIdOf" in rule_kt and "fun testDelaySec" in rule_kt
       and "US_FROM_MIN = 8 * 60" in rule_kt and "fun usSleepDelayMs" in rule_kt)
@@ -380,11 +452,19 @@ check("MorningAlarmManager.kt — cancelTodayMorningAlarms(오늘 남은 슬롯 
 check("MorningAlarmManager.kt — scheduleTest · REQ_TEST 분리 · 정확 알람 폴백",
       "fun scheduleTest(" in mgr and "const val REQ_TEST = 7205" in mgr
       and "am.setAlarmClock(" in mgr and "canScheduleExactAlarms()" in mgr and "setAndAllowWhileIdle(" in mgr)
+check("MorningAlarmManager.kt — v2.1.18 요일별 알람: REQ_CUSTOM_BASE=8000 · CUSTOM_STRIDE · scheduleCustom · afterFireCustom",
+      "const val REQ_CUSTOM_BASE = 8000" in mgr and "const val CUSTOM_STRIDE = 200" in mgr
+      and "fun scheduleCustom(ctx: Context" in mgr and "fun afterFireCustom(" in mgr
+      and "fun cancelAllCustomSlots(" in mgr and "EXTRA_CUSTOM = \"morning_custom_idx\"" in mgr
+      and "customPending(ctx, idx, i, off, a.minutes)" in mgr and "REQ_CUSTOM_BASE + idx * CUSTOM_STRIDE + i + 1" in mgr)
+check("MorningAlarmManager.kt — 전체해제 시 요일별 알람도 오늘 건너뜀(KEY_MORNING_CSKIP) · 다음 날부터 재예약",
+      "Prefs.KEY_MORNING_CSKIP" in mgr and "customToday" in mgr and "cancelAuto(ctx)" in mgr)
 
 rec = read(os.path.join(PKG, "MorningAlarmReceiver.kt"))
 check("MorningAlarmReceiver.kt — EXTRA_FOLLOW 간격 전달 · afterFire 호출 · 테스트 분리",
       "EXTRA_FOLLOW" in rec and "MorningAlarmManager.afterFire(context, offsetMin)" in rec
-      and "ACTION_TEST" in rec and "if (!isTest) MorningAlarmManager.afterFire" in rec and "acquire(15000L)" in rec)
+      and "ACTION_TEST" in rec and "MorningAlarmManager.afterFireCustom(context)" in rec
+      and "EXTRA_CUSTOM" in rec and "acquire(15000L)" in rec)
 
 svc = read(os.path.join(PKG, "MorningAlarmService.kt"))
 check("MorningAlarmService.kt — 무제한 반복 · PARTIAL_WAKE_LOCK 무제한 · mediaPlayback",
@@ -430,6 +510,9 @@ check("NativeBridge.kt — syncMorningConfig(json) · JSONObject 파싱 · Prefs
 check("NativeBridge.kt — syncMorningAlarm · syncMorningSound · testMorningAlarm · cancelTodayMorningAlarms",
       "fun syncMorningAlarm(" in nb and "fun syncMorningSound(" in nb and "fun testMorningAlarm(delaySec: Int, soundId: Int)" in nb
       and "fun cancelTodayMorningAlarms(): Boolean" in nb)
+check("NativeBridge.kt — v2.1.18 syncCustomAlarms(json) · JSONArray 파싱 · Prefs.saveMorningCustomList · scheduleCustom",
+      "fun syncCustomAlarms(json: String?)" in nb and "JSONArray" in nb and "Prefs.saveMorningCustomList" in nb
+      and "MorningAlarmManager.scheduleCustom(ctx)" in nb and 'o.optInt("min"' in nb and 'o.optJSONArray("days")' in nb)
 
 prefs = read(os.path.join(PKG, "Prefs.kt"))
 check("Prefs.kt — v2.1.17 설정 키·슬롯 상태 키 · morningConfig/saveMorningConfig",
@@ -437,6 +520,9 @@ check("Prefs.kt — v2.1.17 설정 키·슬롯 상태 키 · morningConfig/saveM
                                 "KEY_MORNING_ITV", "KEY_MORNING_DUR", "KEY_MORNING_RND",
                                 "KEY_MORNING_ADATE", "KEY_MORNING_AMIN", "KEY_MORNING_SLOTN"])
       and "fun morningConfig(p: SharedPreferences)" in prefs and "fun saveMorningConfig(" in prefs)
+check("Prefs.kt — v2.1.18 요일별 알람 키(KEY_MORNING_LIST · CSKIP · CARMED) · morningCustomList/saveMorningCustomList",
+      "KEY_MORNING_LIST" in prefs and "KEY_MORNING_CSKIP" in prefs and "KEY_MORNING_CARMED_PREFIX" in prefs
+      and "fun morningCustomList(p: SharedPreferences)" in prefs and "fun saveMorningCustomList(" in prefs)
 
 dm = read(os.path.join(PKG, "DispatchMonitorService.kt"))
 check("DispatchMonitorService.kt — 예약현황(?action=reserve) 읽기 · 3329/미정 · 취소 제외",
@@ -446,6 +532,8 @@ check("DispatchMonitorService.kt — 설정(morningConfig)으로 평가 · 배�
       "val cfg = Prefs.morningConfig(p)" in dm and "MorningAlarmRule.evaluate(d, hol, lv.isNotEmpty(), e, cfg, r)" in dm
       and "val r = reserves[iso] ?: -1" in dm and "hasActiveSlotsToday(this, now)" in dm
       and "maybeRefreshMorningAlarm(p, auth, ver, dev, tabs, now)" in dm)
+check("DispatchMonitorService.kt — v2.1.18 요일별 알람도 다시 잡는다(scheduleCustom)",
+      "MorningAlarmManager.cancelAuto(this)" in dm and "MorningAlarmManager.scheduleCustom(this, now)" in dm)
 
 mani = read(os.path.join(AND, "src", "main", "AndroidManifest.xml"))
 check("매니페스트 — 기상 알람 권한·서비스·리시버·액티비티 유지",
@@ -454,8 +542,8 @@ check("매니페스트 — 기상 알람 권한·서비스·리시버·액티비
       and 'android:name=".MorningAlarmActivity"' in mani)
 
 gradle = read(os.path.join(AND, "build.gradle.kts"))
-check("build.gradle.kts — versionName 2.1.17 · versionCode 21",
-      'versionName = "2.1.17"' in gradle and "versionCode = 21" in gradle)
+check("build.gradle.kts — versionName 2.1.18 · versionCode 22",
+      'versionName = "2.1.18"' in gradle and "versionCode = 22" in gradle)
 
 kt_test = read(os.path.join(AND, "src", "test", "java", "io", "github", "hn_puls", "app", "MorningAlarmRuleTest.kt"))
 check("MorningAlarmRuleTest.kt — v2.1.17 케이스 포함(08시대·예약·설정·반복·달력 연동)",
@@ -464,11 +552,12 @@ check("MorningAlarmRuleTest.kt — v2.1.17 케이스 포함(08시대·예약·�
                                   "reservationAloneSetsAlarmAndMarksSource", "configChangesTimesRepeatAndCalendarLink",
                                   "repeatOffsetsEveryFiveMinutesForOneHour", "weekendHolidayAndLeaveAreOff",
                                   "nextAlarmSkipsWeekendHolidayAndLeave"]))
-
+check("MorningAlarmRuleTest.kt — v2.1.18 요일별 알람 케이스(customAlarmsWeekdayTimeMultipleOnOff)",
+      "customAlarmsWeekdayTimeMultipleOnOff" in kt_test)
 # ── 6. 버전 ────────────────────────────────────────────────────────────────
-check("웹 버전 — sw v107 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v107"
-      and "var CACHE = 'hn-puls-shell-v107';" in SW_JS and BUILD_JSON.get("sw") == "hn-puls-shell-v107"
+check("웹 버전 — sw v108 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v108"
+      and "var CACHE = 'hn-puls-shell-v108';" in SW_JS and BUILD_JSON.get("sw") == "hn-puls-shell-v108"
       and BUILD_JSON.get("build") == w.val("HN_BUILD"), BUILD_JSON)
-check("build.json apk 는 v2.1.16(빌드 대기) 또는 v2.1.17(빌드 완료)", BUILD_JSON.get("apk") in ("v2.1.16", "v2.1.17"), BUILD_JSON)
+check("build.json apk 는 v2.1.17(현재) 또는 v2.1.18(빌드 완료)", BUILD_JSON.get("apk") in ("v2.1.17", "v2.1.18"), BUILD_JSON)
 
 sys.exit(W.report())

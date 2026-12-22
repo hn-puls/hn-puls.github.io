@@ -33,13 +33,16 @@ class MorningAlarmActivity : Activity() {
         setContentView(R.layout.activity_morning)
         val p = Prefs.get(this)
         val cfg = Prefs.morningConfig(p)
-        val min = p.getInt(Prefs.KEY_MORNING_PMIN, -1)
         val isTest = p.getBoolean(Prefs.KEY_MORNING_TEST, false)
+        /* v2.1.18 — 요일별 알람이면 그 알람의 시각·요일을 보여 준다 */
+        val isCust = !isTest && p.getBoolean(Prefs.KEY_MORNING_CUST, false)
+        val min = if (isCust) p.getInt(Prefs.KEY_MORNING_CMIN, -1) else p.getInt(Prefs.KEY_MORNING_PMIN, -1)
         val now = ZonedDateTime.now(Prefs.KST)
         val nowHm = (if (now.hour < 10) "0" else "") + now.hour + ":" + (if (now.minute < 10) "0" else "") + now.minute
         val time = if (isTest) nowHm else if (min >= 0) MorningAlarmRule.hhmm(min) else nowHm
         findViewById<TextView>(R.id.morningTime).text = time
-        val reason = p.getString(Prefs.KEY_MORNING_PREASON, "").orEmpty()
+        val reason = if (isCust) p.getString(Prefs.KEY_MORNING_CREASON, "").orEmpty()
+            else p.getString(Prefs.KEY_MORNING_PREASON, "").orEmpty()
         val follow = if (isTest) 0 else p.getInt(Prefs.KEY_MORNING_FOLLOW, 0)
         findViewById<TextView>(R.id.morningReason).text =
             if (isTest) "3329 박대리 기상 알람 · 테스트 알람"

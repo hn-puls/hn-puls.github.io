@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** 웹앱(app.js)이 부르는 네이티브 다리 — window.HnNative */
@@ -116,6 +117,33 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
             val time = (nextTime ?: "").trim()
             val rs = (reason ?: "").trim()
             act.runOnUiThread { MorningAlarmManager.applyWebPlan(ctx, isOn, date, time, rs) }
+        } catch (e: Exception) {}
+    }
+
+    /** ⏰ v2.1.18 — 요일별 알람 목록 동기화: json = [{"id":"a12","min":390,"days":[1,3,5],"on":true}, …].
+     *  대리 직책이고 기상 알람이 켜져 있으면 알람마다 AlarmManager 에 따로 예약한다. */
+    @JavascriptInterface
+    fun syncCustomAlarms(json: String?) {
+        try {
+            val arr = JSONArray((json ?: "").trim().ifEmpty { "[]" })
+            val list = ArrayList<MorningAlarmRule.CustomAlarm>()
+            for (i in 0 until arr.length()) {
+                if (list.size >= MorningAlarmRule.MAX_CUSTOM_ALARMS) break
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "").trim().ifEmpty { "c" + (i + 1) }
+                val min = o.optInt("min", -1)
+                if (min !in 0..1439) continue
+                val days = ArrayList<Int>()
+                val da = o.optJSONArray("days")
+                if (da != null) for (j in 0 until da.length()) {
+                    val d = da.optInt(j, 0)
+                    if (d in 1..7 && !days.contains(d)) days.add(d)
+                }
+                list.add(MorningAlarmRule.CustomAlarm(id, min, days.sorted(), o.optBoolean("on", true)).clean())
+            }
+            Prefs.saveMorningCustomList(Prefs.get(act), list)
+            val ctx = act.applicationContext
+            act.runOnUiThread { MorningAlarmManager.scheduleCustom(ctx) }
         } catch (e: Exception) {}
     }
 

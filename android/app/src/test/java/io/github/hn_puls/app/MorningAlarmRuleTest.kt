@@ -407,4 +407,64 @@ class MorningAlarmRuleTest {
         assertEquals("11월달력", SheetCalendar.findTab(tabs, 2026, 11))
         assertNull(SheetCalendar.findTab(tabs, 2027, 2))
     }
+
+    @Test
+    fun customAlarmsWeekdayTimeMultipleOnOff() {
+        // v2.1.18 — 요일별 알람: 여러 개 등록 · 알람마다 요일·시각·ON/OFF
+        val list = listOf(
+            MorningAlarmRule.CustomAlarm("a1", 6 * 60 + 30, listOf(1, 3, 5), true),
+            MorningAlarmRule.CustomAlarm("a2", 8 * 60, listOf(6, 7), false),
+            MorningAlarmRule.CustomAlarm("a3", 22 * 60 + 10, listOf(7), true)
+        )
+        val enc = MorningAlarmRule.encodeCustomList(list)
+        assertEquals("a1|390|1,3,5|1;a2|480|6,7|0;a3|1330|7|1", enc)
+        val dec = MorningAlarmRule.decodeCustomList(enc)
+        assertEquals(3, dec.size)
+        assertEquals("a1", dec[0].id)
+        assertEquals(390, dec[0].minutes)
+        assertEquals(listOf(1, 3, 5), dec[0].days)
+        assertEquals("월수금", dec[0].dayLabel())
+        assertTrue(dec[0].on)
+        assertFalse(dec[1].on)
+        assertEquals("토일", dec[1].dayLabel())
+
+        // 잘못된 요일·시각은 버리고 요일은 정렬·중복 제거
+        val dirty = MorningAlarmRule.CustomAlarm("x|y", 25 * 60, listOf(5, 1, 5, 9), true).clean()
+        assertEquals("xy", dirty.id)
+        assertEquals(7 * 60, dirty.minutes)
+        assertEquals(listOf(1, 5), dirty.days)
+
+        // 다음 회차 — 2026-12-22 화요일 10:00 기준
+        val tue = dt(2026, 12, 22, 10, 0)
+        // 월수금 06:30 → 다음은 12/23 수요일
+        assertEquals(date(2026, 12, 23), MorningAlarmRule.customOccurrence(dec[0], tue, 60))
+        // 꺼진 알람은 null
+        assertNull(MorningAlarmRule.customOccurrence(dec[1], tue, 60))
+        // 일요일 22:10 → 다음 일요일 12/27
+        assertEquals(date(2026, 12, 27), MorningAlarmRule.customOccurrence(dec[2], tue, 60))
+        // 요일 없음 → null
+        assertNull(
+            MorningAlarmRule.customOccurrence(
+                MorningAlarmRule.CustomAlarm("a4", 420, emptyList(), true), tue, 60
+            )
+        )
+
+        // 오늘 반복 창이 아직 남아 있으면 오늘 회차 (월요일 07:10, 06:30 + 60분 → 07:30 까지)
+        val mon = dt(2026, 12, 21, 7, 10)
+        assertEquals(date(2026, 12, 21), MorningAlarmRule.customOccurrence(dec[0], mon, 60))
+        // 창이 끝났으면(07:31) 다음 회차(수요일 12/23)
+        val mon2 = dt(2026, 12, 21, 7, 31)
+        assertEquals(date(2026, 12, 23), MorningAlarmRule.customOccurrence(dec[0], mon2, 60))
+
+        // 오늘 알람 전체해제로 건너뛰는 날(오늘) → 다음 회차
+        val monEarly = dt(2026, 12, 21, 5, 0)
+        assertEquals(date(2026, 12, 21), MorningAlarmRule.customOccurrence(dec[0], monEarly, 60))
+        assertEquals(date(2026, 12, 23), MorningAlarmRule.customOccurrence(dec[0], monEarly, 60, "2026-12-21"))
+
+        // 저장 문자열 왕복 · 빈 문자열 → 빈 목록 · 최대 12개
+        assertEquals(dec, MorningAlarmRule.decodeCustomList(MorningAlarmRule.encodeCustomList(dec)))
+        assertTrue(MorningAlarmRule.decodeCustomList("").isEmpty())
+        val many = (1..15).map { MorningAlarmRule.CustomAlarm("c$it", 420, listOf(1), true) }
+        assertEquals(MorningAlarmRule.MAX_CUSTOM_ALARMS, MorningAlarmRule.decodeCustomList(MorningAlarmRule.encodeCustomList(many)).size)
+    }
 }
