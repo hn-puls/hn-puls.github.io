@@ -2445,6 +2445,48 @@ function longNextVeh(days, todayIso) {
   return longQueue(days, todayIso)[0];
 }
 
+/* 오늘 이후 날짜 탭 O~R열의 '장거리 3건' 메모(예: '12.18-3439 / 12.21-3329 / 12.21-5988' = 최근 실제 장거리 3건).
+   지난 날짜 탭이 본 시트에서 빠져(지난달력 백업) 이력이 비었을 때 이것을 이력으로 삼아 대기열을 맞춘다.
+   같은 날짜끼리는 longQueue 와 같은 기본 순환 순서. 이런 메모가 없으면 null. */
+var LONG_TAIL_NOTE_RE = /^\s*\d{1,2}\s*[.\/]\s*\d{1,2}\s*-\s*\d{4}(\s*[\/,·]\s*\d{1,2}\s*[.\/]\s*\d{1,2}\s*-\s*\d{4})*\s*$/;
+function longQueueFromTail(days, todayIso) {
+  var today = todayIso || todayISO(), ev = [], i, j, k, d, notes, txt, parts, m, no, mo, dd, iso, at;
+  for (i = 0; i < (days || []).length; i++) {
+    d = days[i];
+    if (!d || !d.id || d.id < today) continue;
+    notes = d.notes || [];
+    for (j = 0; j < notes.length; j++) {
+      txt = String(notes[j] == null ? '' : notes[j]);
+      if (!LONG_TAIL_NOTE_RE.test(txt)) continue;
+      parts = txt.split(/[\/,·]+/);
+      for (k = 0; k < parts.length; k++) {
+        m = /(\d{1,2})\s*[.\/]\s*(\d{1,2})\s*-\s*(\d{4})/.exec(parts[k]);
+        if (!m) continue;
+        no = m[3];
+        if (indexOf(LONG_CYCLE, no) < 0) continue;
+        mo = parseInt(m[1], 10); dd = parseInt(m[2], 10);
+        iso = isoOf(inferYear(mo, dd, today), mo, dd);
+        if (!iso || iso >= today) continue;
+        ev.push({ d: iso, r: indexOf(LONG_CYCLE, no), no: no });
+      }
+    }
+    if (ev.length) break;                         /* 가장 앞 날짜 탭의 표를 쓴다 */
+  }
+  if (!ev.length) return null;
+  ev.sort(function (a, b) {
+    if (a.d !== b.d) return a.d < b.d ? -1 : 1;
+    return a.r - b.r;
+  });
+  var q = LONG_CYCLE.slice();
+  for (i = 0; i < ev.length; i++) {
+    at = indexOf(q, ev[i].no);
+    if (at < 0) continue;
+    q.splice(at, 1);
+    q.push(ev[i].no);
+  }
+  return q;
+}
+
 /* 이름 맞춤 — '전예은,김성님'처럼 여럿이 적힌 예약 이름은 한 명만 같아도 같은 예약으로 본다
    (배차 줄 이름에 동승자가 붙어 '유미대자 · 김동호' 인 경우도 같은 규칙으로 나눈다) */
 function longNameHit(a, b) {
@@ -2538,6 +2580,15 @@ function longPlanMap(list, days, todayIso, nowMin) {
     if (days[i] && days[i].id && days[i].id < today) hist.push(days[i]);
   }
   var queue = longQueue(hist, today);
+  /* 오늘 이전 날짜 탭에 실제 장거리 운행이 하나도 없으면(백업으로 빠져 이력이 빔) 오늘 탭의 장거리 3건 표를 이력으로 */
+  var histLong = false, hv, hruns, hk;
+  for (i = 0; i < hist.length && !histLong; i++) {
+    for (hv = 0; hv < (hist[i].vehicles || []).length && !histLong; hv++) {
+      hruns = hist[i].vehicles[hv].runs || [];
+      for (hk = 0; hk < hruns.length; hk++) if (longRunHit(hruns[hk])) { histLong = true; break; }
+    }
+  }
+  if (!histLong) { var tq = longQueueFromTail(days, today); if (tq) queue = tq; }
   var acts = longActualRuns(days, today);
   var evs = [], veh, hasVeh, rt, a;
   for (i = 0; i < (list || []).length; i++) {
@@ -9458,7 +9509,7 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-23 08:10';
+var HN_BUILD = '2026-12-23 08:16';
 var HN_SW = 'hn-puls-shell-v109';
 var SND_LIST = [
   { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
