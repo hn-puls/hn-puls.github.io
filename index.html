@@ -1484,44 +1484,69 @@ html[data-theme="dark"] .pwst.no{color:#FF8A90}
 .devnoti{font-weight:750}
 .devnoti.on{color:#047857}
 .devnoti.off{color:#C62828}
-/* ══ v106 — PC 웹 달력 확대 (2026-12-21 chris 님 지시: "웹에서 볼때는 크게좀 보게해달라") ═══
-   768px 이상 넓은 화면에서 달력 탭(body.tabcal)만 넓은 레이아웃(최대 78rem)으로 펼치고
-   달력 칸·날짜 숫자·일정 라벨·하단 선택 날짜 상세를 크게 키운다.
+/* ══ v107 — PC 웹 달력 한 화면 배치 (2026-12-22 지시: 상세칸이 아래에 있어 스크롤해야 보였다) ═══
+   v106 에서 768px 이상 넓은 화면의 달력 탭(body.tabcal)을 크게 펼쳤는데, 달력 칸이 8rem 로 커지면서
+   선택한 날짜 상세칸(.daybox)이 화면 아래로 밀려 스크롤해야 보였다.
+   v107: 1024px 이상은 달력(좌) + 선택한 날짜 상세(우) 2단 배치, 768~1023px 은 1단 그대로 두되
+   #pCal 높이를 창 높이에 맞춘다(JS calPcFit → --calH, 한 칸 높이 → --calRowH).
+   720px 높이에서도 헤더·달력·상세가 스크롤 없이 한 화면에 들어오고, 상세가 길면 오른쪽 카드 안에서만 스크롤된다.
    모바일(390px)·APK 웹뷰는 768px 미만이라 이 규칙 밖 — 기존 그대로다. */
 @media (min-width:768px){
-  body.tabcal .hd, body.tabcal .tabbar, body.tabcal main{max-width:78rem}
+  body.tabcal .hd, body.tabcal .tabbar, body.tabcal main{max-width:90rem}
   body.tabcal main{padding:0 1.25rem}
-  body.tabcal .calhd{padding:.8rem .5rem .5rem}
-  body.tabcal .calhd b{font-size:1.75rem}
-  body.tabcal .calhd .nav{width:2.9rem;height:2.9rem;border-radius:.9rem}
-  body.tabcal .calhd .nav svg{width:1.45rem;height:1.45rem}
-  body.tabcal .calcard{border-radius:1.6rem;padding:.5rem 1rem 1rem}
-  body.tabcal .grid7{grid-auto-rows:8rem;gap:.3rem;padding:.2rem 0 .3rem}
-  body.tabcal .gh{font-size:1.02rem;padding:.5rem 0 .45rem}
-  body.tabcal .gd{border-radius:1.1rem;padding:.35rem .35rem .3rem;background:var(--card2);border:1px solid var(--ln)}
+  body.tabcal #pCal{
+    display:grid;grid-template-columns:minmax(0,1fr) 22rem;grid-template-rows:auto minmax(0,1fr);
+    column-gap:.85rem;row-gap:.28rem;height:var(--calH, auto);min-height:0;align-items:stretch;
+  }
+  body.tabcal #pCal > .calhd{grid-column:1 / -1;grid-row:1;padding:.16rem .4rem .1rem}
+  body.tabcal .calhd b{font-size:1.5rem}
+  body.tabcal .calhd .nav{width:2.3rem;height:2.3rem;border-radius:.8rem}
+  body.tabcal .calhd .nav svg{width:1.2rem;height:1.2rem}
+  body.tabcal #pCal > .calcard{grid-column:1;grid-row:2;min-height:0;display:flex;flex-direction:column;
+    border-radius:1.4rem;padding:.3rem .7rem .55rem}
+  body.tabcal #pCal > .daybox{grid-column:2;grid-row:2;margin-top:0;min-height:0;overflow-y:auto;
+    display:flex;flex-direction:column;border-radius:1.4rem;padding:.95rem 1.15rem 1rem;
+    -webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  body.tabcal #pCal > .daybox .dt{font-size:1.32rem;gap:.5rem}
+  body.tabcal #pCal > .daybox .dtlw{gap:.2rem .6rem}
+  body.tabcal #pCal > .daybox .dsum{font-size:.9rem}
+  body.tabcal #pCal > .daybox .dwxi{font-size:2.1rem}
+  body.tabcal #pCal > .daybox .dwt{font-size:.92rem}
+  body.tabcal #pCal > .daybox .dx{font-size:1rem;margin:.4rem 0 .7rem}
+  body.tabcal #pCal > .daybox .dr{font-size:1rem;padding:.42rem 0}
+  body.tabcal #pCal > .daybox .dr b{flex-basis:3.6rem}
+  body.tabcal #pCal > .daybox ul.notes{font-size:1rem;line-height:1.5;margin-top:.45rem}
+  body.tabcal #pCal > .daybox .cbadge{font-size:.78rem;padding:.14rem .46rem;margin-right:.42rem}
+  body.tabcal #pCal > .daybox > :nth-last-child(2){margin-bottom:.6rem}
+  body.tabcal #pCal > .daybox .btn{height:2.85rem;border-radius:.95rem;font-size:1.02rem;margin-top:auto}
+  body.tabcal .grid7{flex:1 1 auto;min-height:0;grid-auto-rows:minmax(0,1fr);gap:.22rem;padding:.08rem 0 .1rem}
+  body.tabcal .gh{font-size:.88rem;padding:.22rem 0 .24rem}
+  body.tabcal .gd{border-radius:.9rem;padding:.2rem .22rem .16rem;background:var(--card2);border:1px solid var(--ln)}
   body.tabcal .gd.today{border-color:rgba(49,130,246,.38)}
   body.tabcal .gd.sel{background:var(--acc-weak);border-color:rgba(49,130,246,.45)}
-  body.tabcal .gd .n{min-width:2.1rem;height:2.1rem;padding:0 .3rem;border-radius:.8rem;font-size:1.3rem}
+  body.tabcal .gd .n{min-width:clamp(1.15rem,calc(var(--calRowH,5rem) * .29),2.1rem);
+    height:clamp(1.15rem,calc(var(--calRowH,5rem) * .29),2.1rem);
+    padding:0 .3rem;border-radius:.62rem;
+    font-size:clamp(.76rem,calc(var(--calRowH,5rem) * .20),1.3rem)}
   body.tabcal .gd.today .n{box-shadow:inset 0 0 0 2px var(--acc)}
-  body.tabcal .gd .marks{height:.34rem;min-height:.34rem;gap:.18rem}
-  body.tabcal .gd .marks i{width:.34rem;height:.34rem}
-  body.tabcal .gd .wxi{right:.35rem;top:.35rem;width:1.35rem;height:1.35rem;font-size:1.1rem}
-  body.tabcal .gd .labs{gap:.06rem;margin-top:.26rem;line-height:1.15}
-  html[data-fs] body.tabcal .gd .labs{font-size:.8rem}
-  html[data-fs="sm"] body.tabcal .gd .labs{font-size:.84rem}
-  html[data-fs="lg"] body.tabcal .gd .labs{font-size:.72rem}
-  body.tabcal .daybox{margin-top:.9rem;border-radius:1.4rem;padding:1.1rem 1.4rem 1.2rem}
-  body.tabcal .daybox .dt{font-size:1.5rem;gap:.6rem}
-  body.tabcal .daybox .dtlw{gap:.25rem .8rem}
-  body.tabcal .daybox .dsum{font-size:1rem}
-  body.tabcal .daybox .dwxi{font-size:2.6rem}
-  body.tabcal .daybox .dwt{font-size:1.02rem}
-  body.tabcal .daybox .dx{font-size:1.05rem;margin:.45rem 0 .8rem}
-  body.tabcal .daybox .dr{font-size:1.05rem;padding:.45rem 0}
-  body.tabcal .daybox .dr b{flex-basis:4rem}
-  body.tabcal .daybox ul.notes{font-size:1.05rem;line-height:1.55;margin-top:.55rem}
-  body.tabcal .daybox .cbadge{font-size:.82rem;padding:.16rem .5rem;margin-right:.45rem}
-  body.tabcal .daybox .btn{height:3rem;border-radius:.95rem;font-size:1.05rem;margin-top:.9rem}
+  body.tabcal .gd .marks{height:.26rem;min-height:.26rem;gap:.14rem}
+  body.tabcal .gd .marks i{width:.26rem;height:.26rem}
+  body.tabcal .gd .wxi{right:.3rem;top:.28rem;width:1.05rem;height:1.05rem;font-size:.88rem}
+  body.tabcal .gd .labs{gap:.02rem;margin-top:.1rem;line-height:1.15}
+  html[data-fs] body.tabcal .gd .labs{font-size:clamp(.52rem,calc(var(--calRowH,5rem) * .132),.8rem)}
+  html[data-fs="sm"] body.tabcal .gd .labs{font-size:clamp(.54rem,calc(var(--calRowH,5rem) * .136),.84rem)}
+  html[data-fs="lg"] body.tabcal .gd .labs{font-size:clamp(.48rem,calc(var(--calRowH,5rem) * .124),.72rem)}
+}
+/* 1024~1279px — 상세칸을 조금 좁혀 달력 칸을 넓게 */
+@media (min-width:1024px) and (max-width:1279px){
+  body.tabcal #pCal{grid-template-columns:minmax(0,1fr) 18rem}
+}
+/* 768~1023px (좁은 태블릿) — 1단으로 두고 달력은 남은 높이를 채우며, 상세칸은 아래에서 자기 안에서 스크롤 */
+@media (min-width:768px) and (max-width:1023px){
+  body.tabcal #pCal{display:flex;flex-direction:column;height:var(--calH, auto)}
+  body.tabcal #pCal > .calcard{flex:1 1 auto;min-height:0}
+  body.tabcal #pCal > .daybox{flex:0 0 auto;margin-top:.3rem;max-height:38%;overflow-y:auto}
+  body.tabcal #pCal > .daybox .btn{margin-top:.6rem}
 }
 /* v106 — 알림 안내 창 안 구독 실패 이유 (.werr) */
 .permask-m .werr{margin-top:.55rem;padding:.5rem .6rem;border-radius:.6rem;background:rgba(240,68,82,.09);border:1px solid rgba(240,68,82,.26);color:#B42318;font-size:.82rem;font-weight:700;line-height:1.45;word-break:keep-all}
@@ -9331,8 +9356,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-22 06:54';
-var HN_SW = 'hn-puls-shell-v106';
+var HN_BUILD = '2026-12-22 10:25';
+var HN_SW = 'hn-puls-shell-v107';
 var SND_LIST = [
   { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
   { id: 1, name: '맑은 차임' },
@@ -10352,6 +10377,7 @@ function renderAll() {
   markChips(thb, 'theme', S.theme);
   renderEditCount();
   renderNick();
+  calPcFit();
 }
 
 /* ── 긴급 한 줄 공지 (헤더 바로 아래 배너) ──
@@ -12514,6 +12540,62 @@ function bpick(no) {
   }
 }
 
+/* v107 — PC 웹(768px 이상) 달력 탭 한 화면 배치.
+   달력(좌)·선택 날짜 상세(우) 2단 배치에서 #pCal 높이를 창 높이에서 헤더와 하단 탭바를 뺀
+   나머지(--calH)에 맞추고, 실제 한 칸 높이(--calRowH)를 재어 날짜 숫자·일정 글씨 크기를 맞춘다.
+   헤더 배너가 뜨거나 창 크기가 바뀌면 다시 계산한다. 모바일·APK(<768px)는 아무것도 하지 않는다. */
+function calPcFit() {
+  var box = (typeof byId === 'function') ? byId('pCal') : null;
+  if (!box) return;
+  var pc = false;
+  try { pc = !!(window.matchMedia && window.matchMedia('(min-width: 768px)').matches); } catch (ePc) {}
+  if (typeof S === 'undefined' || S.tab !== 'cal' || !pc) {
+    try { if (box.style && box.style.removeProperty) { box.style.removeProperty('--calH'); box.style.removeProperty('--calRowH'); } } catch (eRm) {}
+    return;
+  }
+  try {
+    var tab = byId('tabbar');
+    var navH = (tab && tab.getBoundingClientRect) ? tab.getBoundingClientRect().height : 63;
+    var top = box.getBoundingClientRect().top;
+    var avail = Math.floor(window.innerHeight - top - navH - 10);
+    if (avail < 300) avail = 300;   /* 아주 낮은 창에서는 달력을 더 줄이지 않고 페이지가 스크롤되게 둔다 */
+    box.style.setProperty('--calH', avail + 'px');
+    /* 아주 큰 화면(1920×1080 등)에서 달력 칸이 길쭉하고 비어 보이지 않게 한 칸 높이 상한(8.5rem)을 둔다 */
+    var c = box.querySelector ? box.querySelector('.calcard .gd:not(.out)') : null;
+    if (c && c.getBoundingClientRect) {
+      var gds = box.querySelectorAll ? box.querySelectorAll('.calcard .grid7 .gd') : [];
+      var rows = gds && gds.length ? Math.ceil(gds.length / 7) : 0;
+      var ch0 = c.getBoundingClientRect().height;
+      var rfs = 16;
+      try { rfs = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; } catch (eFs) {}
+      var rowCap = 8.5 * rfs;
+      if (rows && ch0 > rowCap + 1) {
+        avail = Math.max(300, Math.floor(avail - (ch0 - rowCap) * rows));
+        box.style.setProperty('--calH', avail + 'px');
+      }
+      var ch = c.getBoundingClientRect().height;
+      if (ch > 0) box.style.setProperty('--calRowH', (Math.round(ch * 10) / 10) + 'px');
+    }
+    calPcTrim_();
+  } catch (eFit) {}
+}
+/* 달력 칸 폭보다 긴 일정 글은 말줄임표 없이 칸 안에 들어가는 만큼만 남긴다(2단 배치로 칸이 좁아질 때) */
+function calPcTrim_() {
+  var box = (typeof byId === 'function') ? byId('pCal') : null;
+  if (!box || !box.querySelectorAll) return;
+  var lbs = box.querySelectorAll('.calcard .gd .labs .lb');
+  for (var i = 0; i < lbs.length; i++) {
+    var el = lbs[i];
+    if (!el || String(el.className || '').indexOf('more') >= 0) continue;
+    if (el.scrollWidth <= el.clientWidth + 1) continue;
+    var cp = String(el.textContent || '').match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]/g) || [];
+    while (cp.length > 1 && el.scrollWidth > el.clientWidth + 1) {
+      cp.pop();
+      el.textContent = cp.join('').replace(/\s+$/, '');
+    }
+  }
+}
+
 function renderCal() {
   var box = byId('pCal'), today = M.today || todayISO();
   if (!S.calY) { var tb = dateParts(S.date || today); S.calY = tb.y; S.calM = tb.m; }
@@ -12598,6 +12680,7 @@ function renderCal() {
     out.push('</div>');
   }
   box.innerHTML = out.join('');
+  if (!box.hidden) calPcFit();
 }
 
 /* 달력 칸의 글 — 공휴일 이름 → ① 연차(lv) → ② 회사일정(그 밖의 일정·출장·행사) → ③ 장거리 예약(rv) 차례대로 한 줄에 하나씩.
@@ -13997,6 +14080,16 @@ function bindEvents() {
       else if (mq.addListener) mq.addListener(onChange);
     }
   } catch (e) {}
+
+  /* v107 — PC 웹(768px 이상) 달력 한 화면 배치: 창 크기·헤더 높이(배너)가 바뀌면 달력 높이를 다시 맞춘다 */
+  try {
+    window.addEventListener('resize', function () { calPcFit(); }, false);
+    window.addEventListener('orientationchange', function () { setTimeout(function () { calPcFit(); }, 120); }, false);
+    if (window.ResizeObserver) {
+      var hdObs = document.querySelector ? document.querySelector('.hd') : null;
+      if (hdObs) { try { new ResizeObserver(function () { if (S.tab === 'cal') calPcFit(); }).observe(hdObs); } catch (eRO) {} }
+    }
+  } catch (eCF) {}
 }
 
 /* ═══ 해남 날씨 (Open-Meteo — 키 없는 공개 API) ══════════════
