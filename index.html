@@ -2445,6 +2445,58 @@ function longNextVeh(days, todayIso) {
   return longQueue(days, todayIso)[0];
 }
 
+/* 이름 맞춤 — '전예은,김성님'처럼 여럿이 적힌 예약 이름은 한 명만 같아도 같은 예약으로 본다
+   (배차 줄 이름에 동승자가 붙어 '유미대자 · 김동호' 인 경우도 같은 규칙으로 나눈다) */
+function longNameHit(a, b) {
+  var ka = splitRide(a), kb = splitRide(b), i, j;
+  for (i = 0; i < ka.length; i++) {
+    for (j = 0; j < kb.length; j++) if (ka[i] && ka[i] === kb[j]) return true;
+  }
+  return false;
+}
+
+/* 오늘 이후 날짜 탭의 '실제 장거리 운행' 목록 — [{date, no, name, m, used}].
+   예약이 이미 배차로 잡혔는지 맞추고(앵커), 예약에 없는 실제 운행도 순번에 반영하는 데 쓴다. */
+function longActualRuns(days, todayIso) {
+  var out = [], i, j, k, d, v, runs, run, m;
+  for (i = 0; i < (days || []).length; i++) {
+    d = days[i];
+    if (!d || !d.id || d.id < todayIso) continue;
+    for (j = 0; j < (d.vehicles || []).length; j++) {
+      v = d.vehicles[j];
+      if (!v || !v.no) continue;
+      runs = v.runs || [];
+      for (k = 0; k < runs.length; k++) {
+        run = runs[k];
+        if (!longRunHit(run)) continue;
+        m = runMinutes(padTime(run.time));
+        out.push({ date: d.id, no: String(v.no), name: runLabel(run), m: m < 0 ? 1e6 : m, used: false });
+      }
+    }
+  }
+  out.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    if (a.m !== b.m) return a.m - b.m;
+    return indexOf(LONG_CYCLE, a.no) - indexOf(LONG_CYCLE, b.no);
+  });
+  return out;
+}
+
+/* 그 날짜 실제 장거리 운행 중 이 예약과 같은 건 하나를 꺼낸다(used 표시).
+   같은 날짜 · 이름(여럿이면 한 명만 같아도) · 시간(둘 다 있으면 같아야) — 없으면 null */
+function longActualTake(acts, r, rt) {
+  var i, a;
+  for (i = 0; i < (acts || []).length; i++) {
+    a = acts[i];
+    if (a.used || a.date !== r.date) continue;
+    if (!longNameHit(r.name, a.name)) continue;
+    if (rt >= 0 && a.m < 1e6 && rt !== a.m) continue;
+    a.used = true;
+    return a;
+  }
+  return null;
+}
+
 /* 그 날짜에 연차인 장거리 차량 번호 — 기존 연차 경고(drvLeaves: 달력 연차 + 담당 이름)와 같은 판정 */
 function longLeaveNos(iso) {
   var lv = drvLeaves(iso), out = [], i;
@@ -2469,34 +2521,67 @@ function resDoneAt(r, todayIso, nowMin) {
   return nm >= diff * 1440 + t + RES_DONE_MIN;    /* 자정을 넘긴 어제 예약도 분 단위로 정확히 */
 }
 
-/* 미배정 장거리 예약(오늘 이후)에 대기열 순번대로 예정 차량을 붙인다.
-   list: [{n, date, time, kind, veh}] → { '행번호': '3329', ... }
-   이미 차량이 있는 건 · 관내 · 지난 건 · 다른 구분은 빠진다. 날짜·시간 오름차순 순번.
-   1시간(60분)이 지난 예약은 완료라서 순번에서 빠진다(뒤 예약의 차량이 밀리지 않는다).
-   그 날짜에 담당이 연차인 차량은 큐에 그대로 남긴 채 건너뛰고, 뽑힌 차량만 맨 뒤로 보낸다.
-   세 차량 모두 연차면 큐 맨 앞 차량을 그대로 표시하고 큐는 바꾸지 않는다. */
+/* 장거리 예약(오늘 이후)에 차량을 붙인다 — 실제 배차를 기준점(앵커)으로 삼아 순번을 다시 계산한다.
+   list: [{n, date, time, kind, veh}] → { '행번호': '3329' (예정) | {no:'3329', actual:true} (실제 배차 확정) }
+   · 오늘보다 앞선 날짜의 실제 장거리 운행(longQueue)이 대기열의 시작점.
+   · 예약이 그 날짜 배차 탭에 이미 잡혀 있으면(날짜·이름·시간이 같은 장거리 운행) 그 차량을 확정으로 쓰고,
+     대기열을 그 차 뒤로 돌려 다음 예약부터 다시 순번을 매긴다(예: 12/23 강현수 3329 → 다음은 3329 다음 차례).
+   · 실제 배차가 없는 예약은 대기열 맨 앞 차량을 예정으로 붙인다. 그 날짜 담당이 연차인 차량은
+     큐에 그대로 남긴 채 건너뛰고, 뽑힌 차량만 맨 뒤로 보낸다. 세 차량 모두 연차면 큐 맨 앞을 표시하고 큐는 그대로.
+   · 예약에 없는 실제 장거리 운행도 시간순 그 자리에서 대기열을 돌린다.
+   · 관내 · 지난 건 · 다른 구분 · 1시간(60분) 지난 예약 · 취소는 빠진다. 이미 차량이 적힌 건은 그 차로 앵커만 한다. */
 function longPlanMap(list, days, todayIso, nowMin) {
-  var out = {}, q = [], i, r, today = todayIso || todayISO();
+  var out = {}, i, r, today = todayIso || todayISO();
+  /* 이력은 오늘보다 앞선 날짜의 실제 운행만 — 오늘 이후 실제 배차는 아래에서 예약과 함께 시간순으로 처리 */
+  var hist = [];
+  for (i = 0; i < (days || []).length; i++) {
+    if (days[i] && days[i].id && days[i].id < today) hist.push(days[i]);
+  }
+  var queue = longQueue(hist, today);
+  var acts = longActualRuns(days, today);
+  var evs = [], veh, hasVeh, rt, a;
   for (i = 0; i < (list || []).length; i++) {
     r = list[i];
     if (!r || r.kind !== '장거리') continue;
     if (!r.date || r.date < today) continue;
     if (resDoneAt(r, today, nowMin)) continue;      /* 1시간 지난 예약은 완료 — 순번에서 뺀다 */
-    var veh = String(r.veh == null ? '' : r.veh).trim();
-    if (veh && veh !== '미정') continue;            /* 이미 차량이 정해진 건은 그 차 그대로 */
-    q.push(r);
+    if (String(r.status == null ? '' : r.status).replace(/\s+/g, '') === '취소') continue;
+    veh = String(r.veh == null ? '' : r.veh).trim();
+    hasVeh = !!(veh && veh !== '미정');
+    rt = runMinutes(padTime(r.time));
+    a = longActualTake(acts, r, rt);
+    if (a) {                                        /* 그 날짜 실제 배차에 이미 잡힘 — 실제 차량으로 확정 */
+      if (!hasVeh) out[String(r.n)] = { no: a.no, actual: true };
+      evs.push({ date: r.date, m: a.m, typ: 'actual', no: a.no, n: Number(r.n) || 0 });
+      continue;
+    }
+    if (hasVeh) {                                   /* 예약현황에 적힌 확정 차량 — 실제 배차에서 못 찾아도 그 차로 앵커 */
+      evs.push({ date: r.date, m: rt < 0 ? 1e6 : rt, typ: 'actual', no: veh, n: Number(r.n) || 0 });
+      continue;
+    }
+    evs.push({ date: r.date, m: rt < 0 ? 1e6 : rt, typ: 'plan', r: r, n: Number(r.n) || 0 });
   }
-  q.sort(function (a, b) {
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    var ka = runMinutes(a.time), kb = runMinutes(b.time);
-    if (ka < 0) ka = 1e6;
-    if (kb < 0) kb = 1e6;
-    if (ka !== kb) return ka - kb;
-    return (Number(a.n) || 0) - (Number(b.n) || 0);
+  /* 예약에 안 쓰인 실제 장거리 운행(예약 없이 잡힌 배차·완료된 예약의 운행)도 순번을 돌린다 */
+  for (i = 0; i < acts.length; i++) {
+    a = acts[i];
+    if (a.used) continue;
+    evs.push({ date: a.date, m: a.m, typ: 'actual', no: a.no, n: 0 });
+  }
+  evs.sort(function (x, y) {
+    if (x.date !== y.date) return x.date < y.date ? -1 : 1;
+    if (x.m !== y.m) return x.m - y.m;
+    if (x.typ !== y.typ) return x.typ === 'actual' ? -1 : 1;
+    return (x.n || 0) - (y.n || 0);
   });
-  var queue = longQueue(days, today), lvByDate = {}, lv, j, pick, picked;
-  for (i = 0; i < q.length; i++) {
-    var dt = q[i].date;
+  var lvByDate = {}, lv, j, pick, picked, e, dt;
+  for (i = 0; i < evs.length; i++) {
+    e = evs[i];
+    if (e.typ === 'actual') {                       /* 실제 배차(또는 확정) 차량을 맨 뒤로 — 다음 예약의 기준점 */
+      var at = indexOf(queue, e.no);
+      if (at >= 0) { queue.splice(at, 1); queue.push(e.no); }
+      continue;
+    }
+    dt = e.date;
     if (!lvByDate.hasOwnProperty(dt)) lvByDate[dt] = longLeaveNos(dt);
     lv = lvByDate[dt];
     pick = -1;
@@ -2504,11 +2589,11 @@ function longPlanMap(list, days, todayIso, nowMin) {
       if (indexOf(lv, queue[j]) < 0) { pick = j; break; }
     }
     if (pick < 0) {                                 /* 세 차량 모두 연차 — 큐 맨 앞 표시, 큐 그대로 */
-      out[String(q[i].n)] = queue[0];
+      out[String(e.r.n)] = queue[0];
       continue;
     }
     picked = queue[pick];
-    out[String(q[i].n)] = picked;
+    out[String(e.r.n)] = picked;
     queue.splice(pick, 1);                          /* 뽑힌 차량만 맨 뒤로 — 연차 차량은 제자리 */
     queue.push(picked);
   }
@@ -9373,8 +9458,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-22 10:26';
-var HN_SW = 'hn-puls-shell-v108';
+var HN_BUILD = '2026-12-23 08:10';
+var HN_SW = 'hn-puls-shell-v109';
 var SND_LIST = [
   { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
   { id: 1, name: '맑은 차임' },
@@ -12355,9 +12440,12 @@ function resCard(r, plan, todayIso, nowMin) {
   var stShow = (done && st !== '취소') ? '예약완료' : st;
   var rv = String(r.veh == null ? '' : r.veh).trim();
   var hasVeh = !!(rv && rv !== '미정');
-  var pv = (!done && !hasVeh && plan) ? String(plan[String(r.n)] || '') : '';
-  var vehCls = hasVeh ? ' ok' : (pv ? ' plan' : '');
-  var vehTxt = hasVeh ? rv : (pv ? pv + ' 예정' : (done ? '' : (rv || '미정')));
+  var pvRaw = (!done && !hasVeh && plan) ? plan[String(r.n)] : '';
+  var pvObj = (pvRaw && typeof pvRaw === 'object') ? pvRaw : null;   /* {no:'3329', actual:true} = 실제 배차로 확정 */
+  var pv = pvRaw ? String(pvObj ? (pvObj.no || '') : pvRaw) : '';
+  var pvAct = !!(pvObj && pvObj.actual);
+  var vehCls = hasVeh ? ' ok' : (pv ? (pvAct ? ' ok' : ' plan') : '');
+  var vehTxt = hasVeh ? rv : (pv ? (pvAct ? pv + ' 배차됨' : pv + ' 예정') : (done ? '' : (rv || '미정')));
   var out = [];
   out.push('<li class="rcard' + (stShow === '배차완료' || stShow === '예약완료' ? ' done' : '') + '">');
   var nmTg = nameTags(r.name), nmB = tagBadges(nmTg);     /* 이름 옆 수급자·재가 */
@@ -12377,9 +12465,14 @@ function resCard(r, plan, todayIso, nowMin) {
      은광 예정 차량이 연차면 "예정 차량 연차"로 같은 경고 색을 쓴다 */
   var lvTxt = drvLeaveText(r.date);
   if (lvTxt) {
-    var lvHard = (r.kind === '장거리') || (!!pv && indexOf(drvLeaveNos(r.date), String(pv)) >= 0);
-    out.push('<div class="rleave' + (lvHard ? ' hard' : '') + '">⚠️ ' + esc(lvTxt) +
-      (r.kind === '장거리' ? ' — 장거리 불가' : (lvHard ? ' — 예정 차량 연차' : '')) + '</div>');
+    var lvNos = drvLeaveNos(r.date);
+    var fixVeh = hasVeh ? rv : (pvAct ? pv : '');         /* 이 예약의 차량이 이미 정해졌는가(배차완료·실제 배차 확정) */
+    var onLv = !!fixVeh && indexOf(lvNos, fixVeh) >= 0;
+    var planLv = !fixVeh && !!pv && indexOf(lvNos, pv) >= 0;
+    var lvHard = onLv || planLv || (r.kind === '장거리' && !fixVeh);
+    var lvTail = onLv ? (r.kind === '장거리' ? ' — 배차 차량 연차' : ' — 예정 차량 연차')
+      : (planLv ? ' — 예정 차량 연차' : ((r.kind === '장거리' && !fixVeh) ? ' — 장거리 불가' : ''));
+    out.push('<div class="rleave' + (lvHard ? ' hard' : '') + '">⚠️ ' + esc(lvTxt) + lvTail + '</div>');
   }
   /* 액션 1줄 — 버튼 셋 + (필요할 때만) 상태·차량 */
   out.push('<div class="ract">' +
