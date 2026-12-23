@@ -486,6 +486,6 @@ check("MorningAlarmRuleTest.kt — v2.1.18 요일별 알람 케이스(customAlar
 check("웹 버전 — sw v112 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v112"
       and "var CACHE = 'hn-puls-shell-v112';" in SW_JS and BUILD_JSON.get("sw") == "hn-puls-shell-v112"
       and BUILD_JSON.get("build") == w.val("HN_BUILD"), BUILD_JSON)
-check("build.json apk = v2.1.18 (공개 배포본 · v2.1.19 는 스테이징 빌드 대기)", BUILD_JSON.get("apk") == "v2.1.18", BUILD_JSON)
+check("build.json apk = v2.1.19 (공개 배포본)", BUILD_JSON.get("apk") == "v2.1.19", BUILD_JSON)
 
 sys.exit(W.report())
