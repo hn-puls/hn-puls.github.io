@@ -26,6 +26,7 @@ chris 님 지시(2026-12-23 20:31): `"8시배차9시배차 배차 없는날 상�
 - 기존 Python 35파일 모두 통과(실패 0) · 버전 기대값 4파일 v110→v111.
 - Android `MorningAlarmRuleTest` 신규 `customAlarmsIgnoreDispatchAndSkipOnlyHolidayAndParkLeave` 포함 **83/83**(standard·admin 두 갈래).
 - `HN_BUILD` 2026-12-23 20:35 · `HN_SW`/`sw.js CACHE`/`build.json sw` **hn-puls-shell-v111**.
+- 커밋 `33de8a2` → `hn-puls/hn-puls.github.io` main 푸시 · GitHub Pages 라이브 확인(sw.js v111 · build.json build 2026-12-23 20:35 · index.html HN_SW v111 · 「달력 연동: 박대리 연차 · 공휴일 자동 제외」 반영 · 로컬=라이브 SHA-256 일치).
 
 ---
 
