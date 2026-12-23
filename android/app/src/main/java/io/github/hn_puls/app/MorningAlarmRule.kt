@@ -71,7 +71,7 @@ object MorningAlarmRule {
         val minutes: Int,      // 꺼짐이면 0 · 380(06:20) · 440(07:20) 등 설정값
         val time: String,      // "06:20" · "07:20" (꺼짐이면 "")
         val reason: String,    // 미리보기 사유 — "08:10 배차" · "08:00 예약" · "배차 없음" · "주말" …
-        val code: String,      // dispatch8 · dispatch9 · none · weekend · holiday · leave
+        val code: String,      // off (v112 배차 연동 알람 없음) · 옛 값 weekend · holiday · leave 등 호환
         val src: String = "",       // dispatch · reserve · none · calendar
         val srcLabel: String = ""   // 배차 · 예약사항 · 배차 없음 · 주말 · 공휴일 · 달력 연차
     ) {
@@ -238,42 +238,17 @@ object MorningAlarmRule {
     }
 
     /**
-     * 그 날 하루의 알람 계획.
-     * @param holidayName 그 날 공휴일 이름(없으면 ""/null)
-     * @param leave 그 날 3329/박대리 연차인가
-     * @param earliest3329 그 날 일일 배차 탭의 3329 가장 이른 출발 시각(분) — 배차가 없으면 null 이나 -1
-     * @param cfg 알람 탭 설정(기본값은 위 상수)
-     * @param earliestReserve 그 날 예약현황의 3329/미정 가장 이른 예약 시각(분) — 없으면 null 이나 -1
+     * 그 날 하루의 알람 계획 — v2.1.19 (v112) 부터 **배차 연동 알람 없음**.
+     *  · chris: "8시배차9시배차 이런거 없애라고 / 달력연동만 있으면되" — 08시대(06:20)·09시대(07:20)·배차 없음(07:20)
+     *    규칙을 없앴다. 언제나 꺼짐(code "off")을 돌려줘 어떤 경로로도 배차 연동 알람이 잡히지 않는다.
+     *  · 알람은 요일별·시간별 알람(customOccurrence · scheduleCustom) + 달력 연동(박대리 연차 · 공휴일 제외)만 울린다.
+     *  · 인자·Config 필드는 옛 호출·저장값 호환을 위해 그대로 둔다.
      */
     fun evaluate(
         date: LocalDate, holidayName: String?, leave: Boolean, earliest3329: Int?,
         cfg: Config = Config(), earliestReserve: Int? = null
     ): Plan {
-        val c = cfg.sanitized()
-        val dow = date.dayOfWeek.value                 // 1=월 … 6=토, 7=일
-        if (c.calOn) {
-            if (dow == 6 || dow == 7) return Plan(date, false, 0, "", "주말", "weekend", "calendar", "주말")
-            val hol = (holidayName ?: "").trim()
-            if (hol.isNotEmpty()) return Plan(date, false, 0, "", hol, "holiday", "calendar", "공휴일")
-            if (leave) return Plan(date, false, 0, "", "박대리 연차", "leave", "calendar", "달력 연차")
-        }
-        val d = earliest3329?.takeIf { it >= 0 } ?: -1
-        val r = earliestReserve?.takeIf { it >= 0 } ?: -1
-        val e = when {
-            d >= 0 && r >= 0 -> minOf(d, r)
-            d >= 0 -> d
-            else -> r
-        }
-        val fromReserve = r >= 0 && (d < 0 || r < d)
-        val src = if (fromReserve) "reserve" else "dispatch"
-        val srcLabel = if (fromReserve) "예약사항" else "배차"
-        if (e < 0) return Plan(date, true, c.noneMin, hhmm(c.noneMin), "배차 없음", "none", "none", "배차 없음")
-        val word = if (fromReserve) " 예약" else " 배차"
-        /* v2.1.17 기본 규칙 — 08시대(08:59 이하) 배차·예약 → 06:20 · 09시대 이후 → 07:20 (화·목·금 화요일 특례는 08시대 규칙에 포함) */
-        if (e <= 8 * 60 + 59) {
-            return Plan(date, true, c.earlyMin, hhmm(c.earlyMin), hhmm(e) + word, "dispatch8", src, srcLabel)
-        }
-        return Plan(date, true, c.lateMin, hhmm(c.lateMin), hhmm(e) + word, "dispatch9", src, srcLabel)
+        return Plan(date, false, 0, "", "배차 연동 알람 없음", "off", "none", "")
     }
 
     /** 지금 이후 처음 켜지는 알람 — days 일 안에 없으면 null */

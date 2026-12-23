@@ -218,8 +218,9 @@ object MorningAlarmManager {
     }
 
     /**
-     * 웹(알람 탭·설정 화면)이 넘겨 준 다음 알람을 그대로 예약한다.
-     * date 가 비었거나 이미 지났으면 캐시된 자료로 다시 계산한다(reschedule).
+     * 웹(알람 탭·설정 화면)이 넘겨 준 다음 알람 동기화.
+     *  v2.1.19 (v112) — 배차 연동 알람 없음. on 은 '기상 알람 켜짐/꺼짐'으로만 쓰고 date·time·reason 은 쓰지 않는다.
+     *  on 이 꺼짐이거나 대리 직책이 아니면 전부 취소, 켜짐이면 옛 배차 연동(정규·반복 슬롯)을 취소하고 요일별 알람만 다시 잡는다.
      */
     fun applyWebPlan(ctx: Context, on: Boolean, date: String, time: String, reason: String) {
         try {
@@ -227,25 +228,15 @@ object MorningAlarmManager {
             val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
             if (!on || !MorningAlarmRule.isDaeri(role)) { cancel(ctx); return }
             val now = ZonedDateTime.now(KST)
-            val d: LocalDate? = try {
-                val s = date.trim()
-                if (s.isEmpty()) null else LocalDate.parse(s)
-            } catch (e: Exception) { null }
-            val m = MorningAlarmRule.parseHm(time)
-            if (d != null && m != null && m > 0) {
-                val at = d.atTime(m / 60, m % 60).atZone(KST)
-                if (at.isAfter(now) || hasActiveSlotsToday(ctx, now)) {
-                    armPlan(ctx, d, m, reason.trim(), now)
-                    return
-                }
-            }
-            reschedule(ctx, now)
+            cancelAuto(ctx)
+            scheduleCustom(ctx, now)
         } catch (e: Exception) {}
     }
 
     /**
-     * 캐시된 공휴일 · 연차 · 3329 첫 배차(일일 배차 탭 + 예약현황)로 지금 이후 처음 올 알람을 계산해 예약한다.
-     * 대리 직책이 아니거나 꺼져 있으면 예약을 취소하고 null.
+     * 지금 이후 처음 올 알람을 다시 잡는다 — v2.1.19 (v112) 부터 요일별 알람만 예약한다.
+     *  · 대리 직책이 아니거나 꺼져 있으면 예약을 취소하고 null.
+     *  · 배차 연동 알람(evaluate·nextAlarm)은 더 이상 쓰지 않는다(옛 슬롯은 cancelAuto 로 취소).
      */
     fun reschedule(ctx: Context, now: ZonedDateTime = ZonedDateTime.now(KST)): MorningAlarmRule.Plan? {
         try {
@@ -254,39 +245,19 @@ object MorningAlarmManager {
             if (!MorningAlarmRule.isDaeri(role) || !p.getBoolean(Prefs.KEY_MORNING_ON, true)) {
                 cancel(ctx); return null
             }
-            val cfg = Prefs.morningConfig(p)
-            val plan = MorningAlarmRule.nextAlarm(
-                now,
-                Prefs.holidays(p),
-                Prefs.morningLeave(p),
-                Prefs.morningEarliest(p),
-                45,
-                cfg
-            )
-            if (plan == null) {
-                /* 오늘 반복 알람이 한창 울리는 중이면 남은 슬롯을 지우지 않는다 */
-                if (!hasActiveSlotsToday(ctx, now)) cancelAuto(ctx)
-                scheduleCustom(ctx, now)
-                return null
-            }
-            armPlan(ctx, plan.date, plan.minutes, plan.reason, now)
+            cancelAuto(ctx)
             scheduleCustom(ctx, now)
-            return plan
+            return null
         } catch (e: Exception) { return null }
     }
 
-    /** 계산된 계획 하나를 바로 예약한다(서비스가 새로 계산했을 때) */
+    /** 계산된 계획 하나 — v2.1.19 (v112) 부터 배차 연동 알람은 예약하지 않는다(옛 슬롯만 취소) */
     fun schedule(ctx: Context, plan: MorningAlarmRule.Plan) {
-        if (!plan.on) return
-        val now = ZonedDateTime.now(KST)
-        armPlan(ctx, plan.date, plan.minutes, plan.reason, now)
+        try { cancelAuto(ctx) } catch (e: Exception) {}
     }
 
     fun schedule(ctx: Context, at: ZonedDateTime) {
-        try {
-            val now = ZonedDateTime.now(KST)
-            armPlan(ctx, at.toLocalDate(), at.hour * 60 + at.minute, "", now)
-        } catch (e: Exception) {}
+        try { cancelAuto(ctx) } catch (e: Exception) {}
     }
 
     /**
@@ -328,20 +299,13 @@ object MorningAlarmManager {
 
     /**
      * v2.1.17 — 알람 슬롯 하나가 울린 직후 Receiver 가 부른다.
-     *  같은 날 남은 슬롯이 있으면 그대로 두고, 마지막 슬롯까지 울렸으면 다음 날 알람을 새로 잡는다.
+     *  v2.1.19 (v112) — 배차 연동 알람은 없앴다. 옛 정규 슬롯이 남아 울려도 무시하기 위해 옛 슬롯만 취소하고
+     *  요일별 알람을 다시 잡는다(요일별 알람은 EXTRA_CUSTOM 이 있어 afterFireCustom 으로 간다).
      */
     fun afterFire(ctx: Context, offsetMin: Int, now: ZonedDateTime = ZonedDateTime.now(KST)) {
         try {
-            val p = Prefs.get(ctx)
-            val role = p.getString(Prefs.KEY_ROLE, "").orEmpty()
-            if (!MorningAlarmRule.isDaeri(role) || !p.getBoolean(Prefs.KEY_MORNING_ON, true)) return
-            if (hasFutureSlotAfter(ctx, offsetMin, now)) return
-            /* 오늘 반복 알람은 끝났다 — 활성 슬롯 표시를 지우고 다음 알람을 다시 잡는다 */
-            p.edit()
-                .remove(Prefs.KEY_MORNING_ADATE).remove(Prefs.KEY_MORNING_AMIN)
-                .remove(Prefs.KEY_MORNING_SLOTN)
-                .apply()
-            reschedule(ctx, now)
+            cancelAuto(ctx)
+            scheduleCustom(ctx, now)
         } catch (e: Exception) {}
     }
 
@@ -409,8 +373,6 @@ object MorningAlarmManager {
         return try {
             val p = Prefs.get(ctx)
             val today = now.toLocalDate().toString()
-            val ad = p.getString(Prefs.KEY_MORNING_ADATE, "").orEmpty()
-            val pd = p.getString(Prefs.KEY_MORNING_PDATE, "").orEmpty()
             var customToday = false
             try {
                 val cfg = Prefs.morningConfig(p)
@@ -423,11 +385,11 @@ object MorningAlarmManager {
                     if (d != null && d.toString() == today) { customToday = true; break }
                 }
             } catch (e0: Exception) {}
-            if (ad != today && pd != today && !customToday) return false
+            if (!customToday) return false
             cancelAuto(ctx)
             p.edit().putString(Prefs.KEY_MORNING_CSKIP, today).apply()
             cancelAllCustomSlots(ctx)
-            reschedule(ctx, now.toLocalDate().plusDays(1).atStartOfDay(KST))
+            scheduleCustom(ctx, now.toLocalDate().plusDays(1).atStartOfDay(KST))
             true
         } catch (e: Exception) { false }
     }

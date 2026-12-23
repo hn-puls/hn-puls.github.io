@@ -103,9 +103,9 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         } catch (e: Exception) {}
     }
 
-    /** ⏰ 3329 박대리 기상 알람 설정·계산한 다음 알람 동기화 (v2.1.15) — 웹 ds.morning.on.v1 과 같은 값.
-     *  on: '1'/'0' · nextDate: 'YYYY-MM-DD' · nextTime: '06:20'/'07:20' · reason: 사유 문구.
-     *  대리 직책이 아니거나 꺼져 있으면 예약을 즉시 취소한다. */
+    /** ⏰ 3329 박대리 기상 알람 설정 동기화 (v2.1.15 → v2.1.19) — 웹 ds.morning.on.v1 과 같은 값.
+     *  on: '1'/'0' — 기상 알람 켜짐/꺼짐. v2.1.19 (v112) 부터 nextDate·nextTime·reason 은 쓰지 않는다(배차 연동 알람 없음).
+     *  대리 직책이 아니거나 꺼져 있으면 예약을 즉시 취소하고, 켜짐이면 옛 배차 연동 슬롯만 취소하고 요일별 알람만 다시 잡는다. */
     @JavascriptInterface
     fun syncMorningAlarm(on: String?, nextDate: String?, nextTime: String?, reason: String?) {
         try {

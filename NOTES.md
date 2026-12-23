@@ -1,3 +1,34 @@
+## v112 (2026-12-23 21:50) — **대리 알람 단순화: 08시대·09시대·배차 없음 배차 연동 알람 삭제 · 요일별 알람 + 달력 연동만** (웹 sw v111→**v112** · 화면 2026-12-23 21:50 · Android v2.1.19/versionCode 23 소스 반영 · APK v2.1.19 스테이징 빌드 완료 · 공개 APK 교체는 chris 확인 대기 · Apps Script·시트·TV 변경 없음)
+
+chris 님 지시(2026-12-23): `"8시배차9시배차 이런거 없애라고 / 달력연동만 있으면되"`
+
+### 바뀐 점 (`index.html` · sw v112)
+- **대리 알람 탭(`#pAlarm`)**: 「배차 연동 알람」 카드(08시대·09시대·배차 없음 시각 입력 + 반복 간격·총 시간·전체해제 위치·알람음 설정)와 「배차 연동 앞으로 10일」 미리보기 카드를 **삭제**.
+  - 남긴 것: 히어로(다음 알람 한 줄 `#al_next` + 켜짐/꺼짐 스위치 + 반복 안내) · **요일별 알람(최대 12개·요일 토글·시각·개별 ON/OFF·삭제·＋추가)** 카드 · 그 카드 안의 **달력 연동 토글(`#al_cal` · 「박대리 연차 · 공휴일 자동 제외」 `#al_calnote`)** · 시험 알람/오늘 전체해제 카드.
+- `morningRuleFor` — 늘 꺼짐(`on:false`, `code:'off'`, `reason:'배차 연동 알람 없음'`)을 돌려준다. `morningPlanFor`·`morningNextAlarm`(null)·`morningPreview`·`morningPreviewDays` 도 배차 연동 알람을 내지 않는다.
+- `morningNextLine_(on)` — 다음 울림은 **요일별 알람에서만** 계산한다(`12/23(수) 06:30 · 요일별 알람` / 없으면 `요일별 알람 없음` / 꺼짐이면 `알람 꺼짐 · 켜면 …`). 설정 줄(`set_morning_st`)·⏰ 알람 시트(`ms_st`)·알람 탭 히어로가 같은 한 줄을 쓴다.
+- `hnNativeMorningSync` — `syncMorningAlarm(on, 다음 요일별 알람 날짜, 시각, '요일별 알람')` 로 보낸다. `syncCustomAlarms`·`syncAlarmSkipDays`·`syncMorningSound`·`syncMorningConfig` 는 그대로.
+- 설정 줄·알람 시트 안내 문구 갱신(요일·시간별 알람 · 달력 연동: 박대리 연차 · 공휴일 제외).
+
+### Android (`v2.1.19` · versionCode 23 · 소스 반영 · 스테이징 빌드 완료)
+- `MorningAlarmRule.kt`: `evaluate` 는 늘 꺼짐(`Plan(date,false,0,"","배차 연동 알람 없음","off","none","")`) — 08시대(06:20)·09시대(07:20)·배차 없음(07:20) 규칙 제거. `nextAlarm` 은 사실상 null. `customOccurrence`·`customSkipDays`(박대리 연차·공휴일만)는 그대로.
+- `MorningAlarmManager.kt`: `applyWebPlan` 은 on/직책만 보고 옛 슬롯 `cancelAuto` 후 `scheduleCustom` 만(날짜·시각 무시). `reschedule` 도 `cancelAuto`＋`scheduleCustom` 만. `schedule(plan·at)` 은 `cancelAuto` 만. `afterFire` 는 옛 정규 슬롯이 울려도 `cancelAuto`＋`scheduleCustom`. `cancelTodayMorningAlarms` 는 요일별 알람만 계산.
+- `MorningAlarmReceiver.kt`: `EXTRA_CUSTOM` 없는 옛 정규 슬롯(ACTION_FIRE)은 **서비스 시작 전에 return**(울리지 않음) — `cancelAuto`＋`scheduleCustom` 후 종료.
+- `DispatchMonitorService.kt`: `maybeRefreshMorningAlarm` 은 14일치 박대리 연차만 읽어 저장(`leaveForDay`) → `cancelAuto`＋`scheduleCustom`. 배차·예약현황 조회/evaluate 제거.
+- `NativeBridge.kt`: `syncMorningAlarm` 의 날짜·시각은 더 이상 쓰지 않음(주석 갱신). 키스토어·서명 키 기존과 동일.
+- 스테이징 산출물 `work/hn-puls-return-build/apkout2119/`:
+  - `app.apk` (io.github.hn_puls.twa, 23/2.1.19, 2,296,213 B, SHA-256 `e244f80a…b015`)
+  - `admin.apk` (io.github.hn_puls.admin, 23/2.1.19, 2,304,961 B, SHA-256 `86f8b21d…ba2f`)
+  - Gradle `checkApkPair` OK. **저장소 루트 `app.apk`·`admin.apk`(v2.1.18)·`build.json apk`(v2.1.18)·설치 안내 버전은 교체하지 않았다** — chris 님 확인 후 진행.
+
+### 시험·버전
+- `tools/test_morning_alarm.py` v112 구조로 갱신 — **140 통과 / 0 실패**(배차 연동 알람 꺼짐 · 알람 탭 단순화 DOM · 요일별 알람 UI/동기화 · Android 정적 검증 · 버전).
+- `tools/test_alarm_calendar_skip.py` **40/0** · `test_market_sheet` **26/0**(알람 시트 다음 알람 문구) · `tools/test_*.py` 전체 **36파일 실패 0**.
+- Kotlin 단위시험: `standard` **78/78** · `admin` **78/78**(실패 0·오류 0). *(v112 이전 83건 중 배차 연동 규칙 9건을 꺼짐 검증으로 대체)*
+- 버전 기대값 갱신: `test_back_sheet`·`test_v39_web`·`test_web_notif_guide` v111→v112 · `test_notif_gate`·`test_notifier_icon`·`test_morning_alarm`·`test_alarm_calendar_skip` 2.1.18/22→2.1.19/23, `test_install_ver` 8/0(2.1.18 공개 · 2.1.19 한 패치 빌드 대기 허용).
+
+---
+
 ## v2.1.18 APK 공개 배포 (2026-12-23 20:44) — **APK v2.1.18 · versionCode 22 공개 배포(일반용·관리자용) · 설치 안내 페이지·build.json `apk` v2.1.18** (웹 화면 sw v111 · build 2026-12-23 20:35 그대로 · APK v2.1.17→**v2.1.18** · Apps Script·시트·TV 변경 없음)
 
 chris 님 승인: `"v2.1.18 app.apk·admin.apk를 저장소 루트에 공개 배포하고 설치 안내 페이지 버전도 올려 주세요."`

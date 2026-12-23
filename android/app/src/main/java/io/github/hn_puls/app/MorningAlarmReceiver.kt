@@ -28,6 +28,13 @@ class MorningAlarmReceiver : BroadcastReceiver() {
             val customIdx = if (isTest) -1 else (intent?.getIntExtra(MorningAlarmManager.EXTRA_CUSTOM, -1) ?: -1)
             val offsetMin = if (isTest) 0 else (intent?.getIntExtra(MorningAlarmManager.EXTRA_FOLLOW, 0) ?: 0)
             if (!isTest && !p.getBoolean(Prefs.KEY_MORNING_ON, true)) return
+            /* v2.1.19 (v112) — 배차 연동 알람 없음. 옛 정규 슬롯(EXTRA_CUSTOM 없음)이 남아 울려도 무시하고
+               옛 슬롯만 취소한 뒤 요일별 알람을 다시 잡는다(울리지 않는다). */
+            if (!isTest && customIdx < 0) {
+                MorningAlarmManager.cancelAuto(context)
+                MorningAlarmManager.scheduleCustom(context)
+                return
+            }
             /* v2.1.18 — 요일별 알람: 알림·전체화면 문구가 이 알람의 시각·요일을 쓰게 하고, 꺼졌거나 지워졌으면 울리지 않는다 */
             if (customIdx >= 0) {
                 val a = Prefs.morningCustomList(p).getOrNull(customIdx)

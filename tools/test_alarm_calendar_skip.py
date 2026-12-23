@@ -67,9 +67,9 @@ check("① 배차 0건 평일 — 설정한 시각 그대로 울림(12/21 06:30)
       n is not None and n["date"] == "2026-12-21" and n["time"] == "06:30", n)
 check("① 배차·예약 0건 상태 확인", w.val("M.byId") == {} and w.val("M.reserves") == [])
 check("① 건너뛰는 날 아님", w.val("morningCustomSkipOf('2026-12-21')") == "")
-check("① 배차 연동 규칙도 배차 없음 평일은 켜짐(07:20 · 배차 없음)",
-      w.val("morningPlanFor('2026-12-21')")["on"] is True
-      and w.val("morningPlanFor('2026-12-21')")["code"] == "none")
+check("① 배차 연동 알람은 없앴다 — 배차가 있어도 없어도 꺼짐(off · 배차 연동 알람 없음)",
+      w.val("morningPlanFor('2026-12-21')")["on"] is False
+      and w.val("morningPlanFor('2026-12-21')")["code"] == "off")
 
 # ── ② 박대리 연차 = 안 울림 ──────────────────────────────────────────────────
 setday("2026-12-22", 300)                      # 화요일 05:00 · 12/22 = 박대리 연차
@@ -175,18 +175,19 @@ w.set(BASE)
 setday("2026-12-21", 300)
 w.set("M.loaded = true; renderAlarm();")
 al = w.html("byId('pAlarm').innerHTML")
-check("⑨ 알람 탭 — 「달력 연동: 박대리 연차 · 공휴일 자동 제외」 한 줄",
-      'id="al_calnote"' in al and '달력 연동: 박대리 연차 · 공휴일 자동 제외' in al)
-check("⑨ CSS — .alc-calnote 스타일", ".alc-calnote{" in SRC_HTML)
-check("⑨ 달력 연동 설정 줄 문구 — 주말 · 박대리 연차 · 공휴일 제외",
-      '주말 · 박대리 연차 · 공휴일 제외' in al)
+check("⑨ 알람 탭 — 「달력 연동」 토글(al_cal) · 「박대리 연차 · 공휴일 자동 제외」(#al_calnote)",
+      'id="al_cal"' in al and 'data-act="morningcal"' in al and 'id="al_calnote"' in al
+      and '박대리 연차 · 공휴일 자동 제외' in al and '달력 연동' in al)
+check("⑨ CSS — .alrow (달력 연동 토글 줄) · .alcard 스타일", ".alrow{" in SRC_HTML and ".alcard{" in SRC_HTML)
+check("⑨ 알람 탭 — 배차 연동 알람 카드·10일 미리보기 없음",
+      '배차 연동 알람' not in al and 'id="al_t8"' not in al and 'id="al_t9"' not in al and 'id="al_tnone"' not in al)
 check("⑨ 요일별 알람 카드 안내 문구 — 소스에도 있음",
-      '달력 연동: 박대리 연차 · 공휴일 자동 제외' in SRC_HTML)
+      '박대리 연차 · 공휴일 자동 제외' in SRC_HTML and '요일·시간별 알람과 달력 연동은 알람 탭에서 바꿉니다' in SRC_HTML)
 
 # ── ⑩ 버전 ──────────────────────────────────────────────────────────────────
-check("⑩ 웹 버전 — sw v111 · HN_SW · build.json 일치",
-      w.val("HN_SW") == "hn-puls-shell-v111" and "var CACHE = 'hn-puls-shell-v111';" in SW_JS
-      and BUILD_JSON.get("sw") == "hn-puls-shell-v111" and BUILD_JSON.get("build") == w.val("HN_BUILD"),
+check("⑩ 웹 버전 — sw v112 · HN_SW · build.json 일치",
+      w.val("HN_SW") == "hn-puls-shell-v112" and "var CACHE = 'hn-puls-shell-v112';" in SW_JS
+      and BUILD_JSON.get("sw") == "hn-puls-shell-v112" and BUILD_JSON.get("build") == w.val("HN_BUILD"),
       BUILD_JSON)
 
 # ── ⑪ Android 정적 확인 (v2.1.18 · versionCode 22) ─────────────────────────
@@ -216,13 +217,13 @@ check("⑪ NativeBridge.kt — syncAlarmSkipDays(json) · JSONArray · saveMorni
       and "MorningAlarmManager.scheduleCustom(ctx)" in nb)
 check("⑪ Prefs.kt — KEY_MORNING_SKIP · morningAlarmSkipDays · saveMorningAlarmSkipDays",
       "KEY_MORNING_SKIP" in prefs and "fun morningAlarmSkipDays(" in prefs and "fun saveMorningAlarmSkipDays(" in prefs)
-check("⑪ DispatchMonitorService.kt — 14일치 연차를 모두 읽는다(중간 break 없음 · evaluate 호출 유지)",
-      "MorningAlarmRule.evaluate(d, hol, lv.isNotEmpty(), e, cfg, r)" in dm
-      and "if (target == null) {" in dm and "if (pl.on && pl.atTime(now.zone).isAfter(now)) target = pl" in dm
-      and "if (pl.on && pl.atTime(now.zone).isAfter(now)) { target = pl; break }" not in dm)
+check("⑪ DispatchMonitorService.kt — 14일치 연차를 모두 읽고(cancelAuto 후 scheduleCustom · evaluate 없음)",
+      "leaveForDay(p, auth, ver, dev, tabs, d, calCache)" in dm
+      and "MorningAlarmRule.evaluate(" not in dm and "MorningAlarmManager.cancelAuto(this)" in dm
+      and "MorningAlarmManager.scheduleCustom(this, now)" in dm)
 check("⑪ MorningAlarmRuleTest.kt — v111 케이스(customAlarmsIgnoreDispatchAndSkipOnlyHolidayAndParkLeave)",
       "customAlarmsIgnoreDispatchAndSkipOnlyHolidayAndParkLeave" in kt_test
       and "customSkipDays(" in kt_test and "setOf(\"2026-12-22\")" in kt_test)
-check("⑪ build.gradle.kts — versionName 2.1.18 · versionCode 22", 'versionName = "2.1.18"' in gradle and "versionCode = 22" in gradle)
+check("⑪ build.gradle.kts — versionName 2.1.19 · versionCode 23", 'versionName = "2.1.19"' in gradle and "versionCode = 23" in gradle)
 
 sys.exit(W.report())

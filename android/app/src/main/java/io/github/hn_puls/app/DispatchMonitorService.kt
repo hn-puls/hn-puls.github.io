@@ -507,13 +507,11 @@ class DispatchMonitorService : Service() {
     }
 
     /**
-     * ⏰ 3329 박대리 기상 알람 재예약 (v2.1.15 → v2.1.17 알람 탭 설정·예약현황 연동)
+     * ⏰ 3329 박대리 기상 알람 재예약 (v2.1.15 → v2.1.19 v112 요일별 알람 + 달력 연동만)
      *  · 대상은 `대리` 직책이고 알람이 켜진 기기뿐이다.
-     *  · 오늘부터 14일 안에서 처음 켜지는 날을 찾는다 — 주말·공휴일은 건너뛰고,
-     *    그 달 달력 탭으로 박대리 연차를, 그 날짜 탭으로 3329 첫 배차 시각을,
-     *    예약현황(?action=reserve)으로 3329/미정 예약 시각을 읽어
-     *    웹·MorningAlarmRule 과 같은 규칙(08시대 → 06:20 · 09시대 이후 → 07:20 · 배차 없음 → 07:20)으로 정한다.
-     *  · 사용자가 알람 탭에서 바꾼 설정(Prefs.morningConfig)을 그대로 쓴다.
+     *  · v2.1.19 (v112) — 배차 연동 알람(08시대 → 06:20 · 09시대 → 07:20 · 배차 없음 → 07:20)을 없앴다.
+     *    오늘부터 14일 안의 박대리 연차만 달력에서 읽어 저장하고(달력 연동용),
+     *    옛 배차 연동 슬롯은 cancelAuto 로 취소한 뒤 요일별 알람만 다시 잡는다(scheduleCustom).
      *  · 15분에 한 번만 계산한다(Prefs.morningDue). 실패해도 15분 뒤 다시 시도한다.
      */
     private fun maybeRefreshMorningAlarm(
@@ -527,40 +525,18 @@ class DispatchMonitorService : Service() {
         val nowMs = now.toInstant().toEpochMilli()
         if (!Prefs.morningDue(p, nowMs)) return
         Prefs.markMorningTry(p, nowMs)
-        val cfg = Prefs.morningConfig(p)
-        val hols = Prefs.holidays(p)
-        val earliest = LinkedHashMap<String, Int>()
         val leave = LinkedHashMap<String, String>()
         val calCache = HashMap<String, Map<Int, List<String>>>()
-        /* 예약현황(예약사항) — 아직 일일 배차 탭이 없거나 예약만 잡힌 날짜도 08/09시대를 판정한다 */
-        val reserves = reserveEarliestMap(auth, ver, dev, now.toLocalDate(), 14)
-        var target: MorningAlarmRule.Plan? = null
         var d = now.toLocalDate()
         for (i in 0 until 14) {
             val iso = d.toString()
-            val hol = hols[iso]
-            /* v111 — 요일별 알람 달력 연동(박대리 연차 · 공휴일)을 위해 주말·공휴일도 포함해 14일치 연차를 읽어 둔다 */
             val lv = leaveForDay(p, auth, ver, dev, tabs, d, calCache)
-            val tab = findDateTab(tabs, d)
-            val e = if (tab != null) earliest3329(auth, ver, dev, tab) else -1
-            val r = reserves[iso] ?: -1
-            val combined = when {
-                e >= 0 && r >= 0 -> minOf(e, r)
-                e >= 0 -> e
-                else -> r
-            }
-            earliest[iso] = combined
             if (lv.isNotEmpty()) leave[iso] = lv
-            if (target == null) {
-                val pl = MorningAlarmRule.evaluate(d, hol, lv.isNotEmpty(), e, cfg, r)
-                if (pl.on && pl.atTime(now.zone).isAfter(now)) target = pl
-            }
             d = d.plusDays(1)
         }
-        Prefs.saveMorningData(p, earliest, leave)
-        if (target != null) MorningAlarmManager.schedule(this, target)
-        else if (!MorningAlarmManager.hasActiveSlotsToday(this, now)) MorningAlarmManager.cancelAuto(this)
-        /* v2.1.18 — 요일별 알람(복수 · 개별 ON/OFF)도 함께 다시 잡는다 */
+        Prefs.saveMorningData(p, emptyMap(), leave)
+        MorningAlarmManager.cancelAuto(this)
+        /* v2.1.18 — 요일별 알람(복수 · 개별 ON/OFF)을 다시 잡는다 */
         MorningAlarmManager.scheduleCustom(this, now)
     }
 

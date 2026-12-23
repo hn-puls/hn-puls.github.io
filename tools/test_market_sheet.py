@@ -53,9 +53,10 @@ w.set("window.__opened = []; openSheet = function (id) { window.__opened.push(id
 w.set("M.byId = {}; M.loaded = true; window.__TODAY = '2026-12-18'; window.__NOWMIN = 1110; morningSync();")
 w.set("onAction('morningsheet');")
 check('⏰ 알람 버튼 → #morningSheet 열림', w.val('window.__opened') == ['morningSheet'], w.val('window.__opened'))
-check('알람 시트 내용 — 다음 알람 예정 · 알람음 · 10초 테스트 버튼',
+check('알람 시트 내용 — 다음 알람(요일별 알람) · 알람음 · 10초 테스트 버튼',
       w.val("byId('ms_st').textContent") not in ('', '—')
-      and '12/21' in w.val("byId('ms_next').textContent")
+      and '요일별 알람' in w.val("byId('ms_st').textContent")
+      and w.val("byId('ms_next').hidden") is True
       and w.val("byId('ms_snd_sel').value") == '0' and
       'id="ms_test"' in SRC and '10초 뒤 테스트' in SRC,
       (w.val("byId('ms_st').textContent"), w.val("byId('ms_next').textContent")))
