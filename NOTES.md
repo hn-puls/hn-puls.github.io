@@ -24,6 +24,12 @@ chris 님 승인: `"v2.1.18 app.apk·admin.apk를 저장소 루트에 공개 배
 - Gradle `checkApkPair` 통과 — 두 APK 패키지·버전 짝 일치.
 - `dpick.net`(`work/dpick`·`work/dpick-cf-prod`)는 손대지 않았다.
 
+### 커밋·라이브 확인
+- 커밋 **`2446256`** → `hn-puls/hn-puls.github.io` `main` 푸시.
+- `https://hn-puls.github.io/build.json` → `apk: "v2.1.18"` · `sw: hn-puls-shell-v111` · `build: 2026-12-23 20:35` (로컬과 바이트 일치 · SHA-256 `69d58cc2…`).
+- `https://hn-puls.github.io/app.apk` HTTP 200 · **2,296,997 B** · SHA-256 `1b624686…69b1` (로컬 일치) / `admin.apk` HTTP 200 · **2,305,845 B** · SHA-256 `4bfc80b0…db52` (로컬 일치).
+- `https://hn-puls.github.io/install/` · `https://hn-puls.github.io/install.html` HTTP 200 · 바이트 일치 · `[data-apk-ver]` 기본값 `v2.1.18` 확인.
+
 ---
 
 ## v111 (2026-12-23 20:35) — **대리 알람 요일별 알람 달력 연동 — 배차 유무와 상관없이 설정한 시간·요일이면 울림 · 달력 연동은 박대리 연차·공휴일에만 적용해 안 울림** (웹 sw v110→**v111** · 화면 2026-12-23 20:35 · Android v2.1.18/versionCode 22 소스 반영 · APK v2.1.18 빌드 대기 · Apps Script·시트 변경 없음)
