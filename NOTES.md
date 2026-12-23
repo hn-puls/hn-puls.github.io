@@ -1,3 +1,35 @@
+## v2.1.19 APK 공개 배포 (2026-12-24 06:39) — **APK v2.1.19 · versionCode 23 공개 배포(일반용·관리자용) · 설치 안내 페이지·build.json `apk` v2.1.19** (웹 화면 sw v112 · build 2026-12-23 21:50 그대로 · APK v2.1.18→**v2.1.19** · Apps Script·시트·TV 변경 없음)
+
+chris 님 승인(2026-12-24 06:36): v2.1.19 APK 2종 공개 배포 및 설치 안내 페이지 갱신.
+
+### 배포한 APK (`work/hn-puls-return-build/apkout2119/` → 저장소 루트)
+| 파일 | 패키지 | versionCode / versionName | 크기 | SHA-256 |
+|---|---|---|---|---|
+| `app.apk` | `io.github.hn_puls.twa` (일반용) | 23 / 2.1.19 | 2,296,213 B | `e244f80ae5de58f76bf30fa01a211dd1d2473e9d58d04faa85476fce6a08b015` |
+| `admin.apk` | `io.github.hn_puls.admin` (관리자용) | 23 / 2.1.19 | 2,304,961 B | `86f8b21da347d25962de0b933473457fc8dc319ffab7f2a9e209fa000888ba2f` |
+- 서명 키 기존과 동일(`CN=Haenam Dispatch, O=hn-puls.github.io, C=KR` · 인증서 SHA-256 `324f20e3…aaac`) — v2.1.18 위에 덮어쓰기 업데이트. `apksigner verify --print-certs` 두 파일 통과.
+- `aapt2 dump badging`: `app.apk` = `io.github.hn_puls.twa` 23/2.1.19 · `admin.apk` = `io.github.hn_puls.admin` 23/2.1.19.
+- v2.1.19 내용(v112): 대리 알람 단순화 — 배차 연동 알람(08시대·09시대·배차 없음) 삭제, 요일별·시간별 알람 + 달력 연동(박대리 연차 · 공휴일 자동 제외)만.
+
+### 저장소 변경
+- `app.apk`·`admin.apk` 교체(v2.1.18 → v2.1.19).
+- `build.json`: `"apk": "v2.1.18"` → **`"v2.1.19"`**, note 머리말 「v2.1.18 APK 배포 완료(app.apk·admin.apk, versionCode 22 · 2026-12-23 20:44)」→「v2.1.19 APK 배포 완료(app.apk·admin.apk, versionCode 23 · 2026-12-24 06:40)」 · v112 괄호 끝 「공개 APK 교체는 chris 확인 대기」→「v2.1.19 APK 공개 배포 완료」. `build`(2026-12-23 21:50)·`sw`(hn-puls-shell-v112)는 그대로 — 화면은 바뀌지 않았다.
+- `install/index.html`·`install.html`: `[data-apk-ver]` 기본값 2곳 + 주석 1곳 `v2.1.18` → **`v2.1.19`** (두 파일 바이트 동일 복사).
+- 시험 갱신: `tools/test_web_notif_guide.py` · `tools/test_morning_alarm.py` 의 `build.json apk` 기대값을 **v2.1.19** 로.
+
+### 시험·검증
+- `python3 tools/test_install_ver.py` → **8 통과 / 0 실패**.
+- `tools/test_*.py` 전체 **36파일 실패 0** — `test_morning_alarm` 140 · `test_web_notif_guide` 120 · `test_notif_gate` 83 · `test_v39_web` 77 · `test_alarm_calendar_skip` 40 · `test_back_sheet` 40 등.
+- `dpick.net`(`work/dpick`·`work/dpick-cf-prod`)는 손대지 않았다.
+
+### 커밋·라이브 확인
+- 커밋 **`9736916`** → `hn-puls/hn-puls.github.io` `main` 푸시.
+- `https://hn-puls.github.io/build.json` HTTP 200 · 4,013 B · SHA-256 `730f9208…4108` · `apk: "v2.1.19"` · `sw: hn-puls-shell-v112` · `build: 2026-12-23 21:50` (로컬과 바이트 일치).
+- `https://hn-puls.github.io/app.apk` HTTP 200 · **2,296,213 B** · SHA-256 `e244f80a…b015` (로컬·스테이징 일치) / `admin.apk` HTTP 200 · **2,304,961 B** · SHA-256 `86f8b21d…ba2f` (로컬·스테이징 일치).
+- `https://hn-puls.github.io/install/` · `https://hn-puls.github.io/install.html` HTTP 200 · 29,473 B · SHA-256 `8734e88b…e5c7` (로컬과 바이트 일치) · `[data-apk-ver]` 기본값 `v2.1.19` 확인.
+
+---
+
 ## v112 (2026-12-23 21:50) — **대리 알람 단순화: 08시대·09시대·배차 없음 배차 연동 알람 삭제 · 요일별 알람 + 달력 연동만** (웹 sw v111→**v112** · 화면 2026-12-23 21:50 · Android v2.1.19/versionCode 23 소스 반영 · APK v2.1.19 스테이징 빌드 완료 · 공개 APK 교체는 chris 확인 대기 · Apps Script·시트·TV 변경 없음)
 
 chris 님 지시(2026-12-23): `"8시배차9시배차 이런거 없애라고 / 달력연동만 있으면되"`
