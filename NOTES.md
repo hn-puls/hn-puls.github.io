@@ -27,6 +27,11 @@ chris 님 지시(2026-12-23): `"8시배차9시배차 이런거 없애라고 / �
 - Kotlin 단위시험: `standard` **78/78** · `admin` **78/78**(실패 0·오류 0). *(v112 이전 83건 중 배차 연동 규칙 9건을 꺼짐 검증으로 대체)*
 - 버전 기대값 갱신: `test_back_sheet`·`test_v39_web`·`test_web_notif_guide` v111→v112 · `test_notif_gate`·`test_notifier_icon`·`test_morning_alarm`·`test_alarm_calendar_skip` 2.1.18/22→2.1.19/23, `test_install_ver` 8/0(2.1.18 공개 · 2.1.19 한 패치 빌드 대기 허용).
 
+### 커밋·라이브 확인
+- 커밋 **`e29d379`** → `hn-puls/hn-puls.github.io` `main` 푸시.
+- `https://hn-puls.github.io/build.json` → `sw: hn-puls-shell-v112` · `build: 2026-12-23 21:50` · `apk: v2.1.18` (로컬과 바이트 일치).
+- `https://hn-puls.github.io/index.html` → `HN_SW = 'hn-puls-shell-v112'` · `HN_BUILD = '2026-12-23 21:50'` (로컬과 바이트 일치) · `sw.js` → `CACHE = 'hn-puls-shell-v112'` (로컬과 바이트 일치).
+
 ---
 
 ## v2.1.18 APK 공개 배포 (2026-12-23 20:44) — **APK v2.1.18 · versionCode 22 공개 배포(일반용·관리자용) · 설치 안내 페이지·build.json `apk` v2.1.18** (웹 화면 sw v111 · build 2026-12-23 20:35 그대로 · APK v2.1.17→**v2.1.18** · Apps Script·시트·TV 변경 없음)
