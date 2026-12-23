@@ -1,3 +1,31 @@
+## v2.1.18 APK 공개 배포 (2026-12-23 20:44) — **APK v2.1.18 · versionCode 22 공개 배포(일반용·관리자용) · 설치 안내 페이지·build.json `apk` v2.1.18** (웹 화면 sw v111 · build 2026-12-23 20:35 그대로 · APK v2.1.17→**v2.1.18** · Apps Script·시트·TV 변경 없음)
+
+chris 님 승인: `"v2.1.18 app.apk·admin.apk를 저장소 루트에 공개 배포하고 설치 안내 페이지 버전도 올려 주세요."`
+
+### 배포한 APK (`work/hn-puls-return-build/apkout2118/` → 저장소 루트)
+| 파일 | 패키지 | versionCode / versionName | 크기 | SHA-256 |
+|---|---|---|---|---|
+| `app.apk` | `io.github.hn_puls.twa` (일반용) | 22 / 2.1.18 | 2,296,997 B | `1b624686c5d776b1b605c28fc78ce78dc7320b51ce8373eacc0c161227ac69b1` |
+| `admin.apk` | `io.github.hn_puls.admin` (관리자용) | 22 / 2.1.18 | 2,305,845 B | `4bfc80b09d288b6e164fe57fdc1d19036e00d306b400a22a5f608c944340db52` |
+- 서명 키 기존과 동일(`CN=Haenam Dispatch, O=hn-puls.github.io, C=KR` · 인증서 SHA-256 `324f20e3…aaac`) — v2.1.17 위에 덮어쓰기 업데이트. `apksigner verify --print-certs` 4파일 모두 통과.
+- `aapt2 dump badging` 확인 · Gradle `checkApkPair` → `OK  app.apk=io.github.hn_puls.twa 22/2.1.18   admin.apk=io.github.hn_puls.admin 22/2.1.18`.
+- `classes.dex` 에 v2.1.18 네이티브 코드(`syncCustomAlarms` · `syncAlarmSkipDays`) 포함 확인(구 v2.1.17 APK 에는 없음).
+- v2.1.17 이후 들어간 것: 요일별·시간별 복수 알람(v108 · `v2.1.18` 코드) · 요일별 알람 달력 연동 — 박대리 연차·공휴일에만 안 울림(v111 · `syncAlarmSkipDays`).
+
+### 저장소 변경
+- `app.apk`·`admin.apk` 교체(v2.1.17 → v2.1.18).
+- `build.json`: `"apk": "v2.1.17"` → **`"v2.1.18"`**, note 머리말 「v2.1.17 APK 배포 완료 … v2.1.18 소스 준비·빌드 대기」→「v2.1.18 APK 배포 완료(app.apk·admin.apk, versionCode 22 · 2026-12-23 20:44)」. `build`·`sw`(v111)는 그대로 — 화면은 바뀌지 않았다.
+- `install/index.html`·`install.html`: `[data-apk-ver]` 기본값 2곳 + 주석 1곳 `v2.1.17` → **`v2.1.18`** (두 파일 바이트 동일 복사).
+- 시험 갱신: `tools/test_web_notif_guide.py` · `tools/test_morning_alarm.py` 의 `build.json apk` 기대값을 **v2.1.18** 로.
+
+### 시험·검증
+- `python3 tools/test_install_ver.py` → **8 통과 / 0 실패**(`install/index.html = install.html` 바이트 동일 · `[data-apk-ver]` = build.json apk = build.gradle versionName v2.1.18).
+- `tools/test_*.py` 전체 **36파일 실패 0** — `test_alarm_calendar_skip` 40 · `test_morning_alarm` 164 · `test_web_notif_guide` 120 · `test_notif_gate` 83 · `test_v39_web` 77 · `test_back_sheet` 40 등.
+- Gradle `checkApkPair` 통과 — 두 APK 패키지·버전 짝 일치.
+- `dpick.net`(`work/dpick`·`work/dpick-cf-prod`)는 손대지 않았다.
+
+---
+
 ## v111 (2026-12-23 20:35) — **대리 알람 요일별 알람 달력 연동 — 배차 유무와 상관없이 설정한 시간·요일이면 울림 · 달력 연동은 박대리 연차·공휴일에만 적용해 안 울림** (웹 sw v110→**v111** · 화면 2026-12-23 20:35 · Android v2.1.18/versionCode 22 소스 반영 · APK v2.1.18 빌드 대기 · Apps Script·시트 변경 없음)
 
 chris 님 지시(2026-12-23 20:31): `"8시배차9시배차 배차 없는날 상관없이 시간설정하고 요일설정하고 달력연동해서 박대리연차, 공휴일,에만 적용해서 안울리게하기"`

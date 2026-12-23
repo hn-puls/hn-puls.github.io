@@ -181,8 +181,8 @@ def static_checks():
     check('웹 sw v111 — HN_SW · sw.js CACHE · build.json sw',
           w.val('HN_SW') == 'hn-puls-shell-v111' and "var CACHE = 'hn-puls-shell-v111';" in SW_JS
           and BUILD_JSON.get('sw') == 'hn-puls-shell-v111')
-    check('build.json build = HN_BUILD · apk v2.1.17 유지',
-          BUILD_JSON.get('build') == w.val('HN_BUILD') and BUILD_JSON.get('apk') == 'v2.1.17')
+    check('build.json build = HN_BUILD · apk v2.1.18 배포',
+          BUILD_JSON.get('build') == w.val('HN_BUILD') and BUILD_JSON.get('apk') == 'v2.1.18')
     check('v107 — PC 웹 달력 한 화면 배치(달력 좌 + 상세 우 2단 · 768px 이상 · calPcFit) · 자동 재표시 억제 저장(ds.wnoti.sup.v1)',
           'body.tabcal .hd, body.tabcal .tabbar, body.tabcal main{max-width:90rem}' in SRC
           and 'grid-template-columns:minmax(0,1fr) 22rem' in SRC
