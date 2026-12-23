@@ -51,6 +51,7 @@ object Prefs {
     const val KEY_MORNING_ON = "morning_on"            // Boolean — 없으면 켜짐
     const val KEY_MORNING_EARLIEST = "morning_earliest" // "2026-12-21=440;2026-12-22=-1" (3329 첫 배차 분)
     const val KEY_MORNING_LEAVE = "morning_leave"      // "2026-12-22=박대리 연차;…"
+    const val KEY_MORNING_SKIP = "morning_alarm_skip"  // v111 — 웹이 넘긴 안 울리는 날(공휴일 · 박대리 연차) "2026-12-25;2027-01-01;…"
     const val KEY_MORNING_AT = "morning_at"            // 마지막으로 배차·연차를 계산한 시각(ms)
     const val KEY_MORNING_PDATE = "morning_pdate"      // 예약된 다음 알람 날짜(YYYY-MM-DD)
     const val KEY_MORNING_PMIN = "morning_pmin"        // 예약된 다음 알람 시각(분) — 380=06:20 · 440=07:20
@@ -192,6 +193,26 @@ object Prefs {
     /** v2.1.18 — 웹 알람 탭의 요일별 알람 목록을 Prefs 에 담는다 */
     fun saveMorningCustomList(p: SharedPreferences, list: List<MorningAlarmRule.CustomAlarm>) {
         p.edit().putString(KEY_MORNING_LIST, MorningAlarmRule.encodeCustomList(list)).apply()
+    }
+
+    /** v111 — 웹이 넘긴 요일별 알람 '안 울리는 날'(공휴일 · 박대리 연차) 날짜 집합 */
+    fun morningAlarmSkipDays(p: SharedPreferences): Set<String> {
+        val out = LinkedHashSet<String>()
+        val t = p.getString(KEY_MORNING_SKIP, null).orEmpty().trim()
+        if (t.isEmpty()) return out
+        for (part in t.split(';')) {
+            val d = part.trim()
+            if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(d)) out.add(d)
+        }
+        return out
+    }
+
+    /** v111 — 웹의 skipDays 목록을 Prefs 에 담는다 */
+    fun saveMorningAlarmSkipDays(p: SharedPreferences, days: Collection<String>) {
+        val arr = days.map { it.trim() }
+            .filter { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) }
+            .distinct().sorted()
+        p.edit().putString(KEY_MORNING_SKIP, arr.joinToString(";")).apply()
     }
 
     /** 날짜(YYYY-MM-DD) 목록 글자 "d=n;d=n" 읽기 */

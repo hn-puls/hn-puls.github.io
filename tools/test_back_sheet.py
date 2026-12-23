@@ -278,9 +278,9 @@ def main():
     w = mk()
     swjs = open(os.path.join(ROOT, 'sw.js'), encoding='utf-8').read()
     bjson = json.load(open(os.path.join(ROOT, 'build.json'), encoding='utf-8'))
-    check('sw v110 · HN_SW · build.json 이 같다',
-          st(w, 'return HN_SW;') == 'hn-puls-shell-v110' and "var CACHE = 'hn-puls-shell-v110';" in swjs
-          and bjson.get('sw') == 'hn-puls-shell-v110' and bjson.get('build') == st(w, 'return HN_BUILD;'), bjson)
+    check('sw v111 · HN_SW · build.json 이 같다',
+          st(w, 'return HN_SW;') == 'hn-puls-shell-v111' and "var CACHE = 'hn-puls-shell-v111';" in swjs
+          and bjson.get('sw') == 'hn-puls-shell-v111' and bjson.get('build') == st(w, 'return HN_BUILD;'), bjson)
 
     return W.report()
 

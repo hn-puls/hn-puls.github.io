@@ -538,10 +538,8 @@ class DispatchMonitorService : Service() {
         var d = now.toLocalDate()
         for (i in 0 until 14) {
             val iso = d.toString()
-            val dow = d.dayOfWeek.value
             val hol = hols[iso]
-            /* 달력 연동이 켜져 있을 때만 주말·공휴일 날을 건너뛴다 */
-            if (cfg.calOn && (dow == 6 || dow == 7 || !hol.isNullOrEmpty())) { d = d.plusDays(1); continue }
+            /* v111 — 요일별 알람 달력 연동(박대리 연차 · 공휴일)을 위해 주말·공휴일도 포함해 14일치 연차를 읽어 둔다 */
             val lv = leaveForDay(p, auth, ver, dev, tabs, d, calCache)
             val tab = findDateTab(tabs, d)
             val e = if (tab != null) earliest3329(auth, ver, dev, tab) else -1
@@ -553,8 +551,10 @@ class DispatchMonitorService : Service() {
             }
             earliest[iso] = combined
             if (lv.isNotEmpty()) leave[iso] = lv
-            val pl = MorningAlarmRule.evaluate(d, hol, lv.isNotEmpty(), e, cfg, r)
-            if (pl.on && pl.atTime(now.zone).isAfter(now)) { target = pl; break }
+            if (target == null) {
+                val pl = MorningAlarmRule.evaluate(d, hol, lv.isNotEmpty(), e, cfg, r)
+                if (pl.on && pl.atTime(now.zone).isAfter(now)) target = pl
+            }
             d = d.plusDays(1)
         }
         Prefs.saveMorningData(p, earliest, leave)

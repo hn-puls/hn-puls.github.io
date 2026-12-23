@@ -1049,6 +1049,7 @@ html[data-theme="dark"] #ms_cancel_all{color:#FF8A90}
 .alcard{margin:.72rem .85rem 0;padding:.3rem .9rem .5rem;border-radius:1.05rem;background:var(--card);border:1px solid var(--ln)}
 .alct{padding:.62rem 0 .5rem;font-size:.84rem;font-weight:800;letter-spacing:-.02em;border-bottom:1px solid var(--ln)}
 .alct-s{display:block;margin-top:.14rem;font-size:.68rem;font-weight:600;color:var(--t3);letter-spacing:0}
+.alc-calnote{padding:.42rem 0 .08rem;font-size:.7rem;font-weight:650;color:var(--t3);letter-spacing:-.01em}
 .alrow{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.7rem 0;border-bottom:1px solid var(--ln);flex-wrap:wrap;row-gap:.42rem}
 .alrow:last-child{border-bottom:0}
 .alrow .sl{font-size:.85rem;font-weight:750;letter-spacing:-.02em}
@@ -9515,8 +9516,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-23 19:50';
-var HN_SW = 'hn-puls-shell-v110';
+var HN_BUILD = '2026-12-23 20:35';
+var HN_SW = 'hn-puls-shell-v111';
 var SND_LIST = [
   { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
   { id: 1, name: '맑은 차임' },
@@ -11097,16 +11098,19 @@ function morningDayKo_(days) {
 function morningDowNum_(iso) {
   return ((dateParts(iso).dow + 6) % 7) + 1;
 }
-/* 이 알람이 지금 이후 처음 울리는 날짜·시각 — 없으면 null */
+/* 이 알람이 지금 이후 처음 울리는 날짜·시각 — 없으면 null
+   v111 — 배차 유무와 상관없이 설정한 요일·시각이면 울린다. 달력 연동(기본 켜짐)이 켜져 있으면
+   박대리 연차 · 공휴일인 날만 건너뛴다(다른 직원 연차는 그대로 울림). 건너뛰는 날이 이어져도 찾도록 45일을 본다. */
 function morningCustomNext_(a, today, nowMin) {
   var i, d;
   if (!a || !a.on || !a.days || !a.days.length) return null;
   today = today || todayISO();
   if (nowMin === undefined || nowMin === null) nowMin = nowMinutes();
-  for (i = 0; i < 8; i++) {
+  for (i = 0; i < 45; i++) {
     d = addDays(today, i);
     if (indexOf(a.days, morningDowNum_(d)) < 0) continue;
     if (i === 0 && a.min <= nowMin) continue;
+    if (morningCustomSkipOf(d)) continue;
     return { date: d, min: a.min, time: morningHHMM(a.min), alarm: a };
   }
   return null;
@@ -11351,6 +11355,32 @@ function morningLeaveOf(iso) {
   }
   return '';
 }
+/* v111 — 알람 달력 연동으로 '안 울리는 날'인가(설정과 무관한 순수 판정): 공휴일 이름 또는 박대리 연차 라벨, 아니면 ''
+   예외는 딱 두 가지 — 공휴일(공휴일 탭 + 내장 법정공휴일) · 박대리 연차(달력의 박대리/3329 연차·휴가).
+   다른 직원 연차(김재성 · 위주임 등)는 걸리지 않는다. */
+function morningCalSkipOf(iso) {
+  var h = morningHolidayOf(iso);
+  if (h) return String(h);
+  var lv = morningLeaveOf(iso);
+  if (lv) return String(lv);
+  return '';
+}
+/* v111 — 요일별 알람이 그 날 안 울려야 하는가 — 달력 연동(c.cal)이 켜져 있을 때만 공휴일 · 박대리 연차를 건너뛴다 */
+function morningCustomSkipOf(iso) {
+  var c = morningCfg();
+  if (c.cal === false) return '';
+  return morningCalSkipOf(iso);
+}
+/* v111 — 앞으로 n일 중 '안 울리는 날'(공휴일 · 박대리 연차) 목록 — APK 네이티브에 넘겨 요일별 알람 예약에서 건너뛰게 한다 */
+function morningSkipDates_(n) {
+  var today = todayISO(), out = [], i, d;
+  n = n || 60;
+  for (i = 0; i < n; i++) {
+    d = addDays(today, i);
+    if (morningCalSkipOf(d)) out.push(d);
+  }
+  return out;
+}
 /* 그 날 3329 의 가장 이른 출발 시각(분) — 일일 배차 탭, 취소 건 제외, 없으면 -1 */
 function morningEarliestOf(iso) {
   var d = null, i, j, best = -1;
@@ -11447,6 +11477,8 @@ function hnNativeMorningSync(n) {
     n.syncMorningAlarm(on ? '1' : '0', na ? na.date : '', na && na.time ? na.time : '', na ? na.reason : '');
     /* v2.1.18 — 요일별 알람 목록(복수 · 개별 ON/OFF)을 앱에 넘긴다 */
     if (typeof n.syncCustomAlarms === 'function') n.syncCustomAlarms(morningListJson_());
+    /* v111 — 요일별 알람 달력 연동: 박대리 연차 · 공휴일 목록을 앱에 넘겨 그 날은 예약하지 않게 한다 */
+    if (typeof n.syncAlarmSkipDays === 'function') n.syncAlarmSkipDays(JSON.stringify(morningSkipDates_(60)));
     /* v2.1.16 — 선택한 기상 알람음 ID 도 네이티브 Prefs 에 함께 넘긴다 */
     if (typeof n.syncMorningSound === 'function') n.syncMorningSound(String(morningSndId()));
     return true;
@@ -11580,12 +11612,13 @@ function renderAlarm() {
     '</div>' +
     '<div class="alcard">' +
       '<div class="alct">요일별 알람' + (list.length ? '<span class="alct-n">' + list.length + '개</span>' : '') + '</div>' +
+      '<div class="alc-calnote" id="al_calnote">달력 연동: 박대리 연차 · 공휴일 자동 제외</div>' +
       '<div class="alc-list">' + listHtml + '</div>' +
       '<div class="alc-addwrap"><button class="btn wide alc-add" id="al_add" data-act="alarmadd">＋ 알람 추가</button></div>' +
     '</div>' +
     '<div class="alcard">' +
       '<div class="alct">배차 연동 알람</div>' +
-      '<div class="alrow"><div><div class="sl">달력 연동</div><div class="sd">주말 · 공휴일 · 연차 제외</div></div>' +
+      '<div class="alrow"><div><div class="sl">달력 연동</div><div class="sd">주말 · 박대리 연차 · 공휴일 제외</div></div>' +
         '<button class="' + cCal + '" id="al_cal" data-act="morningcal">' + (c.cal ? '켜짐' : '꺼짐') + '</button></div>' +
       '<div class="alrow"><div><div class="sl">08시대 배차</div><div class="sd">09:00 이전 배차·예약</div></div>' +
         '<input type="time" id="al_t8" value="' + morningHHMM(c.earlyMin) + '" aria-label="08시대 배차 기상 시각"></div>' +

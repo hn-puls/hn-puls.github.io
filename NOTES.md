@@ -1,3 +1,34 @@
+## v111 (2026-12-23 20:35) — **대리 알람 요일별 알람 달력 연동 — 배차 유무와 상관없이 설정한 시간·요일이면 울림 · 달력 연동은 박대리 연차·공휴일에만 적용해 안 울림** (웹 sw v110→**v111** · 화면 2026-12-23 20:35 · Android v2.1.18/versionCode 22 소스 반영 · APK v2.1.18 빌드 대기 · Apps Script·시트 변경 없음)
+
+chris 님 지시(2026-12-23 20:31): `"8시배차9시배차 배차 없는날 상관없이 시간설정하고 요일설정하고 달력연동해서 박대리연차, 공휴일,에만 적용해서 안울리게하기"`
+
+### 원인
+- 요일별 알람(v2.1.18 · v108)은 `ds.morning.list.v1` 의 요일·시각만 보고 `morningCustomNext_` 가 다음 회차를 계산했다 — 달력의 박대리 연차·공휴일을 전혀 보지 않아 그런 날에도 울렸다.
+- v110 에는 "배차 없는 날 안 울림" 조건은 없었다 — 배차 연동 알람은 08/09시대·배차 없음 모두 켜지고(배차 없음 07:20), 요일별 알람은 애초에 배차 데이터를 보지 않는다. 요일별 알람의 빠진 조각은 달력 연동(박대리 연차·공휴일 제외)이었다.
+
+### 바뀐 점 (`index.html` · sw v111)
+- `morningCalSkipOf(iso)` — 공휴일(`morningHolidayOf`: 공휴일 탭 + 내장 법정공휴일) · 박대리 연차(`morningLeaveOf`: 달력의 박대리/3329 연차·휴가)만 '안 울리는 날'로 판정. `morningCustomSkipOf(iso)` 는 달력 연동(`c.cal`)이 켜져 있을 때만 적용.
+- `morningCustomNext_` — 설정 요일·시각이면 배차 0건이어도 그대로 울림. 달력 연동으로 건너뛸 날이면 다음 요일 회차로 넘어간다(탐색 8→45일). 다른 직원 연차(김재성·위주임·김팀장)는 걸리지 않는다. 달력 연동 OFF 면 박대리 연차·공휴일에도 울린다.
+- `morningSkipDates_(60)` — 앞으로 60일의 '안 울리는 날' 목록을 `HnNative.syncAlarmSkipDays(JSON)` 로 APK 에 동기화.
+- 알람 탭 요일별 알람 카드에 「달력 연동: 박대리 연차 · 공휴일 자동 제외」 한 줄(`#al_calnote` · `.alc-calnote`). 배차 연동 달력 연동 설명은 「주말 · 박대리 연차 · 공휴일 제외」.
+- 기존 배차 연동 알람·10일 미리보기·시험 알람·전체해제는 그대로.
+
+### Android (`v2.1.18` · versionCode 22 · 소스 반영 · 빌드 대기)
+- `MorningAlarmRule.kt`: `customSkipDays(calOn, holidays, leaveDates, webSkip)` — 달력 연동 켜짐일 때 공휴일·박대리 연차만 건너뛸 날짜 집합. `customOccurrence(..., skipDays)` — 45일 탐색, `skipDays` 의 날은 건너뛰고 배차 유무는 보지 않는다(ignoreDispatch).
+- `MorningAlarmManager.kt`: `scheduleCustom`·`cancelTodayMorningAlarms` 가 `customSkipDays(...)` 를 `customOccurrence` 에 넘김.
+- `NativeBridge.kt`: `syncAlarmSkipDays(json)` 추가 → `Prefs.saveMorningAlarmSkipDays` → `scheduleCustom`.
+- `Prefs.kt`: `KEY_MORNING_SKIP` · `morningAlarmSkipDays` · `saveMorningAlarmSkipDays`.
+- `DispatchMonitorService.kt`: `maybeRefreshMorningAlarm` 이 14일치 연차를 모두 읽도록 중간 `break` 제거(주말·공휴일 포함) — 네이티브 단독으로도 요일별 알람 달력 연동이 동작.
+- **APK 재빌드 필요** — v2.1.17 에는 요일별 알람·달력 연동이 없다. v2.1.18/versionCode 22 두 갈래 빌드·단위 시험 83/83 통과(스테이징 산출물 `work/hn-puls-return-build/apkout2118/`). 저장소 `app.apk`·`admin.apk`(v2.1.17)와 `build.json apk` 는 아직 그대로 — 배포 승인 대기.
+
+### 시험·버전
+- `tools/test_alarm_calendar_skip.py` 신규 **40/40** — ①배차 0건 평일 울림 ②박대리 연차 안 울림 ③공휴일 안 울림(내장·공휴일 탭) ④다른 직원 연차 울림 ⑤요일 미선택 안 울림 ⑥달력 연동 OFF ⑦다음 알람 한 줄 ⑧syncAlarmSkipDays ⑨UI 한 줄 ⑩버전 ⑪Android 정적 확인.
+- 기존 Python 35파일 모두 통과(실패 0) · 버전 기대값 4파일 v110→v111.
+- Android `MorningAlarmRuleTest` 신규 `customAlarmsIgnoreDispatchAndSkipOnlyHolidayAndParkLeave` 포함 **83/83**(standard·admin 두 갈래).
+- `HN_BUILD` 2026-12-23 20:35 · `HN_SW`/`sw.js CACHE`/`build.json sw` **hn-puls-shell-v111**.
+
+---
+
 ## v110 (2026-12-23 19:50) — **장거리 예약 순번 고정 — 오늘 탭이 다음 날 탭으로 넘어가도 오늘 운행 앵커 유지 · 날짜 탭 전환에도 순번 불변** (웹 sw v109→**v110** · 화면 2026-12-23 19:50 · APK 변경 없음 · Apps Script·시트 변경 없음)
 
 chris 님 제보(2026-12-23 저녁, 스크린샷): 예약 탭 장거리 순번이 「순서가 매번 바뀐다」 — 12/24 화면에서 `12/23 강현수=예약완료`, `12/24 김정남=3439 배차됨`, `1/4 김계선=3329 예정` 으로 아침(v109)의 `1/4 김계선=5988 예정`, `1/6 양기호=3329 예정`, `1/6 박현자=3439 예정` 과 달라짐.

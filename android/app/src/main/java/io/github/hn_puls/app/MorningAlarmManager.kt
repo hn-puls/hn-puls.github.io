@@ -374,11 +374,15 @@ object MorningAlarmManager {
             val todayIso = now.toLocalDate().toString()
             val skipRaw = p.getString(Prefs.KEY_MORNING_CSKIP, "").orEmpty()
             val skip = if (skipRaw == todayIso) skipRaw else ""
+            /* v111 — 달력 연동(켜짐)이면 공휴일 · 박대리 연차만 건너뛴다(배차 유무는 보지 않는다) */
+            val skipDays = MorningAlarmRule.customSkipDays(
+                cfg.calOn, Prefs.holidays(p), Prefs.morningLeave(p), Prefs.morningAlarmSkipDays(p)
+            )
             val list = Prefs.morningCustomList(p)
             for ((idx, a) in list.withIndex()) {
                 if (idx >= MorningAlarmRule.MAX_CUSTOM_ALARMS) break
                 if (!a.on || a.days.isEmpty()) continue
-                val day = MorningAlarmRule.customOccurrence(a, now, lastOff, skip) ?: continue
+                val day = MorningAlarmRule.customOccurrence(a, now, lastOff, skip, skipDays) ?: continue
                 val base = day.atTime(a.minutes / 60, a.minutes % 60).atZone(KST)
                 var armed = 0
                 for ((i, off) in offsets.withIndex()) {
@@ -411,8 +415,11 @@ object MorningAlarmManager {
             try {
                 val cfg = Prefs.morningConfig(p)
                 val last = MorningAlarmRule.offsetList(cfg.intervalMin, cfg.durationMin).last()
+                val skipDays = MorningAlarmRule.customSkipDays(
+                    cfg.calOn, Prefs.holidays(p), Prefs.morningLeave(p), Prefs.morningAlarmSkipDays(p)
+                )
                 for (a in Prefs.morningCustomList(p)) {
-                    val d = MorningAlarmRule.customOccurrence(a, now, last)
+                    val d = MorningAlarmRule.customOccurrence(a, now, last, "", skipDays)
                     if (d != null && d.toString() == today) { customToday = true; break }
                 }
             } catch (e0: Exception) {}

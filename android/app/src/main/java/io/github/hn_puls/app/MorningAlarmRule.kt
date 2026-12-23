@@ -188,22 +188,48 @@ object MorningAlarmRule {
     }
 
     /**
+     * v111 — 요일별 알람 달력 연동으로 '안 울리는 날' 집합.
+     *  · calOn 이 false 면 빈 집합(달력 연동 끔 — 공휴일·연차에도 울린다).
+     *  · 켜져 있으면 ① 공휴일(앱 내장 + 서버 '공휴일' 탭 holidays) ② 박대리 연차(달력에서 읽은 leaveDates)
+     *    ③ 웹이 넘겨 준 skipDays(같은 두 가지의 앞으로 60일 목록)만 넣는다.
+     *  · 다른 직원 연차(김재성·위주임 등)는 들어오지 않는다 — 박대리 알람은 그대로 울린다.
+     *  · 요일별 알람은 배차 유무를 보지 않는다(배차 0건인 평일도 설정한 요일·시각이면 울림 — ignoreDispatch).
+     */
+    fun customSkipDays(
+        calOn: Boolean,
+        holidays: Map<String, String>,
+        leaveDates: Set<String>,
+        webSkip: Set<String> = emptySet()
+    ): Set<String> {
+        if (!calOn) return emptySet()
+        val out = LinkedHashSet<String>()
+        out.addAll(holidays.keys)
+        out.addAll(leaveDates)
+        out.addAll(webSkip)
+        return out
+    }
+
+    /**
      * 이 알람이 지금 이후 처음 울리는 회차의 날짜 — 오늘 반복 창이 아직 남아 있으면 오늘.
      *  · lastOffsetMin: 기준 시각부터 마지막 반복 슬롯까지의 간격(분) — 이 시각이 지났으면 다음 회차로 넘어간다.
      *  · skipIso: 오늘 알람 전체해제로 건너뛸 날짜(YYYY-MM-DD, 없으면 "")
+     *  · skipDays: v111 달력 연동으로 건너뛸 날짜(공휴일 · 박대리 연차) — 없으면 건너뛰지 않는다
+     *  · 배차 유무는 보지 않는다(ignoreDispatch) — 요일·시각만 맞으면 배차 0건인 날도 울린다.
      */
     fun customOccurrence(
-        alarm: CustomAlarm, now: ZonedDateTime, lastOffsetMin: Int, skipIso: String = ""
+        alarm: CustomAlarm, now: ZonedDateTime, lastOffsetMin: Int, skipIso: String = "",
+        skipDays: Set<String> = emptySet()
     ): LocalDate? {
         if (!alarm.on || alarm.days.isEmpty()) return null
         val c = alarm.clean()
         val off = if (lastOffsetMin in 0..MAX_DURATION_MIN) lastOffsetMin else DEFAULT_DURATION_MIN
         val nowMs = now.toInstant().toEpochMilli()
         val today = now.toLocalDate()
-        for (i in 0..7) {
+        for (i in 0..45) {
             val d = today.plusDays(i.toLong())
             if (c.days.indexOf(d.dayOfWeek.value) < 0) continue
             if (skipIso.isNotEmpty() && d.toString() == skipIso) continue
+            if (skipDays.contains(d.toString())) continue
             val base = d.atTime(c.minutes / 60, c.minutes % 60).atZone(now.zone)
             val last = base.plusMinutes(off.toLong()).toInstant().toEpochMilli()
             if (last > nowMs + 500L) return d

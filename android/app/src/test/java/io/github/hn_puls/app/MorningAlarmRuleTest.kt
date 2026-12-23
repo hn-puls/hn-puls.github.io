@@ -467,4 +467,42 @@ class MorningAlarmRuleTest {
         val many = (1..15).map { MorningAlarmRule.CustomAlarm("c$it", 420, listOf(1), true) }
         assertEquals(MorningAlarmRule.MAX_CUSTOM_ALARMS, MorningAlarmRule.decodeCustomList(MorningAlarmRule.encodeCustomList(many)).size)
     }
+
+    @Test
+    fun customAlarmsIgnoreDispatchAndSkipOnlyHolidayAndParkLeave() {
+        // v111 — 요일별 알람은 배차 유무와 상관없이 설정한 요일·시각이면 울린다(ignoreDispatch).
+        val a = MorningAlarmRule.CustomAlarm("a1", 6 * 60 + 30, listOf(1, 2, 3, 4, 5), true)
+
+        // ① 배차 0건 평일 — 그대로 울림
+        assertEquals(date(2026, 12, 22), MorningAlarmRule.customOccurrence(a, dt(2026, 12, 22, 5, 0), 60))
+
+        // ② 박대리 연차(12/22) → 다음 날 12/23 수요일
+        assertEquals(
+            date(2026, 12, 23),
+            MorningAlarmRule.customOccurrence(a, dt(2026, 12, 22, 5, 0), 60, "", setOf("2026-12-22"))
+        )
+
+        // ③ 공휴일(12/25 크리스마스) → 주말 건너뛰고 12/28 월요일
+        assertEquals(
+            date(2026, 12, 28),
+            MorningAlarmRule.customOccurrence(a, dt(2026, 12, 25, 5, 0), 60, "", setOf("2026-12-25"))
+        )
+
+        // ④ 다른 직원 연차는 skipDays 에 들어가지 않는다 — 그대로 울림
+        val skipOnlyPark = MorningAlarmRule.customSkipDays(true, mapOf("2026-12-25" to "크리스마스"), setOf("2026-12-22"))
+        assertTrue(skipOnlyPark.contains("2026-12-22"))
+        assertTrue(skipOnlyPark.contains("2026-12-25"))
+        assertFalse(skipOnlyPark.contains("2026-12-23"))
+        assertEquals(date(2026, 12, 23), MorningAlarmRule.customOccurrence(a, dt(2026, 12, 23, 5, 0), 60, "", skipOnlyPark))
+
+        // ⑤ 요일 미선택 — 화요일만 선택 [2], 수요일 05:00 기준 다음은 다음 주 화요일 12/29
+        val tueOnly = MorningAlarmRule.CustomAlarm("a2", 7 * 60, listOf(2), true)
+        assertEquals(date(2026, 12, 29), MorningAlarmRule.customOccurrence(tueOnly, dt(2026, 12, 23, 5, 0), 60))
+        // 수요일 당일은 울리지 않는다
+        assertFalse(MorningAlarmRule.customOccurrence(tueOnly, dt(2026, 12, 23, 6, 0), 60) == date(2026, 12, 23))
+
+        // 달력 연동 OFF — 공휴일에도 울림 · skipDays 비어 있음
+        assertEquals(date(2026, 12, 25), MorningAlarmRule.customOccurrence(a, dt(2026, 12, 25, 5, 0), 60, "", emptySet()))
+        assertTrue(MorningAlarmRule.customSkipDays(false, mapOf("2026-12-25" to "크리스마스"), setOf("2026-12-22")).isEmpty())
+    }
 }

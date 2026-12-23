@@ -147,6 +147,23 @@ class NativeBridge(private val act: MainActivity, @Suppress("unused") private va
         } catch (e: Exception) {}
     }
 
+    /** ⏰ v111 — 요일별 알람 달력 연동: 안 울리는 날(박대리 연차 · 공휴일) 목록 동기화.
+     *  json = ["2026-12-25","2027-01-01", …] — 이 날들에는 요일별 알람을 예약하지 않는다. */
+    @JavascriptInterface
+    fun syncAlarmSkipDays(json: String?) {
+        try {
+            val arr = JSONArray((json ?: "").trim().ifEmpty { "[]" })
+            val days = ArrayList<String>()
+            for (i in 0 until arr.length()) {
+                val d = arr.optString(i, "").trim()
+                if (Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(d)) days.add(d)
+            }
+            Prefs.saveMorningAlarmSkipDays(Prefs.get(act), days)
+            val ctx = act.applicationContext
+            act.runOnUiThread { MorningAlarmManager.scheduleCustom(ctx) }
+        } catch (e: Exception) {}
+    }
+
     /** ⏰ v2.1.17 — 알람 탭 설정 동기화: 달력 연동 · 08/09/없음 기상 시각 · 반복 간격·시간 · 전체해제 모서리 랜덤.
      *  json = {"cal":true,"earlyMin":380,"lateMin":440,"noneMin":440,"intervalMin":5,"durationMin":60,"randomCorner":true}
      *  값은 Prefs 에만 저장하고, 바로 뒤에 오는 syncMorningAlarm 이 이 설정으로 알람을 다시 잡는다. */
