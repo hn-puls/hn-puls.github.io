@@ -154,7 +154,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v48-2026-12-22a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v49-2026-12-25a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 초기 비번은 86690000~86699999(8669+숫자 4자리) 뿐이다(v43: 접두만 보지 않는다). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
@@ -1566,22 +1566,38 @@ function isVehCell(v) {
   return /^\d{4}$/.test(normText(v).replace(/\s+/g, ''));
 }
 
-/* 헤더 행(차량 번호가 2개 이상 있는 행)과 그 차량의 열 위치(0부터)를 찾는다 */
+/* 시간 칸에 단독으로 적힌 4자리 차량번호 — 대체 차량 표기(예: 5330). 아니면 ''.
+   2026-12-25 지시: 차량 블록의 시간 칸에 단독 차량번호가 적혀 있으면 그 줄부터 그 블록의
+   배차는 그 차량(대체 차량) 것으로 보고, 원래 차량은 그날 쉬는 날(휴무·대체)로 처리한다. */
+function vehReplaceNo_(cell) {
+  var s = normText(cell).replace(/\s+/g, '').replace(/\.0+$/, '');
+  return /^\d{4}$/.test(s) ? s : '';
+}
+
+/* 헤더 행(차량 번호가 2개 이상 있는 행)과 그 차량의 열 위치(0부터)를 찾는다.
+   머리글에 없는 번호라도 시간 칸에 단독 차량번호(5330 등 대체 표기)로 적혀 있으면 그 블록의 열을 돌려준다
+   — from = 그 표기가 시작되는 행(0부터). 배차 추가는 그 행 아래에만 넣는다. */
 function findVehColumn(grid, veh) {
-  var r, c, nums, i;
+  var r, c, nums, i, hr = -1, cols = [], r2;
   for (r = 0; r < Math.min(8, grid.length); r++) {
     nums = [];
     for (c = 0; c < grid[r].length; c++) {
       if (isVehCell(grid[r][c])) nums.push(c);
     }
-    if (nums.length >= 2) {
-      for (i = 0; i < nums.length; i++) {
-        if (normText(grid[r][nums[i]]).replace(/\s+/g, '') === veh) return { row: r, col: nums[i] };
-      }
-      return { row: r, col: -1 };
+    if (nums.length >= 2) { hr = r; cols = nums; break; }
+  }
+  if (hr < 0) return { row: -1, col: -1, from: -1 };
+  for (i = 0; i < cols.length; i++) {
+    if (normText(grid[hr][cols[i]]).replace(/\s+/g, '') === veh) return { row: hr, col: cols[i], from: hr };
+  }
+  /* 대체 차량 표기(5330 등) — 시간 칸(머리 열 + 1)에 단독 차량번호가 있는 블록 */
+  for (i = 0; i < cols.length; i++) {
+    c = cols[i];
+    for (r2 = hr + 1; r2 < grid.length; r2++) {
+      if (vehReplaceNo_((grid[r2] || [])[c + 1]) === veh) return { row: hr, col: c, from: r2 };
     }
   }
-  return { row: -1, col: -1 };
+  return { row: hr, col: -1, from: -1 };
 }
 
 /* 쓸 행 찾기
@@ -1731,7 +1747,9 @@ function applyDispatch(b) {
   if (found.row >= 0) return { ok: true, op: 'add', row: row1, note: 'already exists', how: found.how };
 
   var target = -1, r, nm, tm, rt, mm;
-  for (r = loc.row + 1; r < grid.length; r++) {
+  /* 대체 차량(5330 등)은 표기 행부터 아래에만 넣는다 — 위에 넣으면 원래 차량 배차로 읽힌다 */
+  var startRow = (loc.from != null && loc.from > loc.row) ? loc.from : loc.row + 1;
+  for (r = startRow; r < grid.length; r++) {
     if (mergeLower[r + 1]) continue;                 /* 병합에 가려진 아래 행은 건너뛴다 */
     nm = normText(grid[r][loc.col]);
     tm = normText(grid[r][loc.col + 1]);
@@ -2175,7 +2193,7 @@ function pastCalRowsFromCalGrid_(grid, tabName, today, now) {
 
 /* 일일 날짜 탭 그리드 → 그 날짜의 배차 줄 · 전달사항 줄들 */
 function pastCalRowsFromDayGrid_(grid, tabName, iso, today, now) {
-  var out = [], nm = normText(tabName), wd = pastWeekdayKor_(iso), hv, i, r, c, no, a, b, d, detail, txt;
+  var out = [], nm = normText(tabName), wd = pastWeekdayKor_(iso), hv, i, r, c, no, cur, sub, a, b, d, detail, txt;
   var tRe = /^\d{1,2}\s*월\s*\d{1,2}\s*일\s*\(/;
   hv = gridVehHeader(grid);
   if (hv) {
@@ -2183,16 +2201,19 @@ function pastCalRowsFromDayGrid_(grid, tabName, iso, today, now) {
       c = hv.cols[i];
       no = normText((grid[hv.row] || [])[c]).replace(/\s+/g, '');
       if (!/^\d{4}$/.test(no)) continue;
+      cur = no;
       for (r = hv.row + 1; r < grid.length; r++) {
         a = normText((grid[r] || [])[c]);
         b = normText((grid[r] || [])[c + 1]);
         d = normText((grid[r] || [])[c + 2]);
+        sub = vehReplaceNo_(b);
+        if (sub) { if (sub !== cur) cur = sub; continue; }    /* 대체 차량 표기 줄은 배차·전달사항이 아니다 */
         if (!a && !b && !d) continue;
         if (!b) {
-          out.push([iso, wd, '전달사항', a || d, '차량 ' + no, nm, now]);
+          out.push([iso, wd, '전달사항', a || d, '차량 ' + cur, nm, now]);
           continue;
         }
-        detail = '차량 ' + no + ' · ' + [b, d].filter(function (x) { return !!x; }).join(' · ');
+        detail = '차량 ' + cur + ' · ' + [b, d].filter(function (x) { return !!x; }).join(' · ');
         out.push([iso, wd, '배차', a || '(이름 없음)', detail, nm, now]);
       }
     }
@@ -2756,24 +2777,28 @@ function longTailCell_(sh) {
 
 /* 그 날짜 탭의 차량별 운행에서 관외 장거리를 다녀온 차량 번호들 (은광 통학 제외) */
 function longTailTripsOf_(sh) {
-  var grid, out = [], seen = {}, hv, i, c, no, r, row, time, route;
+  var grid, out = [], seen = {}, hv, i, c, no, cur, sub, r, row, time, route;
   try { grid = sh.getDataRange().getDisplayValues(); } catch (err) { return out; }
   hv = gridVehHeader(grid);
   if (!hv) return out;
   for (i = 0; i < hv.cols.length; i++) {
     c = hv.cols[i];
     no = normText(grid[hv.row][c]).replace(/\s+/g, '');
-    if (!/^\d{4}$/.test(no) || seen[no]) continue;
+    if (!/^\d{4}$/.test(no)) continue;
+    cur = no;
     for (r = hv.row + 1; r < grid.length; r++) {
       row = grid[r] || [];
+      sub = vehReplaceNo_(row[c + 1]);
+      if (sub) { if (sub !== cur) cur = sub; continue; }      /* 대체 차량 표기 — 이 줄부터 대체 차량 것 */
+      if (seen[cur]) continue;
       if (isCancelText(row[c + 1]) || isCancelText(row[c + 2])) continue;    /* 취소된 줄(시간 칸·목적지 칸)은 장거리 운행이 아니다 */
       time = normTime(row[c + 1]);
       route = normText(row[c + 2]);
       if (!time || !route) continue;             /* 시간 없는 줄은 전달사항 메모다 */
       if (!longPlaceHit_(route)) continue;       /* 관내 운행 */
       if (/은광/.test(route)) continue;          /* 은광 통학은 장거리로 치지 않는다 */
-      seen[no] = 1;
-      out.push(no);
+      seen[cur] = 1;
+      out.push(cur);
       break;
     }
   }
@@ -3907,7 +3932,7 @@ function isoWeekday_(iso) {
 function eungwangTueVeh_(iso) {
   var w = isoWeekday_(iso);
   if (w < 0) return '';
-  var tue = isoShiftDays_(iso, 2 - w), hit, grid, hv, j, r, c, no, row, route;
+  var tue = isoShiftDays_(iso, 2 - w), hit, grid, hv, j, r, c, no, cur, sub, row, route;
   if (!tue) return '';
   hit = dateTabAnywhere_(tue);
   if (!hit) return '';
@@ -3918,12 +3943,15 @@ function eungwangTueVeh_(iso) {
     c = hv.cols[j];
     no = normText((grid[hv.row] || [])[c]).replace(/\s+/g, '');
     if (!/^\d{4}$/.test(no)) continue;
+    cur = no;
     for (r = hv.row + 1; r < grid.length; r++) {
       row = grid[r] || [];
+      sub = vehReplaceNo_(row[c + 1]);
+      if (sub) { if (sub !== cur) cur = sub; continue; }      /* 대체 차량 표기 — 이 줄부터 대체 차량 것 */
       if (isCancelText(row[c + 1]) || isCancelText(row[c + 2])) continue;
       route = normText(row[c + 2]);
       if (!route || !EUNGWANG_ROUTE_RE.test(route)) continue;
-      return no;
+      return cur;
     }
   }
   return '';
@@ -5050,24 +5078,30 @@ function gridVehHeader(grid) {
 function statSnapFromGrid(tabName, grid) {
   var hv = gridVehHeader(grid);
   if (!hv) return null;
-  var v = {}, i, r, c, no, name, time, route, runs, n = 0;
+  var v = {}, i, r, c, no, cur, sub, name, time, route, n = 0;
   for (i = 0; i < hv.cols.length; i++) {
     c = hv.cols[i];
     no = normText(grid[hv.row][c]).replace(/\s+/g, '');
     if (!/^\d{4}$/.test(no)) continue;
-    runs = [];
+    cur = no;
+    if (!v[cur]) v[cur] = [];
     for (r = hv.row + 1; r < grid.length; r++) {
+      sub = vehReplaceNo_((grid[r] || [])[c + 1]);
+      if (sub) {                            /* 대체 차량 표기(5330 등) — 이 줄부터 이 블록은 대체 차량 것 */
+        if (sub !== cur) cur = sub;
+        if (!v[cur]) v[cur] = [];
+        continue;
+      }
       name = clipText((grid[r] || [])[c], 24);
       if (isCancelText((grid[r] || [])[c + 1]) || isCancelText((grid[r] || [])[c + 2])) continue;   /* 취소 건(시간 칸 또는 목적지 칸)은 운행 기록·통계에 세지 않는다 */
       time = normTime((grid[r] || [])[c + 1]);
       route = clipText((grid[r] || [])[c + 2], 60);
       if (!name && !time && !route) continue;
       if (!time) continue;                  /* 시간이 없는 줄은 전달사항 메모다 */
-      runs.push([time, name, route]);
+      v[cur].push([time, name, route]);
       n++;
-      if (runs.length >= STAT_RUN_MAX) break;
+      if (v[cur].length >= STAT_RUN_MAX) break;
     }
-    v[no] = runs;
   }
   return { d: '', tab: normText(tabName), at: stampNow(), n: n, v: v };
 }
@@ -6861,22 +6895,25 @@ function pushCancelTag_(e) { return '취소' + (e && e.time ? '@' + e.time : '')
    취소 줄은 cancel:true 로 남긴다 — 시간 칸이 '취소'면 time:'', 목적지 칸에 '취소'가 들어갔으면 시간은 그대로 둔다.
    취소 글자를 동승자 이름·메모로 읽지 않는다. */
 function pushEntriesFromGrid_(grid, tab) {
-  var hv = gridVehHeader(grid), out = [], i, r, c, no, name, rawTime, time, rawRoute, route, e, cxTime, cancel;
+  var hv = gridVehHeader(grid), out = [], i, r, c, no, cur, sub, name, rawTime, time, rawRoute, route, e, cxTime, cancel;
   if (!hv) return out;
   for (i = 0; i < hv.cols.length; i++) {
     c = hv.cols[i];
     no = normText((grid[hv.row] || [])[c]).replace(/\s+/g, '');
     if (!/^\d{4}$/.test(no)) continue;
+    cur = no;
     for (r = hv.row + 1; r < grid.length; r++) {
+      rawTime = (grid[r] || [])[c + 1];
+      sub = vehReplaceNo_(rawTime);
+      if (sub) { if (sub !== cur) cur = sub; continue; }      /* 대체 차량 표기 — 이 줄부터 대체 차량 것 */
       name = normText((grid[r] || [])[c]);
       if (!name) continue;
-      rawTime = (grid[r] || [])[c + 1];
       rawRoute = (grid[r] || [])[c + 2];
       cxTime = isCancelText(rawTime);
       cancel = cxTime || isCancelText(rawRoute);
       time = cxTime ? '' : normTime(rawTime);
       route = normText(rawRoute);
-      e = { tab: tab, veh: no, time: time, name: name, route: route, cancel: cancel };
+      e = { tab: tab, veh: cur, time: time, name: name, route: route, cancel: cancel };
       if (cxTime) e.ctime = normKey(rawTime);
       e.key = pushKeyOf_(e);
       out.push(e);

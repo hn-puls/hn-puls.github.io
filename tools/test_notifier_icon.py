@@ -365,8 +365,8 @@ check("class AdaptiveFitTest" in test, "AdaptiveFitTest 클래스")
 # ── 8. 버전 ────────────────────────────────────────────────────────────
 vc = re.search(r"versionCode\s*=\s*(\d+)", gradle)
 vn = re.search(r'versionName\s*=\s*"([\d.]+)"', gradle)
-check(vc is not None and int(vc.group(1)) == 23, "versionCode 23 (찾은 값 %s)" % (vc.group(1) if vc else "없음"))
-check(vn is not None and vn.group(1) == "2.1.19", "versionName 2.1.19 (찾은 값 %s)" % (vn.group(1) if vn else "없음"))
+check(vc is not None and int(vc.group(1)) == 24, "versionCode 24 (찾은 값 %s)" % (vc.group(1) if vc else "없음"))
+check(vn is not None and vn.group(1) == "2.1.20", "versionName 2.1.20 (찾은 값 %s)" % (vn.group(1) if vn else "없음"))
 # 갈래가 버전을 따로 정하지 않는다(두 APK 는 늘 같은 버전)
 def flavor_block(text, fl):
     """`create("<갈래>") { ... }` 블록만 떼어 낸다(중괄호 짝 세기)."""

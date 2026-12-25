@@ -613,7 +613,7 @@ def test_static_wire():
     m = re.search(r'function pushTick\(\) \{(.*?)\n\}', gs, re.S)
     G.check('pushTick 안에 marketTick_ 호출이 따로 try/catch 로 들어 있다',
             m is not None and 'marketTick_({})' in m.group(1) and "catch (errMkt)" in m.group(1), m and m.group(1)[-300:])
-    G.check('BUILD 는 v47-2026-12-21a (v44 증시 위에 v46 ?action=market)', "var BUILD = 'v48-2026-12-22a';" in gs)
+    G.check('BUILD 는 v47-2026-12-21a (v44 증시 위에 v46 ?action=market)', "var BUILD = 'v49-2026-12-25a';" in gs)
     G.check('push_key 응답에 build 가 실린다', 'holidays: (authOk(p.auth, p.ver) ? pushHolidaysOut_() : null), build: BUILD' in gs)
     G.check('doGetMain notice 는 marketNoticeFor_ 를 거친다', 'marketNoticeFor_(p)' in gs and
             "if (__mktN) return out({ ok: true, notice: __mktN });" in gs)

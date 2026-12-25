@@ -51,6 +51,57 @@ class ParserSoundTest {
         assertEquals("", r[0].time)
     }
 
+    private fun gridText(nRows: Int, vararg cells: Triple<Int, Int, String>): String {
+        val g = HashMap<Int, HashMap<Int, String>>()
+        for ((r, c, v) in cells) { g.getOrPut(r) { HashMap() }[c] = v }
+        return (0 until nRows).joinToString("\n") { r ->
+            val m = g[r] ?: emptyMap()
+            val mx = (m.keys.maxOrNull() ?: -1) + 1
+            (0 until maxOf(mx, 1)).joinToString(",") { c -> m[c] ?: "" }
+        }
+    }
+
+    /** 2026-12-25 — 시간 칸 단독 4자리 차량번호(5330) 대체 표기: 그 줄부터 그 블록은 대체 차량 것 */
+    @Test fun replacementVehicle5330() {
+        /* 12/28 모양 — 3329 칸 시간 칸(열 3) D8 에 5330, 그 아래 10:30 한 줄 */
+        val g28 = DispatchParser.parseCsv(gridText(30,
+            Triple(2, 2, "3 3 2 9"), Triple(2, 6, "5 9 8 8"), Triple(2, 10, "3 4 3 9"),
+            Triple(2, 14, "12월  28일  (월)"),
+            Triple(7, 3, "5330"),
+            Triple(9, 2, "김가나"), Triple(9, 3, "10:30"), Triple(9, 4, "종합 병원 - 해리 주공"),
+            Triple(3, 6, "다라마"), Triple(3, 7, "9:10"), Triple(3, 8, "해남 - 완도농공단지")))
+        val r5330 = DispatchParser.runsForVehicles(g28, listOf("5330"))
+        assertEquals(1, r5330.size)
+        assertEquals("5330", r5330[0].veh)
+        assertEquals("김가나|10:30", r5330[0].name + "|" + r5330[0].time)
+        assertTrue(DispatchParser.runsForVehicles(g28, listOf("3329")).isEmpty())
+        assertTrue(DispatchParser.runsForVehicles(g28, listOf("5988")).any { it.name == "다라마" })
+        assertEquals(listOf("3329", "5988", "3439", "5330"), DispatchParser.headerVehicles(g28))
+
+        /* 12/24 모양 — 3439 칸 시간 칸(열 11): 위 08:25·13:00 은 3439, L21 5330 아래 14:20 두 줄은 5330 */
+        val g24 = DispatchParser.parseCsv(gridText(30,
+            Triple(2, 2, "3 3 2 9"), Triple(2, 6, "5 9 8 8"), Triple(2, 10, "3 4 3 9"),
+            Triple(2, 15, "12월  24일  (목)"),
+            Triple(3, 10, "라마바"), Triple(3, 11, "08:25"), Triple(3, 12, "현산 덕흥 - 지회"),
+            Triple(16, 10, "사아자"), Triple(16, 11, "13:00"), Triple(16, 12, "해남 - 광주조대병원"),
+            Triple(20, 11, "5330"),
+            Triple(22, 10, "차카타"), Triple(22, 11, "14:20"), Triple(22, 12, "지회 - 화산"),
+            Triple(24, 10, "파하가"), Triple(24, 11, "14:20"), Triple(24, 12, "지회 - 현산 덕흥")))
+        val r3439 = DispatchParser.runsForVehicles(g24, listOf("3439"))
+        assertEquals(listOf("라마바|08:25", "사아자|13:00"), r3439.map { it.name + "|" + it.time })
+        val r5330b = DispatchParser.runsForVehicles(g24, listOf("5330"))
+        assertEquals(listOf("차카타|14:20", "파하가|14:20"), r5330b.map { it.name + "|" + it.time })
+        assertTrue(r5330b.none { it.time == "5330" })
+
+        /* 머리글 자체가 5330 인 날(12/18 모양)은 예전 그대로 */
+        val g18 = DispatchParser.parseCsv(gridText(12,
+            Triple(2, 1, "5 3 3 0"), Triple(2, 5, "5 9 8 8"), Triple(2, 9, "3 4 3 9"),
+            Triple(3, 1, "가나다"), Triple(3, 2, "8:10"), Triple(3, 3, "구교 공간 - 영암 은광")))
+        val r18 = DispatchParser.runsForVehicles(g18, listOf("5330"))
+        assertEquals(listOf("가나다|8:10"), r18.map { it.name + "|" + it.time })
+        assertEquals(listOf("5330", "5988", "3439"), DispatchParser.headerVehicles(g18))
+    }
+
     @Test fun findsTodayTab() {
         val tabs = listOf("12-16", "12월달력", "27년 01월", "11월달력")
         assertEquals("12-16", DispatchParser.findTodayTab(tabs, LocalDate.of(2026, 12, 16)))

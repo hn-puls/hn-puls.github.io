@@ -471,8 +471,8 @@ check("매니페스트 — 기상 알람 권한·서비스·리시버·액티비
       and 'android:name=".MorningAlarmActivity"' in mani)
 
 gradle = read(os.path.join(AND, "build.gradle.kts"))
-check("build.gradle.kts — v2.1.19 스테이징 빌드 · versionName 2.1.19 · versionCode 23",
-      'versionName = "2.1.19"' in gradle and "versionCode = 23" in gradle)
+check("build.gradle.kts — v2.1.20 스테이징 빌드 · versionName 2.1.20 · versionCode 24",
+      'versionName = "2.1.20"' in gradle and "versionCode = 24" in gradle)
 
 kt_test = read(os.path.join(AND, "src", "test", "java", "io", "github", "hn_puls", "app", "MorningAlarmRuleTest.kt"))
 check("MorningAlarmRuleTest.kt — v112 배차 연동 알람 없음 케이스",
@@ -483,8 +483,8 @@ check("MorningAlarmRuleTest.kt — v2.1.18 요일별 알람 케이스(customAlar
       "customAlarmsWeekdayTimeMultipleOnOff" in kt_test and "customAlarmsIgnoreDispatchAndSkipOnlyHolidayAndParkLeave" in kt_test)
 
 # ── 6. 버전 ────────────────────────────────────────────────────────────────
-check("웹 버전 — sw v112 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v112"
-      and "var CACHE = 'hn-puls-shell-v112';" in SW_JS and BUILD_JSON.get("sw") == "hn-puls-shell-v112"
+check("웹 버전 — sw v113 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v113"
+      and "var CACHE = 'hn-puls-shell-v113';" in SW_JS and BUILD_JSON.get("sw") == "hn-puls-shell-v113"
       and BUILD_JSON.get("build") == w.val("HN_BUILD"), BUILD_JSON)
 check("build.json apk = v2.1.19 (공개 배포본)", BUILD_JSON.get("apk") == "v2.1.19", BUILD_JSON)
 

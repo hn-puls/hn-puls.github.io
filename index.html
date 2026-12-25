@@ -2870,6 +2870,14 @@ function classifyGrid(grid) {
   return 'other';
 }
 
+/* 시간 칸에 단독으로 적힌 4자리 차량번호 — 대체 차량 표기(예: '5330' · 숫자 5330 · '5330.0').
+   아니면 ''. 2026-12-25 지시: 차량 블록의 시간 칸에 단독 차량번호가 적혀 있으면 그 줄부터
+   그 블록의 배차는 그 차량(대체 차량) 것으로 보고, 원래 차량은 그날 쉬는 날(휴무·대체)로 처리한다. */
+function vehReplaceNo(cell) {
+  var s = String(cell == null ? '' : cell).replace(/\s+/g, '').replace(/\.0+$/, '');
+  return /^\d{4}$/.test(s) ? s : '';
+}
+
 /* ── 배차 탭 ── */
 function parseDispatch(grid) {
   var month = null, day = null, weekday = '', titleRow = null;
@@ -2901,6 +2909,9 @@ function parseDispatch(grid) {
     /* v44: 머리글 칸이 병합 때문에 뭉쳐 와도 차량 번호만 뽑아 쓴다 — 뭉친 글자가 배차 이름이 되지 않게 */
     vehicles.push({ no: vehNos[vi] || normVeh(cellOf(grid[headerRow], vehCols[vi])), runs: [], memos: [] });
   }
+  /* 대체 차량 표기가 나온 블록은 그 줄부터 이 차량(대체 차량)에 배차를 담는다.
+     replaced = {원래 차량: 대체 차량} — 원래 차량 칸은 휴무·대체 표시에 쓴다. */
+  var target = vehicles.slice(), replaced = {};
 
   for (r = headerRow + 1; r < grid.length; r++) {
     row = grid[r] || [];
@@ -2912,6 +2923,22 @@ function parseDispatch(grid) {
       var isCancelRoute = isCancelText(route);
       var isCancel = isCancelTime || isCancelRoute;
       if (!(name || time || route || memo)) continue;
+      /* 대체 차량 표기 — 시간 칸에 단독 4자리 차량번호(5330 등)가 적힌 줄. 이 줄부터 그 블록의
+         배차는 대체 차량 것으로 본다. 표기 줄 자체는 배차도 메모도 아니다(건너뛴다). */
+      var sub = vehReplaceNo(time);
+      if (sub) {
+        var origNo = vehicles[vi].no;
+        if (sub !== origNo && vehicles[vi].by !== sub) {
+          var sv = null;
+          for (i = 0; i < vehicles.length; i++) if (vehicles[i] !== vehicles[vi] && vehicles[i].no === sub) { sv = vehicles[i]; break; }
+          if (!sv) { sv = { no: sub, runs: [], memos: [], orig: origNo }; vehicles.push(sv); }
+          else if (!sv.orig) sv.orig = origNo;
+          vehicles[vi].by = sub;
+          replaced[origNo] = sub;
+          target[vi] = sv;
+        }
+        continue;
+      }
       /* 취소 건 — 시간 칸에 '취소'(item.cancel, 시간 없음) 이거나, 목적지(출발·도착) 칸에 '취소'가 들어간 경우
          (시간은 그대로 두고 취소). 시간 칸의 '취소' 글자는 동승자 이름으로도, 비고로도 읽지 않는다. */
       /* 시간 칸(둘째 열)에 시간 대신 **사람 이름**이 적힌 줄 — 화요일 노래교실의 동승자 표기
@@ -2935,7 +2962,7 @@ function parseDispatch(grid) {
           var mm = PHONE_RE.exec(name) || PHONE_RE.exec(memo);
           if (mm) item.phone = mm[0];
         }
-        vehicles[vi].runs.push(item);
+        target[vi].runs.push(item);
       } else {
         var parts = [];
         if (name) parts.push(name);
@@ -2945,9 +2972,9 @@ function parseDispatch(grid) {
         var text = parts.join(' ');
         if (!text) continue;
         var only = ONLY_PHONE_RE.test(text.trim()) ? text.trim() : '';
-        var runs = vehicles[vi].runs;
+        var runs = target[vi].runs;
         if (only && runs.length && !runs[runs.length - 1].phone) runs[runs.length - 1].phone = only;
-        else vehicles[vi].memos.push(text);
+        else target[vi].memos.push(text);
       }
     }
   }
@@ -2971,7 +2998,7 @@ function parseDispatch(grid) {
 
   /* 날짜가 잡힌 출처 — 여기서는 표 안의 날짜 칸이다. 탭 이름이 날짜 모양이면 buildModel 이 그 이름을 먼저 믿는다. */
   return { month: month, day: day, weekday: weekday, date_from: (month ? 'cell' : ''),
-    vehicles: vehicles, fixed: fixed, notes: etc };
+    vehicles: vehicles, replaced: replaced, fixed: fixed, notes: etc };
 }
 
 function runMinutes(t) {
@@ -3734,7 +3761,7 @@ function buildModel(map, order, todayIso) {
       days.push({
         id: iso, tab: name, copy: name.indexOf('사본') >= 0,
         month: p.m, day: p.d, w: p.w,
-        vehicles: veh, fixed: data.fixed || [], notes: data.notes || []
+        vehicles: veh, replaced: data.replaced || {}, fixed: data.fixed || [], notes: data.notes || []
       });
     } else if (kind === 'calendar' && data.year) {
       cals.push({ tab: name, year: data.year, month: data.month, days: data.days || {}, boards: data.boards || [] });
@@ -9516,8 +9543,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-23 21:50';
-var HN_SW = 'hn-puls-shell-v112';
+var HN_BUILD = '2026-12-25 11:30';
+var HN_SW = 'hn-puls-shell-v113';
 var SND_LIST = [
   { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
   { id: 1, name: '맑은 차임' },
@@ -12251,7 +12278,7 @@ function renderBus() {
     n++;
   }
   if (!n) {
-    el.innerHTML = pre + '<div class="empty"><div class="ic">' + ICON.calx + '</div>' + esc(S.veh === 'all' ? '배차가 없습니다.' : S.veh + ' 배차가 없습니다.') + '</div>';
+    el.innerHTML = pre + '<div class="empty"><div class="ic">' + ICON.calx + '</div>' + esc(S.veh === 'all' ? '배차가 없습니다.' : ((d.replaced && d.replaced[S.veh]) ? S.veh + ' 휴무 · ' + d.replaced[S.veh] + ' 대체' : S.veh + ' 배차가 없습니다.')) + '</div>';
     return;
   }
   el.innerHTML = pre + '<ul class="list">' + out.join('') + '</ul>';
@@ -12273,6 +12300,12 @@ function busExtras(d) {
         break;
       }
     }
+  }
+  /* 대체 차량 표기(5330 등) — 원래 차량은 그날 휴무·대체 */
+  var rep = d.replaced || {}, rk;
+  for (rk in rep) {
+    if (!rep.hasOwnProperty(rk)) continue;
+    out.push('<span>' + esc(rk) + (driverOf(rk) ? ' ' + esc(driverOf(rk)) : '') + ' 휴무 · ' + esc(rep[rk]) + ' 대체</span>');
   }
   var html = vretBannerHtml();     /* 맨 위 황금빛 「복귀중」 배너 — 오늘 복귀중인 차량 */
   if (out.length) html += '<div class="vleav" aria-label="담당 직원 연차">' + out.join('') + '</div>';
