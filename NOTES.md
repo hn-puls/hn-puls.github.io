@@ -1,3 +1,45 @@
+## v113 (2026-12-25 11:30) — **차량 대체 표기 자동 인식: 시간 칸 단독 4자리 차량번호(5330 등) — 그 줄부터 대체 차량 전환 · 원래 차량은 그날 휴무·대체 · TV 관제는 쉬는 차량 칸을 5330(위주임)으로 바꿔 정확히 3칸** (웹 sw v112→**v113** · 화면 2026-12-25 11:30 · TV_VER 갱신 · Apps Script v48→**v49** `BUILD v49-2026-12-25a` · Android v2.1.20/versionCode 24 소스 반영·빌드 대기 · APK 공개본 v2.1.19 그대로)
+
+chris 님 지시(2026-12-25, 지니 전달): 배차 탭 차량 블록의 시간 칸에 `5330`이 단독으로 적혀 있으면(12/23 K6 · 12/24 L21 · 12/28 D8) 그 줄부터 그 블록의 배차를 5330(위주임)으로 자동 전환하고 원래 차량은 그날 쉬는 날(휴무·대체)로 처리. TV 관제판은 4번째 칸을 만들지 않고 쉬는 차량 칸을 5330(위주임)으로 바꿔 **정확히 3칸** 유지.
+
+### 1) 파서 (`parseDispatch` — index.html · tv.html/tv/index.html 공통)
+- `vehReplaceNo(cell)` — 시간 칸이 단독 4자리 차량번호(`5330` · `5330.0` · 숫자 5330)면 대체 차량 번호로 읽는다.
+- 차량 블록을 읽다가 시간 칸에서 대체 차량 번호를 만나면: 그 블록의 배차를 새 대체 차량 개체(`no: '5330'`, `orig: 원래 번호`)로 옮겨 담고, 원래 차량에는 `by: '5330'` · 결과에 `replaced: {원래: 대체}` 를 남긴다. 표기 줄 자체는 배차·메모로 읽지 않는다.
+- 표기 **위** 행은 원래 차량 그대로(12/24 위 08:25·13:00 → 3439, 아래 14:20 두 줄 → 5330). 12/23·12/28 은 표기 아래에만 배차가 있어 원래 차량은 0건.
+- 머리글 자체가 5330 인 날(12/18)은 그대로 — `replaced` 없음.
+- 웹: 하루 모델(`buildModel`)이 `replaced` 를 싣고 `busExtras(d)` 가 「○○ 휴무 · 5330 대체」 배지(달력 연차 배지와 함께) · 배차 0건 차량을 고르면 「○○ 휴무 · 5330 대체」 안내.
+
+### 2) TV 관제 (`tv.html` · `tv/index.html`) — 정확히 3칸 유지
+- `dayRuns()`: `replaced` 의 원래 차량 칸 배차(표기 위)를 대체 차량 칸에 합쳐 한 건도 숨기지 않는다 · 원래 차량 칸은 0건.
+- `orderVehs()`: 쉬는 차량 자리를 대체 차량 번호로 바꿔 같은 자리에 놓는다(12/23·12/24 → `3329·5988·5330`, 12/28 → `5330·5988·3439`). `TV_MAX_COLS = 3` 그대로 — 4번째 칸 없음.
+- 칸 머리: 차량 번호(대체 차량) + 담당(위주임) + 작은 배지 「3439 대체」/「3329 대체」(`.vsub`) + 건수. 요약 배지·차량 메모도 대체 차량 기준(원래 차량 메모가 있으면 함께).
+- `TV_VER` `tv261214-20261218T181606-8b5b8647e8` → `tv261214-20261225T113000-1c191df4e7` · `tv-ver.json` 같은 값.
+
+### 3) Apps Script v49 (`apps-script.gs`, 편집기 Code·Calendar·Admin·More·PushCore 갱신 후 배포)
+- `vehReplaceNo_(cell)` 신설 · `BUILD = v49-2026-12-25a`.
+- `statSnapFromGrid`: 표기 줄부터 대체 차량 것으로 스냅샷(`v['5330']`), 원래 차량은 그 위 줄만. `longTailTripsOf_`·`eungwangTueVeh_`·`pastCalRowsFromDayGrid_`·`pushEntriesFromGrid_` 도 같은 규칙.
+- `findVehColumn(grid, veh)`: 머리글에 없어도 시간 칸에 단독 차량번호로 적힌 블록의 열을 찾아 `{row, col, from: 표기행}` 반환 → 웹에서 대체 차량(5330) 배차를 수정·삭제·추가할 때 그 블록 열을 그대로 쓴다(추가는 표기 행 아래에만).
+
+### 4) Android (`v2.1.20` · versionCode 24 · 소스 반영 · 빌드 대기)
+- `DispatchParser.kt`: `vehReplaceNo` 추가 · `runsForVehicles` 가 블록의 시간 칸에서 대체 차량 번호를 만나면 그 줄부터 `cur` 차량 것으로 읽는다(표기 줄은 건너뜀) · `headerVehicles` 에도 대체 차량 번호를 넣는다.
+- `ParserSoundTest.kt`: `replacementVehicle5330` 추가(12/28·12/24 모양·머리글 5330 인 날).
+- `build.gradle.kts`: `versionName 2.1.20` · `versionCode 24`. **APK 재빌드 필요**(지니 빌드) — 지금 휴대폰 네이티브 알림·리마인더는 이전 APK(v2.1.19)의 파서를 쓰므로, 5330 대체 날 위주임(5330) 알림이 새 APK 전까지는 오지 않는다.
+
+### 5) 시험·검증
+- 신규 `tools/test_veh_replace_5330.py` **72 통과 / 0 실패** — 12/23·12/24·12/28 모양 그리드(가짜 이름)로 웹·TV 파서, TV 3칸·대체 배지·칸 순서·숨김 0, 웹 배지, Apps Script 스냅샷·푸시·장거리·findVehColumn·applyDispatch(add/edit/del), 12/18(머리글 5330) 유지.
+- 전체 `tools/test_*.py` **37파일 0 실패** (버전 기대값 v112→v113 · BUILD v49 · gradle 2.1.20/24 갱신).
+- Playwright(실제 Chromium, 실제 시트 API 대신 실제 데이터로 대체한 tv.html·라이브 tv.html): 12/23 · 12/24 · 12/28 모두 **`.vcol` 3칸 + 예약칸 1**(`cols n4 res`) · 5330 칸 머리 「위주임」·대체 배지 · 12/28 `5330·5988·3439`, 12/23·12/24 `3329·5988·5330` · 가로 넘침 0 · pageerror 0. 스크린샷 `downloads/tv-veh-replace-1223.png` · `1224.png` · `1228.png`.
+
+### 커밋·라이브 확인
+- 커밋 **`9df1e4f`** → `hn-puls/hn-puls.github.io` `main` 푸시.
+- `https://hn-puls.github.io/build.json` HTTP 200 · `build: 2026-12-25 11:30` · `sw: hn-puls-shell-v113` · `apk: v2.1.19` (로컬과 바이트 일치 · SHA-256 `3344f65a…`).
+- `index.html` · `sw.js`(CACHE `hn-puls-shell-v113`) · `tv.html` = `tv/index.html` · `tv-ver.json`(`tv261214-20261225T113000-1c191df4e7`) 모두 라이브 바이트 일치.
+- Apps Script **버전 49(2026-12-25 11:40)** — 기존 웹앱 URL·배포 ID 그대로. 라이브 `?action=push_key` → **HTTP 200 · `build: v49-2026-12-25a`** · 무토큰 `?action=tabs` → `unauthorized`.
+- 편집기 진단(임시 diag49, 실행 후 삭제): 라이브 `12/28` 탭에서 `statSnapFromGrid` → `v["5330"]` 10:30 한 줄 · `v["3329"]` 0건 · `n` 9 · `findVehColumn(grid,"5330")` `{row:2,col:2,from:7}` · `pushEntriesFromGrid_` 5330 1줄 · 3329 0줄. 실행 완료.
+- 트리거 4개 유지(`pushTick` 1분 · `pushOnChange` · `reserveOnEdit` · `reserveHidePastRows` 매일 04:10 · 오류율 0%·0.01%) · 최근 실행 50건 모두 완료(실패 0).
+
+---
+
 ## v2.1.19 APK 공개 배포 (2026-12-24 06:39) — **APK v2.1.19 · versionCode 23 공개 배포(일반용·관리자용) · 설치 안내 페이지·build.json `apk` v2.1.19** (웹 화면 sw v112 · build 2026-12-23 21:50 그대로 · APK v2.1.18→**v2.1.19** · Apps Script·시트·TV 변경 없음)
 
 chris 님 승인(2026-12-24 06:36): v2.1.19 APK 2종 공개 배포 및 설치 안내 페이지 갱신.
