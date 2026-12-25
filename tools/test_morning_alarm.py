@@ -483,8 +483,8 @@ check("MorningAlarmRuleTest.kt — v2.1.18 요일별 알람 케이스(customAlar
       "customAlarmsWeekdayTimeMultipleOnOff" in kt_test and "customAlarmsIgnoreDispatchAndSkipOnlyHolidayAndParkLeave" in kt_test)
 
 # ── 6. 버전 ────────────────────────────────────────────────────────────────
-check("웹 버전 — sw v113 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v113"
-      and "var CACHE = 'hn-puls-shell-v113';" in SW_JS and BUILD_JSON.get("sw") == "hn-puls-shell-v113"
+check("웹 버전 — sw v114 · build.json 일치", w.val("HN_SW") == "hn-puls-shell-v114"
+      and "var CACHE = 'hn-puls-shell-v114';" in SW_JS and BUILD_JSON.get("sw") == "hn-puls-shell-v114"
       and BUILD_JSON.get("build") == w.val("HN_BUILD"), BUILD_JSON)
 check("build.json apk = v2.1.19 (공개 배포본)", BUILD_JSON.get("apk") == "v2.1.19", BUILD_JSON)
 

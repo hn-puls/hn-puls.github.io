@@ -185,9 +185,9 @@ check("⑨ 요일별 알람 카드 안내 문구 — 소스에도 있음",
       '박대리 연차 · 공휴일 자동 제외' in SRC_HTML and '요일·시간별 알람과 달력 연동은 알람 탭에서 바꿉니다' in SRC_HTML)
 
 # ── ⑩ 버전 ──────────────────────────────────────────────────────────────────
-check("⑩ 웹 버전 — sw v113 · HN_SW · build.json 일치",
-      w.val("HN_SW") == "hn-puls-shell-v113" and "var CACHE = 'hn-puls-shell-v113';" in SW_JS
-      and BUILD_JSON.get("sw") == "hn-puls-shell-v113" and BUILD_JSON.get("build") == w.val("HN_BUILD"),
+check("⑩ 웹 버전 — sw v114 · HN_SW · build.json 일치",
+      w.val("HN_SW") == "hn-puls-shell-v114" and "var CACHE = 'hn-puls-shell-v114';" in SW_JS
+      and BUILD_JSON.get("sw") == "hn-puls-shell-v114" and BUILD_JSON.get("build") == w.val("HN_BUILD"),
       BUILD_JSON)
 
 # ── ⑪ Android 정적 확인 (v2.1.18 · versionCode 22) ─────────────────────────

@@ -141,6 +141,8 @@ var HIDE_CACHE = 'hide.past.v1';       /* 지난 날짜 탭 숨김을 마지막�
 var HIDE_EVERY_SEC = 3600;             /* 탭 목록을 읽을 때 지난 날짜 숨김은 1시간에 한 번만 */
 var CALOWN_PROP = 'cal.owners.v1';     /* 달력 일정 작성자 — {"YYYY-MM-DD|정규화된 글":"직책"} */
 var CALOWN_MAX = 2000;                 /* 기억하는 달력 일정 수 — 넘으면 오래된 것부터 지운다 */
+var CALMETA_PREFIX = 'cal.meta.v1.';   /* 달력 일정 등록·수정 일시 — 달마다 속성 하나: cal.meta.v1.YYYY-MM,
+                                          {"YYYY-MM-DD|정규화된 글":{at,by,mat,mby}} */
 var STAT_PROP = 'stats.snap.v1.';      /* 날짜별 배차 스냅샷 — stats.snap.v1.<YYYY-MM-DD> */
 var STAT_IDX = 'stats.index.v1';       /* {"v":2,"dates":[…],"size":{date:bytes},"total":bytes} */
 var STAT_KEEP_DAYS = 400;              /* 스냅샷으로 남기는 최대 날짜 수 */
@@ -154,7 +156,7 @@ var LEGACY_ROLES = ['센터장', '국장', '팀장', '대리', '김주임', '위
 var ROLE_MAX = 12;                     /* 직책 이름 길이(앱 닉네임과 같은 12자) */
 var PW_MIN = 6;                        /* 새 비밀번호 최소 길이 */
 var VERSION = 'v23';
-var BUILD = 'v49-2026-12-25a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
+var BUILD = 'v50-2026-12-25a';     /* 배포본이 어느 코드인지 GET 으로 확인하는 표시 */
 var PW_DEFAULT_PREFIX = '8669';    /* 초기 비밀번호 접두 — 초기 비번은 86690000~86699999(8669+숫자 4자리) 뿐이다(v43: 접두만 보지 않는다). 서버는 원문·해시를 보지 않고 앱이 알려 준 상태만 기억한다 */
 var LOG_TAB = '활동기록';
 var ACT_PROP = 'activity.sheet.v1';     /* 활동기록을 담는 비공개 스프레드시트 ID(소유자만 접근) */
@@ -871,7 +873,7 @@ function doGetMain(e) {
       return out({ ok: true, notice: noticeLoad() });
     }
     if (p.action === 'vnotes') return out({ ok: true, notes: vnoteLoad() });
-    if (p.action === 'cal_owners') return out({ ok: true, owners: calOwnersLoad() });
+    if (p.action === 'cal_owners') return out({ ok: true, owners: calOwnersLoad(), meta: calMetaLoadAll_() });
     if (p.action === 'admin_logs') {
       if (!adminOk(p.auth, p.ver)) return out({ ok: false, error: 'forbidden' });
       return out(adminLogs(p.limit, p.auth));
@@ -3425,6 +3427,7 @@ function applyCalendar(b) {
   var monthN = parseInt(b.month, 10);
   if (!(monthN >= 1 && monthN <= 12)) { var _ym = titleYearMonth(grid); monthN = _ym ? _ym.m : 0; }
   var keyFor = function (t) { return calOwnerKey(grid, b.tab, monthN, day, t); };
+  var isoForMeta = String(keyFor('') || '').split('|')[0];   /* 그 날짜의 YYYY-MM-DD — 등록·수정 일시 키 */
 
   if (match) {
     for (r = r1; r <= r2; r++) {
@@ -3449,6 +3452,7 @@ function applyCalendar(b) {
     delete owners[keyFor(match)];
     delete owners[keyFor(old)];
     calOwnersSave(owners);
+    calMetaDel_(isoForMeta, match); calMetaDel_(isoForMeta, old);
     var dl = appendLog(ss, actor, '일정 삭제', where, old);
     return { ok: true, op: 'del', tab: b.tab, created: made, row: found, logged: dl };
   }
@@ -3464,8 +3468,16 @@ function applyCalendar(b) {
     delete owners[keyFor(was)];
     owners[keyFor(text)] = eg || writer;
     calOwnersSave(owners);
+    /* 최초 등록 일시(at·by)는 그대로 두고 수정 일시(mat·mby)만 새로 적는다.
+       예전부터 있던 일정(기록 없음)은 최초 등록 일시를 지어내지 않는다(at 없음). */
+    var prevMeta = calMetaGet_(isoForMeta, match) || calMetaGet_(isoForMeta, was) || null;
+    var modAt = stampMinute_(), modBy = writer || actor;
+    calMetaDel_(isoForMeta, match); calMetaDel_(isoForMeta, was);
+    calMetaPut_(isoForMeta, text, calMetaRec_({ at: prevMeta && prevMeta.at, by: prevMeta && prevMeta.by,
+      mat: modAt, mby: modBy }));
     var el = appendLog(ss, actor, '일정 수정', where, was + ' → ' + text);
-    return { ok: true, op: 'edit', tab: b.tab, created: made, row: found, logged: el };
+    return { ok: true, op: 'edit', tab: b.tab, created: made, row: found, logged: el,
+      regAt: (prevMeta && prevMeta.at) || '', regBy: (prevMeta && prevMeta.by) || '', modAt: modAt, modBy: modBy };
   }
 
   /* add: 같은 내용이 그 날짜 칸에 이미 있으면 한 번 더 넣지 않는다 */
@@ -3481,8 +3493,10 @@ function applyCalendar(b) {
     SpreadsheetApp.flush();
     owners[keyFor(text)] = writer;
     calOwnersSave(owners);
+    var addAt = stampMinute_(), addBy = writer || actor;
+    calMetaPut_(isoForMeta, text, calMetaRec_({ at: addAt, by: addBy }));
     var al = appendLog(ss, actor, '일정 추가', where, text);
-    return { ok: true, op: 'add', tab: b.tab, created: made, row: r, logged: al };
+    return { ok: true, op: 'add', tab: b.tab, created: made, row: r, logged: al, regAt: addAt, regBy: addBy };
   }
   return { ok: false, error: 'calendar cell full: ' + day + '일 (' + (r2 - r1 + 1) + '줄 모두 찼음)' };
 }
@@ -3855,6 +3869,9 @@ function vehReturnApply(b) {
 
 var RESERVE_TAB = '예약현황';
 var RESERVE_HEAD = ['날짜', '구분', '시간', '이용자', '출발', '도착', '차량', '비고', '상태'];
+var RESERVE_META_HEAD = ['등록일시', '등록자', '수정일시', '수정자'];   /* J~M열 — 예약 등록·수정 일시·직책(기존 A~I열은 그대로) */
+var RESERVE_META_COL0 = 10;            /* J열(10번째 칸)부터 — RESERVE_HEAD.length(9) 다음 */
+var RESERVE_ALL_HEAD = RESERVE_HEAD.concat(RESERVE_META_HEAD);
 var RESERVE_STATUS = ['예약', '배차완료', '취소'];
 /* 관외 지명 — 이 가운데 하나라도 출발/도착에 있으면 장거리. 해남·해남군은 관내라 넣지 않는다. */
 var LONG_PLACES = ['목포', '광주', '영암', '강진', '완도', '진도', '화순', '나주', '순천', '여수', '담양',
@@ -3988,10 +4005,10 @@ function reserveSheet_() {
   var sh = ss.getSheetByName(RESERVE_TAB);
   if (sh) return sh;
   sh = ss.insertSheet(RESERVE_TAB, ss.getSheets().length);
-  sh.getRange(1, 1, 1, RESERVE_HEAD.length).setValues([RESERVE_HEAD])
+  sh.getRange(1, 1, 1, RESERVE_ALL_HEAD.length).setValues([RESERVE_ALL_HEAD])
     .setFontWeight('bold').setBackground('#EDF3FF').setFontFamily('Malgun Gothic')
     .setHorizontalAlignment('center');
-  var widths = [96, 64, 56, 96, 132, 132, 64, 180, 76];
+  var widths = [96, 64, 56, 96, 132, 132, 64, 180, 76, 116, 64, 116, 64];
   for (var i = 0; i < widths.length; i++) sh.setColumnWidth(i + 1, widths[i]);
   sh.setFrozenRows(1);
   sh.setRowHeight(1, 26);
@@ -4001,6 +4018,7 @@ function reserveSheet_() {
       .setFontFamily('Malgun Gothic').setVerticalAlignment('middle');
     try { sh.getRange(2, 1, rows.length, 1).setNumberFormat('@'); } catch (err) { /* 글자 그대로 */ }
   }
+  try { sh.getRange(2, RESERVE_META_COL0, Math.max(1, sh.getMaxRows() - 1), RESERVE_META_HEAD.length).setNumberFormat('@'); } catch (errM) { /* 글자 그대로 */ }
   SpreadsheetApp.flush();
   appendLog(ss, '시스템', '예약현황 생성', RESERVE_TAB, rows.length ? ('전달사항에서 ' + rows.length + '건 옮김') : '새 탭');
   return sh;
@@ -4217,7 +4235,7 @@ function reserveReseed(b) {
   if (last > 1) {
     /* 지난 줄 숨김(reserveHidePastRows_)이 걸려 있으면 먼저 풀어야 새로 심는 줄이 숨은 줄에 들어가지 않는다 */
     try { sh.showRows(2, last - 1); } catch (errShow) { /* 못 풀어도 심기는 그대로 */ }
-    sh.getRange(2, 1, last - 1, RESERVE_HEAD.length).clearContent();
+    sh.getRange(2, 1, last - 1, RESERVE_ALL_HEAD.length).clearContent();
   }
   var rows = reserveSeed_(), i;
   if (rows.length) sh.getRange(2, 1, rows.length, RESERVE_HEAD.length).setValues(rows);
@@ -4375,7 +4393,9 @@ function reserveSyncNotes_(opts) {
   if (lock) { try { if (!lock.tryLock(3000)) { res.busy = true; return res; } } catch (errL2) { lock = null; } }
   try {
     var sh = reserveSheet_();
+    reserveMetaEnsure_(sh);
     var rows = reserveRows_(sh);
+    var syncAt = stampMinute_(), syncBy = normText(opts.actor) || '시트 편집';
     var notes = reserveNoteScan_(today);
     res.notes = notes.length;
     var appdel = reserveAppDelLoad_();
@@ -4407,7 +4427,7 @@ function reserveSyncNotes_(opts) {
         if (r.date !== p.date || r.kind !== p.kind || r.time !== p.time || r.name !== p.name ||
             r.from !== wFrom || r.to !== wTo || r.memo !== wMemo) {
           var want = [p.date, p.kind, p.time, p.name, wFrom, wTo, r.veh || '미정', wMemo, r.status || '예약'];
-          upds.push({ row: r.row, vals: want });
+          upds.push({ row: r.row, vals: want, at: r.regAt || '', by: r.regBy || '', mat: syncAt, mby: syncBy });
           touched.push('수정 ' + reserveLine_(want) + ' (' + p.tab + ')');
           r.date = p.date; r.kind = p.kind; r.time = p.time; r.name = p.name;
           r.from = wFrom; r.to = wTo; r.memo = wMemo;
@@ -4430,7 +4450,10 @@ function reserveSyncNotes_(opts) {
     }
 
     /* 3) 적용 — 수정(원래 줄 번호) → 삭제(아래 줄부터) → 추가 */
-    for (i = 0; i < upds.length; i++) sh.getRange(upds[i].row, 1, 1, RESERVE_HEAD.length).setValues([upds[i].vals]);
+    for (i = 0; i < upds.length; i++) {
+      sh.getRange(upds[i].row, 1, 1, RESERVE_HEAD.length).setValues([upds[i].vals]);
+      reserveMetaWrite_(sh, upds[i].row, upds[i].at, upds[i].by, upds[i].mat, upds[i].mby);
+    }
     dels.sort(function (a, b) { return b.row - a.row; });
     for (i = 0; i < dels.length; i++) sh.deleteRow(dels[i].row);
     var added = 0;
@@ -4438,6 +4461,7 @@ function reserveSyncNotes_(opts) {
       p = adds[i];
       var vals = [p.date, p.kind, p.time, p.name, p.from, p.to, '미정', p.memo, '예약'];
       sh.appendRow(vals);
+      reserveMetaWrite_(sh, sh.getLastRow(), syncAt, syncBy, '', '');
       added++;
       touched.push('추가 ' + reserveLine_(vals) + ' (' + p.tab + ')');
     }
@@ -4587,8 +4611,53 @@ function reserveHideInstallTrigger() {
   return { ok: true, handler: name, at: '04:10', timeZone: tz, removed: removed, others: others };
 }
 
+/* ═══════════ 예약현황 등록·수정 일시 (J~M열) ═══════════
+   기존 A~I열(날짜·구분·시간·이용자·출발·도착·차량·비고·상태)은 손대지 않고 오른쪽에 네 칸을 더한다.
+     J 등록일시(KST YYYY-MM-DD HH:mm) · K 등록자(직책) · L 수정일시 · M 수정자
+   · 앱에서 예약을 넣을 때 등록일시·등록자를 적는다. 수정·배차넣기는 등록 칸을 그대로 두고 수정 칸만 새로 적는다.
+   · 예전에 있던 줄(메타 칸이 비어 있음)은 수정해도 등록 일시를 지어내지 않는다.
+   · 머리글 칸이 없으면 reserveMetaEnsure_ 가 머리글만 붙인다(데이터 줄 A~I 는 그대로). */
+function reserveMetaEnsure_(sh) {
+  if (!sh) return false;
+  try {
+    var cur = sh.getRange(1, RESERVE_META_COL0, 1, RESERVE_META_HEAD.length).getValues()[0] || [];
+    var ok = true, i;
+    for (i = 0; i < RESERVE_META_HEAD.length; i++) if (normText(cur[i]) !== RESERVE_META_HEAD[i]) ok = false;
+    if (ok) return false;
+    sh.getRange(1, RESERVE_META_COL0, 1, RESERVE_META_HEAD.length).setValues([RESERVE_META_HEAD])
+      .setFontWeight('bold').setBackground('#EDF3FF').setFontFamily('Malgun Gothic').setHorizontalAlignment('center');
+    var ws = [116, 64, 116, 64];
+    for (i = 0; i < ws.length; i++) { try { sh.setColumnWidth(RESERVE_META_COL0 + i, ws[i]); } catch (errW) {} }
+    try { sh.getRange(2, RESERVE_META_COL0, Math.max(1, sh.getMaxRows() - 1), RESERVE_META_HEAD.length).setNumberFormat('@'); } catch (errF) {}
+    return true;
+  } catch (err) { return false; }
+}
+
+/* 머리글 이름으로 등록·수정 칸 위치 찾기(0-based). 없으면 정해 둔 자리(J~M) */
+function reserveMetaCols_(head) {
+  var out = { at: RESERVE_META_COL0 - 1, by: RESERVE_META_COL0, mat: RESERVE_META_COL0 + 1, mby: RESERVE_META_COL0 + 2 }, i, v;
+  for (i = 0; i < (head || []).length; i++) {
+    v = normText(head[i]).replace(/\s+/g, '');
+    if (v === '등록일시') out.at = i;
+    else if (v === '등록자') out.by = i;
+    else if (v === '수정일시') out.mat = i;
+    else if (v === '수정자') out.mby = i;
+  }
+  return out;
+}
+
+/* 그 줄의 J~M칸(등록일시·등록자·수정일시·수정자)을 적는다 */
+function reserveMetaWrite_(sh, row1, at, by, mat, mby) {
+  try {
+    sh.getRange(row1, RESERVE_META_COL0, 1, RESERVE_META_HEAD.length)
+      .setValues([[at || '', by || '', mat || '', mby || '']]);
+    return true;
+  } catch (err) { return false; }
+}
+
 function reserveRows_(sh) {
   var grid = sh.getDataRange().getDisplayValues(), out = [], r, row, o;
+  var mc = reserveMetaCols_(grid[0] || []);
   for (r = 1; r < grid.length; r++) {
     row = grid[r] || [];
     o = {
@@ -4598,7 +4667,9 @@ function reserveRows_(sh) {
       kindRaw: normText(row[1]),          /* 시트에 적힌 그대로 — 자동 정정(reserveKindFixRows_)이 이 값을 본다 */
       time: reserveTime_(row[2]) || normText(row[2]),
       name: normText(row[3]), from: normText(row[4]), to: normText(row[5]),
-      veh: normText(row[6]) || '미정', memo: normText(row[7]), status: normText(row[8]) || '예약'
+      veh: normText(row[6]) || '미정', memo: normText(row[7]), status: normText(row[8]) || '예약',
+      regAt: normText(row[mc.at]), regBy: normText(row[mc.by]),
+      modAt: normText(row[mc.mat]), modBy: normText(row[mc.mby])
     };
     if (!o.date && !o.name) continue;
     if (o.kind === '관내' && (inPlaceHit_(o.from) || inPlaceHit_(o.to))) {
@@ -4725,6 +4796,7 @@ function reserveApply(b) {
       if (lvAdd.length) return { ok: false, error: 'leave_long', leave: lvAdd, date: date };
     }
     sh = reserveSheet_();
+    reserveMetaEnsure_(sh);
     rows = reserveRows_(sh);
     var dup = null, i;
     for (i = 0; i < rows.length; i++) {
@@ -4734,12 +4806,15 @@ function reserveApply(b) {
     if (dup) return { ok: true, op: op, exists: true, row: dup.row, rows: reserveRows_(sh) };
     var vals = vals0;
     sh.appendRow(vals);
+    var newRow = sh.getLastRow(), regAt = stampMinute_(), regBy = actor || '';
+    reserveMetaWrite_(sh, newRow, regAt, regBy, '', '');
     SpreadsheetApp.flush();
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '예약 추가', date, reserveLine_(vals));
-    return { ok: true, op: op, row: sh.getLastRow(), vals: vals, rows: reserveRows_(sh) };
+    return { ok: true, op: op, row: newRow, vals: vals, regAt: regAt, regBy: regBy, rows: reserveRows_(sh) };
   }
   if (op === 'edit') {
     sh = reserveSheet_();
+    reserveMetaEnsure_(sh);
     rows = reserveRows_(sh);
     hit = reserveFind_(rows, b);
     if (!hit) return { ok: false, error: 'row not found (edit)' };
@@ -4749,9 +4824,13 @@ function reserveApply(b) {
       if (lvEdit.length) return { ok: false, error: 'leave_long', leave: lvEdit, date: nv[0] };
     }
     sh.getRange(hit.row, 1, 1, RESERVE_HEAD.length).setValues([nv]);
+    /* 등록일시·등록자(최초)는 그대로 두고 수정일시·수정자만 새로 적는다 */
+    var modAt = stampMinute_();
+    reserveMetaWrite_(sh, hit.row, hit.regAt || '', hit.regBy || '', modAt, actor || '');
     SpreadsheetApp.flush();
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '예약 수정', nv[0], reserveLine_(nv));
-    return { ok: true, op: op, row: hit.row, vals: nv, rows: reserveRows_(sh) };
+    return { ok: true, op: op, row: hit.row, vals: nv, regAt: hit.regAt || '', regBy: hit.regBy || '',
+      modAt: modAt, modBy: actor || '', rows: reserveRows_(sh) };
   }
   if (op === 'del') {
     sh = reserveSheet_();
@@ -4767,6 +4846,7 @@ function reserveApply(b) {
   }
   if (op === 'dispatch') {
     sh = reserveSheet_();
+    reserveMetaEnsure_(sh);
     rows = reserveRows_(sh);
     hit = reserveFind_(rows, b);
     if (!hit) return { ok: false, error: 'row not found (dispatch)' };
@@ -4781,10 +4861,13 @@ function reserveApply(b) {
     if (!res || !res.ok) return { ok: false, error: (res && res.error) || 'dispatch' };
     var upd = [hit.date, hit.kind, hit.time, hit.name, hit.from, hit.to, veh, hit.memo, '배차완료'];
     sh.getRange(hit.row, 1, 1, RESERVE_HEAD.length).setValues([upd]);
+    var dmodAt = stampMinute_();
+    reserveMetaWrite_(sh, hit.row, hit.regAt || '', hit.regBy || '', dmodAt, actor || '');
     SpreadsheetApp.flush();
     appendLog(SpreadsheetApp.openById(SHEET_ID), actor, '예약→배차', add.tab, reserveLine_(upd));
     return { ok: true, op: op, row: hit.row, tab: add.tab, created: !!add.created, dispatch: res,
-      note: res.note || '', vals: upd, rows: reserveRows_(sh) };
+      note: res.note || '', vals: upd, regAt: hit.regAt || '', regBy: hit.regBy || '', modAt: dmodAt, modBy: actor || '',
+      rows: reserveRows_(sh) };
   }
   return { ok: false, error: 'op' };
 }
@@ -5282,6 +5365,77 @@ function calOwnersSave(map) {
     PropertiesService.getScriptProperties().setProperty(CALOWN_PROP, JSON.stringify(map));
     return true;
   } catch (err) { return false; }
+}
+
+/* ═══════════ 달력 일정 등록·수정 일시 (cal.meta.v1.YYYY-MM) ═══════════
+   시트 달력 칸에는 글자만 그대로 두고(셀 모양·파서 그대로), 앱에서 적은 일정의 등록 일시(KST)와
+   직책, 고친 적이 있으면 마지막 수정 일시·직책을 스크립트 속성에 따로 남긴다.
+     {"2026-12-25|박대리연차": {"at":"2026-12-25 11:52","by":"대리","mat":"2026-12-25 13:01","mby":"대리"}, …}
+   · 키는 cal.owners.v1 과 같다 — 'YYYY-MM-DD|공백을 뺀 글'(calOwnerKey).
+   · 속성 값 한도(9KB)를 넘지 않게 달(YYYY-MM)마다 속성 하나로 나눠 담는다.
+   · 수정해도 at·by(최초 등록)는 그대로 두고 mat·mby 만 새로 적는다.
+   · 예전부터 시트에 있던 일정(기록 없음)은 수정해도 최초 등록 일시를 지어내지 않는다(at 없음). */
+
+/* 지금 시각 KST 'YYYY-MM-DD HH:mm' — 등록·수정 일시 표기 */
+function stampMinute_() { return String(stampNow()).slice(0, 16); }
+
+function calMetaProp_(iso) { return CALMETA_PREFIX + String(iso || '').slice(0, 7); }
+function calMetaKey_(iso, text) { return String(iso || '') + '|' + normKey(text); }
+
+/* 모든 달의 등록·수정 일시를 한 덩어리로 — 앱 GET ?action=cal_owners 응답의 meta */
+function calMetaLoadAll_() {
+  var out = {}, props = {}, k, m, kk;
+  try { props = PropertiesService.getScriptProperties().getProperties() || {}; } catch (err) { props = {}; }
+  for (k in props) {
+    if (!props.hasOwnProperty(k) || k.indexOf(CALMETA_PREFIX) !== 0) continue;
+    try { m = JSON.parse(props[k]) || {}; } catch (err2) { m = {}; }
+    for (kk in m) if (m.hasOwnProperty(kk)) out[kk] = m[kk];
+  }
+  return out;
+}
+
+function calMetaGet_(iso, text) {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(calMetaProp_(iso));
+    if (!raw) return null;
+    var m = JSON.parse(raw) || {};
+    return m[calMetaKey_(iso, text)] || null;
+  } catch (err) { return null; }
+}
+
+function calMetaPut_(iso, text, rec) {
+  try {
+    var props = PropertiesService.getScriptProperties(), k = calMetaProp_(iso), m = {};
+    var raw = props.getProperty(k);
+    if (raw) { try { m = JSON.parse(raw) || {}; } catch (e0) { m = {}; } }
+    m[calMetaKey_(iso, text)] = rec;
+    props.setProperty(k, JSON.stringify(m));
+    return true;
+  } catch (err) { return false; }
+}
+
+function calMetaDel_(iso, text) {
+  try {
+    var props = PropertiesService.getScriptProperties(), k = calMetaProp_(iso);
+    var raw = props.getProperty(k);
+    if (!raw) return false;
+    var m = JSON.parse(raw) || {}, kk = calMetaKey_(iso, text), x, empty = true;
+    if (!m.hasOwnProperty(kk)) return false;
+    delete m[kk];
+    for (x in m) if (m.hasOwnProperty(x)) { empty = false; break; }
+    if (empty) props.deleteProperty(k); else props.setProperty(k, JSON.stringify(m));
+    return true;
+  } catch (err) { return false; }
+}
+
+/* 빈 칸은 빼고 담는다 — {at,by,mat,mby} */
+function calMetaRec_(o) {
+  var r = {};
+  if (o && o.at) r.at = normText(o.at);
+  if (o && o.by) r.by = normText(o.by);
+  if (o && o.mat) r.mat = normText(o.mat);
+  if (o && o.mby) r.mby = normText(o.mby);
+  return r;
 }
 
 /* 그 달력 탭의 연도 — 제목의 '2026년', 없으면 탭 이름의 '27년', 그래도 없으면 가장 가까운 해 */

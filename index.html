@@ -485,6 +485,7 @@ html[data-theme="dark"] .gd .labs .lb.rv{color:#FFC46B}
 .daybox ul.notes{margin:.32rem 0 0;padding-left:0;list-style:none;font-size:.8rem;color:var(--t2);line-height:1.4}
 .daybox ul.notes.notes-rv{margin-top:.14rem}
 .daybox ul.notes li{flex-wrap:wrap;row-gap:.04rem}
+.daybox ul.notes li .cmeta,.calrow .cmeta{display:block;flex-basis:100%;font-size:.7rem;font-weight:600;color:var(--t3);letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.35}
 .daybox .dx:last-of-type{margin-bottom:.2rem}
 /* 상세 카드의 「일정 · 연차 추가 / 고치기」 단추는 살짝 슬림하게(세로 공간 절약) */
 .daybox .btn{margin-top:.42rem;height:2.38rem;border-radius:.82rem;font-size:.9rem}
@@ -1292,6 +1293,7 @@ html[data-theme="dark"] .robadge{color:#FFC078;background:rgba(247,168,58,.18)}
 .rsub{margin-top:.1rem;font-size:.75rem;font-weight:600;color:var(--t2);letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rsub i{font-style:normal;color:var(--t3)}
 .rsub .rdot{margin:0 .26rem;color:var(--t3);font-weight:700}
+.rmeta{margin-top:.12rem;font-size:.68rem;font-weight:600;color:var(--t3);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .rveh{font-size:.62rem;font-weight:750;line-height:1.3;padding:.1rem .34rem;border-radius:.38rem;background:var(--fill);color:var(--t2);font-variant-numeric:tabular-nums}
 .rveh.ok{color:#067647;background:rgba(18,183,106,.13)}
 .rveh.plan{color:#B54708;background:rgba(247,144,9,.14)}
@@ -2206,6 +2208,7 @@ html[data-theme="dark"] .permask-m .werr{color:#FF9AA2;background:rgba(240,68,82
   <div class="grab"></div>
   <div class="eyebrow" id="r_eb">예약</div>
   <h2 id="r_ttl">—</h2>
+  <div class="rmeta" id="r_meta" hidden></div>
   <div class="frm">
     <label class="fld"><span>날짜</span><input id="r_date" type="date"></label>
     <div class="rlvnote" id="r_leave" hidden></div>
@@ -3236,12 +3239,14 @@ function parseCalendar(grid) {
 
 /* ── 예약현황 탭 ──
    열: 날짜 | 구분 | 시간 | 이용자 | 출발 | 도착 | 차량 | 비고 | 상태  (머리글 이름으로 열을 찾는다)
+   J~M열이 있으면 등록일시·등록자·수정일시·수정자도 함께 읽는다(없으면 빈 값 — 옛 시트 그대로 읽힌다).
    날짜는 'YYYY-MM-DD' 와 '12/16' 둘 다 읽는다. 못 읽은 줄은 버린다. */
 function parseReserve(grid, todayIso) {
   var out = [], cols = null, hdr = -1, r, c, row, v, name, i;
   for (r = 0; r < Math.min(4, grid.length); r++) {
     row = grid[r] || [];
-    var has = { date: -1, kind: -1, time: -1, name: -1, from: -1, to: -1, veh: -1, memo: -1, status: -1 };
+    var has = { date: -1, kind: -1, time: -1, name: -1, from: -1, to: -1, veh: -1, memo: -1, status: -1,
+      regAt: -1, regBy: -1, modAt: -1, modBy: -1 };
     var n = 0;
     for (c = 0; c < row.length; c++) {
       v = cellOf(row, c).replace(/\s+/g, '');
@@ -3254,6 +3259,10 @@ function parseReserve(grid, todayIso) {
       else if (v === '차량') { has.veh = c; n++; }
       else if (v === '비고') { has.memo = c; n++; }
       else if (v === '상태') { has.status = c; n++; }
+      else if (v === '등록일시') { has.regAt = c; }
+      else if (v === '등록자') { has.regBy = c; }
+      else if (v === '수정일시') { has.modAt = c; }
+      else if (v === '수정자') { has.modBy = c; }
     }
     if (has.date >= 0 && has.name >= 0 && n >= 4) { cols = has; hdr = r; break; }
   }
@@ -3276,7 +3285,11 @@ function parseReserve(grid, todayIso) {
       from: from, to: to,
       veh: (cols.veh >= 0 ? cellOf(row, cols.veh) : '') || '미정',
       memo: cols.memo >= 0 ? cellOf(row, cols.memo) : '',
-      status: (cols.status >= 0 ? cellOf(row, cols.status) : '') || '예약'
+      status: (cols.status >= 0 ? cellOf(row, cols.status) : '') || '예약',
+      regAt: cols.regAt >= 0 ? cellOf(row, cols.regAt) : '',
+      regBy: cols.regBy >= 0 ? cellOf(row, cols.regBy) : '',
+      modAt: cols.modAt >= 0 ? cellOf(row, cols.modAt) : '',
+      modBy: cols.modBy >= 0 ? cellOf(row, cols.modBy) : ''
     });
   }
   out.sort(function (a, b) {
@@ -4098,7 +4111,7 @@ var ADM = { seg: 'log', fil: 'all', open: '', busy: false, ok: false, err: '', a
 var ST = { month: '', busy: false, ok: false, err: '', data: null, q: '', sync: false };  /* 관리자 통계 */
 var NOTICE = { text: '', at: '', by: '' };                              /* 긴급 공지(서버 notice.v1) */
 var VN = { notes: {}, ok: false, busy: false, at: 0, edit: '' };        /* 차량 메모(서버 vehicle.notes.v1) */
-var CALOWN = { map: {}, ok: false, busy: false, at: 0 };                /* 달력 일정 작성자(서버 cal.owners.v1) */
+var CALOWN = { map: {}, meta: {}, ok: false, busy: false, at: 0 };      /* 달력 일정 작성자·등록 일시(서버 cal.owners.v1 · cal.meta.v1) */
 var FOCUS = { fld: 'from' };                                            /* 자주 가는 곳 칩을 넣을 칸 */
 var SELF = { busy: false, at: 0 };      /* 설정 — 내 비밀번호 바꾸기(방금 바꾼 시각은 폴링 튕김 방지용) */
 var ACCT = { mode: '', id: '', role: '', busy: false, arm: '' };         /* 계정 관리 시트 상태 */
@@ -4748,6 +4761,7 @@ function finishLoad() {
   if (!S.date || (S.date && !M.byId[S.date] && !PROBED[S.date])) S.date = defaultDate();
   renderAll();
   try { morningSync(); } catch (eM) {}     /* 3329 기상 알람 — 새로 읽은 내일 배차·연차로 다시 계산해 APK 에 넘긴다 */
+  try { loadCalOwners(); } catch (eCO) {}  /* 달력 일정 작성자·등록 일시(서버 cal.owners.v1 · cal.meta.v1) */
 }
 
 function rebuild() {
@@ -9543,8 +9557,8 @@ var LS_SND = 'ds.snd.v1';
 var SND = { id: 1, ctx: null, out: null, outCtx: null, comp: null, compCtx: null, audio: null };
 /* 이 화면의 판 — ①화면(build.json 의 build) ②서비스워커 캐시 이름. 새 화면을 올릴 때 둘 다 바꾼다.
    휴대폰 앱(WebView)은 한 번 연 화면을 계속 들고 있으므로, 이 값이 서로 다르면 화면을 다시 연다. */
-var HN_BUILD = '2026-12-25 11:30';
-var HN_SW = 'hn-puls-shell-v113';
+var HN_BUILD = '2026-12-25 12:05';
+var HN_SW = 'hn-puls-shell-v114';
 var SND_LIST = [
   { id: 0, name: '폰 기본 알림음' },      /* v2.1.15 — 핸드폰 기본 알림음(RingtoneManager.TYPE_NOTIFICATION) */
   { id: 1, name: '맑은 차임' },
@@ -12510,6 +12524,9 @@ function resCard(r, plan, todayIso, nowMin) {
   /* 배지가 이미 알려 주는 '재가' 한 마디는 두 번 쓰지 않는다(시트 예약현황 비고 칸) */
   if (r.memo && !(nmB && /^재가(?:의료|의료급여)?$/.test(String(r.memo).replace(/\s+/g, '')))) sub.push(esc(r.memo));
   if (sub.length) out.push('<div class="rsub">' + sub.join('<i class="rdot">·</i>') + '</div>');
+  /* 예약 등록·수정 일시(선착순 확인) — 예약현황 J~M열에서 읽은 값 */
+  var rmeta = resMetaText(r);
+  if (rmeta) out.push('<div class="rmeta">' + esc(rmeta) + '</div>');
   /* 차량 담당 연차인 날 — 카드에도 바로 보이게. 장거리면 빨간 "장거리 불가",
      은광 예정 차량이 연차면 "예정 차량 연차"로 같은 경고 색을 쓴다 */
   var lvTxt = drvLeaveText(r.date);
@@ -12635,6 +12652,7 @@ function openResAdd() {
   if (iso < (M.today || todayISO())) iso = M.today || todayISO();
   byId('r_eb').textContent = '예약 추가';
   byId('r_ttl').textContent = korDay(iso) + ' (' + dateParts(iso).w + ')';
+  show(byId('r_meta'), false);
   byId('r_date').value = iso;
   byId('r_time').value = '';
   byId('r_name').value = '';
@@ -12653,6 +12671,8 @@ function openResEdit(n) {
   RES.edit = r; RES.kindManual = true; RES.kind = r.kind; RES.msg = '';
   byId('r_eb').textContent = '예약 수정';
   byId('r_ttl').textContent = dateParts(r.date).m + '월 ' + dateParts(r.date).d + '일 (' + dateParts(r.date).w + ')';
+  var rmtEdit = resMetaText(r);
+  if (rmtEdit) { byId('r_meta').textContent = rmtEdit; show(byId('r_meta'), true); } else show(byId('r_meta'), false);
   byId('r_date').value = r.date;
   setTimeInput(byId('r_time'), r.time);
   byId('r_name').value = r.name || '';
@@ -12741,7 +12761,8 @@ function resDelete(n) {
     matchDate: r.date, matchTime: r.time, matchName: r.name };
   /* 화면에서 바로 지운다 — 서버는 뒤에서(실패하면 되살린다) */
   var backup = { n: r.n, date: r.date, time: r.time, name: r.name, from: r.from, to: r.to,
-    kind: r.kind, memo: r.memo, veh: r.veh, status: r.status };
+    kind: r.kind, memo: r.memo, veh: r.veh, status: r.status,
+    regAt: r.regAt, regBy: r.regBy, modAt: r.modAt, modBy: r.modBy };
   var k;
   for (k = 0; k < M.reserves.length; k++) if (String(M.reserves[k].n) === String(n)) { M.reserves.splice(k, 1); break; }
   closeSheets();
@@ -13014,7 +13035,11 @@ function renderCal() {
     if (labels2.length) {
       out.push('<ul class="notes">');
       /* 날짜를 고르면 그 날 읽어 온 일정을 빠짐없이 그린다 — 칸에 보이는 3건 뒤의 일정도 여기서 전부 본다 */
-      for (i = 0; i < labels2.length; i++) out.push('<li>' + calBadge(labels2[i]) + esc(labels2[i]) + '</li>');
+      for (i = 0; i < labels2.length; i++) {
+        var cmt = calMetaText(calMetaOf(sel, labels2[i]));
+        out.push('<li>' + calBadge(labels2[i]) + esc(labels2[i]) +
+          (cmt ? '<span class="cmeta">' + esc(cmt) + '</span>' : '') + '</li>');
+      }
       out.push('</ul>');
     } else {
       out.push('<div class="dx">' + (cal2 ? '적힌 일정·연차가 없습니다.' : '이 달 달력 탭이 없습니다.') + '</div>');
@@ -13023,8 +13048,10 @@ function renderCal() {
       out.push('<ul class="notes notes-rv">');
       for (ri = 0; ri < rlong.length; ri++) {
         var rl = rlong[ri], rft = [rl.from, rl.to].filter(function (x) { return !!x; }).join(' → ');
+        var rmt = resMetaText(rl);
         out.push('<li><span class="cbadge rv">장거리</span>' + (rl.time ? esc(padTime(rl.time)) + ' ' : '') + esc(rl.name) +
-          (rft ? ' <i style="font-style:normal;color:var(--t3)">' + esc(rft) + '</i>' : '') + '</li>');
+          (rft ? ' <i style="font-style:normal;color:var(--t3)">' + esc(rft) + '</i>' : '') +
+          (rmt ? '<span class="cmeta">' + esc(rmt) + '</span>' : '') + '</li>');
       }
       out.push('</ul>');
     }
@@ -13725,6 +13752,20 @@ function calOwnerOf(iso, text) {
   var k = calOwnerKeyOf(iso, text);
   return CALOWN.map && CALOWN.map.hasOwnProperty(k) ? String(CALOWN.map[k] || '') : '';
 }
+/* 달력 일정 등록·수정 일시 — 서버가 cal_owners 와 함께 주는 meta({at,by,mat,mby}) */
+function calMetaOf(iso, text) {
+  var k = calOwnerKeyOf(iso, text);
+  return (CALOWN.meta && CALOWN.meta.hasOwnProperty(k)) ? CALOWN.meta[k] : null;
+}
+/* 등록·수정 일시 한 줄 — '등록 2026-12-25 11:52 · 대리 · 수정 2026-12-25 13:01 · 대리' */
+function regMetaText(at, by, mat, mby) {
+  var p = [];
+  if (at) p.push('등록 ' + at + (by ? ' · ' + by : ''));
+  if (mat) p.push('수정 ' + mat + (mby ? ' · ' + mby : ''));
+  return p.join(' · ');
+}
+function calMetaText(m) { return m ? regMetaText(m.at, m.by, m.mat, m.mby) : ''; }
+function resMetaText(r) { return r ? regMetaText(r.regAt, r.regBy, r.modAt, r.modBy) : ''; }
 function canEditCalEntry(iso, text) {
   var o = calOwnerOf(iso, text);
   if (!o) return true;                      /* 시트에 원래 있던 일정 — 누구나 */
@@ -13741,7 +13782,10 @@ function loadCalOwners() {
     var j = null;
     if (text) { try { j = JSON.parse(text); } catch (e) { j = null; } }
     if (j && j.ok && j.owners && typeof j.owners === 'object') {
-      CALOWN.map = j.owners; CALOWN.ok = true; CALOWN.at = Date.now();
+      CALOWN.map = j.owners;
+      CALOWN.meta = (j.meta && typeof j.meta === 'object') ? j.meta : {};
+      CALOWN.ok = true; CALOWN.at = Date.now();
+      if (S.tab === 'cal') { try { renderCal(); } catch (eRC) {} }
       if (CAL.date && byId('calSheet') && !byId('calSheet').hidden) renderCalSheet();
     }
   });
@@ -13758,8 +13802,10 @@ function renderCalSheet() {
     var own = calOwnerOf(iso, ent[i]);
     var mine = !!own && own === nick();
     var can = canEditCalEntry(iso, ent[i]);
+    var cm2 = calMetaText(calMetaOf(iso, ent[i]));
     out.push('<div class="calrow"><span class="cx">' + esc(ent[i]) +
-      (own ? '<span class="ownb' + (mine ? ' me' : '') + '">작성: ' + esc(own) + '</span>' : '') + '</span>' +
+      (own ? '<span class="ownb' + (mine ? ' me' : '') + '">작성: ' + esc(own) + '</span>' : '') +
+      (cm2 ? '<span class="cmeta">' + esc(cm2) + '</span>' : '') + '</span>' +
       ((isReadonly() || !can) ? '' : '<button class="chip" data-act="caledit" data-i="' + i + '">수정</button>' +
       '<button class="chip danger' + (CAL.arm === i ? ' on' : '') + '" data-act="caldel" data-i="' + i + '">' +
       (CAL.arm === i ? '한 번 더' : '삭제') + '</button>') + '</div>');
@@ -14038,6 +14084,7 @@ function setTab(t) {
     var p = dateParts(S.date || (M.today || todayISO()));
     if (!S.calY) { S.calY = p.y; S.calM = p.m; }
     if (!S.sel) S.sel = S.date;
+    try { loadCalOwners(); } catch (eCO2) {}   /* 달력 탭에 들어올 때 등록 일시를 새로 받아 둔다 */
   }
   closeSheets();
   renderAll();

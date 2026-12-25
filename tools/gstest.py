@@ -311,7 +311,8 @@ var PropertiesService = {
     return {
       getProperty: function (k) { return (__PROPS[k] == null) ? null : __PROPS[k]; },
       setProperty: function (k, v) { __PROPS[k] = String(v); },
-      deleteProperty: function (k) { delete __PROPS[k]; }
+      deleteProperty: function (k) { delete __PROPS[k]; },
+      getProperties: function () { var o = {}, k; for (k in __PROPS) if (__PROPS.hasOwnProperty(k)) o[k] = __PROPS[k]; return o; }
     };
   }
 };
