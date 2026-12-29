@@ -348,6 +348,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 /* 판 이름(tv261214) — 화면 아래 상태 줄 맨 끝, 눈에 거슬리지 않게 */
 .foot .tver{font-size:.86em;font-weight:700;color:#94A3B8;letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .foot .tver:empty{display:none}
+/* 하단 상태 줄 가운데 — 장거리 순서(2026-12-29 지시): 가장 최근 실제 장거리 날짜-차량번호, 왼쪽이 다음 차례.
+   상태 줄 한가운데(50%)에 절대 배치해 화면 정중앙에 온다. 왼쪽 상태 문구·오른쪽 직책과 겹치지 않도록
+   남는 폭이 모자라면 fitLongord 가 그 자리에서 글씨를 줄인다(기준 크기 clamp 15px~30px). */
+.foot{position:relative}
+.foot .longord{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;
+  color:#1d4ed8;font-size:clamp(15px,1.55vw,30px);font-weight:900;letter-spacing:-.01em;line-height:1.1;font-variant-numeric:tabular-nums;pointer-events:none}
+.foot .longord:empty{display:none}
+@media (max-width:760px){
+  .foot{flex-wrap:wrap}
+  .foot .longord{position:static;transform:none;order:10;flex:1 1 100%;text-align:center}
+}
 /* TV 로그아웃 버튼 (2026-12-18 지시) — 화면 아래 오른쪽 「접속 직책」 옆, 누르기 쉽게 */
 .foot .tvlogout{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;padding:.5rem 1.15rem;border-radius:.75rem;
   border:1px solid rgba(100,116,139,.4);background:#fff;color:#334155;font:inherit;font-weight:800;font-size:1em;line-height:1.1;
@@ -435,6 +446,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
     <span class="live"><span class="led" id="led"></span><span id="conn">연결 중</span></span>
     <span id="upd"></span>
     <span class="tver" id="tver" title="TV 판 이름"></span>
+    <span class="longord" id="longord" aria-label="장거리 순서"></span>
     <span class="sp" id="role"></span>
     <button type="button" class="tvlogout" id="tvlogout" aria-label="로그아웃" title="로그아웃하고 비밀번호 잠금 화면으로">로그아웃</button>
   </div>
@@ -1654,6 +1666,7 @@ function digitsOf(s) { return String(s == null ? '' : s).replace(/[^0-9]/g, '');
      토·일·공휴일은 센터가 쉬므로 건너뛴다 — 금요일 17:30 → 월요일, 목요일 17:30 + 금요일 공휴일 → 다음 주 월요일.
    · 날씨는 해남(34.5735, 126.5992)을 Open-Meteo 에서 10분에 한 번 받는다.
    · 60초마다 /tv-ver.json 을 확인해 새 판이면 스스로 새로고침한다(F5 불필요).
+   · 아래 상태 줄 가운데에 장거리 순서(최근 실제 장거리 날짜-차량번호, 왼쪽이 다음 차례)를 띄운다(2026-12-29).
    · 18:00 에도 화면이 오늘 배차표(내일 탭 없음)면 하루 한 번만 새로고침해 새 내일 시트를 다시 건다. */
 var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzMhKyEzeuYJpu70SenI-mjHNSgLmoZ4LTuYTBwnlUF9Wv9Lms8t3VTYFhEAUKOTK1r/exec';
 var AUTH_SALT = ':hn-puls-auth-2026';
@@ -1703,7 +1716,7 @@ var NOON = 12 * 60;
    · sessionStorage(tv.ver.try.v1)에 '어느 버전을 언제 몇 번째로 시도했나'를 남겨, CDN 이 옛 tv.html 을
      계속 주는 동안 같은 버전으로 60초마다 계속 도는 새로고침 루프를 막는다(10분 간격 · 최대 3회).
    · /tv · /tv.html 은 sw.js 가 가로채지 않으므로 reload 하면 바로 새 파일을 받는다. */
-var TV_VER = 'tv261214-20261225T113000-1c191df4e7';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
+var TV_VER = 'tv261214-20261229T171048-06c4be6f61';     /* build_tv.py 가 빌드마다 새 값으로 바꾼다 */
 var VER_URL = '/tv-ver.json';
 var VER_MS = 60000;            /* 확인 주기 — 60초 */
 var VER_GUARD_MS = 10 * 60 * 1000;   /* 같은 버전으로 다시 새로고침하기까지 최소 간격 */
@@ -3527,6 +3540,116 @@ function drvOf(no) {
   if (n === '5330') return '위주임';
   return '';
 }
+/* ── 장거리 순서(LRU) — 하단 상태 줄 가운데 (2026-12-29 지시) ──────────────────
+   메인 앱(index.html)의 장거리 규칙을 그대로 쓴다 — 관외 지명(longPlaceHit)이 있고 은광 통학·취소가 아닌
+   줄만 '실제 장거리 운행'(longRunHit)으로 보고, 기본 순환 3439 → 5988 → 3329 에서 다녀온 차를 맨 뒤로 보낸다.
+   화면에 걸린 배차표 O~R열의 파란 「장거리 3건」 표(예: '12.23-3329 / 12.24-3439 / 12.28-5988')를 이력으로
+   읽고(앱 longQueueFromTail 과 같은 정규식·같은 해석), 걸린 배차표가 **오늘**이면 그 탭의 실제 장거리
+   운행도 함께 반영한다(앱 longActualRuns 와 같은 규칙).
+   차량(3329·5988·3439)마다 가장 최근 날짜를 골라 오래된 날짜 → 최신 날짜 순으로 「M.D-차량번호」를 ' / ' 로
+   잇는다(왼쪽이 다음 차례). 이력이 없으면 빈 글자(숨김) — 날짜를 지어내지 않는다. 5330 대체 차량은 넣지 않는다. */
+var LONG_CYCLE = ['3439', '5988', '3329'];
+var LONG_TAIL_NOTE_RE = /^\s*\d{1,2}\s*[.\/]\s*\d{1,2}\s*-\s*\d{4}(\s*[\/,·]\s*\d{1,2}\s*[.\/]\s*\d{1,2}\s*-\s*\d{4})*\s*$/;
+
+/* 그 배차 줄이 '실제 장거리 운행'인가 — 앱 index.html 의 longRunHit 과 같은 규칙 */
+function longRunHit(run) {
+  if (!run || run.cancel) return false;
+  var route = String(run.route || '');
+  if (!longPlaceHit(route)) return false;
+  if (route.indexOf('은광') >= 0) return false;
+  return true;
+}
+
+/* O~R열 「장거리 3건」 표 하나에서 [{mo, dd, no}] — 앱 longQueueFromTail 과 같은 정규식·같은 해석.
+   기본 순환(3329·5988·3439) 밖의 차량(5330 등)은 뺀다. */
+function longOrderTokens(notes) {
+  var out = [], i, j, txt, parts, m, mo, dd, no;
+  for (i = 0; i < (notes || []).length; i++) {
+    txt = String(notes[i] == null ? '' : notes[i]);
+    if (!LONG_TAIL_NOTE_RE.test(txt)) continue;
+    parts = txt.split(/[\/,·]+/);
+    for (j = 0; j < parts.length; j++) {
+      m = /(\d{1,2})\s*[.\/]\s*(\d{1,2})\s*-\s*(\d{4})/.exec(parts[j]);
+      if (!m) continue;
+      no = m[3];
+      if (indexOf(LONG_CYCLE, no) < 0) continue;
+      mo = parseInt(m[1], 10); dd = parseInt(m[2], 10);
+      out.push({ mo: mo, dd: dd, no: no });
+    }
+    if (out.length) break;              /* 가장 앞 표 하나만 — 앱과 같다 */
+  }
+  return out;
+}
+
+/* 장거리 순서 글 — '12.23-3329 / 12.24-3439 / 12.28-5988' (왼쪽이 다음 차례).
+   notes: 걸린 배차표 O~R열 전달사항 · grid/gridIso: 화면에 걸린 배차표(오늘이면 실제 운행도 반영) */
+function longOrderText(notes, grid, gridIso, todayIso) {
+  var today = todayIso || todayISO(), best = {}, toks = longOrderTokens(notes), i, t, iso, ev, p, v, no, runs, k, x, out;
+  for (i = 0; i < toks.length; i++) {
+    t = toks[i];
+    iso = isoOf(inferYear(t.mo, t.dd, today), t.mo, t.dd);
+    if (!iso || iso > today) continue;            /* 내일 이후 날짜는 아직 이력이 아니다 */
+    if (!best[t.no] || iso > best[t.no]) best[t.no] = iso;
+  }
+  if (grid && gridIso === today) {                /* 오늘 탭 — 오늘 실제 장거리 운행(관외·은광 제외·취소 제외) */
+    try {
+      p = parseDispatch(grid);
+      for (v = 0; v < (p.vehicles || []).length; v++) {
+        no = String(p.vehicles[v].no || '');
+        if (indexOf(LONG_CYCLE, no) < 0) continue;
+        runs = p.vehicles[v].runs || [];
+        for (k = 0; k < runs.length; k++) if (longRunHit(runs[k])) { best[no] = today; break; }
+      }
+    } catch (e) { /* 오늘 배차가 깨져도 표 이력은 그대로 */ }
+  }
+  ev = [];
+  for (i = 0; i < LONG_CYCLE.length; i++) if (best[LONG_CYCLE[i]]) ev.push({ iso: best[LONG_CYCLE[i]], no: LONG_CYCLE[i], r: i });
+  if (!ev.length) return '';
+  ev.sort(function (a, b) { return (a.iso < b.iso) ? -1 : (a.iso > b.iso ? 1 : a.r - b.r); });
+  out = [];
+  for (i = 0; i < ev.length; i++) {
+    x = dateParts(ev[i].iso);
+    out.push(x.m + '.' + x.d + '-' + ev[i].no);   /* 월.일 앞자리 0 없이 — 시트 표와 같은 모양 */
+  }
+  return out.join(' / ');
+}
+
+function longOrderNow() {
+  if (!T.grid) return '';
+  var notes = [];
+  try { notes = parseDispatch(T.grid).notes || []; } catch (e) { return ''; }
+  return longOrderText(notes, T.grid, sheetISO(), todayISO());
+}
+
+/* 장거리 순서 글자가 왼쪽 상태 문구(#conn·#upd·#tver)나 오른쪽 직책(#role·로그아웃)과
+   겹치지 않게 — 양옆 남는 폭이 모자라면 글씨를 그 자리에서 줄인다(기준 크기는 CSS clamp).
+   그림이 없는 시험 틀(rect 0)이나 좁은 화면의 흐름 배치(static)에서는 아무것도 안 한다. */
+function fitLongord() {
+  var lo = $('longord'), foot = lo ? lo.parentNode : null;
+  if (!lo) return;
+  lo.style.fontSize = '';
+  lo.style.display = '';
+  if (!lo.textContent || !foot || !foot.getBoundingClientRect || typeof getComputedStyle !== 'function') return;
+  if (getComputedStyle(lo).position === 'static') return;
+  var fr = foot.getBoundingClientRect(), lr = lo.getBoundingClientRect();
+  if (!fr.width || !lr.width) return;
+  var cx = fr.left + fr.width / 2, leftEnd = fr.left, rightStart = fr.right, kids = foot.children, i, k, r;
+  for (i = 0; i < kids.length; i++) {
+    k = kids[i];
+    if (k === lo || !k.getBoundingClientRect) continue;
+    r = k.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    if (r.right <= cx) { if (r.right > leftEnd) leftEnd = r.right; }
+    else if (r.left > cx && r.left < rightStart) rightStart = r.left;
+  }
+  var avail = 2 * Math.min(cx - leftEnd, rightStart - cx) - 20;   /* 양옆 10px 여유 */
+  if (avail <= 0 || lr.width <= avail) return;
+  var cur = parseFloat(getComputedStyle(lo).fontSize) || 16;
+  var fs = Math.floor(cur * avail / lr.width * 10) / 10;
+  if (fs < 11) { lo.style.display = 'none'; return; }   /* 11px 로도 안 들어가면 이 상태에서만 숨김(겹침 방지) */
+  lo.style.fontSize = fs + 'px';
+}
+
 function drawFoot() {
   /* 마지막 갱신이 25초를 넘기면(응답이 멈춘 경우 포함) 재연결 중으로 조용히 표시한다 */
   var stale = !!(T.at && (Date.now() - T.at > 25000));
@@ -3538,6 +3661,14 @@ function drawFoot() {
   var d = T.at ? new Date(T.at + 9 * 3600000) : null;
   $('upd').textContent = d ? ('마지막 갱신 ' + pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) + ':' + pad2(d.getUTCSeconds())) : '';
   $('role').textContent = T.role ? ('접속 직책 · ' + T.role) : '';
+  /* 하단 가운데 — 장거리 순서(왼쪽이 다음 차례). 이력이 없으면 빈 글자 → CSS :empty 로 숨김 */
+  var lo = $('longord');
+  if (lo) {
+    var lt = longOrderNow();
+    if (lo.textContent !== lt) lo.textContent = lt;
+    lo.title = lt ? ('장거리 순서 — 왼쪽이 다음 차례 (' + lt + ')') : '';
+    fitLongord();
+  }
 }
 function vcol(no) {
   var i, n = String(no || '');
