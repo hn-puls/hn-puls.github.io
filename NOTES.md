@@ -21,10 +21,13 @@ chris 님 지시(2026-12-30 14:58, 캡처 `attachments/2026-12-30/1000096499-…
 - `tools/test_v45_features.py` 에 서버 규칙 잠금 2줄 추가(`영암 은광 → 구교 공간`, `영암 은광 → 해리 주공` → `rem50`/50) — **통과 99 · 실패 0**.
 - `tools/test_notifier_icon.py` **316항목 실패 0**.
 
-### 4) 빌드·배포 상태 (⬜ APK 재빌드 필요)
+### 4) 빌드·배포 상태 (⬜ 스테이징 APK v2.1.20 빌드 완료 · 공개 교체는 승인 대기)
 - 폰에 깔린 APK 는 **v2.1.19**(versionCode 23)이고, 저장소 소스는 이미 **v2.1.20 / versionCode 24** 빌드 대기분이다(5330 대체 파싱 포함). 이 수정도 그 v2.1.20 에 들어간다 — `build.gradle.kts` 버전 변경 없음.
-- 이 작업 환경에서는 서명 키 암호(`HN_KEYSTORE_PASSWORD`)가 github.com 전용으로 좁혀져 있어 shell 에서 받을 수 없어 **APK 빌드는 지니가 해야 한다**: `HN_KEYSTORE_PATH=…/release.keystore HN_KEYSTORE_PASSWORD=… JAVA_HOME=.tools/jdk-17 ANDROID_HOME=.tools/android-sdk tools/build-apks.sh` → `app.apk`·`admin.apk` 커밋·푸시 · `build.json` apk·`install` 페이지 `data-apk-ver` v2.1.20 · `test_install_ver.py` 기대값 갱신 · NOTES v2.1.20 기록.
-- 웹(`hn-puls.github.io` Pages)·`sw.js` 버전·Apps Script 재배포·TV 변경 **없음**.
+- 빌드 완료(스테이징 `work/hn-puls-return-build/apkout2120/`): `app.apk` 2,296,757 B sha256 `db39b01211aa2cd04450a34f3ead34b3cdb139f59846dea780202963276a6d0a` (`io.github.hn_puls.twa` 24/2.1.20) · `admin.apk` 2,305,633 B sha256 `61c545b84e8193633c5b9452d6dd9db2dec135e4334fac4f62ccc9a5a862699f` (`io.github.hn_puls.admin` 24/2.1.20) · 서명 인증서 SHA-256 `324f20e3…aaac`(v2.1.19 와 같은 키 → 덮어쓰기 설치 가능) · `apksigner verify` 통과 · `aapt2 dump badging` 확인.
+  - 명령: `work/hn-puls-return-build/build-2120.sh` (오프라인 gradle 8.9 + JDK17 + android-sdk 34 · `GRADLE_USER_HOME=work/hn-puls-android/?/.gradle` · 키 암호는 기존 파일 `/workspace/downloads/배차일정-apk/keystore-password.txt` → 환경변수로만, 기록·화면에 안 남김).
+  - gradle 단위 시험 두 갈래 `testStandardReleaseUnitTest`·`testAdminReleaseUnitTest` **각 83 tests 0 fail**(ReminderRuleTest 13 포함) — `work/hn-puls-return-build/test-2120.sh`.
+- **공개 교체는 아직 안 함**(v2.1.20 은 12-25부터 빌드 결정 대기 중이던 5330 대체 파싱도 함께 들어간 판이라 임의로 공개하지 않았다). 승인 시: `apkout2120/app.apk`·`admin.apk` → 저장소 루트 교체 · `build.json` `apk` `v2.1.20` · `install/index.html`·`install.html` `data-apk-ver` `v2.1.20` · `tools/test_install_ver.py`·`test_web_notif_guide.py`·`test_morning_alarm.py` 기대값 갱신 · NOTES v2.1.20 기록 · 커밋·푸시.
+- 웹(`hn-puls.github.io` Pages)·`sw.js` 버전·Apps Script 재배포·TV 변경 **없음** — 서버 푸시는 이미 출발지 기준 6단계다.
 
 ---
 
