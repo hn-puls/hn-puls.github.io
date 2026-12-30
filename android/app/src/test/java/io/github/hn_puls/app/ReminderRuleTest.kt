@@ -4,8 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * ⏰ 구간별 출발 미리 알림 규칙 시험 (v2.1.0)
+ * ⏰ 구간별 출발 미리 알림 규칙 시험 (v2.1.0 → v2.1.20)
  *  chris님 지시 5가지를 그대로 케이스로 고정한다.
+ *  v2.1.20 (2026-12-30) — 출발지가 해남 밖이면 기준지 해남에서의 거리만큼 먼저:
+ *    "(기준지:해남) 영암에서 출발이면 50분전에 알림가게해야지 / 15분전에 이야기하면 어떻게하냐"
  */
 class ReminderRuleTest {
 
@@ -127,6 +129,54 @@ class ReminderRuleTest {
         for ((route, want) in rows) {
             assertEquals(route, want, ReminderRule.minutesBefore(route))
         }
+    }
+
+    @Test fun originYeongamIs50() {
+        // 출발지가 영암권(영암·은광·강진·완도·진도·장흥)이면 50분 전 — 도착지가 해남이어도
+        assertEquals(50, ReminderRule.minutesBefore("영암 은광 → 구교 공간"))
+        assertEquals(50, ReminderRule.minutesBefore("영암 은광 → 해리 주공"))
+        assertEquals(50, ReminderRule.minutesBefore("영암 은광 - 구교 공간"))
+        assertEquals(50, ReminderRule.minutesBefore("은광학교 → 해남우리병원"))
+        assertEquals(50, ReminderRule.minutesBefore("영암 → 해남"))
+        assertEquals(50, ReminderRule.minutesBefore("강진 - 해남"))
+        assertEquals(50, ReminderRule.minutesBefore("완도 - 해남"))
+        assertEquals(50, ReminderRule.minutesBefore("진도 - 해남"))
+        assertEquals(50, ReminderRule.minutesBefore("장흥 - 해남"))
+        // 제목은 실제 선행분으로 — 「[3329호 15분 전]」이 아니라 「[3329호 50분 전]」
+        val lead = ReminderRule.minutesBefore("영암 은광 → 구교 공간")
+        assertEquals("[3329호 50분 전] 15:10 김금숙", ReminderRule.title("3329", "15:10", "김금숙", lead))
+        assertEquals("영암 은광 → 구교 공간", ReminderRule.body("영암 은광 → 구교 공간"))
+    }
+
+    @Test fun originMokpoIs60() {
+        assertEquals(60, ReminderRule.minutesBefore("목포 - 해남"))
+        assertEquals(60, ReminderRule.minutesBefore("목포평화광장 → 해남"))
+        assertEquals(60, ReminderRule.minutesBefore("무안 - 해남"))
+        assertEquals(60, ReminderRule.minutesBefore("신안 - 해남"))
+        assertEquals(60, ReminderRule.minutesBefore("나주 - 해남"))
+        assertEquals(60, ReminderRule.minutesBefore("함평 - 해남"))
+        assertEquals("1시간 전", ReminderRule.label(ReminderRule.minutesBefore("목포 - 해남")))
+        assertEquals("[3329호 1시간 전] 10:00 김금숙", ReminderRule.title("3329", "10:00", "김금숙", 60))
+    }
+
+    @Test fun originGwangjuAndFarIs90() {
+        assertEquals(90, ReminderRule.minutesBefore("순천 → 해남"))
+        assertEquals(90, ReminderRule.minutesBefore("여수 → 해남"))
+        assertEquals(90, ReminderRule.minutesBefore("화순 - 해남"))
+        assertEquals(90, ReminderRule.minutesBefore("서울 → 해남"))
+        assertEquals(90, ReminderRule.minutesBefore("담양 - 해남"))
+        assertEquals(90, ReminderRule.minutesBefore("부산 → 해남"))
+    }
+
+    @Test fun originHaenamStaysShort() {
+        // 출발지가 해남(읍내·면)이면 12-16 지시 그대로 짧게
+        assertEquals(10, ReminderRule.minutesBefore("해리 주공 → 구교 공간"))
+        assertEquals(10, ReminderRule.minutesBefore("주공 2차 → 구교 공간"))
+        assertEquals(20, ReminderRule.minutesBefore("산이 → 해남"))
+        assertEquals(20, ReminderRule.minutesBefore("산이면초두길83-28 → 구교 공간"))
+        // 해남 출발 → 영암·목포 도착은 12-16 지시("목적지가 목포 영암이면 50분전") 그대로 50
+        assertEquals(50, ReminderRule.minutesBefore("구교 공간 → 영암 은광"))
+        assertEquals(50, ReminderRule.minutesBefore("해리 주공 → 영암 은광"))
     }
 
     @Test fun memoUsedWhenRouteBlank() {
