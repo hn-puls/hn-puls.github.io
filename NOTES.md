@@ -1,3 +1,33 @@
+## APK v2.1.20 알림 규칙 (2026-12-30) — **출발지 기준 출발 전 알림: 영암에서 출발하면 15분 전이 아니라 50분 전** (Android `ReminderRule.kt` 만 변경 · 웹 `index.html`·`sw.js`·TV·Apps Script 변경 없음 · APK 재빌드 대기)
+
+chris 님 지시(2026-12-30 14:58, 캡처 `attachments/2026-12-30/1000096499-…jpg` — 오후 2:55 「[3329호 15분 전] 15:10 전… / 영암 은광 → 구교 공간」·「[3329호 15분 전] 15:10 김… / 영암 은광 → 해리 주공」): **"(기준지:해남) 영암에서 출발이면 50분전에 알림가게해야지 / 15분전에 이야기하면 어떻게하냐"**
+
+### 1) 원인 — 네이티브 APK 로컬 미리알림이 출발지를 안 보고 도착지만 봤다
+- 캡처의 `[차량호 N분 전] 시각 이름` 형식은 **Android 앱의 로컬 미리알림**(`DispatchMonitorService.processReminders` → `ReminderRule.title/body`) 한 곳에서만 만든다. 웹(`index.html`)·`sw.js` 에는 로컬 리마인더 계산이 없고, 서버 푸시(`apps-script.gs` `farRemindRule_`)는 제목이 「⏰ 50분 뒤 영암권 출발」 형식이다.
+- `ReminderRule.minutesBefore()` 는 2) 도착지가 목포·영암(남악·삼호) → 50분, 3) 그 밖의 관외(`LONG_PLACES`) → 15분 차례라 **`영암 은광 → 구교 공간`(출발지 영암·도착지 해남)이 3)에 걸려 15분 전**으로 떨어졌다.
+- 서버 푸시 `farRemindRule_` 는 이미 출발지 기준 6단계다 — 같은 두 구간을 dukpy 하니스로 돌려 보니 **`rem50` / 50분**으로 맞다. 그래서 고칠 곳은 Android Kotlin 한 곳.
+
+### 2) 수정 — `android/app/src/main/java/io/github/hn_puls/app/ReminderRule.kt`
+- `minutesBefore()` 에 **출발지 기준 5단계**(`originLead(from)`)를 2) 자리에 추가 — 앱 `지금` 배지 `nowWinMin` · Apps Script `farRemindRule_` 과 같은 지역 목록:
+  - **영암권(영암·은광·강진·완도·진도·장흥) 출발 → 50분 전** · **목포권(목포·무안·신안·나주·함평) 출발 → 60분 전** · 광주권·그 밖의 장거리(화순·순천·여수·전주·서울…) 출발 → 90분 전. 여러 곳이 섞이면 더 넓은 쪽. 한 곳만 적힌 줄(도착지 표기)은 출발지가 아니므로 뺀다.
+  - 새 상수 `MIN_MOKPO_ORIGIN = 60` · 지역 표 `ORIGIN_NEAR`·`ORIGIN_MOKPO`·`ORIGIN_FAR`. 나머지 규칙 순서와 값(광주 탑승 90 · 해남 출발 목적지 목포·영암 50 · 해남 출발 장거리 15 · 면 20 · 읍내 10)은 12-16 지시 그대로.
+- 결과: `영암 은광 → 구교 공간` · `영암 은광 → 해리 주공` 15 → **50** (`[3329호 50분 전] 15:10 이름` · 본문 `영암 은광 → 구교 공간`). `목포 - 해남` 15 → 60(`1시간 전`) · `순천/서울 → 해남` 15 → 90.
+- **해남 출발 → 영암·목포 도착은 50 그대로** — 12-16 chris 님 지시 "장거리 해남에서출발 해서 목적지가 목포 영암이면 50분전 알림"과 기존 단위시험(`구교 공간 - 영암 은광` 50)·서버 푸시(50)가 일치하므로 바꾸지 않았다(양방향 50).
+- `GRACE_MIN = 15`(알림 시각 ~ +15분 창)는 그대로 — 50분 선행이면 창은 「50분 전 ∼ 35분 전」이다. 기존 목적지 목포·영암 50분 줄과 같은 창이라 그대로 두었고, 알림 창이 지난 뒤에 새로 적힌 배차는 울리지 않는다(기존 50분 줄과 같은 성질).
+
+### 3) 시험
+- `android/app/src/test/java/io/github/hn_puls/app/ReminderRuleTest.kt` — **4개 추가(13 tests OK)**: `originYeongamIs50`(영암 은광 → 구교 공간 / 해리 주공, 은광학교, 강진·완도·진도·장흥, 제목 `[3329호 50분 전] 15:10 …`) · `originMokpoIs60`(목포·무안·신안·나주·함평 → `1시간 전`) · `originGwangjuAndFarIs90`(순천·여수·화순·서울·담양·부산) · `originHaenamStaysShort`(해리 주공 → 구교 공간 10 · 산이 20 · 구교 공간 → 영암 50).
+  - 실행: JDK17 + gradle 동봉 kotlinc 1.9.23(`K2JVMCompiler`) + JUnit 4.13.2 (이 환경에 kotlinc 배포판이 없어 `~/.tools/gradle-8.9/lib` 의 kotlin-compiler-embeddable 로 컴파일) — **OK (13 tests)**.
+- `tools/test_v45_features.py` 에 서버 규칙 잠금 2줄 추가(`영암 은광 → 구교 공간`, `영암 은광 → 해리 주공` → `rem50`/50) — **통과 99 · 실패 0**.
+- `tools/test_notifier_icon.py` **316항목 실패 0**.
+
+### 4) 빌드·배포 상태 (⬜ APK 재빌드 필요)
+- 폰에 깔린 APK 는 **v2.1.19**(versionCode 23)이고, 저장소 소스는 이미 **v2.1.20 / versionCode 24** 빌드 대기분이다(5330 대체 파싱 포함). 이 수정도 그 v2.1.20 에 들어간다 — `build.gradle.kts` 버전 변경 없음.
+- 이 작업 환경에서는 서명 키 암호(`HN_KEYSTORE_PASSWORD`)가 github.com 전용으로 좁혀져 있어 shell 에서 받을 수 없어 **APK 빌드는 지니가 해야 한다**: `HN_KEYSTORE_PATH=…/release.keystore HN_KEYSTORE_PASSWORD=… JAVA_HOME=.tools/jdk-17 ANDROID_HOME=.tools/android-sdk tools/build-apks.sh` → `app.apk`·`admin.apk` 커밋·푸시 · `build.json` apk·`install` 페이지 `data-apk-ver` v2.1.20 · `test_install_ver.py` 기대값 갱신 · NOTES v2.1.20 기록.
+- 웹(`hn-puls.github.io` Pages)·`sw.js` 버전·Apps Script 재배포·TV 변경 **없음**.
+
+---
+
 ## TV 장거리 순서 (2026-12-29 17:10) — **TV 관제 하단 상태 줄 가운데 장거리 순서 자동 연동** (TV_VER `tv261214-20261229T171048-06c4be6f61` · tv-ver.json 동일 · sw/앱 변경 없음 · 커밋 `832e691`)
 
 chris 님 요청(2026-12-29 16:55, 지니 전달): "이거 자동연동되게 넣어줘 티비용에다가 하단중앙부분 장거리 순서 연동" — 시안은 TV 하단 상태 줄 가운데 파란 굵은 글씨 `12.23-3329 / 12.24-3439 / 12.28-5988`.
